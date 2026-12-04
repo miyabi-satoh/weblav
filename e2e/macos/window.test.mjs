@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	jxa,
+	launch,
+	preferredLanguage,
+	pressMenuItem,
+	quit,
+	readLog,
+	readMenu,
+	waitFor,
+	weblavPids
+} from '../lib/macos.mjs';
+import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
+
+// 文言は src/tray/app_window.rs の install_menu と、各ページの title に合わせる。
+const LABELS = {
+	ja: {
+		setup: 'WebLAV のセットアップ - WebLAV',
+		manualTitle: 'マニュアル - WebLAV',
+		menus: {
+			WebLAV: ['WebLAV について', 'WebLAV を隠す', 'ほかを隠す', 'すべてを表示', 'WebLAV を終了'],
+			編集: ['取り消す', 'やり直す', 'カット', 'コピー', 'ペースト', 'すべてを選択'],
+			ウインドウ: ['しまう', '拡大/縮小', 'ウインドウを閉じる'],
+			ヘルプ: ['WebLAV マニュアル']
+		},
+		window: 'ウインドウ',
+		close: 'ウインドウを閉じる',
+		help: 'ヘルプ',
+		manual: 'WebLAV マニュアル',
+		quit: 'WebLAV を終了'
+	},
+	en: {
+		setup: 'Set up WebLAV - WebLAV',
+		manualTitle: 'Manual - WebLAV',
+		menus: {
+			WebLAV: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
+			Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select All'],
+			Window: ['Minimize', 'Zoom', 'Close Window'],
+			Help: ['WebLAV Manual']
+		},
+		window: 'Window',
+		close: 'Close Window',
+		help: 'Help',
+		manual: 'WebLAV Manual',
+		quit: 'Quit WebLAV'
+	}
+};
+
+function windowTitles(pid) {
+	return jxa(
+		`ObjC.import('ApplicationServices');
+		const app = $.AXUIElementCreateApplication(args.pid);
+		const ref = Ref();
+		if ($.AXUIElementCopyAttributeValue(app, $('AXWindows'), ref) !== 0) return [];
+		const windows = ObjC.castRefToObject(ref[0]);
+		const titles = [];
+		for (let i = 0; windows && i < windows.count; i++) {
+			const title = Ref();
+			if ($.AXUIElementCopyAttributeValue(windows.objectAtIndex(i), $('AXTitle'), title) === 0)
+				titles.push(ObjC.unwrap(ObjC.castRefToObject(title[0])));
+		}
+		return titles;`,
+		{ pid }
+	);
+}
+
+const MAIN_MENU = `
+	const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+	const bar = process.menuBars[0];
+`;
+
+function readAppMenu(pid) {
+	return jxa(
+		`${MAIN_MENU}
+		return bar.menuBarItems().map((item) => ({
+			title: item.name(),
+			items: item.menus[0].menuItems().map((entry) => entry.name() || '')
+		}));`,
+		{ pid }
+	);
+}
+
+function pressAppMenuItem(pid, menu, title) {
+	return jxa(
+		`${MAIN_MENU}
+		bar.menuBarItems.byName(args.menu).menus[0].menuItems.byName(args.title).click();`,
+		{ pid, menu, title }
+	);
+}
+
+function assertInOrder(actual, expected) {
+	let next = 0;
+	for (const title of actual) if (title === expected[next]) next++;
+	assert.equal(
+		next,
+		expected.length,
+		`期待する順序: ${JSON.stringify(expected)}、実際: ${JSON.stringify(actual)}`
+	);
+}
+
+test.describe('macOS: アプリウィンドウ', () => {
+	let running;
+
+	test.after(async () => {
+		await quit(running);
+	});
+
+	test('セットアップ、アプリのメニュー、閉じて開き直す操作と終了', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
+		running = await launch({ openSetupOnLaunch: true });
+		const { pid } = running;
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.includes(labels.setup),
+			{
+				label: 'セットアップのウィンドウが出る'
+			}
+		);
+
+		// 先頭はシステムの Apple のメニュー。アプリのメニューの題は束の名前 (CFBundleName) で出る
+		const menus = (await readAppMenu(pid)).slice(1);
+		assert.deepEqual(
+			menus.map((menu) => menu.title),
+			Object.keys(labels.menus)
+		);
+		for (const menu of menus) assertInOrder(menu.items, labels.menus[menu.title]);
+
+		await pressAppMenuItem(pid, labels.help, labels.manual);
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.includes(labels.manualTitle),
+			{
+				label: 'マニュアルがウィンドウに出る'
+			}
+		);
+		await pressAppMenuItem(pid, labels.window, labels.close);
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length === 0,
+			{
+				label: 'ウィンドウが閉じる'
+			}
+		);
+		assert.ok((await weblavPids()).includes(pid), 'ウィンドウを閉じてもプロセスは動いている');
+		assert.ok((await readMenu(pid)).some((item) => item.title === tray.appOpen));
+		await pressMenuItem(pid, tray.appOpen);
+		// 開き直すとサイトの先頭を読む。管理者がいなければセットアップへ移るので、題は決めずに窓が出るのを見る
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length > 0,
+			{
+				label: 'トレイからウィンドウを開き直す'
+			}
+		);
+		await pressAppMenuItem(pid, 'WebLAV', labels.quit);
+		await waitFor(
+			() => weblavPids(),
+			(pids) => !pids.includes(pid),
+			{ label: '終了する' }
+		);
+		await waitFor(readLog, (text) => text.includes('quit menu item selected'), {
+			label: '終了のログが出る'
+		});
+		running = null;
+	});
+});

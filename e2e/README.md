@@ -9,9 +9,9 @@ just macos-check          # macos/*.test.mjs を全部
 just macos-check tray     # macos/tray.test.mjs だけ
 ```
 
-見るもの: メニューバーのメニュー (`tray`)、多重起動 (`launch`)、フォルダー選択の窓・選んだフォルダーのブックマーク・ごみ箱 (消す・上書き)・別のボリュームへの移動 (`folders`)、NAS の共有 (`nas`)、mDNS の名前 (`mdns`)、ログイン時に起動とシステム設定の一覧から外したとき (`login-item`)。
+見るもの: メニューバーのメニュー (`tray`)、アプリウィンドウとメニュー (`window`)、多重起動 (`launch`)、フォルダー選択の窓・選んだフォルダーのブックマーク・ごみ箱 (消す・上書き)・別のボリュームへの移動 (`folders`)、NAS の共有 (`nas`)、mDNS の名前 (`mdns`)、ログイン時に起動とシステム設定の一覧から外したとき (`login-item`)。
 
-- **ビルドしない**。`/Applications/WebLAV.app` を動かす (ほかのものは環境変数 `WEBLAV_APP` で指す)。変更を見るときは、先に `just install-mac` で入れ直す。
+- **ビルドしない**。`/Applications/WebLAV.app` を動かす (ほかのものは環境変数 `WEBLAV_APP` で指す)。ブランチの変更を見るときは `just bundle-mac` で作り、`WEBLAV_APP` に `target/release/bundle/WebLAV.app` を指定する。
 - **常用の WebLAV とは別に動かす**。データの置き場 (`WEBLAV_HOME`) をコンテナの中の `weblav-e2e/` に、ポートを 18370 にして並べて動かし、常用のものは止めない。終わったらデータの置き場を消す。
 - **ログインした画面のセッションの端末で、画面のロックを解いて流す**。回している間は `caffeinate` で画面を眠らせない。launchd から直に立った処理の下 (Herdr のタブなど) では、アクセシビリティの許可が効かず、始める前に止まる。
 - **許可**: 回す端末に、アクセシビリティの許可が要る。ごみ箱を Finder から読むので、初めは「Finder を操作する」許可の確認が出る (許可する)。

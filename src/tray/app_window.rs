@@ -8,7 +8,8 @@ use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::{Window, WindowBuilder, WindowId};
-use tray_icon::menu::{Menu, PredefinedMenuItem, Submenu};
+use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
+use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use url::Url;
 use wry::{NewWindowResponse, WebView, WebViewBuilder};
 
@@ -193,12 +194,57 @@ fn activate() {
     }
 }
 
-/// アプリのメインメニュー。メニューバーには出ないが、⌘C・⌘V・⌘W などのキーを WebView に届ける。
-pub fn install_menu(locale: TrayLocale) -> Menu {
+/// ウィンドウが前にあるときに、メニューバーに出るアプリのメニュー。mac の標準の形 (WebLAV・編集・ウインドウ・ヘルプ) に揃える。
+/// 「終了」と「マニュアル」は自分で受ける項目で、押されるとトレイのメニューと同じ `MenuEvent` で届く。
+pub struct AppMenu {
+    _menu: Menu,
+    quit: MenuId,
+    manual: MenuId,
+}
+
+impl AppMenu {
+    /// 「WebLAV を終了」か。トレイの「終了する」と同じく、サーバーを止めてから終える。
+    /// ADR: muda の標準の「終了」(`terminate:`) にしない。イベントループの外で終わり、サーバーを止めきれないため。
+    pub fn is_quit(&self, id: &MenuId) -> bool {
+        *id == self.quit
+    }
+
+    /// 「WebLAV マニュアル」か。マニュアルは WebLAV 自身のページなので、このウィンドウで開く。
+    pub fn is_manual(&self, id: &MenuId) -> bool {
+        *id == self.manual
+    }
+}
+
+/// アプリのメニューを作って NSApp に付ける。表示言語を変えたら作り直す。
+pub fn install_menu(locale: TrayLocale) -> AppMenu {
     let ja = locale == TrayLocale::Ja;
     let label = |j, e| if ja { j } else { e };
-    let menu = Menu::new();
+    let command = |code: Code| Some(Accelerator::new(Modifiers::META, code));
+    let quit = MenuItem::new(
+        label("WebLAV を終了", "Quit WebLAV"),
+        true,
+        command(Code::KeyQ),
+    );
+    let manual = MenuItem::new(label("WebLAV マニュアル", "WebLAV Manual"), true, None);
+
     let app = Submenu::new("WebLAV", true);
+    app.append_items(&[
+        &PredefinedMenuItem::about(
+            Some(label("WebLAV について", "About WebLAV")),
+            Some(AboutMetadata {
+                name: Some("WebLAV".into()),
+                version: Some(env!("CARGO_PKG_VERSION").into()),
+                ..Default::default()
+            }),
+        ),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::hide(Some(label("WebLAV を隠す", "Hide WebLAV"))),
+        &PredefinedMenuItem::hide_others(Some(label("ほかを隠す", "Hide Others"))),
+        &PredefinedMenuItem::show_all(Some(label("すべてを表示", "Show All"))),
+        &PredefinedMenuItem::separator(),
+        &quit,
+    ])
+    .expect("failed to create app menu");
     let edit = Submenu::new(label("編集", "Edit"), true);
     edit.append_items(&[
         &PredefinedMenuItem::undo(Some(label("取り消す", "Undo"))),
@@ -212,16 +258,29 @@ pub fn install_menu(locale: TrayLocale) -> Menu {
     .expect("failed to create edit menu");
     let window = Submenu::new(label("ウインドウ", "Window"), true);
     window
-        .append(&PredefinedMenuItem::close_window(Some(label(
-            "ウインドウを閉じる",
-            "Close Window",
-        ))))
+        .append_items(&[
+            &PredefinedMenuItem::minimize(Some(label("しまう", "Minimize"))),
+            &PredefinedMenuItem::maximize(Some(label("拡大/縮小", "Zoom"))),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::close_window(Some(label("ウインドウを閉じる", "Close Window"))),
+        ])
         .expect("failed to create window menu");
-    menu.append_items(&[&app, &edit, &window])
+    let help = Submenu::new(label("ヘルプ", "Help"), true);
+    help.append(&manual).expect("failed to create help menu");
+
+    let menu = Menu::new();
+    menu.append_items(&[&app, &edit, &window, &help])
         .expect("failed to create application menu");
     // FIX: メインメニューが無いと、WKWebView に ⌘C・⌘V などのキーが届かない (メニューバーだけのアプリでも要る)。
     menu.init_for_nsapp();
-    menu
+    // ウインドウの一覧と、ヘルプの検索の欄を macOS に足してもらう。
+    window.set_as_windows_menu_for_nsapp();
+    help.set_as_help_menu_for_nsapp();
+    AppMenu {
+        _menu: menu,
+        quit: quit.id().clone(),
+        manual: manual.id().clone(),
+    }
 }
 
 #[cfg(test)]

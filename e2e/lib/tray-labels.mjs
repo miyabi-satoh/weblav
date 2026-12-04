@@ -1,6 +1,7 @@
 // トレイのメニューの文言。src/tray/mod.rs の TrayLocale の文言と同じものを並べる (変えたら両方を直す)
 export const TRAY_LABELS = {
 	ja: {
+		appOpen: 'WebLAV を開く',
 		setup: 'セットアップ',
 		open: 'ブラウザーで開く',
 		manual: 'マニュアル',
@@ -15,6 +16,7 @@ export const TRAY_LABELS = {
 			`ポート ${configured} を使えないため、${actual} で動いています`
 	},
 	en: {
+		appOpen: 'Open WebLAV',
 		setup: 'Setup',
 		open: 'Open in browser',
 		manual: 'Manual',
