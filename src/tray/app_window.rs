@@ -78,6 +78,7 @@ impl AppWindow {
         let window = Rc::new(window);
         // 窓の題はページの題にする (ブラウザーのタブと同じ)。WebView より窓が先に捨てられることはないが、弱い参照で持つ。
         let titled = Rc::downgrade(&window);
+        let saving = Rc::downgrade(&window);
         let own_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
         // ほかのサイト・新しいウィンドウ・ダウンロードは既定のブラウザーに渡す。
@@ -95,9 +96,8 @@ impl AppWindow {
                 open_in_browser(url);
                 NewWindowResponse::Deny
             })
-            .with_download_started_handler(|url, _| {
-                open_in_browser(url);
-                false
+            .with_download_started_handler(move |_url, destination| {
+                save_as(saving.upgrade().as_deref(), destination)
             })
             .with_document_title_changed_handler(move |title| {
                 if let Some(window) = titled.upgrade() {
@@ -157,6 +157,28 @@ fn is_own_page(url: &str, origin: &str) -> bool {
     url.scheme() == origin.scheme()
         && url.host() == origin.host()
         && url.port_or_known_default() == origin.port_or_known_default()
+}
+
+/// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`false`)。
+/// `destination` には wry が「ダウンロード」フォルダーと提案のファイル名を入れて渡すので、名前だけを使う。
+/// ADR: サンドボックスの中では「ダウンロード」フォルダーに書けない (その権限を持たない)。保存の窓で選んだ所は、
+/// 今の権限 (利用者が選んだファイルの読み書き) で書ける。リカバリコードやバックアップは `blob:` のダウンロードなので、
+/// ブラウザーに渡しても開けない。
+fn save_as(owner: Option<&Window>, destination: &mut std::path::PathBuf) -> bool {
+    let mut dialog = rfd::FileDialog::new();
+    if let Some(name) = destination.file_name().and_then(|name| name.to_str()) {
+        dialog = dialog.set_file_name(name);
+    }
+    if let Some(owner) = owner {
+        dialog = dialog.set_parent(owner);
+    }
+    match dialog.save_file() {
+        Some(path) => {
+            *destination = path;
+            true
+        }
+        None => false,
+    }
 }
 
 /// 前面に出す。メニューバーだけのアプリ (`LSUIElement`) は、そのままでは窓が後ろに隠れる (→ `crate::folder_picker` と同じ)。
