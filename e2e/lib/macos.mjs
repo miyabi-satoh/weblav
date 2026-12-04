@@ -330,7 +330,7 @@ export function openApp() {
  * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
-export async function launch({ fresh = true, port = PORT, trayLanguage } = {}) {
+export async function launch({ fresh = true, port = PORT, trayLanguage, openSetupOnLaunch = false } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
@@ -338,7 +338,7 @@ export async function launch({ fresh = true, port = PORT, trayLanguage } = {}) {
 	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
 	await fs.writeFile(
 		path.join(HOME, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = false\n${language}`
+		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
 	);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	await openApp();
