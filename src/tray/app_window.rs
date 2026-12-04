@@ -119,7 +119,13 @@ impl AppWindow {
 }
 
 /// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
+/// 渡すのは `http`・`https`・`mailto` だけ。ページの中のリンクは利用者が登録したものなので、`file:` やほかのアプリの
+/// スキームを OS に開かせない。
 fn open_in_browser(url: String) {
+    if !is_browser_url(&url) {
+        tracing::warn!(%url, "refused to hand a non-web URL to the browser");
+        return;
+    }
     std::thread::spawn(move || {
         if let Err(error) = open::that_detached(&url) {
             tracing::warn!(%error, "failed to open URL in browser");
@@ -127,9 +133,19 @@ fn open_in_browser(url: String) {
     });
 }
 
-/// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、空のページだけ。
+fn is_browser_url(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
+}
+
+/// 動画サイトの埋め込みのプレイヤー (`frontend/src/lib/video-embed.ts` が作る URL)。
+/// FIX: wry は iframe の中の移動も、どのフレームかを渡さずに同じ判定に通す (wry 0.58.2)。
+/// 埋め込みを WebLAV のページの外と見なすと、プレイヤーを読まずにブラウザーが開く。
+const EMBED_PREFIXES: &[&str] = &["https://www.youtube-nocookie.com/embed/"];
+
+/// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
+/// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
 fn is_own_page(url: &str, origin: &str) -> bool {
-    if url == "about:blank" {
+    if url == "about:blank" || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
         return true;
     }
     if let Some(inner) = url.strip_prefix("blob:") {
@@ -188,7 +204,26 @@ pub fn install_menu(locale: TrayLocale) -> Menu {
 
 #[cfg(test)]
 mod tests {
-    use super::is_own_page;
+    use super::{is_browser_url, is_own_page};
+
+    #[test]
+    fn only_web_urls_are_handed_to_the_browser() {
+        for url in [
+            "https://example.com/",
+            "http://192.168.1.2:8370/",
+            "mailto:a@example.com",
+        ] {
+            assert!(is_browser_url(url), "{url}");
+        }
+        for url in [
+            "file:///Applications/Calculator.app",
+            "vnc://host",
+            "x-apple.systempreferences:",
+            "not a url",
+        ] {
+            assert!(!is_browser_url(url), "{url}");
+        }
+    }
     #[test]
     fn navigation_is_restricted_to_the_site_origin() {
         let origin = "http://localhost:8370";
@@ -196,6 +231,7 @@ mod tests {
             "http://localhost:8370/login",
             "about:blank",
             "blob:http://localhost:8370/abc",
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
         ] {
             assert!(is_own_page(url, origin), "{url}");
         }
@@ -203,6 +239,7 @@ mod tests {
             "http://localhost:8371/",
             "http://127.0.0.1:8370/",
             "https://example.com/",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             "data:text/html,hello",
             "blob:http://localhost:8371/abc",
         ] {

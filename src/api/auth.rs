@@ -239,11 +239,16 @@ async fn delete_account(
         &OpRecord::new(Op::DeleteUser, &user).target(user.id, &user.username),
     )
     .await;
-    user.user_session()?
-        .session
-        .flush()
-        .await
-        .map_err(auth::Error::Session)?;
+    // アカウントはもう消えている。セッションを消せなくても、次の要求で利用者が見つからず 401 になるので、
+    // 失敗を返して「消えていない」と思わせない。
+    match user.user_session() {
+        Ok(session) => {
+            if let Err(error) = session.session.flush().await {
+                tracing::warn!(%error, "failed to end the session of a deleted account");
+            }
+        }
+        Err(error) => tracing::warn!(?error, "no session for a deleted account"),
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
