@@ -129,6 +129,62 @@ fn body_of(file: &EmbeddedFile) -> Result<&str, AppError> {
         .map_err(|_| AppError::DataIntegrity("manual page is not valid utf-8"))
 }
 
+/// `<!-- os: ... -->` から `<!-- /os -->` までの行のうち、`target` に当たらないものを落とす (→ docs/help.md)。
+/// 書き方が崩れていればエラーにする。埋め込んだ全ページをテストで確かめる。
+fn filter_os_blocks(body: &str, target: &str) -> Result<String, &'static str> {
+    let mut output = String::new();
+    let mut include = None;
+    for line in body.split_inclusive('\n') {
+        let marker = line.trim();
+        if marker.contains("<!-- os") {
+            if include.is_some() {
+                return Err("nested OS block");
+            }
+            let names = marker
+                .strip_prefix("<!-- os:")
+                .and_then(|s| s.strip_suffix("-->"))
+                .ok_or("malformed OS marker")?;
+            let names: Vec<_> = names.split_whitespace().collect();
+            if names.is_empty()
+                || names
+                    .iter()
+                    .any(|name| !["windows", "macos", "linux"].contains(name))
+            {
+                return Err("unknown or missing OS");
+            }
+            include = Some(names.contains(&target));
+        } else if marker.contains("<!-- /os") {
+            if marker != "<!-- /os -->" || include.take().is_none() {
+                return Err("unexpected OS closing marker");
+            }
+        } else if include.unwrap_or(true) {
+            output.push_str(line);
+        }
+    }
+    if include.is_some() {
+        return Err("unclosed OS block");
+    }
+    Ok(output)
+}
+
+/// このビルドの OS。マニュアルの OS ごとの行を選ぶのに使う。
+fn current_os() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        ""
+    }
+}
+
+/// 書き方が崩れていても、本文を出せないよりよいので、そのまま返す。
+fn filtered_body(body: &str) -> String {
+    filter_os_blocks(body, current_os()).unwrap_or_else(|_| body.to_string())
+}
+
 #[utoipa::path(
     get,
     path = "/help/pages",
@@ -143,7 +199,7 @@ async fn list_pages(Query(query): Query<LocaleQuery>) -> Json<Vec<HelpPageSummar
             let (locale, file) = get_file(&requested, &filename)?;
             let body = body_of(&file).ok()?;
             let slug = slug_from_filename(&filename)?;
-            let title = title_from_body(body, &slug);
+            let title = title_from_body(&filtered_body(body), &slug);
             Some(HelpPageSummary {
                 slug,
                 title,
@@ -173,7 +229,7 @@ async fn get_page(
         .find(|filename| slug_from_filename(filename).as_deref() == Some(slug.as_str()))
         .ok_or(AppError::NotFound)?;
     let (locale, file) = get_file(&requested, &filename).ok_or(AppError::NotFound)?;
-    let body = body_of(&file)?.to_string();
+    let body = filtered_body(body_of(&file)?);
     let title = title_from_body(&body, &slug);
     Ok(Json(HelpPageResponse {
         slug,
@@ -228,6 +284,72 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn os_blocks_filter_for_each_target_and_reject_malformed_markers() {
+        let input = "before\n<!-- os: windows linux -->\nshared\n<!-- /os -->\n<!-- os: macos -->\nmac\n<!-- /os -->\nafter\n";
+        assert_eq!(
+            filter_os_blocks(input, "windows"),
+            Ok("before\nshared\nafter\n".into())
+        );
+        assert_eq!(
+            filter_os_blocks(input, "linux"),
+            Ok("before\nshared\nafter\n".into())
+        );
+        assert_eq!(
+            filter_os_blocks(input, "macos"),
+            Ok("before\nmac\nafter\n".into())
+        );
+        for invalid in [
+            "<!-- os: windows -->\ntext",
+            "<!-- os: plan9 -->\ntext\n<!-- /os -->",
+            "<!-- os: -->\n",
+            "<!-- /os -->",
+            "<!-- os: linux -->\n<!-- os: macos -->\n<!-- /os -->",
+            "<!-- os windows -->\ntext\n<!-- /os -->",
+            "text <!-- os: windows -->\ntext\n<!-- /os -->",
+        ] {
+            assert!(filter_os_blocks(invalid, "linux").is_err(), "{invalid}");
+        }
+        assert_eq!(
+            filtered_body("<!-- os: unknown -->\ntext"),
+            "<!-- os: unknown -->\ntext"
+        );
+        let titles = "<!-- os: windows -->\n# Windows title\n<!-- /os -->\n# Common title\n";
+        assert_eq!(
+            title_from_body(
+                &filter_os_blocks(titles, "macos").expect("valid markers"),
+                "fallback"
+            ),
+            "Common title"
+        );
+    }
+
+    #[test]
+    fn all_embedded_manual_pages_have_valid_os_markers() {
+        for path in ManualAssets::iter().filter(|path| path.ends_with(".md")) {
+            let file = ManualAssets::get(&path).expect("embedded page exists");
+            let body = std::str::from_utf8(&file.data).expect("manual page is UTF-8");
+            assert!(
+                filter_os_blocks(body, "windows").is_ok(),
+                "invalid OS markers in {path}"
+            );
+            let macos = filter_os_blocks(body, "macos").expect("valid OS markers");
+            for forbidden in [
+                "Windows",
+                "Ubuntu",
+                "Linux",
+                "Microsoft Store",
+                "quickstart-tray-menu.webp",
+                "ufw",
+            ] {
+                assert!(
+                    !macos.contains(forbidden),
+                    "{path} exposes {forbidden} on macOS"
+                );
+            }
+        }
+    }
 
     #[test]
     fn known_locales_are_the_embedded_directories() {

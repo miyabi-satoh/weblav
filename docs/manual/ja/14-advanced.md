@@ -8,18 +8,25 @@
 
 サイト設定を保存したときに「設定ファイル (config.toml) を読み取れません。」と出たら、書いた内容に誤り (引用符の閉じ忘れ、同じ見出しを2つ書いた、など) があります。`config.toml` を直してから、もう一度保存します。
 
+<!-- os: windows -->
 - **Windows**: メモ帳で書き、設定の置き場所に、ファイルの種類を「すべてのファイル」にして `config.toml` の名前で保存する
+<!-- /os -->
+
+<!-- os: macos -->
 - **macOS**: ターミナルで次のとおり打つと、テキストエディットで開く
 
   ```
   cd ~/Library/Containers/com.amiiby.weblav/Data/Library/Application\ Support/com.amiiby.weblav && touch config.toml && open -e config.toml
   ```
+<!-- /os -->
 
+<!-- os: linux -->
 - **Ubuntu**: ターミナルで次のとおり打つと、テキストエディターで開く
 
   ```
   mkdir -p ~/.config/weblav && touch ~/.config/weblav/config.toml && xdg-open ~/.config/weblav/config.toml
   ```
+<!-- /os -->
 
 ## 設定の一覧
 
@@ -36,9 +43,9 @@
 | | `expiry_days` | `14` | ログインを保つ日数。0 なら期限なし |
 | `[upload]` | `max_size_mb` | なし (上限なし) | 共有へアップロードするファイル1つあたりの大きさの上限 (MB)。書かないか 0 なら上限なし |
 | `[tray]` | `open_setup_on_launch` | `true` | 管理者がまだいないときに、起動したらセットアップの画面を開く |
-| | `language` | `"system"` | 通知領域のメニューの表示言語。`"system"` は OS に合わせる。`"ja"`・`"en"` で固定する |
+| | `language` | `"system"` | WebLAV アイコンのメニューの表示言語。`"system"` は OS に合わせる。`"ja"`・`"en"` で固定する |
 
-- `port`・`expiry_days`・`max_size_mb` は、管理ページのサイト設定でも変えられます。`language` は、通知領域のメニューの「表示言語」でも変えられます。
+- `port`・`expiry_days`・`max_size_mb` は、管理ページのサイト設定でも変えられます。`language` は、WebLAV アイコンのメニューの「表示言語」でも変えられます。
 - `bind` にコンピューターの特定のアドレス (`192.168.1.10` など) を書くと、「セットアップ」の画面を開けません。最初の管理者を作る間だけ、既定値に戻します。
 - 「詳細ログ」を画面でオンにしても、起動し直すと `filter` の値に戻ります。
 - `secret` を書き間違えると起動できなくなり、書き換えると全員のログインが切れます。

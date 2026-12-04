@@ -1,0 +1,271 @@
+//! macOS で、WebLAV の画面 (セットアップ・ログイン・管理・閲覧) をアプリのウィンドウ (WKWebView) で開く
+//! (→ docs/architecture.md「macOS のアプリウィンドウ」)。ウィンドウは1つだけ持つ。
+
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use std::rc::Rc;
+use tao::dpi::{LogicalSize, PhysicalPosition};
+use tao::event::WindowEvent;
+use tao::event_loop::EventLoopWindowTarget;
+use tao::window::{Window, WindowBuilder, WindowId};
+use tray_icon::menu::{Menu, PredefinedMenuItem, Submenu};
+use url::Url;
+use wry::{NewWindowResponse, WebView, WebViewBuilder};
+
+use super::TrayLocale;
+
+/// 開いているウィンドウ。閉じたら捨てて、次に開くときに作り直す。
+pub struct AppWindow {
+    // WebView は載せている窓より先に捨てる (フィールドは書いた順に捨てられる)。
+    webview: WebView,
+    window: Rc<Window>,
+}
+
+impl AppWindow {
+    /// ウィンドウを開いて前面に出す。開いていれば、`url` があるときだけそこへ移す。
+    /// `slot` が無ければ作る。イベントループ (メインスレッド) の中で呼ぶこと。
+    pub fn open<T>(
+        slot: &mut Option<Self>,
+        target: &EventLoopWindowTarget<T>,
+        origin: &str,
+        url: Option<&str>,
+    ) {
+        if let Some(existing) = slot {
+            if let Some(url) = url
+                && let Err(error) = existing.webview.load_url(url)
+            {
+                tracing::error!(%error, "failed to load app window URL");
+            }
+            activate();
+            existing.window.set_minimized(false);
+            existing.window.set_focus();
+            return;
+        }
+        match Self::create(target, origin, url.unwrap_or(origin)) {
+            Ok(window) => {
+                activate();
+                window.window.set_visible(true);
+                window.window.set_focus();
+                *slot = Some(window);
+            }
+            Err(error) => tracing::error!(%error, "failed to create app window"),
+        }
+    }
+
+    fn create<T>(
+        target: &EventLoopWindowTarget<T>,
+        origin: &str,
+        url: &str,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let window = WindowBuilder::new()
+            .with_title("WebLAV")
+            .with_inner_size(LogicalSize::new(1200.0, 800.0))
+            .with_min_inner_size(LogicalSize::new(400.0, 500.0))
+            .with_visible(false)
+            .build(target)?;
+        if let Some(monitor) = window
+            .current_monitor()
+            .or_else(|| window.primary_monitor())
+        {
+            let position = monitor.position();
+            let size = monitor.size();
+            let outer = window.outer_size();
+            window.set_outer_position(PhysicalPosition::new(
+                position.x + (size.width as i32 - outer.width as i32) / 2,
+                position.y + (size.height as i32 - outer.height as i32) / 2,
+            ));
+        }
+        let window = Rc::new(window);
+        // 窓の題はページの題にする (ブラウザーのタブと同じ)。WebView より窓が先に捨てられることはないが、弱い参照で持つ。
+        let titled = Rc::downgrade(&window);
+        let saving = Rc::downgrade(&window);
+        let own_origin = origin.to_owned();
+        // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
+        // ほかのサイト・新しいウィンドウ・ダウンロードは既定のブラウザーに渡す。
+        let webview = WebViewBuilder::new()
+            .with_url(url)
+            .with_navigation_handler(move |url| {
+                if is_own_page(&url, &own_origin) {
+                    true
+                } else {
+                    open_in_browser(url);
+                    false
+                }
+            })
+            .with_new_window_req_handler(|url, _| {
+                open_in_browser(url);
+                NewWindowResponse::Deny
+            })
+            .with_download_started_handler(move |_url, destination| {
+                save_as(saving.upgrade().as_deref(), destination)
+            })
+            .with_document_title_changed_handler(move |title| {
+                if let Some(window) = titled.upgrade() {
+                    window.set_title(&title);
+                }
+            })
+            .build(window.as_ref())?;
+        Ok(Self { webview, window })
+    }
+
+    /// 閉じるボタン・⌘W で閉じられたら捨てる。アプリはメニューバーに残る。
+    pub fn handle_event(slot: &mut Option<Self>, id: WindowId, event: &WindowEvent<'_>) {
+        if slot.as_ref().is_some_and(|window| window.window.id() == id)
+            && matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed)
+        {
+            *slot = None;
+        }
+    }
+}
+
+/// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
+/// 渡すのは `http`・`https`・`mailto` だけ。ページの中のリンクは利用者が登録したものなので、`file:` やほかのアプリの
+/// スキームを OS に開かせない。
+fn open_in_browser(url: String) {
+    if !is_browser_url(&url) {
+        tracing::warn!(%url, "refused to hand a non-web URL to the browser");
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Err(error) = open::that_detached(&url) {
+            tracing::warn!(%error, "failed to open URL in browser");
+        }
+    });
+}
+
+fn is_browser_url(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
+}
+
+/// 動画サイトの埋め込みのプレイヤー (`frontend/src/lib/video-embed.ts` が作る URL)。
+/// FIX: wry は iframe の中の移動も、どのフレームかを渡さずに同じ判定に通す (wry 0.58.2)。
+/// 埋め込みを WebLAV のページの外と見なすと、プレイヤーを読まずにブラウザーが開く。
+const EMBED_PREFIXES: &[&str] = &["https://www.youtube-nocookie.com/embed/"];
+
+/// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
+/// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
+fn is_own_page(url: &str, origin: &str) -> bool {
+    if url == "about:blank" || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
+        return true;
+    }
+    if let Some(inner) = url.strip_prefix("blob:") {
+        return is_own_page(inner, origin);
+    }
+    let (Ok(url), Ok(origin)) = (Url::parse(url), Url::parse(origin)) else {
+        return false;
+    };
+    url.scheme() == origin.scheme()
+        && url.host() == origin.host()
+        && url.port_or_known_default() == origin.port_or_known_default()
+}
+
+/// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`false`)。
+/// `destination` には wry が「ダウンロード」フォルダーと提案のファイル名を入れて渡すので、名前だけを使う。
+/// ADR: サンドボックスの中では「ダウンロード」フォルダーに書けない (その権限を持たない)。保存の窓で選んだ所は、
+/// 今の権限 (利用者が選んだファイルの読み書き) で書ける。リカバリコードやバックアップは `blob:` のダウンロードなので、
+/// ブラウザーに渡しても開けない。
+fn save_as(owner: Option<&Window>, destination: &mut std::path::PathBuf) -> bool {
+    let mut dialog = rfd::FileDialog::new();
+    if let Some(name) = destination.file_name().and_then(|name| name.to_str()) {
+        dialog = dialog.set_file_name(name);
+    }
+    if let Some(owner) = owner {
+        dialog = dialog.set_parent(owner);
+    }
+    match dialog.save_file() {
+        Some(path) => {
+            *destination = path;
+            true
+        }
+        None => false,
+    }
+}
+
+/// 前面に出す。メニューバーだけのアプリ (`LSUIElement`) は、そのままでは窓が後ろに隠れる (→ `crate::folder_picker` と同じ)。
+fn activate() {
+    if let Some(mtm) = MainThreadMarker::new() {
+        let app = NSApplication::sharedApplication(mtm);
+        if app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
+            let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        }
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
+}
+
+/// アプリのメインメニュー。メニューバーには出ないが、⌘C・⌘V・⌘W などのキーを WebView に届ける。
+pub fn install_menu(locale: TrayLocale) -> Menu {
+    let ja = locale == TrayLocale::Ja;
+    let label = |j, e| if ja { j } else { e };
+    let menu = Menu::new();
+    let app = Submenu::new("WebLAV", true);
+    let edit = Submenu::new(label("編集", "Edit"), true);
+    edit.append_items(&[
+        &PredefinedMenuItem::undo(Some(label("取り消す", "Undo"))),
+        &PredefinedMenuItem::redo(Some(label("やり直す", "Redo"))),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::cut(Some(label("カット", "Cut"))),
+        &PredefinedMenuItem::copy(Some(label("コピー", "Copy"))),
+        &PredefinedMenuItem::paste(Some(label("ペースト", "Paste"))),
+        &PredefinedMenuItem::select_all(Some(label("すべてを選択", "Select All"))),
+    ])
+    .expect("failed to create edit menu");
+    let window = Submenu::new(label("ウインドウ", "Window"), true);
+    window
+        .append(&PredefinedMenuItem::close_window(Some(label(
+            "ウインドウを閉じる",
+            "Close Window",
+        ))))
+        .expect("failed to create window menu");
+    menu.append_items(&[&app, &edit, &window])
+        .expect("failed to create application menu");
+    // FIX: メインメニューが無いと、WKWebView に ⌘C・⌘V などのキーが届かない (メニューバーだけのアプリでも要る)。
+    menu.init_for_nsapp();
+    menu
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_browser_url, is_own_page};
+
+    #[test]
+    fn only_web_urls_are_handed_to_the_browser() {
+        for url in [
+            "https://example.com/",
+            "http://192.168.1.2:8370/",
+            "mailto:a@example.com",
+        ] {
+            assert!(is_browser_url(url), "{url}");
+        }
+        for url in [
+            "file:///Applications/Calculator.app",
+            "vnc://host",
+            "x-apple.systempreferences:",
+            "not a url",
+        ] {
+            assert!(!is_browser_url(url), "{url}");
+        }
+    }
+    #[test]
+    fn navigation_is_restricted_to_the_site_origin() {
+        let origin = "http://localhost:8370";
+        for url in [
+            "http://localhost:8370/login",
+            "about:blank",
+            "blob:http://localhost:8370/abc",
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+        ] {
+            assert!(is_own_page(url, origin), "{url}");
+        }
+        for url in [
+            "http://localhost:8371/",
+            "http://127.0.0.1:8370/",
+            "https://example.com/",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "data:text/html,hello",
+            "blob:http://localhost:8371/abc",
+        ] {
+            assert!(!is_own_page(url, origin), "{url}");
+        }
+    }
+}

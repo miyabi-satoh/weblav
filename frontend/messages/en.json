@@ -991,6 +991,10 @@
 	"common_none": "None",
 	"pattern_field_apply_button": "Use these patterns",
 	"contents_delete_section_files_note": "Folders and files on your computer are not deleted.",
+	"account_delete_section_note": "Your content is kept. Your “Creator only” content becomes “Hidden”.",
+	"account_delete_only_admin_note": "There will be no administrator. You can create one again on the computer running WebLAV, from “Setup” in the menu of the WebLAV icon.",
+	"account_delete_confirm_title": "Delete your account?",
+	"account_delete_confirm_description": "Your account will be deleted. This action cannot be undone.",
 	"admin_users_delete_section_note": "Content created by this user is kept. Their “Creator only” content becomes “Hidden”.",
 	"admin_roots_delete_section_note": "The folder on your computer is not deleted. Content inside it can't be shown until you add the same folder as a share again."
 }

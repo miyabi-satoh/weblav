@@ -196,7 +196,7 @@ async fn reject_if_last_admin(
 }
 
 /// 自分自身はユーザー管理から変えさせない (→ docs/access.md「ロールと操作」)。名前とパスワードは
-/// アカウントのページで変え、降格と削除はほかの管理者がする。
+/// アカウントのページで変え、降格はほかの管理者がする。
 /// 断るのは確かめ直しより先にする (判定の順は 403 `forbidden` が先。→ docs/access.md「操作の前のパスワードの確認」)。
 /// 先に確かめ直すと、通せない操作のためにパスワードを聞くことになる。
 async fn reject_self_then_confirm(admin: &AuthUser, id: i64) -> Result<(), AppError> {
@@ -386,28 +386,8 @@ async fn delete_user(
     // 同じ扱いでチェックする(→ docs/access.md「admin の最後の1人」)。
     reject_if_last_admin(&mut tx, current_role, Role::User).await?;
 
-    // その人の`private`を`hidden`に変えてから作成者の記録を消す(→ docs/access.md「ユーザーの削除と作成者」)。
-    sqlx::query!(
-        r#"UPDATE contents SET visibility = ?,
-               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-           WHERE created_by = ? AND visibility = ?"#,
-        Visibility::Hidden,
-        id,
-        Visibility::Private,
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "UPDATE contents SET created_by = NULL WHERE created_by = ?",
-        id
-    )
-    .execute(&mut *tx)
-    .await?;
-
     let username = username_of(&mut tx, id).await?;
-    sqlx::query!("DELETE FROM users WHERE id = ?", id)
-        .execute(&mut *tx)
-        .await?;
+    delete_user_data(&mut tx, id).await?;
 
     tx.commit().await?;
     record_or_warn(
@@ -419,6 +399,32 @@ async fn delete_user(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// 呼び出し側が両方の書き込みロックとトランザクションを保持する。
+pub(super) async fn delete_user_data(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
+    // その人の private を hidden に変え、作成者の記録を消す (→ docs/access.md「ユーザーの削除と作成者」)。
+    sqlx::query!(
+        r#"UPDATE contents SET visibility = ?,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           WHERE created_by = ? AND visibility = ?"#,
+        Visibility::Hidden,
+        id,
+        Visibility::Private,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE contents SET created_by = NULL WHERE created_by = ?",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+
+    sqlx::query!("DELETE FROM users WHERE id = ?", id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_users, create_user))
@@ -426,4 +432,31 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(reset_password))
         .routes(routes!(update_username))
         .routes(routes!(delete_user))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[sqlx::test]
+    async fn deleting_user_preserves_contents_without_creator(pool: sqlx::SqlitePool) {
+        sqlx::query("INSERT INTO users (id, username, password_hash) VALUES (1, 'alice', 'hash'); INSERT INTO contents (type, title, visibility, created_by) VALUES ('link', 'private', 'private', 1), ('link', 'public', 'public', 1)")
+            .execute(&pool).await.expect("insert test data");
+        let mut tx = crate::db::begin_write(&pool)
+            .await
+            .expect("begin transaction");
+        delete_user_data(&mut tx, 1).await.expect("delete user");
+        tx.commit().await.expect("commit transaction");
+        let rows: Vec<(String, Option<i64>)> =
+            sqlx::query_as("SELECT visibility, created_by FROM contents ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .expect("read contents");
+        assert_eq!(rows, vec![("hidden".into(), None), ("public".into(), None)]);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("read users");
+        assert_eq!(count, 0);
+    }
 }

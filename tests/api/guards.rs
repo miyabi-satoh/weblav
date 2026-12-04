@@ -6,6 +6,7 @@ use super::*;
 /// 匿名でも公開範囲によって開ける閲覧の口 (`Viewer` を取るもの) は入れない。
 const LOGIN_REQUIRED_APIS: &[(&str, &str)] = &[
     ("GET", "/api/v1/auth/me"),
+    ("DELETE", "/api/v1/auth/account"),
     ("POST", "/api/v1/auth/confirm-password"),
     ("PUT", "/api/v1/auth/password"),
     ("PUT", "/api/v1/auth/username"),

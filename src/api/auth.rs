@@ -53,6 +53,8 @@ pub struct MeResponse {
     /// リカバリコードを作った時刻。コードが無いときは `None`。
     /// アカウントのページで、控えの作成日時と見比べられるよう出す。
     pub recovery_code_created_at: Option<String>,
+    /// この利用者が唯一の管理者か。
+    pub only_admin: bool,
 }
 
 /// 利用者と、その人に作ったリカバリコード。初回セットアップとリカバリコードでの
@@ -191,6 +193,13 @@ async fn logout(
 )]
 async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResponse>, AppError> {
     let hidden_content_count = super::contents::hidden_content_count(&state.pool, &user).await?;
+    let admin_count = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) as "count!: i64" FROM users WHERE role = ?"#,
+        Role::Admin
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    let only_admin = user.role == Role::Admin && admin_count == 1;
     let recovery_code_created_at = sqlx::query_scalar!(
         "SELECT recovery_code_created_at FROM users WHERE id = ?",
         user.id
@@ -202,7 +211,45 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         user: user.into(),
         hidden_content_count,
         recovery_code_created_at,
+        only_admin,
     }))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/auth/account",
+    responses(
+        (status = 204, description = "アカウントを削除した"),
+        (status = 401, description = "未ログイン", body = crate::error::ErrorResponse),
+        (status = 403, description = "パスワードの確かめ直しが要る", body = crate::error::ErrorResponse),
+    )
+)]
+async fn delete_account(
+    user: AuthUser,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    user.require_confirmation().await?;
+    let _users_guard = state.users_write_lock.lock().await;
+    let _contents_guard = state.contents_write_lock.lock().await;
+    let mut tx = crate::db::begin_write(&state.pool).await?;
+    super::users::delete_user_data(&mut tx, user.id).await?;
+    tx.commit().await?;
+    record_or_warn(
+        &state.pool,
+        &OpRecord::new(Op::DeleteUser, &user).target(user.id, &user.username),
+    )
+    .await;
+    // アカウントはもう消えている。セッションを消せなくても、次の要求で利用者が見つからず 401 になるので、
+    // 失敗を返して「消えていない」と思わせない。
+    match user.user_session() {
+        Ok(session) => {
+            if let Err(error) = session.session.flush().await {
+                tracing::warn!(%error, "failed to end the session of a deleted account");
+            }
+        }
+        Err(error) => tracing::warn!(?error, "no session for a deleted account"),
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -488,6 +535,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(confirm_password))
         .routes(routes!(change_password))
         .routes(routes!(change_username))
+        .routes(routes!(delete_account))
         .routes(routes!(create_recovery_code))
         .routes(routes!(recover))
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
@@ -7,6 +9,8 @@
 	import { formatDate } from '#lib/format.ts';
 	import { SectionSaveState } from '#lib/section-save.svelte.ts';
 	import { masonry } from '#lib/masonry.ts';
+	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
+	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import {
 		adminPageClass,
 		adminPageHeaderClass,
@@ -21,6 +25,8 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
+	import DeleteSection from '#lib/components/delete-section.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import PasswordInput from '#lib/components/password-input.svelte';
@@ -97,6 +103,28 @@
 	function handleRecoveryCodeClick() {
 		if (me.hasRecoveryCode) replaceConfirmOpen = true;
 		else createRecoveryCode();
+	}
+
+	let deleteOpen = $state(false);
+	let deleting = $state(false);
+	async function handleDelete() {
+		if (deleting) return;
+		deleting = true;
+		try {
+			await errorDialog.attempt(
+				() => client.DELETE('/api/v1/auth/account'),
+				async () => {
+					// ログアウトと同じく、再生を止めてトップへ移り、ログインしていない形で取り直す
+					// (→ routes/+layout.svelte の `logout`)。保存していない入力は、消したアカウントのものなので聞かない。
+					nowPlaying.stop();
+					await gotoWithoutLeaveConfirm(resolve('/'));
+					await refreshAll();
+				}
+			);
+		} finally {
+			deleteOpen = false;
+			deleting = false;
+		}
 	}
 </script>
 
@@ -209,7 +237,24 @@
 			</div>
 		</section>
 	</div>
+	<DeleteSection
+		notes={[
+			m.common_delete_section_irreversible(),
+			m.account_delete_section_note(),
+			...(me.onlyAdmin ? [m.account_delete_only_admin_note()] : [])
+		]}
+		onclick={() => (deleteOpen = true)}
+	/>
 </div>
+
+<ConfirmDialog
+	bind:open={deleteOpen}
+	title={m.account_delete_confirm_title()}
+	busy={deleting}
+	onconfirm={handleDelete}
+>
+	{m.account_delete_confirm_description()}
+</ConfirmDialog>
 
 <AlertDialog.Root bind:open={replaceConfirmOpen}>
 	<AlertDialog.Content>

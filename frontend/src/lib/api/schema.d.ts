@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/confirm-password": {
         parameters: {
             query?: never;
@@ -2720,6 +2736,8 @@ export interface components {
              * @description 非表示のコンテンツの一覧 (`GET /contents/hidden`) に並ぶ件数。ユーザーメニューに出す。
              */
             hiddenContentCount: number;
+            /** @description この利用者が唯一の管理者か。 */
+            onlyAdmin: boolean;
             /**
              * @description リカバリコードを作った時刻。コードが無いときは `None`。
              *     アカウントのページで、控えの作成日時と見比べられるよう出す。
@@ -5027,6 +5045,42 @@ export interface operations {
             };
             /** @description ユーザー名が空、またはほかのユーザーが使っている */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description アカウントを削除した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 未ログイン */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description パスワードの確かめ直しが要る */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -17,7 +17,7 @@ After you add the user, their edit page opens. To make them an administrator, ch
 - **Standard user**: Can register content. They can change or delete only content they registered. They cannot change content registered by other people. They cannot open the admin pages.
 - **Admin**: Can change or delete all content. They can also manage users, shares, and site settings.
 
-Change your own username and password in “Account”, like everyone else (→ [Log in and display](03-account.md)). In the “Users” list, your own row is marked “(you)” and does not open. To make yourself a standard user or to delete yourself, ask another administrator.
+Change your own username and password, or delete your own account, in “Account”, like everyone else (→ [Log in and display](03-account.md)). In the “Users” list, your own row is marked “(you)” and does not open. To make yourself a standard user, ask another administrator.
 
 What standard users can do in a share (view, add, move, delete) is set for each share. To give a person different permissions, in “Shares” in the admin pages, select the share row to open its edit page, then add that person under “Per-user exceptions” and choose their permission in the “Permissions” section (→ [Add shares](04-shares.md)). Administrators can do everything in every share.
 

@@ -25,7 +25,9 @@ In iPhone Settings > Camera > Formats, choose “Most Compatible” so photos yo
 ## PDF, Word, and Excel files do not have thumbnails
 
 Thumbnails of videos and documents are made by the computer running WebLAV. Files it cannot make a thumbnail for appear with an icon.
+<!-- os: windows -->
 On Windows, PDF files get thumbnails only when a PDF app that makes thumbnails (such as Adobe Acrobat Reader) is installed, and Word and Excel files only when they were saved with a thumbnail. In Word and Excel, check “Save Thumbnail” in the Save As dialog to include one.
+<!-- /os -->
 
 ## Can I register or manage from a phone?
 

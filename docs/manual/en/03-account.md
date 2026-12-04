@@ -45,6 +45,12 @@ With a recovery code, you can reset your password yourself if you forget it. The
 If you lose it or someone else may have seen it, regenerate it. The previous code stops working.
 Administrators without a recovery code see “Create recovery code” at the top of the admin pages. You can create it from there too.
 
+### Delete your account
+
+On the account page, select “Delete...”, then select “Delete” in the confirmation dialog. This cannot be undone. Your content is kept, and “Creator only” content becomes “Hidden”.
+
+If the last administrator deletes their account, there will be no administrator. Create one again on the computer running WebLAV, from “Setup” in the menu of the WebLAV icon.
+
 ## Forgot your password
 
 1. On the login screen, select “Forgot your password?”.

@@ -2344,6 +2344,17 @@
 			]
 		},
 		{
+			"name": "objc2-exception-helper",
+			"versions": [
+				"0.1.1"
+			],
+			"license": "Zlib OR Apache-2.0 OR MIT",
+			"repository": "https://github.com/madsmtm/objc2",
+			"texts": [
+				2
+			]
+		},
+		{
 			"name": "objc2-foundation",
 			"versions": [
 				"0.3.2"
@@ -2389,6 +2400,17 @@
 		},
 		{
 			"name": "objc2-uniform-type-identifiers",
+			"versions": [
+				"0.3.2"
+			],
+			"license": "Zlib OR Apache-2.0 OR MIT",
+			"repository": "https://github.com/madsmtm/objc2",
+			"texts": [
+				2
+			]
+		},
+		{
+			"name": "objc2-web-kit",
 			"versions": [
 				"0.3.2"
 			],
@@ -3847,6 +3869,17 @@
 			"repository": "https://github.com/unicode-org/icu4x",
 			"texts": [
 				43
+			]
+		},
+		{
+			"name": "wry",
+			"versions": [
+				"0.58.2"
+			],
+			"license": "Apache-2.0 OR MIT",
+			"repository": "https://github.com/tauri-apps/wry",
+			"texts": [
+				4
 			]
 		},
 		{
