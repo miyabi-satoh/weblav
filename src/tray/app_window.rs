@@ -115,6 +115,7 @@ impl AppWindow {
             && matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed)
         {
             *slot = None;
+            set_menu_bar_only();
         }
     }
 }
@@ -182,15 +183,23 @@ fn save_as(owner: Option<&Window>, destination: &mut std::path::PathBuf) -> bool
     }
 }
 
-/// 前面に出す。メニューバーだけのアプリ (`LSUIElement`) は、そのままでは窓が後ろに隠れる (→ `crate::folder_picker` と同じ)。
+/// 前面に出す。ウィンドウを開いている間は Dock と ⌘Tab に出す (`Regular`)。閉じたら `set_menu_bar_only` で戻す。
+/// ADR: メニューバーだけのアプリのままだと、ウィンドウが後ろに回ったときに戻る手段がメニューバーのアイコンしかない。
+/// メニューバーだけでは、窓が後ろに隠れもする (→ `crate::folder_picker` と同じ)。
 fn activate() {
     if let Some(mtm) = MainThreadMarker::new() {
         let app = NSApplication::sharedApplication(mtm);
-        if app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
-            let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        }
+        let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
+    }
+}
+
+/// メニューバーだけのアプリに戻す (Dock と ⌘Tab から消える)。ウィンドウが無いときの形。
+pub fn set_menu_bar_only() {
+    if let Some(mtm) = MainThreadMarker::new() {
+        let _ = NSApplication::sharedApplication(mtm)
+            .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     }
 }
 
