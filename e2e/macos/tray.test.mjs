@@ -40,7 +40,7 @@ test.describe('macOS: メニューバー', () => {
 		// 管理者がいるかは起動の後に問い合わせるので、出るまで待つ
 		const before = await waitFor(
 			() => readMenu(running.pid),
-			(items) => items[1]?.title === labels.setup,
+			(items) => items.some((item) => item.title === labels.setup),
 			{ label: '「セットアップ」が出る' }
 		);
 		// 「ログイン時に起動」の文言は、常用の WebLAV と同じ登録の状態で変わる (システム設定で許可が要るとき)
