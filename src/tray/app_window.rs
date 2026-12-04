@@ -11,7 +11,7 @@ use tao::window::{Window, WindowBuilder, WindowId};
 use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
 use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use url::Url;
-use wry::{NewWindowResponse, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewExtMacOS};
 
 use super::TrayLocale;
 
@@ -82,7 +82,7 @@ impl AppWindow {
         let saving = Rc::downgrade(&window);
         let own_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
-        // ほかのサイト・新しいウィンドウ・ダウンロードは既定のブラウザーに渡す。
+        // ほかのサイトと新しいウィンドウは既定のブラウザーに渡し、ダウンロードは保存の窓で保存先を選ばせる。
         let webview = WebViewBuilder::new()
             .with_url(url)
             .with_navigation_handler(move |url| {
@@ -106,6 +106,16 @@ impl AppWindow {
                 }
             })
             .build(window.as_ref())?;
+        // FIX: セーフブラウジングの確認を切る。サンドボックスの中では確認を待ったまま、サーバーのファイルの
+        // ダウンロードが始まらないため (→ docs/architecture.md「macOS のアプリウィンドウ」)。
+        // SAFETY: メインスレッドで、作ったばかりの WebView の設定を変える。
+        unsafe {
+            webview
+                .webview()
+                .configuration()
+                .preferences()
+                .setFraudulentWebsiteWarningEnabled(false);
+        }
         Ok(Self { webview, window })
     }
 

@@ -161,6 +161,14 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSStatusItem",
     "NSView",
 ] }
+# アプリのウィンドウの WebView の設定 (→ src/tray/app_window.rs)。wry が引いている版。
+objc2-web-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2-app-kit",
+    "WKPreferences",
+    "WKWebView",
+    "WKWebViewConfiguration",
+] }
 # トレイの表示言語 (→ src/tray/mod.rs の tray_locale)。
 # 共有の security-scoped bookmark (→ src/folder_access.rs)。
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
