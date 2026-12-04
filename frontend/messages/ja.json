@@ -770,6 +770,10 @@
 	"common_none": "なし",
 	"pattern_field_apply_button": "このパターンにする",
 	"contents_delete_section_files_note": "コンピューターの中のフォルダーやファイルは消えません。",
+	"account_delete_section_note": "自分が作成したコンテンツは残ります。「作成者のみ」のものは「非表示」になります。",
+	"account_delete_only_admin_note": "管理者がいなくなります。WebLAV を動かしている PC で、WebLAV のアイコンのメニューの「セットアップ」から、管理者を作り直せます。",
+	"account_delete_confirm_title": "アカウントを削除しますか？",
+	"account_delete_confirm_description": "アカウントを削除します。この操作は元に戻せません。",
 	"admin_users_delete_section_note": "このユーザーが作成したコンテンツは残ります。「作成者のみ」のものは「非表示」になります。",
 	"admin_roots_delete_section_note": "コンピューターの中のフォルダーは消えません。この中のコンテンツは、同じフォルダーを共有に追加し直すまで表示できなくなります。"
 }

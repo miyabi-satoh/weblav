@@ -18,6 +18,21 @@ async fn replace_password_hash(pool: &SqlitePool, username: &str, password: &str
         .expect("パスワードを書き換えられるはず");
 }
 
+#[sqlx::test]
+async fn deleting_account_requires_confirmation(pool: SqlitePool) {
+    insert_user(&pool, "alice", "old-password").await;
+    let app = test_app(pool.clone()).await;
+    let cookie = login(app.clone(), "alice", "old-password").await;
+    replace_password_hash(&pool, "alice", "new-password").await;
+    let (status, body) = send_empty(app, "DELETE", "/api/v1/auth/account", &cookie).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::FORBIDDEN,
+        "password_confirmation_required",
+    );
+}
+
 /// 管理者に再設定されたら、古いパスワードで入ったセッションは、自分のアカウントの操作を通せない
 /// (セッションごと切れる。→ `users::users_reset_password_logs_the_user_out_on_every_device`)。
 /// 再設定でリカバリコードを消しても、古いパスワードを知った人に作り直されないため。

@@ -3,6 +3,48 @@
 use super::*;
 
 #[sqlx::test]
+async fn deleting_own_account_signs_out_every_session(pool: SqlitePool) {
+    insert_user(&pool, "alice", "alice-password").await;
+    let app = test_app(pool).await;
+    let here = login(app.clone(), "alice", "alice-password").await;
+    let elsewhere = login(app.clone(), "alice", "alice-password").await;
+    let (status, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &here).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&body).expect("JSON")["onlyAdmin"],
+        false
+    );
+    let (status, body) = send_empty(app.clone(), "DELETE", "/api/v1/auth/account", &here).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    for cookie in [&here, &elsewhere] {
+        let (status, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", cookie).await;
+        assert_error(status, &body, StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+}
+
+#[sqlx::test]
+async fn deleting_last_admin_allows_setup_with_other_users_remaining(pool: SqlitePool) {
+    insert_admin(&pool, "admin", "admin-password").await;
+    insert_user(&pool, "alice", "alice-password").await;
+    let app = test_app(pool).await;
+    let cookie = login(app.clone(), "admin", "admin-password").await;
+    let (status, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &cookie).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&body).expect("JSON")["onlyAdmin"],
+        true
+    );
+    let (status, body) = send_empty(app.clone(), "DELETE", "/api/v1/auth/account", &cookie).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, body) = send(
+        app,
+        from_loopback(build_request("GET", SETUP_STATUS_URI, None, None)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[sqlx::test]
 async fn login_with_wrong_password_is_invalid_credentials(pool: SqlitePool) {
     insert_user(&pool, "alice", "correct-password").await;
     let app = test_app(pool).await;
