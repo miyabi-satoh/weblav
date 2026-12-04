@@ -25,6 +25,8 @@ enum UserEvent {
     Menu(MenuEvent),
     // セットアップが要るか (管理者がまだいないか)。
     Setup(bool),
+    #[cfg(target_os = "macos")]
+    OpenSetup(String),
     // サーバーが自分で落ちた。
     ServerExited,
     // 「ログイン時に起動」の読み直しの結果。読めなければ `None`。
@@ -75,6 +77,9 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             // 入れた直後に起動しても窓は出ず、Windows 11 は新しいアイコンを「^」の中に隠すので、
             // 何も起きないように見える。起動したときに管理者がまだいなければ、セットアップの画面を開く。
             if open_setup_now && required {
+                #[cfg(target_os = "macos")]
+                let _ = proxy.send_event(UserEvent::OpenSetup(setup::url(poll_addr, POLL_TIMEOUT)));
+                #[cfg(not(target_os = "macos"))]
                 let _ = open::that_detached(setup::url(poll_addr, POLL_TIMEOUT));
             }
             open_setup_now = false;
@@ -102,6 +107,8 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut items = LabeledItems {
         setup: MenuItem::new("", true, None),
+        #[cfg(target_os = "macos")]
+        app_open: MenuItem::new("", true, None),
         open: MenuItem::new("", true, None),
         manual: MenuItem::new("", true, None),
         quit: MenuItem::new("", true, None),
@@ -151,6 +158,13 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     // 「セットアップ」を差し込む・取り除くために持っておく。
     let mut menu: Option<Menu> = None;
 
+    #[cfg(target_os = "macos")]
+    let mut app_window = None;
+    #[cfg(target_os = "macos")]
+    let mut _app_menu = None;
+    #[cfg(target_os = "macos")]
+    let setup_proxy = event_loop.create_proxy();
+
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
 
@@ -163,6 +177,11 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 if let Some(item) = &port_moved_item {
                     append(item);
                     append(&PredefinedMenuItem::separator());
+                }
+                #[cfg(target_os = "macos")]
+                {
+                    _app_menu = Some(super::app_window::install_menu(locale.get()));
+                    append(&items.app_open);
                 }
                 // 問い合わせが Init より先に返っていることもある。
                 if setup_shown {
@@ -211,11 +230,30 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     if required {
                         // 「セットアップ」は、ポートの知らせとその区切りの後ろ。
                         let position = if port_moved_item.is_some() { 2 } else { 0 };
+                        #[cfg(target_os = "macos")]
+                        let position = position + 1;
                         let _ = menu.insert(&items.setup, position);
                     } else {
                         let _ = menu.remove(&items.setup);
                     }
                 }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::OpenSetup(url)) => {
+                super::app_window::AppWindow::open(
+                    &mut app_window,
+                    _target,
+                    &browser_origin(poll_addr),
+                    Some(&url),
+                );
+            }
+            #[cfg(target_os = "macos")]
+            Event::WindowEvent {
+                window_id,
+                ref event,
+                ..
+            } => {
+                super::app_window::AppWindow::handle_event(&mut app_window, window_id, event);
             }
             // Windows のサインアウト・シャットダウンのとき。
             // tao はこのイベントを送った直後にプロセスを終えるので、ここでサーバーを止めきる。
@@ -245,6 +283,10 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         language = chosen;
                         locale.set(resolve_locale(chosen));
                         items.show(locale.get());
+                        #[cfg(target_os = "macos")]
+                        {
+                            _app_menu = Some(super::app_window::install_menu(locale.get()));
+                        }
                         #[cfg(target_os = "linux")]
                         if let Some(menu) = &menu
                             && let Some(replaced) = replace_submenu(
@@ -279,7 +321,13 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 } else if event.id == items.setup.id() {
                     // トークンの発行はサーバーへの問い合わせなので、イベントループ
                     // (メインスレッド) を止めないよう別スレッドで行う。
+                    #[cfg(target_os = "macos")]
+                    let proxy = setup_proxy.clone();
                     std::thread::spawn(move || {
+                        #[cfg(target_os = "macos")]
+                        let _ = proxy
+                            .send_event(UserEvent::OpenSetup(setup::url(poll_addr, POLL_TIMEOUT)));
+                        #[cfg(not(target_os = "macos"))]
                         let _ = open::that_detached(setup::url(poll_addr, POLL_TIMEOUT));
                     });
                 } else if let Some(item) = login_item.as_ref().filter(|item| event.id == item.id())
@@ -300,6 +348,14 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         // 失敗したときや許可が要るときも、読み直した実際の状態にチェックを合わせる。
                         spawn_login_task(login_proxy.clone(), change);
                     }
+                } else if cfg!(target_os = "macos") && is_app_open(&items, &event) {
+                    #[cfg(target_os = "macos")]
+                    super::app_window::AppWindow::open(
+                        &mut app_window,
+                        _target,
+                        &browser_origin(poll_addr),
+                        None,
+                    );
                 } else if event.id == items.open.id() {
                     // `that_detached` も、ランチャーが終わるのを最大 250ms 待つ (open 5.4.5)。
                     // tao のイベントループ (メインスレッド) を止めないよう、別スレッドで開く。
@@ -320,6 +376,8 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
 
 /// 表示言語で文言が変わる項目。選び直したときに、まとめて書き換える。
 struct LabeledItems {
+    #[cfg(target_os = "macos")]
+    app_open: MenuItem,
     setup: MenuItem,
     open: MenuItem,
     manual: MenuItem,
@@ -330,6 +388,8 @@ struct LabeledItems {
 
 impl LabeledItems {
     fn show(&self, locale: TrayLocale) {
+        #[cfg(target_os = "macos")]
+        self.app_open.set_text(locale.app_open_label());
         self.setup.set_text(locale.setup_label());
         self.open.set_text(locale.open_label());
         self.manual.set_text(locale.manual_label());
@@ -338,6 +398,15 @@ impl LabeledItems {
         self.system_language
             .set_text(locale.system_language_label());
     }
+}
+
+#[cfg(target_os = "macos")]
+fn is_app_open(items: &LabeledItems, event: &MenuEvent) -> bool {
+    event.id == items.app_open.id()
+}
+#[cfg(not(target_os = "macos"))]
+fn is_app_open(_items: &LabeledItems, _event: &MenuEvent) -> bool {
+    false
 }
 
 /// `old` のサブメニューを、文言を `text` にした同じ中身のものに差し替える。差し替えられなければ None (古いまま残る)。

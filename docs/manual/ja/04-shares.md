@@ -19,7 +19,7 @@
 1. WebLAV を動かしているコンピューターで、通知領域の WebLAV アイコンから「ブラウザーで開く」を選ぶ。開くのは `http://localhost:8370` です
 <!-- /os -->
 <!-- os: macos -->
-1. WebLAV を動かしているコンピューターで、メニューバーの WebLAV アイコンから「ブラウザーで開く」を選ぶ。開くのは `http://localhost:8370` です
+1. WebLAV を動かしているコンピューターで、メニューバーの WebLAV アイコンから「WebLAV を開く」を選ぶ。開くのは `http://localhost:8370` です
 <!-- /os -->
 <!-- os: linux -->
 1. WebLAV を動かしているコンピューターで、画面右上の WebLAV アイコンから「ブラウザーで開く」を選ぶ。開くのは `http://localhost:8370` です

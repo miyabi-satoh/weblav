@@ -41,7 +41,7 @@ Only content registered in the admin pages appears for viewers.
 1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the system tray.
 <!-- /os -->
 <!-- os: macos -->
-1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the menu bar.
+1. On the setup screen that opens in the WebLAV window when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the menu bar.
 <!-- /os -->
 <!-- os: linux -->
 1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the top right of the screen.
@@ -53,7 +53,12 @@ Only content registered in the admin pages appears for viewers.
 
    ![The setup screen](images/quickstart-setup.webp)
 
+<!-- os: windows linux -->
 3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you open it from “Open in browser” in the WebLAV icon menu on the computer running WebLAV (→ [Add shares](04-shares.md)).
+<!-- /os -->
+<!-- os: macos -->
+3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you choose “Open WebLAV” or “Open in browser” from the menu bar on the computer running WebLAV (→ [Add shares](04-shares.md)).
+<!-- /os -->
 
    ![The Shares page](images/quickstart-roots.webp)
 

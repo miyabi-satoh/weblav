@@ -36,7 +36,7 @@ To start automatically, turn on “Start at login” from the WebLAV icon at the
 1. If there is no administrator yet, the setup screen opens in your browser when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the system tray.
 <!-- /os -->
 <!-- os: macos -->
-1. If there is no administrator yet, the setup screen opens in your browser when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the menu bar.
+1. If there is no administrator yet, the setup screen opens in the WebLAV window when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the menu bar.
 <!-- /os -->
 <!-- os: linux -->
 1. If there is no administrator yet, the setup screen opens in your browser when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the top right of the screen.
@@ -46,7 +46,7 @@ To start automatically, turn on “Start at login” from the WebLAV icon at the
    ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
 <!-- /os -->
 
-2. In the browser that opens, choose a username and password, then select “Create administrator”.
+2. On the screen that opens, choose a username and password, then select “Create administrator”.
 
    ![The setup screen](images/quickstart-setup.webp)
 
@@ -57,6 +57,10 @@ It is shown only this once, so keep it where others can't see it.
 The admin pages open after you select “I've kept it”.
 
 If “This link cannot be used” appears, choose “Setup” again.
+
+<!-- os: macos -->
+To reopen the window, choose “Open WebLAV” from the WebLAV icon in the menu bar. You can also choose “Open in browser” to use a browser.
+<!-- /os -->
 
 ## 3. Open the admin pages
 

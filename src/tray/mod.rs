@@ -1,5 +1,7 @@
 //! タスクトレイ。サーバーを同じプロセスで動かす (→ docs/distribution.md「常駐 (Windows)」)。
 
+#[cfg(target_os = "macos")]
+mod app_window;
 mod embedded;
 mod http;
 mod login_item;
@@ -48,6 +50,14 @@ enum TrayLocale {
 }
 
 impl TrayLocale {
+    #[cfg(target_os = "macos")]
+    fn app_open_label(self) -> &'static str {
+        match self {
+            TrayLocale::Ja => "WebLAV を開く",
+            TrayLocale::En => "Open WebLAV",
+        }
+    }
+
     fn open_label(self) -> &'static str {
         match self {
             TrayLocale::Ja => "ブラウザーで開く",
