@@ -2,10 +2,28 @@
 
 ## Start and quit
 
-- Start: Open WebLAV from the Start menu (or the Applications folder on macOS).
-- Quit: Choose “Quit” from the WebLAV icon in the system tray (menu bar on macOS, top right of the screen on Ubuntu).
+<!-- os: windows -->
+- Start: Open WebLAV from the Start menu.
+<!-- /os -->
+<!-- os: macos -->
+- Start: Open WebLAV from the Applications folder.
+<!-- /os -->
+<!-- os: linux -->
+- Start: Open WebLAV from the applications list.
+<!-- /os -->
+<!-- os: windows -->
+- Quit: Choose “Quit” from the WebLAV icon in the system tray.
+<!-- /os -->
+<!-- os: macos -->
+- Quit: Choose “Quit” from the WebLAV icon in the menu bar.
+<!-- /os -->
+<!-- os: linux -->
+- Quit: Choose “Quit” from the WebLAV icon in the top right of the screen.
+<!-- /os -->
 
+<!-- os: windows -->
   ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
+<!-- /os -->
 
 - Menu language: Choose it under “Language” in the WebLAV icon menu. “System” follows the OS display language. The language of the browser screens is chosen separately with the globe icon at the top right of the screen.
 
@@ -56,9 +74,15 @@ Files inside shares are not included.
 
 ## Update
 
+<!-- os: windows -->
 - **Windows**: Microsoft Store updates WebLAV automatically.
+<!-- /os -->
+<!-- os: macos -->
 - **macOS**: The App Store updates WebLAV automatically.
+<!-- /os -->
+<!-- os: linux -->
 - **Ubuntu**: Updates arrive with your other apps in Software Updater.
+<!-- /os -->
 
 Settings and data are kept.
 
@@ -68,19 +92,37 @@ The version appears under “About WebLAV” at the bottom of the “Site settin
 
 ## Uninstall
 
+<!-- os: windows -->
 - **Windows**: Uninstall WebLAV from Settings > Apps.
+<!-- /os -->
+<!-- os: macos -->
 - **macOS**: Turn off “Start at login” (on macOS 12 or earlier, remove WebLAV from Login Items), quit WebLAV, then move `WebLAV.app` to the Trash.
+<!-- /os -->
 
 Files inside shares are not deleted.
 
+<!-- os: windows -->
 **On Windows, settings and data are also deleted, including users and registered content.** If you will reinstall and continue using WebLAV, first make a backup as described in “Back up and restore” above.
+<!-- /os -->
 
 ## Where settings and data are stored
 
+<!-- os: windows -->
 | OS | Settings | Data |
 |---|---|---|
 | Windows | `%LOCALAPPDATA%\Packages\amiiby.WebLAV_tv82n7df3ay6j\LocalCache\Roaming\amiiby\weblav\config` | `%LOCALAPPDATA%\Packages\amiiby.WebLAV_tv82n7df3ay6j\LocalCache\Local\amiiby\weblav\data` |
+<!-- /os -->
+
+<!-- os: macos -->
+| OS | Settings | Data |
+|---|---|---|
 | macOS | `~/Library/Containers/com.amiiby.weblav/Data/Library/Application Support/com.amiiby.weblav` | Same as settings |
+<!-- /os -->
+
+<!-- os: linux -->
+| OS | Settings | Data |
+|---|---|---|
 | Ubuntu | `~/.config/weblav` | `~/.local/share/weblav` |
+<!-- /os -->
 
 Set the `WEBLAV_HOME` environment variable to store everything together in that location.

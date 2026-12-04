@@ -2,10 +2,28 @@
 
 ## 起動する・終了する
 
-- 起動: スタートメニュー (macOS は「アプリケーション」フォルダー) から WebLAV を開く
-- 終了: 通知領域 (macOS はメニューバー、Ubuntu は画面右上) の WebLAV アイコンから「終了する」を選ぶ
+<!-- os: windows -->
+- 起動: スタートメニューから WebLAV を開く
+<!-- /os -->
+<!-- os: macos -->
+- 起動: 「アプリケーション」フォルダーから WebLAV を開く
+<!-- /os -->
+<!-- os: linux -->
+- 起動: アプリケーションの一覧から WebLAV を開く
+<!-- /os -->
+<!-- os: windows -->
+- 終了: 通知領域の WebLAV アイコンから「終了する」を選ぶ
+<!-- /os -->
+<!-- os: macos -->
+- 終了: メニューバーの WebLAV アイコンから「終了する」を選ぶ
+<!-- /os -->
+<!-- os: linux -->
+- 終了: 画面右上の WebLAV アイコンから「終了する」を選ぶ
+<!-- /os -->
 
+<!-- os: windows -->
   ![通知領域の WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
+<!-- /os -->
 
 - メニューの言語: WebLAV アイコンの「表示言語 (Language)」で選ぶ。「システム」は OS の表示言語に合わせる。ブラウザーの画面の言語は、画面右上の地球儀のアイコンで別に選ぶ
 
@@ -57,9 +75,15 @@
 
 ## アップデートする
 
+<!-- os: windows -->
 - **Windows**: Microsoft Store が自動でアップデートする
+<!-- /os -->
+<!-- os: macos -->
 - **macOS**: App Store が自動でアップデートする
+<!-- /os -->
+<!-- os: linux -->
 - **Ubuntu**: ほかのアプリと一緒に「ソフトウェアの更新」で届く
+<!-- /os -->
 
 設定とデータは引き継がれます。
 
@@ -69,19 +93,37 @@
 
 ## アンインストールする
 
+<!-- os: windows -->
 - **Windows**: 「設定」→「アプリ」から WebLAV をアンインストールする
+<!-- /os -->
+<!-- os: macos -->
 - **macOS**: 「ログイン時に起動」をオフにして (macOS 12 以前は「ログイン項目」から外して) 終了し、`WebLAV.app` をゴミ箱に入れる
+<!-- /os -->
 
 共有の中のファイルは消えません。
 
+<!-- os: windows -->
 **Windows では、設定とデータ (ユーザー・登録したコンテンツ) も消えます。** 入れ直して使い続けるなら、先に上の「バックアップを取る・戻す」でバックアップを取っておきます。
+<!-- /os -->
 
 ## 設定とデータの置き場所
 
+<!-- os: windows -->
 | OS | 設定 | データ |
 |---|---|---|
 | Windows | `%LOCALAPPDATA%\Packages\amiiby.WebLAV_tv82n7df3ay6j\LocalCache\Roaming\amiiby\weblav\config` | `%LOCALAPPDATA%\Packages\amiiby.WebLAV_tv82n7df3ay6j\LocalCache\Local\amiiby\weblav\data` |
+<!-- /os -->
+
+<!-- os: macos -->
+| OS | 設定 | データ |
+|---|---|---|
 | macOS | `~/Library/Containers/com.amiiby.weblav/Data/Library/Application Support/com.amiiby.weblav` | 設定と同じ |
+<!-- /os -->
+
+<!-- os: linux -->
+| OS | 設定 | データ |
+|---|---|---|
 | Ubuntu | `~/.config/weblav` | `~/.local/share/weblav` |
+<!-- /os -->
 
 環境変数 `WEBLAV_HOME` を指定すると、その場所にまとめて置かれます。

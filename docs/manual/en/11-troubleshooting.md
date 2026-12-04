@@ -11,9 +11,15 @@ Check these in order.
 
 3. If the name address (such as `http://my-pc.local:8370`) does not open, select the address on the Share this page screen and switch to the numeric address (such as `http://192.168.1.13:8370`). The QR code changes to that address too.
 4. Check the server computer settings.
+<!-- os: windows -->
    - **Windows**: In Settings > Network & internet > the network you use, set “Network profile type” to “Private network”.
+<!-- /os -->
+<!-- os: macos -->
    - **macOS**: In System Settings > Network > Firewall > Options, set WebLAV to “Allow incoming connections”.
+<!-- /os -->
+<!-- os: linux -->
    - **Ubuntu**: If you have turned on the firewall (ufw), enter `sudo ufw allow 8370/tcp` in Terminal (if the number after `:` in that address is not 8370, use that number).
+<!-- /os -->
 5. Check the device settings, if it opens in Safari but not Chrome or another browser.
    - **iPhone and iPad**: In Settings > Privacy & Security > Local Network, turn on the browser.
    - **Mac**: In System Settings > Privacy & Security > Local Network, turn on the browser.
@@ -36,15 +42,26 @@ If it changes often, change the port.
    ![The Port section in Site settings](images/settings-port.webp)
 
 3. Restart WebLAV.
+<!-- os: windows macos -->
+4. On other devices, open the new address from the shared QR code.
+<!-- /os -->
+<!-- os: linux -->
 4. On other devices, open the new address from the shared QR code (on Ubuntu with ufw, also allow the new number, for example with `sudo ufw allow 8390/tcp`).
+<!-- /os -->
 
 ## It stops opening after a while
 
 Set your computer so that it does not sleep.
 
+<!-- os: windows -->
 - **Windows**: Settings > System > Power
+<!-- /os -->
+<!-- os: macos -->
 - **macOS**: System Settings > Energy (or Battery on a laptop)
+<!-- /os -->
+<!-- os: linux -->
 - **Ubuntu**: In Settings > Power, turn off Automatic Suspend
+<!-- /os -->
 
 ## “Can't reach the NAS or disk this folder is on” appears
 

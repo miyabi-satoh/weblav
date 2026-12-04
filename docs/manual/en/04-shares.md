@@ -15,9 +15,19 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 
 ## Open it
 
-1. On the computer running WebLAV, choose “Open in browser” from the WebLAV icon in the system tray (menu bar on macOS, top right of the screen on Ubuntu). This opens `http://localhost:8370`.
+<!-- os: windows -->
+1. On the computer running WebLAV, choose “Open in browser” from the WebLAV icon in the system tray. This opens `http://localhost:8370`.
+<!-- /os -->
+<!-- os: macos -->
+1. On the computer running WebLAV, choose “Open in browser” from the WebLAV icon in the menu bar. This opens `http://localhost:8370`.
+<!-- /os -->
+<!-- os: linux -->
+1. On the computer running WebLAV, choose “Open in browser” from the WebLAV icon in the top right of the screen. This opens `http://localhost:8370`.
+<!-- /os -->
 
+<!-- os: windows -->
    ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
+<!-- /os -->
 
 2. Log in as an administrator, select your username at the top right, then choose “Admin”.
 
@@ -33,13 +43,21 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 
    ![The Add share button](images/roots-page.webp)
 
-2. In the folder selection window that opens, choose the folder you want to make a share (select “Select Folder” on Windows, “Open” on macOS, or “Select” on Ubuntu).
+<!-- os: windows -->
+2. In the folder selection window that opens, choose the folder you want to make a share (select “Select Folder”).
+<!-- /os -->
+<!-- os: macos -->
+2. In the folder selection window that opens, choose the folder you want to make a share (select “Open”).
+<!-- /os -->
+<!-- os: linux -->
+2. In the folder selection window that opens, choose the folder you want to make a share (select “Select”).
+<!-- /os -->
 
 It is added immediately, and the edit page of that share opens. Its name is the folder name. You can go on to set its name and permissions.
 
 Selecting a row in the list opens the edit page of that share at any time.
 
-Do not add a broad location such as `C:\` or your entire user folder. All files inside it could be registered, and depending on permissions, other people could move or delete them.
+Do not add a broad location such as your entire user folder. All files inside it could be registered, and depending on permissions, other people could move or delete them.
 
 ## Set permissions
 
@@ -82,7 +100,15 @@ To hide items in every share (names that start with a dot, folders a NAS creates
 
 You can also add a shared folder on a NAS or a folder on an external disk, as long as the computer running WebLAV can open it.
 
-1. On the computer running WebLAV, connect to the NAS shared folder first. If you are asked for a password, save it (check “Remember my credentials” on Windows, or “Remember this password in my keychain” on macOS).
+<!-- os: windows -->
+1. On the computer running WebLAV, connect to the NAS shared folder first. If you are asked for a password, save it (check “Remember my credentials”).
+<!-- /os -->
+<!-- os: macos -->
+1. On the computer running WebLAV, connect to the NAS shared folder first. If you are asked for a password, save it (check “Remember this password in my keychain”).
+<!-- /os -->
+<!-- os: linux -->
+1. On the computer running WebLAV, connect to the NAS shared folder first. If you are asked for a password, save it.
+<!-- /os -->
 2. Select “Add share...”, then choose a folder in the NAS shared folder in the window that opens.
 
 If you do not save the password, WebLAV cannot reconnect to the NAS, for example after the computer restarts.

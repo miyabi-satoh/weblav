@@ -141,6 +141,8 @@ windows = { version = "0.62.2", features = [
 raw-window-handle = "0.6.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# WebLAV の画面をアプリのウィンドウで開く (→ src/tray/app_window.rs)。
+wry = { version = "0.58.2", default-features = false }
 # 共有がこの Mac のディスクにあるか (ごみ箱を使えるか。→ src/api/shares/fsops.rs)。既に引いている版。
 libc = "0.2.189"
 # 「ログイン時に起動」を出せる OS の版の判定 (→ src/tray/login_item.rs)。

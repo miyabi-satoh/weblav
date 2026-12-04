@@ -4,7 +4,15 @@ WebLAV lets you view files on your computer in a browser on phones and tablets o
 
 ![WebLAV open in a phone browser: a list of registered content, a list of photos, and an open photo, while audio plays at the bottom of the screen](images/intro-overview.webp)
 
-You can open this manual at any time from “Manual” on the WebLAV icon in the system tray (menu bar on macOS, top right of the screen on Ubuntu).
+<!-- os: windows -->
+You can open this manual at any time from “Manual” on the WebLAV icon in the system tray.
+<!-- /os -->
+<!-- os: macos -->
+You can open this manual at any time from “Manual” on the WebLAV icon in the menu bar.
+<!-- /os -->
+<!-- os: linux -->
+You can open this manual at any time from “Manual” on the WebLAV icon in the top right of the screen.
+<!-- /os -->
 
 ## What you can do
 
@@ -25,15 +33,27 @@ Only content registered in the admin pages appears for viewers.
 
 ## Quick start
 
+<!-- os: windows -->
 1. On Windows, set your home or work network to “Private network” (→ [Set up](02-setup.md)).
+<!-- /os -->
 
-2. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the system tray (menu bar on macOS, top right of the screen on Ubuntu).
+<!-- os: windows -->
+1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the system tray.
+<!-- /os -->
+<!-- os: macos -->
+1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the menu bar.
+<!-- /os -->
+<!-- os: linux -->
+1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the top right of the screen.
+<!-- /os -->
 
+<!-- os: windows -->
    ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
+<!-- /os -->
 
    ![The setup screen](images/quickstart-setup.webp)
 
-3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you open it from “Open in browser” in the system tray menu on the computer running WebLAV (→ [Add shares](04-shares.md)).
+3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you open it from “Open in browser” in the WebLAV icon menu on the computer running WebLAV (→ [Add shares](04-shares.md)).
 
    ![The Shares page](images/quickstart-roots.webp)
 
