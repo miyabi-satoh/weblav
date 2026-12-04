@@ -54,7 +54,15 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     let mut saver = Some(LanguageSaver::spawn(server.config_path.clone()));
     let mut server = Some(server);
 
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    // FIX: tao は起動時に、指定が無ければ Dock に出る形 (`Regular`) にし、Info.plist の `LSUIElement` を上書きする
+    // (tao 0.37.2)。ウィンドウを開くまではメニューバーだけに出す (→ `app_window::activate`)。
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        event_loop.set_activation_policy(ActivationPolicy::Accessory);
+    }
 
     let proxy = event_loop.create_proxy();
     TrayIconEvent::set_event_handler(Some(move |event| {
@@ -248,6 +256,16 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     _target,
                     &browser_origin(poll_addr),
                     Some(&url),
+                );
+            }
+            // Dock のアイコンを押したとき・動いている WebLAV を Finder などからもう一度開いたとき。
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } => {
+                super::app_window::AppWindow::open(
+                    &mut app_window,
+                    _target,
+                    &browser_origin(poll_addr),
+                    None,
                 );
             }
             #[cfg(target_os = "macos")]
