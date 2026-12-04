@@ -160,8 +160,11 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
 
     #[cfg(target_os = "macos")]
     let mut app_window = None;
+    // ウィンドウが前にあるときのアプリのメニュー (macOS だけ)。
     #[cfg(target_os = "macos")]
-    let mut _app_menu = None;
+    let mut _app_menu: Option<AppMenu> = None;
+    #[cfg(not(target_os = "macos"))]
+    let _app_menu: Option<AppMenu> = None;
     #[cfg(target_os = "macos")]
     let setup_proxy = event_loop.create_proxy();
 
@@ -267,7 +270,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             }
             Event::UserEvent(UserEvent::Menu(event)) => {
                 let choices = language_choices(&items.system_language, &ja_item, &en_item);
-                if event.id == items.quit.id() {
+                if event.id == items.quit.id() || is_app_menu_quit(_app_menu.as_ref(), &event) {
                     tracing::info!("quit menu item selected");
                     // `tao`は`ControlFlow::Exit`をセットすると事実上即座にプロセスを終了させる
                     // ため、先にサーバーを止めきっておかないと graceful shutdown が完走しない。
@@ -356,6 +359,14 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         &browser_origin(poll_addr),
                         None,
                     );
+                } else if is_app_menu_manual(_app_menu.as_ref(), &event) {
+                    #[cfg(target_os = "macos")]
+                    super::app_window::AppWindow::open(
+                        &mut app_window,
+                        _target,
+                        &browser_origin(poll_addr),
+                        Some(&format!("{}/help", browser_origin(poll_addr))),
+                    );
                 } else if event.id == items.open.id() {
                     // `that_detached` も、ランチャーが終わるのを最大 250ms 待つ (open 5.4.5)。
                     // tao のイベントループ (メインスレッド) を止めないよう、別スレッドで開く。
@@ -398,6 +409,29 @@ impl LabeledItems {
         self.system_language
             .set_text(locale.system_language_label());
     }
+}
+
+#[cfg(target_os = "macos")]
+type AppMenu = super::app_window::AppMenu;
+#[cfg(not(target_os = "macos"))]
+type AppMenu = ();
+
+#[cfg(target_os = "macos")]
+fn is_app_menu_quit(menu: Option<&AppMenu>, event: &MenuEvent) -> bool {
+    menu.is_some_and(|menu| menu.is_quit(&event.id))
+}
+#[cfg(not(target_os = "macos"))]
+fn is_app_menu_quit(_menu: Option<&AppMenu>, _event: &MenuEvent) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn is_app_menu_manual(menu: Option<&AppMenu>, event: &MenuEvent) -> bool {
+    menu.is_some_and(|menu| menu.is_manual(&event.id))
+}
+#[cfg(not(target_os = "macos"))]
+fn is_app_menu_manual(_menu: Option<&AppMenu>, _event: &MenuEvent) -> bool {
+    false
 }
 
 #[cfg(target_os = "macos")]
