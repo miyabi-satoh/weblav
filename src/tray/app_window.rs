@@ -4,6 +4,7 @@
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
 use tao::event_loop::EventLoopWindowTarget;
@@ -11,9 +12,12 @@ use tao::window::{Window, WindowBuilder, WindowId};
 use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
 use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use url::Url;
-use wry::{NewWindowResponse, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewExtMacOS};
 
 use super::TrayLocale;
+
+/// ウィンドウのログインし直しが効かなかったとみなす間 (→ `create` の navigation handler)。
+const LOGIN_RETRY_INTERVAL: Duration = Duration::from_secs(10);
 
 /// 開いているウィンドウ。閉じたら捨てて、次に開くときに作り直す。
 pub struct AppWindow {
@@ -30,6 +34,7 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: Option<&str>,
+        login_redirect: std::sync::Arc<dyn Fn(String) + Send + Sync>,
     ) {
         if let Some(existing) = slot {
             if let Some(url) = url
@@ -42,7 +47,7 @@ impl AppWindow {
             existing.window.set_focus();
             return;
         }
-        match Self::create(target, origin, url.unwrap_or(origin)) {
+        match Self::create(target, origin, url.unwrap_or(origin), login_redirect) {
             Ok(window) => {
                 activate();
                 window.window.set_visible(true);
@@ -57,6 +62,7 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
+        login_redirect: std::sync::Arc<dyn Fn(String) + Send + Sync>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let window = WindowBuilder::new()
             .with_title("WebLAV")
@@ -82,11 +88,52 @@ impl AppWindow {
         let saving = Rc::downgrade(&window);
         let own_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
-        // ほかのサイト・新しいウィンドウ・ダウンロードは既定のブラウザーに渡す。
+        // ほかのサイトと新しいウィンドウは既定のブラウザーに渡し、ダウンロードは保存の窓で保存先を選ばせる。
+        let last_login_redirect = std::sync::Mutex::new(None);
         let webview = WebViewBuilder::new()
             .with_url(url)
+            // ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
+            .with_initialization_script(
+                r#"
+                for (const name of ['pushState', 'replaceState']) {
+                    const original = history[name];
+                    history[name] = function(state, title, url) {
+                        if (url != null) {
+                            const target = new URL(url, location.href);
+                            if (target.origin === location.origin && target.pathname === '/login') {
+                                location.assign(target.href);
+                                return;
+                            }
+                        }
+                        return original.apply(this, arguments);
+                    };
+                }
+            "#,
+            )
             .with_navigation_handler(move |url| {
                 if is_own_page(&url, &own_origin) {
+                    if let Ok(parsed) = Url::parse(&url)
+                        && is_login_path(parsed.path())
+                    {
+                        // ログインし直した直後にまたログインの画面へ送られたときは、鍵でのログインが効いていない
+                        // (Cookie を残せないなど)。繰り返すと読み込み直しが止まらないので、ログインの画面を出す。
+                        let mut last = last_login_redirect
+                            .lock()
+                            .expect("login redirect lock poisoned");
+                        if last.is_some_and(|at: Instant| at.elapsed() < LOGIN_RETRY_INTERVAL) {
+                            tracing::warn!("window login did not stick; showing the login page");
+                            return true;
+                        }
+                        *last = Some(Instant::now());
+                        let next = parsed
+                            .query_pairs()
+                            .find(|(key, _)| key == "redirect")
+                            .map(|(_, value)| value.into_owned())
+                            .filter(|next| !is_login_path(next))
+                            .unwrap_or_else(|| "/".to_string());
+                        login_redirect(next);
+                        return false;
+                    }
                     true
                 } else {
                     open_in_browser(url);
@@ -106,6 +153,16 @@ impl AppWindow {
                 }
             })
             .build(window.as_ref())?;
+        // FIX: セーフブラウジングの確認を切る。サンドボックスの中では確認を待ったまま、サーバーのファイルの
+        // ダウンロードが始まらないため (→ docs/architecture.md「macOS のアプリウィンドウ」)。
+        // SAFETY: メインスレッドで、作ったばかりの WebView の設定を変える。
+        unsafe {
+            webview
+                .webview()
+                .configuration()
+                .preferences()
+                .setFraudulentWebsiteWarningEnabled(false);
+        }
         Ok(Self { webview, window })
     }
 
@@ -118,6 +175,12 @@ impl AppWindow {
             set_menu_bar_only();
         }
     }
+}
+
+/// ログインの画面のパスか (クエリ・断片が付いていてもよい)。`/login` で始まるほかのパスは含めない。
+fn is_login_path(path: &str) -> bool {
+    path.strip_prefix("/login")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '#', '/']))
 }
 
 /// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
@@ -294,7 +357,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_browser_url, is_own_page};
+    use super::{is_browser_url, is_login_path, is_own_page};
 
     #[test]
     fn only_web_urls_are_handed_to_the_browser() {
@@ -314,6 +377,17 @@ mod tests {
             assert!(!is_browser_url(url), "{url}");
         }
     }
+
+    #[test]
+    fn only_the_login_page_counts_as_a_login_path() {
+        for path in ["/login", "/login?redirect=/admin", "/login#top", "/login/"] {
+            assert!(is_login_path(path), "{path}");
+        }
+        for path in ["/", "/loginfoo", "/admin/login", "login"] {
+            assert!(!is_login_path(path), "{path}");
+        }
+    }
+
     #[test]
     fn navigation_is_restricted_to_the_site_origin() {
         let origin = "http://localhost:8370";

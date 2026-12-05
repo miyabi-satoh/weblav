@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+	createAdmin,
 	activateFinder,
 	assertMissing,
 	attachRamDisk,
@@ -41,7 +42,7 @@ test.describe('macOS: 共有のフォルダー', () => {
 		folder = await workDir('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 		running = await launch();
-		await running.api.createAdmin();
+		await createAdmin(running);
 	});
 
 	test.after(async () => {

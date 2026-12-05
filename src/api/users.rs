@@ -28,6 +28,8 @@ pub struct UserListItem {
     /// そのユーザーが作成者の `private` の件数。削除の確認で、`hidden` として残る件数を
     /// 示すため (→ docs/access.md「ユーザーの削除と作成者」)。
     pub private_content_count: i64,
+    /// このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    pub is_owner: bool,
 }
 
 struct UserRow {
@@ -36,6 +38,7 @@ struct UserRow {
     role: Role,
     created_at: String,
     private_content_count: i64,
+    is_owner: bool,
 }
 
 impl From<UserRow> for UserListItem {
@@ -46,6 +49,7 @@ impl From<UserRow> for UserListItem {
             role: row.role,
             created_at: row.created_at,
             private_content_count: row.private_content_count,
+            is_owner: row.is_owner,
         }
     }
 }
@@ -70,7 +74,7 @@ async fn username_of(conn: &mut SqliteConnection, id: i64) -> Result<String, App
 async fn fetch_list_item(conn: &mut SqliteConnection, id: i64) -> Result<UserListItem, AppError> {
     let row = sqlx::query_as!(
         UserRow,
-        r#"SELECT id as "id!", username, role as "role: Role", created_at,
+        r#"SELECT id as "id!", username, role as "role: Role", created_at, is_owner as "is_owner!: bool",
                   (SELECT COUNT(*) FROM contents
                    WHERE contents.created_by = users.id AND contents.visibility = ?)
                       as "private_content_count!: i64"
@@ -98,7 +102,7 @@ async fn list_users(
 ) -> Result<Json<Vec<UserListItem>>, AppError> {
     let rows = sqlx::query_as!(
         UserRow,
-        r#"SELECT id as "id!", username, role as "role: Role", created_at,
+        r#"SELECT id as "id!", username, role as "role: Role", created_at, is_owner as "is_owner!: bool",
                   (SELECT COUNT(*) FROM contents
                    WHERE contents.created_by = users.id AND contents.visibility = ?)
                       as "private_content_count!: i64"
@@ -158,6 +162,7 @@ async fn create_user(
             role,
             created_at: created.created_at,
             private_content_count: 0,
+            is_owner: false,
         }),
     ))
 }
@@ -206,6 +211,20 @@ async fn reject_self_then_confirm(admin: &AuthUser, id: i64) -> Result<(), AppEr
     admin.require_confirmation().await
 }
 
+pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(), AppError> {
+    if sqlx::query_scalar!(
+        r#"SELECT is_owner as "is_owner!: bool" FROM users WHERE id = ?"#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or(false)
+    {
+        return Err(AppError::OwnerAccountLocked);
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     put,
     path = "/admin/users/{id}/role",
@@ -225,10 +244,11 @@ async fn update_role(
     Path(id): Path<i64>,
     AppJson(payload): AppJson<UpdateRoleRequest>,
 ) -> Result<Json<UserListItem>, AppError> {
+    let _write_guard = state.users_write_lock.lock().await;
+    reject_owner(&state.pool, id).await?;
     reject_self_then_confirm(&admin, id).await?;
     // カウントと更新の間を`users_write_lock`で直列化する
     // (`AppState::users_write_lock`のドキュメント参照)。
-    let _write_guard = state.users_write_lock.lock().await;
     let mut tx = crate::db::begin_write(&state.pool).await?;
 
     let current_role = current_role(&mut tx, id).await?;
@@ -282,6 +302,8 @@ async fn reset_password(
     Path(id): Path<i64>,
     AppJson(payload): AppJson<ResetPasswordRequest>,
 ) -> Result<StatusCode, AppError> {
+    let _write_guard = state.users_write_lock.lock().await;
+    reject_owner(&state.pool, id).await?;
     reject_self_then_confirm(&admin, id).await?;
     super::password_policy::check_new_password(&state.pool, &payload.password).await?;
 
@@ -335,6 +357,8 @@ async fn update_username(
     Path(id): Path<i64>,
     AppJson(payload): AppJson<RenameUserRequest>,
 ) -> Result<Json<UserListItem>, AppError> {
+    let _write_guard = state.users_write_lock.lock().await;
+    reject_owner(&state.pool, id).await?;
     reject_self_then_confirm(&admin, id).await?;
     let username = validate::trimmed_non_empty(&payload.username, "username is required")?;
 
@@ -373,10 +397,11 @@ async fn delete_user(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
+    let _users_guard = state.users_write_lock.lock().await;
+    reject_owner(&state.pool, id).await?;
     reject_self_then_confirm(&admin, id).await?;
     // update_roleと同じ理由で直列化する(`AppState::users_write_lock`のドキュメント参照)。
     // 作成者の記録を消すため`contents_write_lock`も取る。取る順は`users_write_lock`が先。
-    let _users_guard = state.users_write_lock.lock().await;
     let _contents_guard = state.contents_write_lock.lock().await;
     let mut tx = crate::db::begin_write(&state.pool).await?;
 

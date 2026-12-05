@@ -38,7 +38,7 @@ mod sort;
 mod text_files;
 pub mod thumbnails;
 mod users;
-mod validate;
+pub(crate) mod validate;
 
 use utoipa::openapi::OpenApi;
 use utoipa_axum::router::OpenApiRouter;

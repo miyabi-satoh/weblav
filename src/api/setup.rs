@@ -252,6 +252,7 @@ async fn create_admin(
         StatusCode::CREATED,
         Json(UserWithRecoveryCodeResponse {
             user: UserResponse {
+                is_owner: false,
                 id: created.id,
                 username,
                 role: Role::Admin,

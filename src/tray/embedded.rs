@@ -16,17 +16,20 @@ use weblav::folder_picker::{PickRequest, PickRequests};
 use weblav::server::{Running, ServerExited};
 
 use super::{
-    ENGLISH_LABEL, JAPANESE_LABEL, POLL_INTERVAL, POLL_TIMEOUT, TRAY_TOOLTIP, TrayLocale,
-    browser_origin, build_tray, detach_console, login_item, open_addr, resolve_locale, setup,
+    ENGLISH_LABEL, JAPANESE_LABEL, TRAY_TOOLTIP, TrayLocale, browser_origin, build_tray,
+    detach_console, login_item, open_addr, resolve_locale,
 };
+#[cfg(not(target_os = "macos"))]
+use super::{POLL_INTERVAL, POLL_TIMEOUT, setup};
 
 enum UserEvent {
     Tray(TrayIconEvent),
     Menu(MenuEvent),
     // セットアップが要るか (管理者がまだいないか)。
+    #[cfg(not(target_os = "macos"))]
     Setup(bool),
     #[cfg(target_os = "macos")]
-    OpenSetup(String),
+    WindowLogin(String),
     // サーバーが自分で落ちた。
     ServerExited,
     // 「ログイン時に起動」の読み直しの結果。読めなければ `None`。
@@ -50,8 +53,21 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     let addr = server.addr;
     let configured = server.configured;
     let open_setup_on_launch = server.open_setup_on_launch;
+    #[cfg(target_os = "macos")]
+    let window_keys = server
+        .owner
+        .as_ref()
+        .expect("macOS tray requires owner mode")
+        .keys
+        .clone();
     let mut language = server.tray_language;
     let mut saver = Some(LanguageSaver::spawn(server.config_path.clone()));
+    #[cfg(target_os = "macos")]
+    let owner_created = server.owner.as_ref().is_some_and(|owner| {
+        owner
+            .created_on_startup
+            .load(std::sync::atomic::Ordering::Relaxed)
+    });
     let mut server = Some(server);
 
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
@@ -77,27 +93,27 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     // 管理者がまだいないかを定期的に確かめる。セットアップが済めばメニューから消し、
     // DB を作り直したときは出し直す。
     let poll_addr = open_addr(addr);
-    let proxy = event_loop.create_proxy();
-    std::thread::spawn(move || {
-        let mut open_setup_now = open_setup_on_launch;
-        loop {
-            let required = setup::required(poll_addr, POLL_TIMEOUT);
-            // 入れた直後に起動しても窓は出ず、Windows 11 は新しいアイコンを「^」の中に隠すので、
-            // 何も起きないように見える。起動したときに管理者がまだいなければ、セットアップの画面を開く。
-            if open_setup_now && required {
-                #[cfg(target_os = "macos")]
-                let _ = proxy.send_event(UserEvent::OpenSetup(setup::url(poll_addr, POLL_TIMEOUT)));
-                #[cfg(not(target_os = "macos"))]
-                let _ = open::that_detached(setup::url(poll_addr, POLL_TIMEOUT));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let proxy = event_loop.create_proxy();
+        std::thread::spawn(move || {
+            let mut open_setup_now = open_setup_on_launch;
+            loop {
+                let required = setup::required(poll_addr, POLL_TIMEOUT);
+                // 入れた直後に起動しても窓は出ず、Windows 11 は新しいアイコンを「^」の中に隠すので、
+                // 何も起きないように見える。起動したときに管理者がまだいなければ、セットアップの画面を開く。
+                if open_setup_now && required {
+                    let _ = open::that_detached(setup::url(poll_addr, POLL_TIMEOUT));
+                }
+                open_setup_now = false;
+                // イベントループが終わっていれば送れない。そのときはこのスレッドも終える。
+                if proxy.send_event(UserEvent::Setup(required)).is_err() {
+                    break;
+                }
+                std::thread::sleep(POLL_INTERVAL);
             }
-            open_setup_now = false;
-            // イベントループが終わっていれば送れない。そのときはこのスレッドも終える。
-            if proxy.send_event(UserEvent::Setup(required)).is_err() {
-                break;
-            }
-            std::thread::sleep(POLL_INTERVAL);
-        }
-    });
+        });
+    }
 
     // サーバーが自分で落ちたら、トレイを閉じてプロセスを終える。
     let proxy = event_loop.create_proxy();
@@ -157,6 +173,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
         spawn_login_task(login_proxy.clone(), None);
     }
     // 最初の問い合わせが返るまでは出さない。
+    #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut setup_shown = false;
 
     // tray_icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
@@ -164,6 +181,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     // Drop されるとアイコンが消えるため、イベントループの外に出るまで保持し続ける。
     let mut _tray_icon = None;
     // 「セットアップ」を差し込む・取り除くために持っておく。
+    #[cfg(not(target_os = "macos"))]
     let mut menu: Option<Menu> = None;
 
     #[cfg(target_os = "macos")]
@@ -174,7 +192,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     #[cfg(not(target_os = "macos"))]
     let _app_menu: Option<AppMenu> = None;
     #[cfg(target_os = "macos")]
-    let setup_proxy = event_loop.create_proxy();
+    let window_proxy = event_loop.create_proxy();
 
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -195,9 +213,10 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     append(&items.app_open);
                 }
                 // 問い合わせが Init より先に返っていることもある。
-                if setup_shown {
+                if cfg!(not(target_os = "macos")) && setup_shown {
                     append(&items.setup);
                 }
+                #[cfg(not(target_os = "macos"))]
                 append(&items.open);
                 append(&items.manual);
                 append(&PredefinedMenuItem::separator());
@@ -215,7 +234,21 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     reread_before_press(login_item.clone(), locale.clone()),
                 );
                 _tray_icon = Some(tray);
-                menu = Some(root);
+                #[cfg(not(target_os = "macos"))]
+                {
+                    menu = Some(root);
+                }
+                #[cfg(target_os = "macos")]
+                if open_setup_on_launch && owner_created {
+                    open_window(
+                        &mut app_window,
+                        _target,
+                        poll_addr,
+                        &window_keys,
+                        &window_proxy,
+                        "/",
+                    );
+                }
             }
             // OS の設定で変えられていることがあるので、メニューを開く前 (ポインタを載せた・押した) に読み直す。
             // 押したときの知らせはメニューが出た後に届くこともあるので、載せたときにも読む。
@@ -235,6 +268,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     show_login_state(item, *state, locale.get());
                 }
             }
+            #[cfg(not(target_os = "macos"))]
             Event::UserEvent(UserEvent::Setup(required)) if required != setup_shown => {
                 setup_shown = required;
                 if let Some(menu) = &menu {
@@ -250,22 +284,25 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 }
             }
             #[cfg(target_os = "macos")]
-            Event::UserEvent(UserEvent::OpenSetup(url)) => {
-                super::app_window::AppWindow::open(
+            Event::UserEvent(UserEvent::WindowLogin(next)) => {
+                open_window(
                     &mut app_window,
                     _target,
-                    &browser_origin(poll_addr),
-                    Some(&url),
+                    poll_addr,
+                    &window_keys,
+                    &window_proxy,
+                    &next,
                 );
             }
             // Dock のアイコンを押したとき・動いている WebLAV を Finder などからもう一度開いたとき。
             #[cfg(target_os = "macos")]
             Event::Reopen { .. } => {
-                super::app_window::AppWindow::open(
+                show_window(
                     &mut app_window,
                     _target,
-                    &browser_origin(poll_addr),
-                    None,
+                    poll_addr,
+                    &window_keys,
+                    &window_proxy,
                 );
             }
             #[cfg(target_os = "macos")]
@@ -342,13 +379,8 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 } else if event.id == items.setup.id() {
                     // トークンの発行はサーバーへの問い合わせなので、イベントループ
                     // (メインスレッド) を止めないよう別スレッドで行う。
-                    #[cfg(target_os = "macos")]
-                    let proxy = setup_proxy.clone();
+                    #[cfg(not(target_os = "macos"))]
                     std::thread::spawn(move || {
-                        #[cfg(target_os = "macos")]
-                        let _ = proxy
-                            .send_event(UserEvent::OpenSetup(setup::url(poll_addr, POLL_TIMEOUT)));
-                        #[cfg(not(target_os = "macos"))]
                         let _ = open::that_detached(setup::url(poll_addr, POLL_TIMEOUT));
                     });
                 } else if let Some(item) = login_item.as_ref().filter(|item| event.id == item.id())
@@ -371,19 +403,22 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     }
                 } else if cfg!(target_os = "macos") && is_app_open(&items, &event) {
                     #[cfg(target_os = "macos")]
-                    super::app_window::AppWindow::open(
+                    show_window(
                         &mut app_window,
                         _target,
-                        &browser_origin(poll_addr),
-                        None,
+                        poll_addr,
+                        &window_keys,
+                        &window_proxy,
                     );
                 } else if is_app_menu_manual(_app_menu.as_ref(), &event) {
                     #[cfg(target_os = "macos")]
-                    super::app_window::AppWindow::open(
+                    open_window(
                         &mut app_window,
                         _target,
-                        &browser_origin(poll_addr),
-                        Some(&format!("{}/help", browser_origin(poll_addr))),
+                        poll_addr,
+                        &window_keys,
+                        &window_proxy,
+                        "/help",
                     );
                 } else if event.id == items.open.id() {
                     // `that_detached` も、ランチャーが終わるのを最大 250ms 待つ (open 5.4.5)。
@@ -392,7 +427,17 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         let _ = open::that_detached(browser_origin(poll_addr));
                     });
                 } else if event.id == items.manual.id() {
+                    #[cfg(target_os = "macos")]
+                    open_window(
+                        &mut app_window,
+                        _target,
+                        poll_addr,
+                        &window_keys,
+                        &window_proxy,
+                        "/help",
+                    );
                     // マニュアルはログインしなくても読める (→ docs/help.md)。
+                    #[cfg(not(target_os = "macos"))]
                     std::thread::spawn(move || {
                         let _ = open::that_detached(format!("{}/help", browser_origin(poll_addr)));
                     });
@@ -401,6 +446,61 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             _ => {}
         }
     });
+}
+
+/// ウィンドウを前に出す。開いていれば読み込み直さない (入力の途中や、アップロードの途中を消さないため)。
+/// 無ければ、鍵でログインしてサイトの先頭を開く。
+#[cfg(target_os = "macos")]
+fn show_window(
+    slot: &mut Option<super::app_window::AppWindow>,
+    target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    addr: std::net::SocketAddr,
+    keys: &weblav::owner::WindowKeys,
+    proxy: &EventLoopProxy<UserEvent>,
+) {
+    if slot.is_some() {
+        let origin = browser_origin(addr);
+        super::app_window::AppWindow::open(
+            slot,
+            target,
+            &origin,
+            None,
+            std::sync::Arc::new(|_| {}),
+        );
+    } else {
+        open_window(slot, target, addr, keys, proxy, "/");
+    }
+}
+
+/// 新しい鍵でこのコンピューターのアカウントにログインして、ウィンドウで `next` を開く
+/// (→ docs/access.md「このコンピューターのアカウント (macOS)」)。開いていれば、そのウィンドウを移す。
+#[cfg(target_os = "macos")]
+fn open_window(
+    slot: &mut Option<super::app_window::AppWindow>,
+    target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    addr: std::net::SocketAddr,
+    keys: &weblav::owner::WindowKeys,
+    proxy: &EventLoopProxy<UserEvent>,
+    next: &str,
+) {
+    let key = match keys.issue() {
+        Ok(key) => key,
+        Err(error) => {
+            tracing::error!(%error, "failed to issue window key");
+            return;
+        }
+    };
+    let origin = browser_origin(addr);
+    let mut url =
+        url::Url::parse(&format!("{origin}/api/v1/auth/window")).expect("valid local origin");
+    url.query_pairs_mut()
+        .append_pair("key", &key)
+        .append_pair("next", next);
+    let proxy = proxy.clone();
+    let redirect = std::sync::Arc::new(move |next| {
+        let _ = proxy.send_event(UserEvent::WindowLogin(next));
+    });
+    super::app_window::AppWindow::open(slot, target, &origin, Some(url.as_str()), redirect);
 }
 
 /// 表示言語で文言が変わる項目。選び直したときに、まとめて書き換える。

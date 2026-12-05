@@ -13,8 +13,15 @@ Some content is visible only to logged-in users.
    ![The login screen](images/login.webp)
 
 To log out, select your username at the top right, then choose “Log out”.
+<!-- os: macos -->
+The app window has no “Log out” item.
+<!-- /os -->
 
 ## Manage your account
+
+<!-- os: macos -->
+This computer’s account works in the app window without a password. To sign in on another device, set a password under “Sign-in from other devices”. Removing it signs out other devices. Recovery codes and account deletion are unavailable for this account.
+<!-- /os -->
 
 Change your username, password, and recovery code on the account page.
 
@@ -27,7 +34,7 @@ Change your username, password, and recovery code on the account page.
    ![The account page](images/account-page.webp)
 
 If 10 minutes pass after you log in or confirm your password without saving such a change, you are asked for your current password when you save. Enter it and select “Confirm” to save.
-The same applies to actions on the admin pages and to administrators changing content created by other people.
+The same applies to actions on the admin pages and to administrators changing content created by other people. The app window for this computer’s account does not ask for confirmation.
 
 If you forget your password, reset it yourself with your recovery code (→ “Forgot your password” below), or ask an administrator to reset it.
 
@@ -49,9 +56,15 @@ Administrators without a recovery code see “Create recovery code” at the top
 
 On the account page, select “Delete...”, then select “Delete” in the confirmation dialog. This cannot be undone. Your content is kept, and “Creator only” content becomes “Hidden”.
 
+<!-- os: windows linux -->
 If the last administrator deletes their account, there will be no administrator. Create one again on the computer running WebLAV, from “Setup” in the menu of the WebLAV icon.
+<!-- /os -->
 
 ## Forgot your password
+
+<!-- os: macos -->
+If you forget the password of this computer’s account, set a new one on the account page in the app window.
+<!-- /os -->
 
 1. On the login screen, select “Forgot your password?”.
 2. Enter your username, recovery code, and new password, then select “Reset password”.

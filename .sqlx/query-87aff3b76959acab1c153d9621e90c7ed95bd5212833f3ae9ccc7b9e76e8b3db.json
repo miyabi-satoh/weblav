@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO users (username, password_hash, role, is_owner) VALUES (?, '', 'admin', 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "87aff3b76959acab1c153d9621e90c7ed95bd5212833f3ae9ccc7b9e76e8b3db"
+}

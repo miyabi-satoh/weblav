@@ -97,6 +97,11 @@ const LOGIN_REQUIRED_APIS: &[(&str, &str)] = &[
     ("PUT", "/api/v1/admin/users/9999/username"),
 ];
 
+const OWNER_WINDOW_ONLY_APIS: &[(&str, &str)] = &[
+    ("PUT", "/api/v1/auth/owner-password"),
+    ("DELETE", "/api/v1/auth/owner-password"),
+];
+
 /// 管理者だけの API のうち、この PC の中からだけの口 (`LOCAL_ONLY_APIS`) を除いたもの。
 /// `{id}` は表を回すテストが実在する ID に差し替える。
 const ADMIN_ONLY_APIS: &[(&str, &str)] = &[
@@ -130,6 +135,7 @@ const ADMIN_ONLY_APIS: &[(&str, &str)] = &[
 const LOCAL_ONLY_APIS: &[(&str, &str)] = &[
     ("GET", "/api/v1/setup/status"),
     ("POST", "/api/v1/setup/token"),
+    ("GET", "/api/v1/auth/window"),
     ("POST", "/api/v1/setup/token/verify"),
     ("POST", "/api/v1/setup/admin"),
     ("POST", "/api/v1/setup/restore/stage"),
@@ -177,6 +183,16 @@ async fn login_required_apis_reject_requests_without_a_session(pool: SqlitePool)
             &format!("{method} {uri}"),
         );
     }
+    for (method, uri) in OWNER_WINDOW_ONLY_APIS {
+        let (status, body) = send(app.clone(), build_request(method, uri, None, None)).await;
+        assert_error_case(
+            status,
+            &body,
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            &format!("{method} {uri}"),
+        );
+    }
 }
 
 /// 一般ユーザーには 403 を返す。未ログインの 401 と区別できるコードにする
@@ -211,6 +227,17 @@ async fn admin_apis_reject_regular_users(pool: SqlitePool) {
             request
         };
         let (status, body) = send(app.clone(), request).await;
+        assert_error_case(
+            status,
+            &body,
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            &format!("{method} {uri}"),
+        );
+    }
+    for (method, uri) in OWNER_WINDOW_ONLY_APIS {
+        let (status, body) =
+            send(app.clone(), build_request(method, uri, Some(&cookie), None)).await;
         assert_error_case(
             status,
             &body,

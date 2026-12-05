@@ -11,8 +11,9 @@ import {
 	weblavPids
 } from '../lib/macos.mjs';
 
-// 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。2つ目は、動いているほうの画面を
-// 既定のブラウザーで開いてすぐ終わる。開いたページは残る (閉じる手段が無い)。開いた先は、2つ目がログに書く
+// 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
+// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのアカウント (macOS)」)。
+// ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (window.test.mjs)
 
 const ALREADY_RUNNING = 'another instance is already running';
 const OPENED = 'opened the running instance in the browser';
@@ -25,9 +26,8 @@ test.describe('macOS: 多重起動', () => {
 		await quit(running);
 	});
 
-	test('動いている間にもう一度起動すると、2つ目は動いているほうの画面を開いてすぐ終わり、プロセスもメニューバーのアイコンも増えない', async () => {
+	test('動いている間にもう一度起動すると、2つ目はブラウザーを開かずにすぐ終わり、プロセスもメニューバーのアイコンも増えない', async () => {
 		running = await launch();
-		await running.api.createAdmin();
 		const pidsBefore = await weblavPids();
 		const logBefore = await readLog();
 		const noticedBefore = count(logBefore, ALREADY_RUNNING);
@@ -39,12 +39,6 @@ test.describe('macOS: 多重起動', () => {
 			(n) => n > noticedBefore,
 			{ label: '2つ目が、動いているほうがあると気づく' }
 		);
-		const log = await waitFor(readLog, (text) => count(text, OPENED) > openedBefore, {
-			label: '2つ目が、動いているほうの画面を開く'
-		});
-		// 管理者がいるので、セットアップでなくホームを開く
-		const opened = log.split('\n').findLast((line) => line.includes(OPENED));
-		assert.match(opened, new RegExp(`url="?http://localhost:${running.port}(?![\\d/])`));
 		// 常用の WebLAV が同じ間に起動・終了しても左右されないよう、新しく増えたプロセスだけを見る
 		await waitFor(
 			async () => (await weblavPids()).filter((pid) => !pidsBefore.includes(pid)),
@@ -52,6 +46,7 @@ test.describe('macOS: 多重起動', () => {
 			{ label: '2つ目が終わる' }
 		);
 		assert.ok((await weblavPids()).includes(running.pid), '動いているほうは止まらない');
+		assert.equal(count(await readLog(), OPENED), openedBefore, 'ブラウザーは開かない');
 		// 終わったあとにアイコンが残らないことも見る
 		await sleep(1000);
 		assert.equal(await menuBarIconCount(running.pid), 1);

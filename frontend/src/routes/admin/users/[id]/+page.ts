@@ -20,7 +20,7 @@ export const load: PageLoad = async ({ parent, params, url }) => {
 		}
 	);
 	const target = users.find((candidate) => candidate.id === id);
-	if (!target || target.id === user?.id) {
+	if (!target || target.id === user?.id || target.isOwner) {
 		error(404, m.error_not_found());
 	}
 	return { target };

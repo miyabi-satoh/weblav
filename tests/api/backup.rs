@@ -80,6 +80,65 @@ async fn content_titles(pool: &SqlitePool) -> Vec<String> {
         .expect("コンテンツを読めなかった")
 }
 
+#[sqlx::test]
+async fn restore_creates_an_owner_when_the_backup_has_none(pool: SqlitePool) {
+    let plain = test_app(pool.clone()).await;
+    let admin = admin_cookie(plain.clone(), &pool).await;
+    let zip = download_backup(plain, &admin).await;
+    let dir = next_app_dir();
+    let keys = std::sync::Arc::new(weblav::owner::WindowKeys::default());
+    let app = build_app(
+        pool.clone(),
+        Key::generate(),
+        &Config::default(),
+        &AppDirs {
+            config_dir: dir.clone(),
+            data_dir: dir.clone(),
+        },
+        None,
+        FolderPicker::new(|| Ok(None)),
+        TrashPolicy::Folder(dir.join("trash")),
+        Some(weblav::owner::OwnerMode {
+            os_name: "mac-owner".into(),
+            keys: keys.clone(),
+            created_on_startup: Default::default(),
+        }),
+    )
+    .await
+    .expect("アプリを組み立てられるはず");
+    let key = keys.issue().expect("鍵を発行できるはず");
+    let response = send_raw(
+        app.clone(),
+        from_loopback(build_request(
+            "GET",
+            &format!("/api/v1/auth/window?key={key}"),
+            None,
+            None,
+        )),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let window = set_cookie(&response);
+    let (status, body) = stage_backup(app.clone(), &window, &zip).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = staged_id(&body);
+    let (status, body) = send_json(
+        app,
+        "POST",
+        BACKUP_RESTORE_URI,
+        &window,
+        &format!(r#"{{"id":"{id}"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let owner: (String, String) =
+        sqlx::query_as("SELECT username, password_hash FROM users WHERE is_owner = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("owner が再作成されるはず");
+    assert_eq!(owner, ("mac-owner".to_string(), "".to_string()));
+}
+
 /// 作ったバックアップで戻すと、作った時点の DB に戻る。
 /// セッションは全部消えるので、戻した人もログインし直す。
 #[sqlx::test]

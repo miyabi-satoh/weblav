@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", username, password_hash, role as \"role: Role\",\n                  recovery_code_hash IS NOT NULL as \"has_recovery_code!: bool\",\n                  session_generation\n           FROM users WHERE username = ? COLLATE NOCASE",
+  "query": "SELECT id as \"id!\", username, role as \"role: Role\", created_at, is_owner as \"is_owner!: bool\",\n                  (SELECT COUNT(*) FROM contents\n                   WHERE contents.created_by = users.id AND contents.visibility = ?)\n                      as \"private_content_count!: i64\"\n           FROM users WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -26,19 +26,8 @@
         }
       },
       {
-        "name": "password_hash",
-        "ordinal": 2,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "password_hash"
-          }
-        }
-      },
-      {
         "name": "role: Role",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -48,25 +37,36 @@
         }
       },
       {
-        "name": "has_recovery_code!: bool",
-        "ordinal": 4,
-        "type_info": "Integer",
-        "origin": "Expression"
+        "name": "created_at",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "created_at"
+          }
+        }
       },
       {
-        "name": "session_generation",
-        "ordinal": 5,
+        "name": "is_owner!: bool",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "users",
-            "name": "session_generation"
+            "name": "is_owner"
           }
         }
+      },
+      {
+        "name": "private_content_count!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
@@ -77,5 +77,5 @@
       false
     ]
   },
-  "hash": "b54be0441f8256436d92b05951712c4c6c5b97a2e622a518d9d77918631ef7fb"
+  "hash": "7bd8836d6e76f1db99c8e435250e0d1146f8c49126f3d155a8ad48d06c6c2227"
 }

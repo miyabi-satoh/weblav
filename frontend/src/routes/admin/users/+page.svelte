@@ -130,12 +130,15 @@
 					     FIX: 古い iOS の WebKit は tr の relative を ::after の基準にしない (WebKit Bug 240961)。
 					     transform なら基準にするので併せて付ける。 -->
 					{@const isSelf = target.id === selfId}
+					{@const locked = isSelf || target.isOwner}
 					<!-- 自分の行は押しても何も起きないので、指を重ねても塗らない (押せそうに見せない)。 -->
-					<Table.Row class={['relative transform-gpu', isSelf && 'hover:bg-transparent']}>
+					<Table.Row class={['relative transform-gpu', locked && 'hover:bg-transparent']}>
 						<Table.Cell class={truncatingColumnClass}>
-							{#if isSelf}
+							{#if locked}
 								<span class="block truncate" data-testid="user-username"
-									>{m.admin_users_self_name({ username: target.username })}</span
+									>{isSelf
+										? m.admin_users_self_name({ username: target.username })
+										: target.username}</span
 								>
 							{:else}
 								<a
@@ -144,6 +147,9 @@
 									data-testid="user-username">{target.username}</a
 								>
 							{/if}
+							{#if target.isOwner}<span class="text-sm text-muted-foreground"
+									>{m.admin_users_owner_label()}</span
+								>{/if}
 						</Table.Cell>
 						<!-- 権限は編集ページで変える。 -->
 						<Table.Cell class={fitColumnClass}>{roleLabel(target.role)}</Table.Cell>
@@ -151,7 +157,7 @@
 							{formatDate(target.createdAt)}
 						</Table.Cell>
 						<Table.Cell class={actionColumnClass}>
-							{#if !isSelf}
+							{#if !locked}
 								<RowActionsMenu name={target.username}>
 									<!-- ユーザー名・権限・パスワードの再設定は、どれも編集ページで行う。 -->
 									<DropdownMenu.Item>

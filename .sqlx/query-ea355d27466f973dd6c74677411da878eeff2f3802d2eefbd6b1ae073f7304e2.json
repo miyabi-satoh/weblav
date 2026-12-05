@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", username, role as \"role: Role\", created_at,\n                  (SELECT COUNT(*) FROM contents\n                   WHERE contents.created_by = users.id AND contents.visibility = ?)\n                      as \"private_content_count!: i64\"\n           FROM users\n           ORDER BY username COLLATE NOCASE",
+  "query": "SELECT id as \"id!\", username, role as \"role: Role\", created_at, is_owner as \"is_owner!: bool\",\n                  (SELECT COUNT(*) FROM contents\n                   WHERE contents.created_by = users.id AND contents.visibility = ?)\n                      as \"private_content_count!: i64\"\n           FROM users\n           ORDER BY username COLLATE NOCASE",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "private_content_count!: i64",
+        "name": "is_owner!: bool",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_owner"
+          }
+        }
+      },
+      {
+        "name": "private_content_count!: i64",
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -62,8 +73,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "f5d48bcb497eb3abc3711f186fe3d7c9dfadff25e0f0e8c509eb6b43ac23d262"
+  "hash": "ea355d27466f973dd6c74677411da878eeff2f3802d2eefbd6b1ae073f7304e2"
 }

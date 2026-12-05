@@ -3,13 +3,16 @@
 #[cfg(target_os = "macos")]
 mod app_window;
 mod embedded;
+#[cfg(not(target_os = "macos"))]
 mod http;
 mod login_item;
 #[cfg(target_os = "macos")]
 mod press;
+#[cfg(not(target_os = "macos"))]
 mod setup;
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+#[cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant};
 
 use tray_icon::menu::Menu;
@@ -31,14 +34,18 @@ fn detach_console() {
 fn detach_console() {}
 
 /// セットアップが要るかをサーバーへ問い合わせる間隔。
+#[cfg(not(target_os = "macos"))]
 const POLL_INTERVAL: Duration = Duration::from_secs(3);
 /// 1回の問い合わせを諦めるまでの時間。自分の PC の中への問い合わせなので、応答が
 /// これより遅ければ動いていないのと変わらない。
+#[cfg(not(target_os = "macos"))]
 const POLL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// 二重起動したときに、動いているほうが応答できるようになるのを待つ上限。
+#[cfg(not(target_os = "macos"))]
 const STARTUP_WAIT: Duration = Duration::from_secs(15);
 /// 応答できるようになったかを確かめ直す間隔。
+#[cfg(not(target_os = "macos"))]
 const STARTUP_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 
 /// タスクトレイのメニューの表示言語 (→ docs/architecture.md「タスクトレイの表示言語」)。ツールチップは言語で変えない。
@@ -302,34 +309,38 @@ fn browser_origin(addr: SocketAddr) -> String {
     }
 }
 
-/// 既に動いているサーバーの画面を、ブラウザーで開く。管理者がまだいなければセットアップの画面を開く
-/// (トレイの「セットアップ」と同じ)。開いた先はログに残す。セットアップのトークンは残さない。
-pub fn open_in_browser(running: AlreadyRunning) {
-    // 動いているほうがまだ起動の途中 (初回のマイグレーションなど) なら、応答できるようになるまで少し待つ。
-    // 待たずに問い合わせると「セットアップは要らない」と取り違え、つながらない画面を開いてしまう。
-    // 実際のアドレスは応答できるようになってから書かれるので、それが現れるのを待つ。
-    let deadline = Instant::now() + STARTUP_WAIT;
-    let addr = loop {
-        if let Some(addr) = running.addr() {
-            break addr;
+/// 既に動いているアプリの画面を開く。macOS は OS から届く Reopen に任せる。
+pub fn reopen_existing(running: AlreadyRunning) {
+    #[cfg(target_os = "macos")]
+    tracing::info!("another instance is already running");
+    #[cfg(not(target_os = "macos"))]
+    {
+        // 動いているほうがまだ起動の途中 (初回のマイグレーションなど) なら、応答できるようになるまで少し待つ。
+        // 待たずに問い合わせると「セットアップは要らない」と取り違え、つながらない画面を開いてしまう。
+        // 実際のアドレスは応答できるようになってから書かれるので、それが現れるのを待つ。
+        let deadline = Instant::now() + STARTUP_WAIT;
+        let addr = loop {
+            if let Some(addr) = running.addr() {
+                break addr;
+            }
+            if Instant::now() >= deadline {
+                break running.configured;
+            }
+            std::thread::sleep(STARTUP_RETRY_INTERVAL);
+        };
+        let addr = open_addr(addr);
+        let url = if setup::required(addr, POLL_TIMEOUT) {
+            setup::url(addr, POLL_TIMEOUT)
+        } else {
+            browser_origin(addr)
+        };
+        let shown = url.split_once('?').map_or(url.as_str(), |(path, _)| path);
+        match open::that_detached(&url) {
+            Ok(()) => tracing::info!(url = shown, "opened the running instance in the browser"),
+            Err(err) => tracing::warn!(url = shown, error = %err, "failed to open the browser"),
         }
-        if Instant::now() >= deadline {
-            break running.configured;
-        }
-        std::thread::sleep(STARTUP_RETRY_INTERVAL);
-    };
-    let addr = open_addr(addr);
-    let url = if setup::required(addr, POLL_TIMEOUT) {
-        setup::url(addr, POLL_TIMEOUT)
-    } else {
-        browser_origin(addr)
-    };
-    let shown = url.split_once('?').map_or(url.as_str(), |(path, _)| path);
-    match open::that_detached(&url) {
-        Ok(()) => tracing::info!(url = shown, "opened the running instance in the browser"),
-        Err(err) => tracing::warn!(url = shown, error = %err, "failed to open the browser"),
+        // 書いたログを書き出して閉じる。
     }
-    // 書いたログを書き出して閉じる。
     drop(running);
 }
 

@@ -11,11 +11,13 @@
 		username,
 		hiddenCount,
 		isAdmin,
+		windowSession,
 		onlogout
 	}: {
 		username: string;
 		/** 管理画面の入口を出すか。管理画面は admin 専用 (→ docs/access.md「ロールと操作」)。 */
 		isAdmin: boolean;
+		windowSession: boolean;
 		/** 非表示のコンテンツの一覧に並ぶ件数。0 なら項目を出さない。 */
 		hiddenCount: number;
 		onlogout: () => void;
@@ -64,8 +66,10 @@
 				{/snippet}
 			</DropdownMenu.Item>
 			<!-- 押すと画面を出てしまうので、線で離して最後に置く。 -->
-			<DropdownMenu.Separator />
-			<DropdownMenu.Item onSelect={onlogout}>{m.logout_button()}</DropdownMenu.Item>
+			{#if !windowSession}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onSelect={onlogout}>{m.logout_button()}</DropdownMenu.Item>
+			{/if}
 		</DropdownMenu.Group>
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

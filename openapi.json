@@ -1948,6 +1948,66 @@
         }
       }
     },
+    "/api/v1/auth/owner-password": {
+      "put": {
+        "summary": "ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのアカウント (macOS)」）。",
+        "operationId": "set_owner_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "パスワードを設定した"
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "パスワードが短い",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "ブラウザー用パスワードを消す（docs/access.md「このコンピューターのアカウント (macOS)」）。",
+        "operationId": "delete_owner_password",
+        "responses": {
+          "204": {
+            "description": "パスワードを消した"
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/password": {
       "put": {
         "summary": "自分自身のパスワードを変更する。管理者による他人のパスワード再設定\n(`PUT /admin/users/{id}/password`)と同じく、パスワードの確かめ直しを求める。",
@@ -2145,6 +2205,45 @@
           },
           "422": {
             "description": "新しいユーザー名が空、またはほかのユーザーが使っている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/window": {
+      "get": {
+        "summary": "アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのアカウント (macOS)」）。",
+        "operationId": "window_login",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "ウィンドウにログインした"
+          },
+          "404": {
+            "description": "鍵が無効",
             "content": {
               "application/json": {
                 "schema": {
@@ -8220,6 +8319,7 @@
           "database_unavailable",
           "unauthorized",
           "forbidden",
+          "owner_account_locked",
           "invalid_credentials",
           "incorrect_current_password",
           "password_confirmation_required",
@@ -9218,9 +9318,15 @@
             "type": "object",
             "required": [
               "hiddenContentCount",
-              "onlyAdmin"
+              "onlyAdmin",
+              "windowSession",
+              "hasPassword"
             ],
             "properties": {
+              "hasPassword": {
+                "type": "boolean",
+                "description": "ブラウザー用のパスワードを設定しているか。"
+              },
               "hiddenContentCount": {
                 "type": "integer",
                 "format": "int64",
@@ -9236,6 +9342,10 @@
                   "null"
                 ],
                 "description": "リカバリコードを作った時刻。コードが無いときは `None`。\nアカウントのページで、控えの作成日時と見比べられるよう出す。"
+              },
+              "windowSession": {
+                "type": "boolean",
+                "description": "アプリウィンドウからのセッションか。"
               }
             }
           }
@@ -10968,7 +11078,8 @@
           "username",
           "role",
           "createdAt",
-          "privateContentCount"
+          "privateContentCount",
+          "isOwner"
         ],
         "properties": {
           "createdAt": {
@@ -10977,6 +11088,10 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "isOwner": {
+            "type": "boolean",
+            "description": "このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。"
           },
           "privateContentCount": {
             "type": "integer",
@@ -10997,7 +11112,8 @@
           "id",
           "username",
           "role",
-          "hasRecoveryCode"
+          "hasRecoveryCode",
+          "isOwner"
         ],
         "properties": {
           "hasRecoveryCode": {
@@ -11007,6 +11123,10 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "isOwner": {
+            "type": "boolean",
+            "description": "このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
