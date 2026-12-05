@@ -6,6 +6,7 @@
  */
 
 import type { ContentLocation } from '#lib/content-location.ts';
+import { page } from '$app/state';
 import * as m from '#lib/paraglide/messages.js';
 import type { ViewerItem } from '#lib/viewer-items.ts';
 
@@ -273,6 +274,27 @@ export async function openImageViewer(
 			order: 9,
 			onClick: rotate
 		});
+		// Mac のアプリウィンドウには保存のメニューが無いので、保存のボタンを出す (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
+		if (page.data.user?.windowSession === true) {
+			ui.registerElement({
+				name: 'download',
+				title: m.file_viewer_download_button(),
+				tagName: 'a',
+				isButton: true,
+				html: icon(
+					'<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'
+				),
+				// 回転 (9) の手前。
+				order: 8,
+				onInit: (element) => {
+					// 名前はサーバーが返すファイル名に任せる。
+					element.setAttribute('download', '');
+					viewer.on('change', () => {
+						element.setAttribute('href', viewer.currSlide?.data.src ?? '');
+					});
+				}
+			});
+		}
 		ui.registerElement({
 			name: 'position',
 			// PhotoSwipe の数字 (`.pswp__counter`) と同じ見た目。画像が1枚でも、並びにファイルがあれば出す。

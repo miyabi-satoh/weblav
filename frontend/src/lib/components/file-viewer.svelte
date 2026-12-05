@@ -40,6 +40,7 @@
 	let current = $derived(fileViewer.current);
 	// Mac のアプリウィンドウには印刷や保存のメニューが無く、新しいタブの代わりに開く2つ目のウィンドウでも
 	// できないので、保存のボタンを出す。保存したファイルをほかのアプリで開いて印刷する。
+	// 動画サイトの埋め込みは WebLAV の外のページなので出さない (押すとウィンドウがそのページへ移る)。
 	let windowSession = $derived(page.data.user?.windowSession === true);
 
 	// 戻るなどで画面を移ったら閉じる。移った先の上に、前の画面のファイルを残さない。
@@ -150,7 +151,7 @@
 							</div>
 						</div>
 					{/if}
-					{#if windowSession}
+					{#if windowSession && current.kind !== 'embed'}
 						<!-- API への直リンク (→ #lib/api/urls.ts)。`download` 属性の付いたリンクは SPA ルーターが横取りしない。 -->
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 						<a href={current.src} download={current.fileName} class={viewerButtonClass}>
