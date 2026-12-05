@@ -583,6 +583,11 @@ async fn window_login(
     {
         return Err(AppError::NotFound);
     }
+    {
+        // 戻した後に作れなかったときなど、無ければここで作る。次に起動するまでウィンドウに入れなくならないため。
+        let _users_guard = state.users_write_lock.lock().await;
+        crate::owner::ensure_owner_account(&state.pool, &owner.os_name).await?;
+    }
     let row = sqlx::query!(
         r#"SELECT id as "id!", password_hash, session_generation FROM users WHERE is_owner = 1"#
     )

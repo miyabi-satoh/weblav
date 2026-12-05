@@ -113,7 +113,7 @@ impl AppWindow {
             .with_navigation_handler(move |url| {
                 if is_own_page(&url, &own_origin) {
                     if let Ok(parsed) = Url::parse(&url)
-                        && parsed.path() == "/login"
+                        && is_login_path(parsed.path())
                     {
                         // ログインし直した直後にまたログインの画面へ送られたときは、鍵でのログインが効いていない
                         // (Cookie を残せないなど)。繰り返すと読み込み直しが止まらないので、ログインの画面を出す。
@@ -129,7 +129,7 @@ impl AppWindow {
                             .query_pairs()
                             .find(|(key, _)| key == "redirect")
                             .map(|(_, value)| value.into_owned())
-                            .filter(|next| !next.starts_with("/login"))
+                            .filter(|next| !is_login_path(next))
                             .unwrap_or_else(|| "/".to_string());
                         login_redirect(next);
                         return false;
@@ -180,6 +180,12 @@ impl AppWindow {
 /// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
 /// 渡すのは `http`・`https`・`mailto` だけ。ページの中のリンクは利用者が登録したものなので、`file:` やほかのアプリの
 /// スキームを OS に開かせない。
+/// ログインの画面のパスか (クエリ・断片が付いていてもよい)。`/login` で始まるほかのパスは含めない。
+fn is_login_path(path: &str) -> bool {
+    path.strip_prefix("/login")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '#', '/']))
+}
+
 fn open_in_browser(url: String) {
     if !is_browser_url(&url) {
         tracing::warn!(%url, "refused to hand a non-web URL to the browser");
@@ -351,7 +357,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_browser_url, is_own_page};
+    use super::{is_browser_url, is_login_path, is_own_page};
 
     #[test]
     fn only_web_urls_are_handed_to_the_browser() {
@@ -371,6 +377,17 @@ mod tests {
             assert!(!is_browser_url(url), "{url}");
         }
     }
+
+    #[test]
+    fn only_the_login_page_counts_as_a_login_path() {
+        for path in ["/login", "/login?redirect=/admin", "/login#top", "/login/"] {
+            assert!(is_login_path(path), "{path}");
+        }
+        for path in ["/", "/loginfoo", "/admin/login", "login"] {
+            assert!(!is_login_path(path), "{path}");
+        }
+    }
+
     #[test]
     fn navigation_is_restricted_to_the_site_origin() {
         let origin = "http://localhost:8370";
