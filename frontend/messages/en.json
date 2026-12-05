@@ -797,6 +797,7 @@
 	"file_viewer_zoom_in": "Zoom in",
 	"file_viewer_zoom_out": "Zoom out",
 	"file_viewer_previous_button": "Previous file",
+	"file_viewer_download_button": "Download",
 	"file_viewer_next_button": "Next file",
 	"file_viewer_pdf_page": "Page {page}",
 	"file_viewer_error": "This file could not be shown here.",

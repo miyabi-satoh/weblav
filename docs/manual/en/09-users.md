@@ -21,7 +21,7 @@ After you add the user, their edit page opens. To make them an administrator, ch
 Change your own username and password, or delete your own account, in “Account”, like everyone else (→ [Log in and display](03-account.md)).
 <!-- /os -->
 <!-- os: macos -->
-Change your own username and password, or delete your own account, under “Account” in a browser (→ [Log in and display](03-account.md)).
+With an account you log in to from a browser, change your own username and password, or delete your own account, under “Account” (→ [Log in and display](03-account.md)).
 
 “This computer’s user” changes its name and its password for other devices under “Access from other devices” in the app window on the Mac. It has no recovery code, and it cannot be deleted or made a standard user. Other administrators cannot change this user’s name, role, or password, or delete the user.
 

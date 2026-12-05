@@ -43,7 +43,7 @@ Change your username, password, and recovery code on the account page.
 2. Change the values in the section you want, then select “Save”.
 <!-- /os -->
 <!-- os: macos -->
-2. Change the values in the section you want, then select “Save” for the username or “Set password” for the password in the app window (“Save” in a browser).
+2. Change the values in the section you want, then select “Save”. For the password in the app window, select “Set password” the first time, and “Change password...” after that.
 <!-- /os -->
 
    <!-- os: windows linux -->
