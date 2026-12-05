@@ -206,11 +206,17 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
 		pasteboard.clearContents;
 		pasteboard.setStringForType($(args.text), $.NSPasteboardTypeString);
-		if (args.replace) Application('System Events').keystroke('a', { using: 'command down' });
+		if (args.replace) {
+			// 先に空にする。同じ文字が元から入っていると、貼り付けが済んだかを値で見分けられないため
+			Application('System Events').keystroke('a', { using: 'command down' });
+			Application('System Events').keyCode(51);
+			for (let i = 0; i < 20 && str(el, 'AXValue'); i++) delay(0.1);
+			if (str(el, 'AXValue')) throw new Error('欄を空にできない');
+		}
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
 		Application('System Events').keystroke('v', { using: 'command down' });
 		// ページが貼り付けを読む前にクリップボードを戻さないよう、欄に入ったのを見てから戻す
-		// 置き換えなら値が狙った文字そのものになったかで見る (検索欄のように、同じ語が元から入っていることがある)
+		// 置き換えなら、空にした欄が狙った文字そのものになったかで見る
 		const pasted = () => { const v = str(el, 'AXValue'); return v !== null && (args.replace ? v === args.text : v !== before && v.includes(args.text)); };
 		for (let i = 0; i < 50 && !pasted(); i++) delay(0.1);
 		if (!pasted()) throw new Error('貼り付けた文字が欄に入らない: ' + args.text);
