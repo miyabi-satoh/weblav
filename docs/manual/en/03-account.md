@@ -13,6 +13,9 @@ Some content is visible only to logged-in users.
    ![The login screen](images/login.webp)
 
 To log out, select your username at the top right, then choose “Log out”.
+<!-- os: macos -->
+The app window has no “Log out” item.
+<!-- /os -->
 
 ## Manage your account
 
@@ -34,6 +37,9 @@ If 10 minutes pass after you log in or confirm your password without saving such
 The same applies to actions on the admin pages and to administrators changing content created by other people. The app window for this computer’s account does not ask for confirmation.
 
 If you forget your password, reset it yourself with your recovery code (→ “Forgot your password” below), or ask an administrator to reset it.
+<!-- os: macos -->
+If you forget the password of this computer’s account, set a new one on the account page in the app window.
+<!-- /os -->
 
 ### Change your username
 
@@ -53,7 +59,9 @@ Administrators without a recovery code see “Create recovery code” at the top
 
 On the account page, select “Delete...”, then select “Delete” in the confirmation dialog. This cannot be undone. Your content is kept, and “Creator only” content becomes “Hidden”.
 
+<!-- os: windows linux -->
 If the last administrator deletes their account, there will be no administrator. Create one again on the computer running WebLAV, from “Setup” in the menu of the WebLAV icon.
+<!-- /os -->
 
 ## Forgot your password
 
