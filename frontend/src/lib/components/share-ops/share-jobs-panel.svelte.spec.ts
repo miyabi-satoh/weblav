@@ -41,3 +41,35 @@ it('offers permanent deletion for a job rejected by the trash', async () => {
 		body: { paths: ['教材/英検'], permanent: true }
 	});
 });
+
+it('keeps the error visible when the permanent deletion fails', async () => {
+	post.mockResolvedValueOnce({ data: { trash: true, listed: [] }, response: new Response() });
+	post.mockResolvedValueOnce({
+		error: { error: { code: 'not_found', message: 'not found' } },
+		response: new Response(null, { status: 404 })
+	});
+	await render(ShareJobsPanel, { props: { loggedIn: false, bottomOffset: 0 } });
+	shareJobs.onfinish?.({
+		job: {
+			id: 'j2',
+			op: 'delete',
+			state: 'failed',
+			error: 'trash_unavailable',
+			doneItems: 0,
+			totalItems: 1,
+			doneBytes: 0,
+			totalBytes: 0,
+			skipped: 0
+		},
+		label: 'delete',
+		deleteRetry: {
+			shareId: 2,
+			target: { name: '英検', path: '教材/英検', isDir: true, listed: false },
+			ondone: () => {}
+		}
+	});
+	await page.getByRole('button', { name: '削除する' }).click();
+	await expect
+		.element(page.getByRole('alertdialog').getByText('見つかりません', { exact: false }))
+		.toBeVisible();
+});
