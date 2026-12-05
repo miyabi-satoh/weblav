@@ -1,9 +1,10 @@
 //! macOS で、WebLAV の画面 (セットアップ・ログイン・管理・閲覧) をアプリのウィンドウ (WKWebView) で開く
-//! (→ docs/architecture.md「macOS のアプリウィンドウ」)。ウィンドウは1つだけ持つ。
+//! (→ docs/architecture.md「macOS のアプリウィンドウ」)。
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
@@ -12,7 +13,7 @@ use tao::window::{Window, WindowBuilder, WindowId};
 use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
 use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use url::Url;
-use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewExtMacOS};
+use wry::{NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder, WebViewExtMacOS};
 
 use super::TrayLocale;
 
@@ -34,7 +35,8 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: Option<&str>,
-        login_redirect: std::sync::Arc<dyn Fn(String) + Send + Sync>,
+        login_redirect: Arc<dyn Fn(String) + Send + Sync>,
+        open_new_window: Arc<dyn Fn(String) + Send + Sync>,
     ) {
         if let Some(existing) = slot {
             if let Some(url) = url
@@ -47,7 +49,15 @@ impl AppWindow {
             existing.window.set_focus();
             return;
         }
-        match Self::create(target, origin, url.unwrap_or(origin), login_redirect) {
+        match Self::create(
+            target,
+            origin,
+            url.unwrap_or(origin),
+            login_redirect,
+            open_new_window,
+            None,
+            None,
+        ) {
             Ok(window) => {
                 activate();
                 window.window.set_visible(true);
@@ -58,11 +68,45 @@ impl AppWindow {
         }
     }
 
+    /// 追加のウィンドウを作る。直前のウィンドウがあれば少しずらす。
+    /// 出すのはページを読み始めてから (→ `create` の `close_unshown`)。
+    pub fn open_extra<T>(
+        target: &EventLoopWindowTarget<T>,
+        origin: &str,
+        url: &str,
+        login_redirect: Arc<dyn Fn(String) + Send + Sync>,
+        open_new_window: Arc<dyn Fn(String) + Send + Sync>,
+        previous: Option<&Self>,
+        close_unshown: Arc<dyn Fn(WindowId) + Send + Sync>,
+    ) -> Option<Self> {
+        match Self::create(
+            target,
+            origin,
+            url,
+            login_redirect,
+            open_new_window,
+            previous,
+            Some(close_unshown),
+        ) {
+            Ok(window) => {
+                activate();
+                Some(window)
+            }
+            Err(error) => {
+                tracing::error!(%error, "failed to create app window");
+                None
+            }
+        }
+    }
+
     fn create<T>(
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
-        login_redirect: std::sync::Arc<dyn Fn(String) + Send + Sync>,
+        login_redirect: Arc<dyn Fn(String) + Send + Sync>,
+        open_new_window: Arc<dyn Fn(String) + Send + Sync>,
+        previous: Option<&Self>,
+        close_unshown: Option<Arc<dyn Fn(WindowId) + Send + Sync>>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let window = WindowBuilder::new()
             .with_title("WebLAV")
@@ -70,7 +114,19 @@ impl AppWindow {
             .with_min_inner_size(LogicalSize::new(400.0, 500.0))
             .with_visible(false)
             .build(target)?;
-        if let Some(monitor) = window
+        if let Some((position, scale)) = previous.and_then(|previous| {
+            previous
+                .window
+                .outer_position()
+                .ok()
+                .map(|position| (position, previous.window.scale_factor()))
+        }) {
+            let offset = (30.0 * scale).round() as i32;
+            window.set_outer_position(PhysicalPosition::new(
+                position.x + offset,
+                position.y + offset,
+            ));
+        } else if let Some(monitor) = window
             .current_monitor()
             .or_else(|| window.primary_monitor())
         {
@@ -86,10 +142,18 @@ impl AppWindow {
         // 窓の題はページの題にする (ブラウザーのタブと同じ)。WebView より窓が先に捨てられることはないが、弱い参照で持つ。
         let titled = Rc::downgrade(&window);
         let saving = Rc::downgrade(&window);
+        let showing = Rc::downgrade(&window);
+        // ADR: 追加のウィンドウは、ページを読み始めてから出す。新しいタブで開いた先がダウンロードなら、
+        // ページを出さずに保存の窓だけを出し、ウィンドウは閉じる (Safari の新しいタブと同じ)。空のウィンドウを残さないため。
+        let shown = Rc::new(std::cell::Cell::new(close_unshown.is_none()));
+        let shown_on_load = Rc::clone(&shown);
+        let window_id = window.id();
         let own_origin = origin.to_owned();
+        let new_window_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
-        // ほかのサイトと新しいウィンドウは既定のブラウザーに渡し、ダウンロードは保存の窓で保存先を選ばせる。
+        // 自身の新しいウィンドウもアプリで開く。ほかのサイトは既定のブラウザーに渡し、ダウンロードは保存の窓で保存先を選ばせる。
         let last_login_redirect = std::sync::Mutex::new(None);
+        // WKWebView の既定のデータストアは共有され、追加のウィンドウにもログインの Cookie が渡る。
         let webview = WebViewBuilder::new()
             .with_url(url)
             // ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
@@ -140,12 +204,32 @@ impl AppWindow {
                     false
                 }
             })
-            .with_new_window_req_handler(|url, _| {
-                open_in_browser(url);
+            .with_new_window_req_handler(move |url, _| {
+                if is_own_page(&url, &new_window_origin) {
+                    open_new_window(url);
+                } else {
+                    open_in_browser(url);
+                }
                 NewWindowResponse::Deny
             })
+            .with_on_page_load_handler(move |event, _url| {
+                if matches!(event, PageLoadEvent::Started)
+                    && !shown_on_load.replace(true)
+                    && let Some(window) = showing.upgrade()
+                {
+                    window.set_visible(true);
+                    window.set_focus();
+                }
+            })
             .with_download_started_handler(move |_url, destination| {
-                save_as(saving.upgrade().as_deref(), destination)
+                if shown.get() {
+                    return save_as(saving.upgrade().as_deref(), destination);
+                }
+                let save = save_as(None, destination);
+                if let Some(close) = &close_unshown {
+                    close(window_id);
+                }
+                save
             })
             .with_document_title_changed_handler(move |title| {
                 if let Some(window) = titled.upgrade() {
@@ -166,12 +250,32 @@ impl AppWindow {
         Ok(Self { webview, window })
     }
 
+    /// ページを出さないまま用の済んだ追加のウィンドウを捨てる (→ `create` の `close_unshown`)。
+    pub fn close_extra(slot: &Option<Self>, extras: &mut Vec<Self>, id: WindowId) {
+        extras.retain(|window| window.window.id() != id);
+        if slot.is_none() && extras.is_empty() {
+            set_menu_bar_only();
+        }
+    }
+
     /// 閉じるボタン・⌘W で閉じられたら捨てる。アプリはメニューバーに残る。
-    pub fn handle_event(slot: &mut Option<Self>, id: WindowId, event: &WindowEvent<'_>) {
-        if slot.as_ref().is_some_and(|window| window.window.id() == id)
-            && matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed)
-        {
+    pub fn handle_event(
+        slot: &mut Option<Self>,
+        extras: &mut Vec<Self>,
+        id: WindowId,
+        event: &WindowEvent<'_>,
+    ) {
+        if !matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed) {
+            return;
+        }
+        if slot.as_ref().is_some_and(|window| window.window.id() == id) {
             *slot = None;
+        } else if let Some(index) = extras.iter().position(|window| window.window.id() == id) {
+            extras.remove(index);
+        } else {
+            return;
+        }
+        if slot.is_none() && extras.is_empty() {
             set_menu_bar_only();
         }
     }

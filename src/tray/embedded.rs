@@ -30,6 +30,11 @@ enum UserEvent {
     Setup(bool),
     #[cfg(target_os = "macos")]
     WindowLogin(String),
+    #[cfg(target_os = "macos")]
+    OpenExtraWindow(String),
+    // ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
+    #[cfg(target_os = "macos")]
+    CloseExtraWindow(tao::window::WindowId),
     // サーバーが自分で落ちた。
     ServerExited,
     // 「ログイン時に起動」の読み直しの結果。読めなければ `None`。
@@ -186,6 +191,8 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
 
     #[cfg(target_os = "macos")]
     let mut app_window = None;
+    #[cfg(target_os = "macos")]
+    let mut extra_windows = Vec::new();
     // ウィンドウが前にあるときのアプリのメニュー (macOS だけ)。
     #[cfg(target_os = "macos")]
     let mut _app_menu: Option<AppMenu> = None;
@@ -294,6 +301,25 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     &next,
                 );
             }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::OpenExtraWindow(url)) => {
+                let origin = browser_origin(poll_addr);
+                let (redirect, open_new) = window_callbacks(&window_proxy);
+                let previous = extra_windows.last().or(app_window.as_ref());
+                let proxy = window_proxy.clone();
+                let close = std::sync::Arc::new(move |id| {
+                    let _ = proxy.send_event(UserEvent::CloseExtraWindow(id));
+                });
+                if let Some(window) = super::app_window::AppWindow::open_extra(
+                    _target, &origin, &url, redirect, open_new, previous, close,
+                ) {
+                    extra_windows.push(window);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::CloseExtraWindow(id)) => {
+                super::app_window::AppWindow::close_extra(&app_window, &mut extra_windows, id);
+            }
             // Dock のアイコンを押したとき・動いている WebLAV を Finder などからもう一度開いたとき。
             #[cfg(target_os = "macos")]
             Event::Reopen { .. } => {
@@ -311,7 +337,12 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 ref event,
                 ..
             } => {
-                super::app_window::AppWindow::handle_event(&mut app_window, window_id, event);
+                super::app_window::AppWindow::handle_event(
+                    &mut app_window,
+                    &mut extra_windows,
+                    window_id,
+                    event,
+                );
             }
             // Windows のサインアウト・シャットダウンのとき。
             // tao はこのイベントを送った直後にプロセスを終えるので、ここでサーバーを止めきる。
@@ -460,13 +491,8 @@ fn show_window(
 ) {
     if slot.is_some() {
         let origin = browser_origin(addr);
-        super::app_window::AppWindow::open(
-            slot,
-            target,
-            &origin,
-            None,
-            std::sync::Arc::new(|_| {}),
-        );
+        let (redirect, open_new) = window_callbacks(proxy);
+        super::app_window::AppWindow::open(slot, target, &origin, None, redirect, open_new);
     } else {
         open_window(slot, target, addr, keys, proxy, "/");
     }
@@ -496,11 +522,32 @@ fn open_window(
     url.query_pairs_mut()
         .append_pair("key", &key)
         .append_pair("next", next);
-    let proxy = proxy.clone();
-    let redirect = std::sync::Arc::new(move |next| {
-        let _ = proxy.send_event(UserEvent::WindowLogin(next));
-    });
-    super::app_window::AppWindow::open(slot, target, &origin, Some(url.as_str()), redirect);
+    let (redirect, open_new) = window_callbacks(proxy);
+    super::app_window::AppWindow::open(
+        slot,
+        target,
+        &origin,
+        Some(url.as_str()),
+        redirect,
+        open_new,
+    );
+}
+
+#[cfg(target_os = "macos")]
+type WindowCallback = std::sync::Arc<dyn Fn(String) + Send + Sync>;
+
+#[cfg(target_os = "macos")]
+fn window_callbacks(proxy: &EventLoopProxy<UserEvent>) -> (WindowCallback, WindowCallback) {
+    let login_proxy = proxy.clone();
+    let window_proxy = proxy.clone();
+    (
+        std::sync::Arc::new(move |next| {
+            let _ = login_proxy.send_event(UserEvent::WindowLogin(next));
+        }),
+        std::sync::Arc::new(move |url| {
+            let _ = window_proxy.send_event(UserEvent::OpenExtraWindow(url));
+        }),
+    )
 }
 
 /// 表示言語で文言が変わる項目。選び直したときに、まとめて書き換える。
