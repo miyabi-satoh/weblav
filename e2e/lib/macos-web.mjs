@@ -1,6 +1,7 @@
 // macOS のアプリのウィンドウ (WKWebView) の中のページを、アクセシビリティから読んで押す。
 // WKWebView はページの中身を、アプリに AXEnhancedUserInterface を立てるまでアクセシビリティに出さない
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
+import { execFile } from 'node:child_process';
 import { jxa, waitFor } from './macos.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
@@ -274,5 +275,167 @@ export async function pressMenu(pid, title) {
 	}
 	throw new Error('メニューに項目が無い: ' + args.title);`,
 		{ pid, title }
+	);
+}
+
+/**
+ * Finder で `file` を選んだウィンドウを、画面の `x`・`y` (左上。`visibleArea()` の中に取る) に幅 `width` で出し、
+ * そのファイルの項目のアイコンの位置と、ウィンドウの名前 (閉じるのに使う) を返す
+ */
+export async function revealInFinder(file, { x, y, width = 420, height = 420 }) {
+	await new Promise((resolve, reject) =>
+		execFile('open', ['-R', file], (error) => (error ? reject(error) : resolve()))
+	);
+	const name = file.split('/').pop();
+	return waitFor(
+		() =>
+			jxa(
+				`const finder = Application('System Events').processes.byName('Finder');
+	const w = finder.windows[0];
+	if (!w.exists()) return null;
+	w.position = [args.x, args.y];
+	w.size = [args.width, args.height];
+	// リスト表示にする (⌘2)。アイコン表示では、名前の欄の上のどこにアイコンがあるかが大きさの設定で変わる
+	finder.frontmost = true;
+	delay(0.3);
+	Application('System Events').keystroke('2', { using: 'command down' });
+	delay(0.8);
+	// 名前の欄 (AXTextField) を掴むと、名前の変更や文字の選択になる。アイコン (AXImage) を掴む
+	let found = null;
+	for (const e of w.entireContents()) {
+		try {
+			if ((e.value && e.value() === args.name) || e.name() === args.name) {
+				const [px, py] = e.position();
+				const [sw, sh] = e.size();
+				if (!(sw > 0 && sh > 0)) continue;
+				const hit = { window: w.name(), role: e.role(), x: px + sw / 2, y: py + sh / 2, left: px };
+				if (hit.role === 'AXImage') return hit;
+				found = found || hit;
+			}
+		} catch (error) {}
+	}
+	// リスト表示では、名前の欄のすぐ左にアイコンがある
+	if (found && found.role === 'AXTextField') found.x = found.left - 10;
+	return found;`,
+				{ name, x, y, width, height }
+			).catch(() => null),
+		Boolean,
+		{ label: `Finder に ${name} が出る`, timeout: 20_000 }
+	);
+}
+
+/** Finder の名前のウィンドウを閉じる */
+export function closeFinderWindow(name) {
+	return jxa(
+		`const finder = Application('System Events').processes.byName('Finder');
+	const w = finder.windows.whose({ name: args.name })[0];
+	if (w.exists()) w.buttons.whose({ subrole: 'AXCloseButton' })[0].click();`,
+		{ name }
+	);
+}
+
+/** WebLAV の前面のウィンドウを、画面の `x`・`y` に動かす (System Events) */
+export function moveFrontWindow(pid, x, y) {
+	return jxa(
+		`const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+	process.windows[0].position = [args.x, args.y];`,
+		{ pid, x, y }
+	);
+}
+
+/** `query` に合う要素の、画面の上での真ん中 */
+export function elementCenter(pid, query) {
+	return jxa(
+		`${WEB}
+	const el = find(args.query);
+	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const value = (name, a, b) => {
+		const match = get(el, name).description.js.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
+		return [Number(match[1]), Number(match[2])];
+	};
+	const [x, y] = value('AXPosition', 'x', 'y');
+	const [w, h] = value('AXSize', 'w', 'h');
+	return { x: x + w / 2, y: y + h / 2 };`,
+		{ pid, query }
+	);
+}
+
+/**
+ * 画面の `from` から `to` へ、本物のマウスでドラッグする (CGEvent。haruka の scripts/input-check.swift の drag と同じ)。
+ * 押し下げとドラッグにクリックの数 (kCGMouseEventClickState = 1) を付けないと、AppKit がドラッグを始めない。
+ * 少しずつ動かし、行き先でしばらく留まってから離す。留まらないと、受け手がドロップを受ける前に離れる
+ */
+export function drag(from, to) {
+	return jxa(
+		`ObjC.import('CoreGraphics');
+	const post = (type, x, y) => {
+		const event = $.CGEventCreateMouseEvent($(), type, $.CGPointMake(x, y), $.kCGMouseButtonLeft);
+		$.CGEventSetIntegerValueField(event, $.kCGMouseEventClickState, 1);
+		$.CGEventPost($.kCGHIDEventTap, event);
+	};
+	post($.kCGEventMouseMoved, args.from.x, args.from.y);
+	delay(0.15);
+	post($.kCGEventLeftMouseDown, args.from.x, args.from.y);
+	delay(0.25);
+	for (let i = 1; i <= 40; i++) {
+		const t = i / 40;
+		post($.kCGEventLeftMouseDragged, args.from.x + (args.to.x - args.from.x) * t, args.from.y + (args.to.y - args.from.y) * t);
+		delay(0.025);
+	}
+	for (let i = 0; i < 10; i++) {
+		post($.kCGEventLeftMouseDragged, args.to.x, args.to.y);
+		delay(0.05);
+	}
+	post($.kCGEventLeftMouseUp, args.to.x, args.to.y);
+	delay(0.5);`,
+		{ from, to }
+	);
+}
+
+/**
+ * 画面の点 (主画面の左上を原点にした画面全体の座標。AX の位置も CGEvent も同じ座標) に何があるかを読む。
+ * どの画面の中か (`onScreen`)、いちばん上にある要素のプロセス (`pid`)、その要素から窓までの役割と名前 (`chain`) を返す。
+ * ほかのアプリの窓を操作する前に、押す点が画面の中にあり、狙った窓のその要素が隠れずに出ているかを確かめるのに使う
+ */
+export function pointInfo(point) {
+	return jxa(
+		`${WEB}
+	// NSScreen の枠は主画面の左下が原点なので、左上を原点にした座標に直す
+	const screens = $.NSScreen.screens;
+	const mainHeight = screens.objectAtIndex(0).frame.size.height;
+	let onScreen = false;
+	for (let i = 0; i < screens.count; i++) {
+		const f = screens.objectAtIndex(i).frame;
+		const top = mainHeight - (f.origin.y + f.size.height);
+		if (args.x >= f.origin.x && args.x < f.origin.x + f.size.width && args.y >= top && args.y < top + f.size.height) onScreen = true;
+	}
+	const ref = Ref();
+	if ($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(), args.x, args.y, ref) !== 0) return { onScreen, pid: null, chain: [] };
+	let el = ObjC.castRefToObject(ref[0]);
+	const pidRef = Ref();
+	$.AXUIElementGetPid(el, pidRef);
+	const chain = [];
+	for (let depth = 0; el && depth < 12; depth++) {
+		chain.push(str(el, 'AXRole') + ' ' + names(el).join(' | '));
+		if (str(el, 'AXRole') === 'AXWindow') break;
+		el = get(el, 'AXParent');
+	}
+	return { onScreen, pid: pidRef[0], chain };`,
+		{ x: point.x, y: point.y, pid: 0 }
+	);
+}
+
+/**
+ * 主画面のうち、Dock とメニューバーに隠れない範囲 (左上を原点にした画面全体の座標)。
+ * ほかのアプリの窓を置くときは、この中に置く (Dock の下に置くと、そこを押しても Dock に当たる)
+ */
+export function visibleArea() {
+	return jxa(
+		`ObjC.import('AppKit');
+	const main = $.NSScreen.screens.objectAtIndex(0);
+	const f = main.frame;
+	const v = main.visibleFrame;
+	return { left: v.origin.x, top: f.size.height - (v.origin.y + v.size.height), width: v.size.width, height: v.size.height };`,
+		{}
 	);
 }

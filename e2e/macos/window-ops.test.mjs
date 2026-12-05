@@ -23,7 +23,14 @@ import {
 	choosePath,
 	panelShown,
 	click,
+	closeFinderWindow,
 	describeMenus,
+	drag,
+	elementCenter,
+	moveFrontWindow,
+	pointInfo,
+	revealInFinder,
+	visibleArea,
 	pressMenu,
 	describeWindow,
 	hasElement,
@@ -203,6 +210,49 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitElement(running.pid, { role: 'AXStaticText', pattern: '^0:(0[6-9]|[1-2][0-9])$' }, { label: 'しまっていた間も再生が進んでいる', timeout: 5000 });
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await waitElement(running.pid, { role: 'AXHeading', name: shareName });
+	});
+
+	test('Finder からアップロードの窓へドラッグしたファイルを、共有に上げる', async () => {
+		// 掴む行を取り違えないよう、dropped.txt だけを置いたフォルダーを Finder で開く
+		const dropDir = await workDir('ops-drop');
+		const source = path.join(dropDir, 'dropped.txt');
+		await fs.writeFile(source, 'dropped from Finder');
+		await press(running.pid, { role: 'AXPopUpButton', name: '追加' });
+		await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
+		await waitElement(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+		// Finder を Dock とメニューバーを除いた範囲の左上に、WebLAV をその右に、重ならずに置く
+		const area = await visibleArea();
+		await moveFrontWindow(running.pid, area.left + 500, area.top + 20);
+		const target = await elementCenter(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+		const item = await revealInFinder(source, { x: area.left + 20, y: area.top + 20 });
+		try {
+			// 掴む点と落とす点が画面の中にあり、それぞれ Finder の dropped.txt の行のアイコン (フォルダーには dropped.txt だけ) と、
+			// WebLAV のアップロードの窓に当たるかを先に見る
+			const finderPid = Number((await execFileAsync('pgrep', ['-x', 'Finder'])).stdout.trim().split('\n')[0]);
+			const from = await pointInfo(item);
+			const to = await pointInfo(target);
+			const at = JSON.stringify({ item, from, target, to });
+			assert.ok(from.onScreen && from.pid === finderPid && from.chain[0].startsWith('AXImage') && from.chain.some((line) => line.startsWith('AXRow')) && from.chain.at(-1) === `AXWindow ${item.window}`, `掴む点: ${at}`);
+			assert.ok(to.onScreen && to.pid === running.pid && to.chain.some((line) => line.includes('ファイルを選ぶか、ここにドロップ') || line.includes('ファイル未選択')), `落とす点: ${at}`);
+			// 合成のドラッグは続けて送ると始まらないことがあるので、届かなければ1回だけ送り直す (haruka と同じ)
+			const dropped = { role: 'AXStaticText', name: 'dropped.txt' };
+			await drag(item, target);
+			if (!(await waitFor(() => hasElement(running.pid, dropped), Boolean, { timeout: 5000 }).catch(() => false))) {
+				await drag(item, target);
+				await waitElement(running.pid, dropped, { label: '落としたファイルが並ぶ' });
+			}
+			await press(running.pid, { role: 'AXButton', name: 'アップロードする' });
+			await waitFor(
+				() => fs.readFile(path.join(folder, 'dropped.txt'), 'utf8').catch(() => null),
+				(text) => text === 'dropped from Finder',
+				{ label: '共有のフォルダーに上がる', timeout: 20_000 }
+			);
+			await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		} finally {
+			await press(running.pid, { role: 'AXButton', name: 'キャンセル' }, { timeout: 2000 }).catch(() => {});
+			await closeFinderWindow(item.window).catch(() => {});
+			await fs.rm(dropDir, { recursive: true, force: true });
+		}
 	});
 
 	test('編集メニューの「検索...」で検索バーが出て、Esc で閉じる', async () => {
