@@ -197,12 +197,26 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	$.AXUIElementSetAttributeValue(el, $('AXFocused'), $.kCFBooleanTrue);
 	delay(0.3);
 	const inputSource = $.TISCopyCurrentKeyboardInputSource();
+	const ascii = $.TISCopyCurrentASCIICapableKeyboardInputSource();
+	// 欄にフォーカスが移った後、WebKit が少し遅れて入力ソースを戻すことがある。英字のままかを1文字ごとに確かめる
+	const sourceId = (source) => ObjC.castRefToObject($.TISGetInputSourceProperty(source, $.kTISPropertyInputSourceID)).js;
+	const asciiId = sourceId(ascii);
+	const asciiNow = () => sourceId($.TISCopyCurrentKeyboardInputSource()) === asciiId;
+	const ensureAscii = () => {
+		for (let i = 0; i < 20 && !asciiNow(); i++) { $.TISSelectInputSource(ascii); delay(0.1); }
+		if (!asciiNow()) throw new Error('英字の入力ソースに切り替わらない');
+	};
 	try {
-		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
+		delay(0.5);
+		ensureAscii();
 		delay(0.3);
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
 		if (args.replace) Application('System Events').keystroke('a', { using: 'command down' });
-		Application('System Events').keystroke(args.text);
+		for (const ch of args.text) {
+			ensureAscii();
+			if (!mine()) throw new Error('WebLAV が前面でないので打たない');
+			Application('System Events').keystroke(ch);
+		}
 	} finally {
 		$.TISSelectInputSource(inputSource);
 	}`,
@@ -223,14 +237,42 @@ export function pressKey(pid, key) {
 	);
 }
 
-/** アプリが出しているメニュー (右クリックのメニューなど) の項目を読む */
+/** アプリが出しているメニュー (右クリックのメニューなど。メニューバーは除く) の項目を読む */
 export function describeMenus(pid) {
 	return jxa(
 		`${WEB}
 	const out = [];
 	const walk = (el, depth) => { if (depth > 6) return; const role = str(el, 'AXRole'); if (role === 'AXMenu' || role === 'AXMenuItem') out.push('  '.repeat(depth) + role + ' ' + names(el).join(' | ')); for (const k of kids(el)) walk(k, depth + 1); };
-	for (const k of kids(app)) if (str(k, 'AXRole') === 'AXMenu') walk(k, 0);
+	const stack = [app];
+	for (let seen = 0; stack.length > 0 && seen < 8000; seen++) {
+		const el = stack.shift();
+		const role = str(el, 'AXRole');
+		if (role === 'AXMenu') walk(el, 0);
+		else if (role !== 'AXMenuBar') stack.push(...kids(el));
+	}
 	return out;`,
 		{ pid }
+	);
+}
+
+/** 出ているメニュー (右クリックのメニューなど) の `title` の項目を押す */
+export async function pressMenu(pid, title) {
+	await waitFor(() => describeMenus(pid), (lines) => lines.some((line) => line.endsWith(`AXMenuItem ${title}`)), {
+		label: `メニューに「${title}」が出る`
+	});
+	return jxa(
+		`${WEB}
+	const stack = [app];
+	for (let seen = 0; stack.length > 0 && seen < 8000; seen++) {
+		const el = stack.shift();
+		const role = str(el, 'AXRole');
+		if (role === 'AXMenuItem' && names(el).includes(args.title)) {
+			$.AXUIElementPerformAction(el, $('AXPress'));
+			return true;
+		}
+		if (role !== 'AXMenuBar') stack.push(...kids(el));
+	}
+	throw new Error('メニューに項目が無い: ' + args.title);`,
+		{ pid, title }
 	);
 }

@@ -23,6 +23,7 @@ import {
 	panelShown,
 	click,
 	describeMenus,
+	pressMenu,
 	describeWindow,
 	hasElement,
 	press,
@@ -199,16 +200,37 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(() => hasElement(running.pid, field), (shown) => !shown, { label: '検索バーが閉じる' });
 	});
 
-	test('試し: 右クリックのメニューを読む', async () => {
-		try {
-			await click(running.pid, { role: 'AXLink', name: 'note.txt', contains: true }, { button: 'right' });
-			await sleep(1000);
-			lines.push('== context-menu', ...(await describeMenus(running.pid)));
-			await fs.writeFile(DUMP, lines.join('\n'));
-			await jxaEscape();
-		} finally {
-			await dump('end').catch(() => {});
-		}
+	test('右クリックの「リンクを新規ウインドウで開く」は、アプリの2つ目のウィンドウで開く', async () => {
+		await click(running.pid, { role: 'AXLink', name: 'note.txt', contains: true }, { button: 'right' });
+		await pressMenu(running.pid, 'リンクを新規ウインドウで開く');
+		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
+		await closeFront();
+		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
+	});
+
+	test('右クリックのメニューに、動かない「ダウンロード」の項目が無い', async () => {
+		await click(running.pid, { role: 'AXLink', name: 'photo.png', contains: true }, { button: 'right' });
+		const items = await waitFor(() => describeMenus(running.pid), (lines) => lines.some((line) => line.includes('リンクをコピー')), {
+			label: '右クリックのメニューが出る'
+		});
+		await jxaEscape();
+		assert.ok(!items.some((line) => line.includes('ダウンロード')), `メニュー: ${items.join(' / ')}`);
+	});
+
+	test('埋め込みの動画 (YouTube) は、ウィンドウの中で読み込んで再生し、既定のブラウザーを開かない', async () => {
+		const opened = async () =>
+			(await readLog()).split('\n').filter((line) => line.includes('opening in the default browser'));
+		const before = (await opened()).length;
+		await running.api.json('POST', '/contents', {
+			json: { type: 'link', title: 'e2e-video', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }
+		});
+		await press(running.pid, { role: 'AXLink', name: 'WebLAV' });
+		await press(running.pid, { role: 'AXLink', name: 'e2e-video' });
+		await press(running.pid, { role: 'AXButton', name: '動画を再生' }, { label: '埋め込みのプレイヤーが出る', timeout: 30_000 });
+		await sleep(8000);
+		assert.deepEqual((await opened()).slice(before), [], '既定のブラウザーに渡したものが無い');
+		await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });
 	});
 
 	test('保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる', async () => {

@@ -4,15 +4,17 @@
 use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
-use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSTextFinder,
-    NSTextFinderAction, NSTextFinderBarContainer, NSView,
+use objc2::runtime::{Imp, ProtocolObject, Sel};
+use objc2::{
+    ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
-use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSEvent, NSMenu,
+    NSTextFinder, NSTextFinderAction, NSTextFinderBarContainer, NSView,
+};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Once, OnceLock};
 use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
@@ -27,6 +29,92 @@ use super::TrayLocale;
 
 /// ウィンドウのログインし直しが効かなかったとみなす間 (→ `create` の navigation handler)。
 const LOGIN_RETRY_INTERVAL: Duration = Duration::from_secs(10);
+
+static MENU_HOOK: Once = Once::new();
+static ORIGINAL_MENU_METHOD: OnceLock<Option<Imp>> = OnceLock::new();
+
+// FIX: コンテキストメニューのダウンロードは非公開 SPI にしか渡らず、wry はそれを実装していない。
+// ファイルは行のメニューの「ダウンロード」から通常の経路で保存できる。
+unsafe extern "C-unwind" fn filter_webview_menu(
+    view: &wry::WryWebView,
+    selector: Sel,
+    menu: &NSMenu,
+    event: &NSEvent,
+) {
+    for index in (0..menu.numberOfItems()).rev() {
+        if let Some(item) = menu.itemAtIndex(index) {
+            // SAFETY: NSMenuItem の identifier は NSString または nil を返す。
+            let identifier: Option<Retained<NSString>> = unsafe { msg_send![&*item, identifier] };
+            if identifier.is_some_and(|id| {
+                matches!(
+                    id.to_string().as_str(),
+                    "WKMenuItemIdentifierDownloadImage"
+                        | "WKMenuItemIdentifierDownloadLinkedFile"
+                        | "WKMenuItemIdentifierDownloadMedia"
+                )
+            }) {
+                menu.removeItemAtIndex(index);
+            }
+        }
+    }
+    let mut index = 0;
+    let mut previous_separator = true;
+    while index < menu.numberOfItems() {
+        let separator = menu
+            .itemAtIndex(index)
+            .is_some_and(|item| item.isSeparatorItem());
+        if separator && (previous_separator || index == menu.numberOfItems() - 1) {
+            menu.removeItemAtIndex(index);
+        } else {
+            previous_separator = separator;
+            index += 1;
+        }
+    }
+    // SAFETY: 元の実装か、実行時に取得した直上のクラスの実装を同じ引数で呼ぶ。
+    unsafe {
+        let imp = ORIGINAL_MENU_METHOD
+            .get()
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| {
+                let superclass = objc2::ffi::class_getSuperclass(wry::WryWebView::class());
+                let method = objc2::ffi::class_getInstanceMethod(superclass, selector);
+                objc2::ffi::method_getImplementation(method)
+                    .expect("superclass menu implementation")
+            });
+        let implementation: unsafe extern "C-unwind" fn(&wry::WryWebView, Sel, &NSMenu, &NSEvent) =
+            std::mem::transmute(imp);
+        implementation(view, selector, menu, event);
+    }
+}
+
+fn install_webview_menu_hook() {
+    MENU_HOOK.call_once(|| {
+        // SAFETY: wry のクラスだけに、同じシグネチャのメソッドを一度だけ追加または交換する。
+        unsafe {
+            let class = wry::WryWebView::class() as *const _ as *mut _;
+            let selector = sel!(willOpenMenu:withEvent:);
+            let imp: Imp = std::mem::transmute(
+                filter_webview_menu
+                    as unsafe extern "C-unwind" fn(&wry::WryWebView, Sel, &NSMenu, &NSEvent),
+            );
+            let added =
+                objc2::ffi::class_addMethod(class, selector, imp, c"v@:@@".as_ptr()).as_bool();
+            let original = if added {
+                None
+            } else {
+                let method = objc2::ffi::class_getInstanceMethod(class, selector);
+                Some(
+                    objc2::ffi::method_setImplementation(method, imp)
+                        .expect("original menu implementation"),
+                )
+            };
+            ORIGINAL_MENU_METHOD
+                .set(original)
+                .expect("menu hook installed once");
+        }
+    });
+}
 
 type WindowCallbacks = (
     Arc<dyn Fn(String) + Send + Sync>,
@@ -401,6 +489,7 @@ impl AppWindow {
                 .setFraudulentWebsiteWarningEnabled(false);
         }
         let view = webview.webview();
+        install_webview_menu_hook();
         // SAFETY: メインスレッドで、wry が作った直後の WebView の親を取る。
         let parent = unsafe { view.superview() }.expect("web view has no parent");
         let mtm = MainThreadMarker::new().expect("app window must be created on the main thread");
