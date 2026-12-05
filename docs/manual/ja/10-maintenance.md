@@ -126,4 +126,6 @@
 | Ubuntu | `~/.config/weblav` | `~/.local/share/weblav` |
 <!-- /os -->
 
+<!-- os: windows linux -->
 環境変数 `WEBLAV_HOME` を指定すると、その場所にまとめて置かれます。
+<!-- /os -->

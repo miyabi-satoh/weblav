@@ -64,6 +64,38 @@ pub fn reconnect(bookmark: &[u8]) -> Result<(), String> {
 /// このプロセスで許可を戻したフォルダー。戻すたびに start を重ねないため (対になる stop は呼ばない)。
 static STARTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
+#[cfg(target_os = "macos")]
+pub fn is_started(path: &str) -> bool {
+    STARTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(path)
+}
+
+#[cfg(target_os = "macos")]
+pub fn mark_started(path: &str) {
+    STARTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(path.to_string());
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_if_needed(path: &str, bookmark: &[u8]) {
+    let mut started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
+    if !started.contains(path) {
+        match platform::restore(bookmark) {
+            Ok(_) => {
+                started.insert(path.to_string());
+            }
+            Err(err) => tracing::info!(%path, %err, "failed to restore folder access"),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn start_if_needed(_path: &str, _bookmark: &[u8]) {}
+
 /// 登録中の公開フォルダーの分だけ、ブックマークから読み書きの許可を戻す。
 /// 許可はプロセスが終わるまで持ち続ける。戻せないもの (フォルダーが消えた・別の Mac の DB など) は
 /// ログに残して飛ばす。そのフォルダーは、存在しないフォルダーと同じく読めないまま。
@@ -228,5 +260,17 @@ mod tests {
             .expect("ブックマークを作れるはず")
             .expect("macOS では作るはず");
         assert_eq!(platform::restore(&bookmark), Ok(None));
+    }
+
+    #[test]
+    fn marked_path_is_started() {
+        let path = "folder-access-tests/marked-path";
+        assert!(!is_started(path));
+        mark_started(path);
+        assert!(is_started(path));
+        STARTED
+            .lock()
+            .expect("許可の一覧をロックできるはず")
+            .remove(path);
     }
 }

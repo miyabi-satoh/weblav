@@ -340,6 +340,11 @@ mod tests {
                 "Ubuntu",
                 "Linux",
                 "Microsoft Store",
+                "Android",
+                "Edge",
+                "Chrome",
+                "エクスプローラー",
+                "Explorer",
                 "quickstart-tray-menu.webp",
                 "ufw",
             ] {

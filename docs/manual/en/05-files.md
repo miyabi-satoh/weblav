@@ -104,11 +104,11 @@ Items listed on Home show “Listed”. When you open a listed folder, “Listed
 
 ## Renaming in shares
 
-Items you rename or move on the share screens keep their place in the library list. Items you rename or move in File Explorer or Finder join the list as new files the next time the folder is read.
+Items you rename or move on the share screens keep their place in the library list. Items you rename or move outside WebLAV join the list as new files the next time the folder is read.
 
 What a folder listed on Home shows depends on matching names and locations against its patterns, so renaming or moving an item matches it again (→ [Register content](06-register-content.md)).
 
-Shortcuts listed on Home follow what they point to when you rename or move it on the share screens. They do not follow items you rename or move in File Explorer or Finder, and can no longer be opened. Choose the location again on the edit page.
+Shortcuts listed on Home follow what they point to when you rename or move it on the share screens. They do not follow items you rename or move outside WebLAV, and can no longer be opened. Choose the location again on the edit page.
 
 ## Activity records
 

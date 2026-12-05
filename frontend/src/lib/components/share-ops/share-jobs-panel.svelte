@@ -8,8 +8,11 @@
 		jobErrorMessage,
 		jobProgressRatio,
 		jobProgressText,
+		type DeleteRetry,
 		shareJobs
 	} from '#lib/share-jobs.svelte.ts';
+	import type { ShareTarget } from '#lib/share-ops.ts';
+	import ShareDeleteDialog from '#lib/components/share-ops/share-delete-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
@@ -29,9 +32,27 @@
 	} = $props();
 
 	const errorDialog = new ErrorDialogState();
+	// ごみ箱に入らなかった削除を、元に戻せない削除として確かめ直す順番待ち。
+	const retries: DeleteRetry[] = [];
+	// 確かめ直しの窓の部品は、一度出したら置いたままにする。窓を閉じたときに外すと、
+	// 削除に失敗して部品の中で出したエラーの窓も一緒に消えるため。
+	let retry = $state<DeleteRetry | null>(null);
+	let retryTarget = $state<ShareTarget | null>(null);
+
+	function showNextRetry() {
+		const next = retries.shift();
+		if (next === undefined) return;
+		retry = next;
+		retryTarget = next.target;
+	}
 
 	onMount(() => {
-		shareJobs.onfinish = ({ job }) => {
+		shareJobs.onfinish = ({ job, deleteRetry }) => {
+			if (job.state === 'failed' && job.error === 'trash_unavailable' && deleteRetry) {
+				retries.push(deleteRetry);
+				if (retryTarget === null) showNextRetry();
+				return;
+			}
 			const error = jobErrorMessage(job);
 			if (error !== undefined) {
 				errorDialog.show(error, m.shares_job_failed_title());
@@ -89,3 +110,18 @@
 {/if}
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
+
+{#if retry}
+	<ShareDeleteDialog
+		bind:target={
+			() => retryTarget,
+			(target) => {
+				retryTarget = target;
+				if (target === null) showNextRetry();
+			}
+		}
+		shareId={retry.shareId}
+		ondone={retry.ondone}
+		forcePermanent
+	/>
+{/if}

@@ -63,16 +63,20 @@
 	async function handleUsernameSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		if (username.trim() === '') return;
-		await sections.save('username', m.common_username_label(), async () => {
-			const result = await errorDialog.attempt(() =>
-				client.PUT('/api/v1/auth/username', { body: { username } })
-			);
-			if (result === null) return false;
-			// サーバーが前後の空白を落とすので、そろえて保存したことにする。見出しの名前は取り直しで変わる。
-			username = username.trim();
-			usernameForm.markPristine();
-			return true;
-		});
+		await sections.save(
+			'username',
+			ownerWindow ? m.account_owner_username_label() : m.common_username_label(),
+			async () => {
+				const result = await errorDialog.attempt(() =>
+					client.PUT('/api/v1/auth/username', { body: { username } })
+				);
+				if (result === null) return false;
+				// サーバーが前後の空白を落とすので、そろえて保存したことにする。見出しの名前は取り直しで変わる。
+				username = username.trim();
+				usernameForm.markPristine();
+				return true;
+			}
+		);
 	}
 
 	async function handlePasswordSubmit(event: SubmitEvent) {

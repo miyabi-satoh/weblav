@@ -2,7 +2,7 @@
 //!
 //! 3段で決める。
 //! - 固定: シンボリックリンク・WebLAV のデータと作業用のファイル。共有の外へ出られる・DB や鍵が漏れるため、変えさせない。
-//! - サイトの設定: 名前のパターン (既定は `DEFAULT_SITE_PATTERNS`) と、Windows の隠し属性の切り替え。どの共有にも効く。
+//! - サイトの設定: 名前のパターン (既定は `DEFAULT_SITE_PATTERNS`) と、Windows と macOS の隠し属性の切り替え。どの共有にも効く。
 //! - 共有の除外: その共有の一番上から見るパターン。その場所を含むいちばん内側の共有のものを当てる。
 //!
 //! どれも存在を伏せる (一覧に出さず、パスを指定されても 404)。一覧・数え上げ・索引・検索・配信・共有の中の操作の
@@ -127,7 +127,7 @@ impl HiddenRules {
 pub(super) struct Hidden {
     own_dirs: OwnDirs,
     site: FileFilter,
-    // 属性を見るのは Windows だけ (→ `hides_by_attribute`)。
+    // 属性を見るのは Windows と macOS (→ `hides_by_attribute`)。
     #[cfg_attr(not(windows), allow(dead_code))]
     windows_hidden: bool,
     shares: Vec<(PathBuf, FileFilter)>,
@@ -237,19 +237,19 @@ impl Hidden {
         false
     }
 
-    /// Windows の隠し属性で隠すか (→ `fs::is_hidden_by_attribute`)。サイトの設定で切れる。
-    #[cfg(windows)]
+    /// Windows と macOS の隠し属性で隠すか (→ `fs::is_hidden_by_attribute`)。サイトの設定で切れる。
+    #[cfg(any(windows, target_os = "macos"))]
     pub(super) fn hides_by_attribute(&self, metadata: &std::fs::Metadata) -> bool {
         self.windows_hidden && super::fs::is_hidden_by_attribute(metadata)
     }
 
-    /// `canonical` (実体のパス) の、それを含む共有 `root` から下のどこかの階層を、Windows の隠し属性で隠すか。
+    /// `canonical` (実体のパス) の、それを含む共有 `root` から下のどこかの階層を、Windows と macOS の隠し属性で隠すか。
     /// 一覧は共有から1段ずつ辿って隠すので、パスを指定された口と、登録済みのコンテンツを開く口で使う。
     /// 調べられない階層は隠すものとして扱う (`hides_below` と同じ)。
     ///
     /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
     pub(super) fn hides_by_attribute_below(&self, root: &FsPath, canonical: &FsPath) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
             if !self.windows_hidden {
                 return false;
@@ -266,7 +266,7 @@ impl Hidden {
                 }
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         let _ = (root, canonical);
         false
     }
@@ -283,7 +283,7 @@ impl Hidden {
         }
         // 属性が読めないエントリは隠しでないものとして扱う。名前と種別で通った以上、
         // 一覧から消すより出して開けない方が分かりやすい。
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if entry
             .metadata()
             .is_ok_and(|metadata| self.hides_by_attribute(&metadata))
@@ -301,13 +301,13 @@ impl Hidden {
         let name = entry.file_name().to_string_lossy();
         let file_type = entry.file_type();
         let hidden_by_attribute = {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             {
                 entry
                     .metadata()
                     .is_ok_and(|metadata| self.hides_by_attribute(&metadata))
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 false
             }
@@ -334,7 +334,7 @@ impl Hidden {
             if metadata.file_type().is_symlink() {
                 return true;
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             if self.hides_by_attribute(&metadata) {
                 return true;
             }
@@ -421,8 +421,10 @@ struct HiddenSettingsResponse {
     is_default: bool,
     /// 既定のパターン。「既定に戻す」で入れる。
     default_patterns: String,
-    /// Windows の隠し属性の付いたものを表示しないか。Windows で動いていなければ `None` (効かないので画面に出さない)。
+    /// Windows と macOS の隠し属性の付いたものを表示しないか。それらの OS で動いていなければ `None` (効かないので画面に出さない)。
     windows_hidden: Option<bool>,
+    /// 隠し属性を持つサーバーの OS。
+    hidden_attribute_os: Option<String>,
 }
 
 /// サイトの設定の行。
@@ -463,7 +465,14 @@ async fn load_settings(
             .hidden_patterns
             .unwrap_or_else(|| DEFAULT_SITE_PATTERNS.to_string()),
         default_patterns: DEFAULT_SITE_PATTERNS.to_string(),
-        windows_hidden: cfg!(windows).then_some(row.hide_windows_hidden),
+        windows_hidden: cfg!(any(windows, target_os = "macos")).then_some(row.hide_windows_hidden),
+        hidden_attribute_os: if cfg!(windows) {
+            Some("windows".into())
+        } else if cfg!(target_os = "macos") {
+            Some("macos".into())
+        } else {
+            None
+        },
     })
 }
 
@@ -489,7 +498,7 @@ async fn get_hidden_settings(
 struct UpdateHiddenSettingsRequest {
     /// 1行に1つ。`null` か、既定と同じ内容なら既定のままにする。
     patterns: Option<String>,
-    /// Windows の隠し属性の付いたものを表示しないか。省略したら今のまま。
+    /// Windows と macOS の隠し属性の付いたものを表示しないか。省略したら今のまま。
     windows_hidden: Option<bool>,
 }
 
@@ -517,7 +526,7 @@ async fn update_hidden_settings(
     site_filter(Some(patterns.as_deref().unwrap_or(DEFAULT_SITE_PATTERNS)))?;
     let mut tx = crate::db::begin_write(&state.pool).await?;
     let before = load_settings(&mut *tx).await?;
-    // 送られなかった切り替えは今のまま残す。Windows の外では画面に出さないため送られない。
+    // 送られなかった切り替えは今のまま残す。対応 OS の外では画面に出さないため送られない。
     sqlx::query!(
         "UPDATE site_settings SET hidden_patterns = ?,
                 hide_windows_hidden = COALESCE(?, hide_windows_hidden) WHERE id = 1",
@@ -709,6 +718,26 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finder_hidden_attribute_follows_setting() {
+        let dir = crate::test_support::TempDir::new("finder-hidden");
+        let path = dir.join("hidden");
+        std::fs::write(&path, b"test").expect("ファイルを作れるはず");
+        let status = std::process::Command::new("chflags")
+            .arg("hidden")
+            .arg(&path)
+            .status()
+            .expect("chflags を起動できるはず");
+        assert!(status.success());
+        let metadata = std::fs::metadata(&path).expect("属性を読めるはず");
+        let mut hidden = super::Hidden::for_test(&[], &[]);
+        hidden.windows_hidden = true;
+        assert!(hidden.hides_by_attribute(&metadata));
+        hidden.windows_hidden = false;
+        assert!(!hidden.hides_by_attribute(&metadata));
+    }
+
     use super::*;
 
     fn hidden(site: Option<&str>, shares: &[(&str, &str)]) -> Hidden {

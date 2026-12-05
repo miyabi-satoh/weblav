@@ -150,6 +150,8 @@ test.describe('macOS: アプリウィンドウ', () => {
 			}
 		);
 		await pressAppMenuItem(pid, labels.window, labels.close);
+		await waitFor(() => windowTitles(pid), (titles) => titles.length === 1, { label: 'マニュアルが閉じる' });
+		await pressAppMenuItem(pid, labels.window, labels.close);
 		await waitFor(
 			() => windowTitles(pid),
 			(titles) => titles.length === 0,
@@ -179,4 +181,9 @@ test.describe('macOS: アプリウィンドウ', () => {
 		});
 		running = null;
 	});
+	test('既存のデータがある起動でもウィンドウが開く', async () => {
+		running = await launch({ fresh: false, openSetupOnLaunch: true });
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+	});
+
 });

@@ -123,6 +123,22 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		assert.equal(await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
 	});
 
+	test('ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する', async () => {
+		const dir = path.join(saveDir, 'from-viewer');
+		await fs.mkdir(dir, { recursive: true });
+		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
+		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
+		await choosePath(running.pid, dir);
+		await waitFor(() => fs.readdir(dir), (names) => names.includes('note.txt'), { label: '保存される' });
+		assert.equal(await fs.readFile(path.join(dir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
+		await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		await press(running.pid, { role: 'AXLink', name: 'photo.png', contains: true });
+		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
+		await choosePath(running.pid, dir);
+		await waitFor(() => fs.readdir(dir), (names) => names.includes('photo.png'), { label: '画像も保存される' });
+		await pressKey(running.pid, 'escape');
+	});
+
 	test('表示メニューの「戻る」「進む」で、ページの履歴を移る', async () => {
 		await press(running.pid, { role: 'AXLink', name: 'ホーム' });
 		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });
@@ -324,10 +340,43 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
+		// Dock の「終了」と同じ `terminate:` の道を通す。NSRunningApplication の terminate は終了の Apple Event を送り、
+		// osascript の `tell application` と違って、ほかのアプリを操作する許可の窓を出さない
+		await jxa(
+			`ObjC.import('AppKit');
+		$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).terminate;`,
+			{ pid: running.pid }
+		);
+		await waitFor(sheetShown, Boolean, { label: 'Dock からの終了でも確認が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
+
+		await pressAppMenuItem(running.pid, 'ヘルプ', 'WebLAV マニュアル');
+		await waitFor(windowCount, (n) => n === windows + 1, { label: 'マニュアルが別のウィンドウに出る' });
+		await closeFront();
+		await waitFor(windowCount, (n) => n === windows, { label: 'マニュアルを閉じる' });
+		await waitElement(running.pid, { role: 'AXTextField', name: 'e2e', contains: true }, { label: '入力が残る' });
 		await closeFront();
 		await waitFor(sheetShown, Boolean, { label: '閉じる確認がまた出る' });
 		await pressKey(running.pid, 'return');
 		await waitFor(windowCount, (n) => n === windows - 1, { label: '閉じるを選ぶとウィンドウが閉じる' });
+	});
+
+	test('動画の再生中も終了は5秒以内に終わる', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		if ((await windowCount()) === 0) await pressMenuItem(running.pid, tray.appOpen);
+		await waitFor(windowCount, (n) => n > 0, { label: 'ウィンドウが開く' });
+		await openShare();
+		await press(running.pid, { role: 'AXLink', name: 'clip.mp4', contains: true });
+		await press(running.pid, { role: 'AXButton', name: '再生' });
+		await waitElement(running.pid, { role: 'AXStaticText', name: '0:01' }, { label: '再生が進む' });
+		const started = Date.now();
+		await pressMenuItem(running.pid, tray.quit);
+		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), { label: '5秒以内に終了する', timeout: 5000 });
+		assert.ok(Date.now() - started < 5000);
+		running = await launch({ fresh: false, openSetupOnLaunch: true });
+		await waitFor(windowCount, (n) => n > 0, { label: 'ウィンドウが開く' });
 	});
 
 	test('閉じた後も続けているダウンロードがあると、メニューバーから終了する前に確かめ、取り消せる', async () => {

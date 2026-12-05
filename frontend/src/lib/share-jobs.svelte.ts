@@ -1,6 +1,7 @@
 import { client } from '#lib/api/client.ts';
 import { MESSAGES, GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
 import * as m from '#lib/paraglide/messages.js';
+import type { ShareTarget } from '#lib/share-ops.ts';
 import type { components } from '#lib/api/schema.js';
 
 type ShareJob = components['schemas']['ShareJobResponse'];
@@ -15,6 +16,12 @@ export const SHOW_AFTER_MS = 1000;
 /** 進み具合を読み直す間隔。1つの数を読むだけの軽い要求なので、動いて見える程度に短くする。 */
 export const POLL_MS = 500;
 
+export type DeleteRetry = {
+	shareId: number;
+	target: ShareTarget;
+	ondone: () => void | Promise<void>;
+};
+
 export type TrackedJob = {
 	job: ShareJob;
 	/** 欄に出す文言 (「「a」をコピーしています」)。 */
@@ -22,10 +29,11 @@ export type TrackedJob = {
 	/** 欄に出すか。始めてから `SHOW_AFTER_MS` たってもまだ走っているもの。 */
 	shown: boolean;
 	cancelling: boolean;
+	deleteRetry?: DeleteRetry;
 };
 
 /** 終わった処理の知らせ。欄を出す部品が、失敗はダイアログで、飛ばした件数はトーストで伝える。 */
-export type FinishedJob = { job: ShareJob; label: string };
+export type FinishedJob = { job: ShareJob; label: string; deleteRetry?: DeleteRetry };
 
 /** 処理の種類ごとの、名前の分からないときの文言 (読み込み直して拾ったもの)。 */
 export function jobLabel(op: JobOp, name?: string): string {
@@ -76,7 +84,13 @@ export class ShareJobsState {
 	 * 始めた処理を追う。終わったら (失敗・中止でも、済んだ分はあるので) `ondone` を呼ぶ。
 	 * 呼び出し側は、そこで一覧を取り直す。
 	 */
-	track(jobId: string, op: JobOp, label: string, ondone?: () => void | Promise<void>) {
+	track(
+		jobId: string,
+		op: JobOp,
+		label: string,
+		ondone?: () => void | Promise<void>,
+		deleteRetry?: DeleteRetry
+	) {
 		if (this.jobs.some((tracked) => tracked.job.id === jobId)) return;
 		if (ondone) this.#doneCallbacks.set(jobId, ondone);
 		this.jobs.push({
@@ -92,7 +106,8 @@ export class ShareJobsState {
 			},
 			label,
 			shown: false,
-			cancelling: false
+			cancelling: false,
+			...(deleteRetry && { deleteRetry })
 		});
 		setTimeout(() => {
 			const tracked = this.jobs.find((candidate) => candidate.job.id === jobId);
@@ -175,7 +190,12 @@ export class ShareJobsState {
 		this.jobs = this.jobs.filter((candidate) => candidate.job.id !== jobId);
 		const ondone = this.#doneCallbacks.get(jobId);
 		this.#doneCallbacks.delete(jobId);
-		if (tracked && job) this.onfinish?.({ job, label: tracked.label });
+		if (tracked && job)
+			this.onfinish?.({
+				job,
+				label: tracked.label,
+				...(tracked.deleteRetry && { deleteRetry: tracked.deleteRetry })
+			});
 		void ondone?.();
 	}
 }

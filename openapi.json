@@ -8788,6 +8788,13 @@
             "type": "string",
             "description": "既定のパターン。「既定に戻す」で入れる。"
           },
+          "hiddenAttributeOs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "隠し属性を持つサーバーの OS。"
+          },
           "isDefault": {
             "type": "boolean",
             "description": "`patterns` が既定のままか。"
@@ -8801,7 +8808,7 @@
               "boolean",
               "null"
             ],
-            "description": "Windows の隠し属性の付いたものを表示しないか。Windows で動いていなければ `None` (効かないので画面に出さない)。"
+            "description": "Windows と macOS の隠し属性の付いたものを表示しないか。それらの OS で動いていなければ `None` (効かないので画面に出さない)。"
           }
         }
       },
@@ -10944,7 +10951,7 @@
               "boolean",
               "null"
             ],
-            "description": "Windows の隠し属性の付いたものを表示しないか。省略したら今のまま。"
+            "description": "Windows と macOS の隠し属性の付いたものを表示しないか。省略したら今のまま。"
           }
         }
       },

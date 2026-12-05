@@ -66,6 +66,10 @@ pub(super) fn is_image_file_name(name: &str) -> bool {
     has_extension_in(name, &IMAGE_EXTENSIONS)
 }
 
+fn is_heif_file_name(name: &str) -> bool {
+    has_extension_in(name, &["heic", "heif"])
+}
+
 /// 表示するときの画像の縦横 (px)。EXIF の向きを当てた後の値。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 pub(super) struct ImageSize {
@@ -116,6 +120,14 @@ pub(super) fn scan_preview(
     let size = metadata.len();
     let (image, taken_at) = if is_image_file_name(name) {
         read_image_header(path)
+    } else if is_heif_file_name(name) {
+        let taken = File::open(path).ok().and_then(|file| {
+            let exif = exif::Reader::new()
+                .read_from_container(&mut BufReader::new(file))
+                .ok()?;
+            exif_date(&exif, &[exif::Tag::DateTimeOriginal])
+        });
+        (None, taken)
     } else {
         (None, None)
     };
@@ -180,26 +192,28 @@ fn taken_at_from_exif(prefix: &[u8]) -> Option<i64> {
     let exif = exif::Reader::new()
         .read_from_container(&mut Cursor::new(prefix))
         .ok()?;
-    [exif::Tag::DateTimeOriginal, exif::Tag::DateTime]
-        .iter()
-        .find_map(|tag| {
-            let field = exif.get_field(*tag, exif::In::PRIMARY)?;
-            let exif::Value::Ascii(ref values) = field.value else {
-                return None;
-            };
-            let value = exif::DateTime::from_ascii(values.first()?).ok()?;
-            let date = time::Date::from_calendar_date(
-                i32::from(value.year),
-                time::Month::try_from(value.month).ok()?,
-                value.day,
-            )
-            .ok()?;
-            let at = date
-                .with_hms(value.hour, value.minute, value.second)
-                .ok()?
-                .assume_utc();
-            Some(at.unix_timestamp())
-        })
+    exif_date(&exif, &[exif::Tag::DateTimeOriginal, exif::Tag::DateTime])
+}
+
+fn exif_date(exif: &exif::Exif, tags: &[exif::Tag]) -> Option<i64> {
+    tags.iter().find_map(|tag| {
+        let field = exif.get_field(*tag, exif::In::PRIMARY)?;
+        let exif::Value::Ascii(ref values) = field.value else {
+            return None;
+        };
+        let value = exif::DateTime::from_ascii(values.first()?).ok()?;
+        let date = time::Date::from_calendar_date(
+            i32::from(value.year),
+            time::Month::try_from(value.month).ok()?,
+            value.day,
+        )
+        .ok()?;
+        let at = date
+            .with_hms(value.hour, value.minute, value.second)
+            .ok()?
+            .assume_utc();
+        Some(at.unix_timestamp())
+    })
 }
 
 fn size_from_reader(reader: impl BufRead + Seek) -> Option<ImageSize> {
@@ -542,12 +556,8 @@ fn create_and_store(
     source: &Path,
     file_name: &str,
 ) -> Result<Option<(Vec<u8>, ThumbnailFormat)>, AppError> {
-    // 中身が手元に無い画像は、読むとダウンロードが始まるので作らない。作れなかったとは覚えず、
-    // 手元に戻った後に見たときに作る。一覧は大きさを返さないので行に出さないが、前に手元で読んだ
-    // 大きさを残しているアーカイブは、行から頼むことがある。
-    if is_image_file_name(file_name)
-        && std::fs::metadata(source)
-            .is_ok_and(|metadata| super::cloud_files::is_online_only(&metadata))
+    // 中身が手元に無いファイルは読まず、作れなかったとも覚えない。手元に戻った後に作れるようにする。
+    if std::fs::metadata(source).is_ok_and(|metadata| super::cloud_files::is_online_only(&metadata))
     {
         return Ok(None);
     }
@@ -741,6 +751,15 @@ mod tests {
         );
         jpeg.extend_from_slice(&app1);
         jpeg
+    }
+
+    #[test]
+    fn heif_extensions_are_read_for_dates_but_not_previewed_as_images() {
+        for name in ["photo.heic", "photo.HEIF"] {
+            assert!(is_heif_file_name(name));
+            assert!(!is_image_file_name(name));
+        }
+        assert!(!is_heif_file_name("photo.jpg"));
     }
 
     #[test]

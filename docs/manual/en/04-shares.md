@@ -36,7 +36,12 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 2. Select your username at the top right, then choose “Admin”.
 <!-- /os -->
 
+   <!-- os: windows linux -->
    ![The username menu at the top right](images/setup-admin-menu.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![The username menu at the top right](images/setup-admin-menu-macos.webp)
+   <!-- /os -->
 
 3. Select the “Shares” tab.
 
@@ -150,11 +155,21 @@ The name appears instead of the path when choosing a folder for content, when sh
 
 1. Select “⋮” on the share row, then choose “Delete...” (you can also use the “Delete” section at the bottom of the edit page).
 
+   <!-- os: windows linux -->
    ![The share row menu](images/roots-menu.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![The share row menu](images/roots-menu-macos.webp)
+   <!-- /os -->
 
 2. Select “Delete”.
 
+   <!-- os: windows linux -->
    ![The removal confirmation](images/roots-delete.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![The removal confirmation](images/roots-delete-macos.webp)
+   <!-- /os -->
 
 Content registered inside it stops being viewable, but its entries remain. Add the same folder again to make it viewable again. You can add it again only on the computer running WebLAV.
 

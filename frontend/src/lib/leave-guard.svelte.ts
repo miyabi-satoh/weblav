@@ -1,5 +1,24 @@
 import { beforeNavigate, goto } from '$app/navigation';
+import { onDestroy } from 'svelte';
 import { leaveConfirmBypassed } from '#lib/leave-confirm.ts';
+
+// 登録の管理だけで、画面のリアクティビティには使わない。
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 上のとおり
+const guards = new Set<LeaveGuard>();
+
+/** 登録された画面に確認が必要なら止め、不要なら操作を実行する。 */
+export function runWithLeaveConfirm(action: () => void): void {
+	if (!leaveConfirmBypassed()) {
+		const guard = Array.from(guards)
+			.reverse()
+			.find((candidate) => candidate.needsConfirmation());
+		if (guard) {
+			guard.pending = action;
+			return;
+		}
+	}
+	action();
+}
 
 /**
  * 保存していない変更を、別の画面へ移って失わないようにする (→ docs/ui.md「UI 全般」の離れるときの確認)。
@@ -9,7 +28,7 @@ import { leaveConfirmBypassed } from '#lib/leave-confirm.ts';
  */
 export class LeaveGuard {
 	/** 確認を出している移動の行き先。`null` なら確認を出していない。 */
-	pending = $state<URL | null>(null);
+	pending = $state<URL | (() => void) | null>(null);
 	/** 保存中に移ろうとした行き先。保存が終わってから、結果に応じて移るか確認を出す。 */
 	#afterSave: URL | null = null;
 	#dirty: () => boolean;
@@ -22,6 +41,8 @@ export class LeaveGuard {
 	constructor(dirty: () => boolean, saving: () => boolean = () => false) {
 		this.#dirty = dirty;
 		this.#saving = saving;
+		guards.add(this);
+		onDestroy(() => guards.delete(this));
 		beforeNavigate((navigation) => {
 			if (!this.#dirty() && !this.#saving()) return;
 			if (leaveConfirmBypassed()) return;
@@ -38,6 +59,10 @@ export class LeaveGuard {
 			}
 			this.pending = navigation.to.url;
 		});
+	}
+
+	needsConfirmation(): boolean {
+		return this.#dirty() || this.#saving();
 	}
 
 	/**
@@ -70,6 +95,10 @@ export class LeaveGuard {
 		this.pending = null;
 		if (target === null) return;
 		await discard();
+		if (typeof target === 'function') {
+			target();
+			return;
+		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		await goto(target);
 	}

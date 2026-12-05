@@ -342,7 +342,14 @@ pub(super) fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, AppEr
     if exists(&to) && !same_entry(from, &to) {
         return Err(name_taken(new_name));
     }
-    fs::rename(from, &to).map_err(map_io_error)?;
+    fs::rename(from, &to).map_err(|err| {
+        // 共有の書き込み権限は呼び出し元で確認済み。Windows は使用中の中身があるフォルダーを拒む。
+        #[cfg(windows)]
+        if err.kind() == io::ErrorKind::PermissionDenied && from.is_dir() {
+            return AppError::EntryInUse;
+        }
+        map_io_error(err)
+    })?;
     Ok(to)
 }
 

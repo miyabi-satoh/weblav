@@ -141,8 +141,12 @@ impl FolderReach {
         };
         let pool = pool.clone();
         tokio::spawn(async move {
-            // つなぎ直しに使うブックマークは、つなぎ直してよいときだけ読む (macOS 以外は行が無い)。
-            let bookmark = if reconnect {
+            // つなぎ直すときと、macOS でまだ許可を戻せていないときに読む。
+            #[cfg(target_os = "macos")]
+            let needs_bookmark = reconnect || !crate::folder_access::is_started(&finish.path);
+            #[cfg(not(target_os = "macos"))]
+            let needs_bookmark = reconnect;
+            let bookmark = if needs_bookmark {
                 crate::folder_access::load(&pool, &finish.path).await
             } else {
                 None
@@ -213,6 +217,17 @@ impl Drop for Finish {
 
 /// 確かめる。2つ目の値は、つなぎ直しを頼んだか。
 fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool) {
+    #[cfg(target_os = "linux")]
+    if let (Ok(fstab), Ok(mounts)) = (
+        std::fs::read_to_string("/etc/fstab"),
+        std::fs::read_to_string("/proc/self/mounts"),
+    ) && fstab_mount_missing(Path::new(path), &fstab, &mounts)
+    {
+        return (Reach::Unreachable, false);
+    }
+    if let Some(bookmark) = &bookmark {
+        crate::folder_access::start_if_needed(path, bookmark);
+    }
     if let Ok(canonical) = readable(Path::new(path)) {
         return (Reach::Ready(canonical), false);
     }
@@ -230,10 +245,62 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
         tracing::info!(%path, %err, "failed to reconnect a shared folder");
         return (Reach::Unreachable, true);
     }
+    #[cfg(target_os = "macos")]
+    crate::folder_access::mark_started(path);
     match readable(Path::new(path)) {
         Ok(canonical) => (Reach::Ready(canonical), true),
         Err(_) => (Reach::Unreachable, true),
     }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn unescape_mount_field(field: &str) -> String {
+    let mut result = String::new();
+    let mut chars = field.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            let digits: String = chars.by_ref().take(3).collect();
+            if digits.len() == 3
+                && digits.chars().all(|c| ('0'..='7').contains(&c))
+                && let Ok(value) = u8::from_str_radix(&digits, 8)
+            {
+                result.push(char::from(value));
+                continue;
+            }
+            result.push(c);
+            result.push_str(&digits);
+        } else {
+            result.push(c);
+        }
+    }
+    result
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn fstab_mount_missing(path: &Path, fstab: &str, mounts: &str) -> bool {
+    let point = fstab
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let source = fields.next()?;
+            if source.starts_with('#') {
+                return None;
+            }
+            let target = fields.next()?;
+            let kind = fields.next()?;
+            if target == "/" || target == "none" || kind == "swap" || source == "none" {
+                return None;
+            }
+            let target = PathBuf::from(unescape_mount_field(target));
+            (target.is_absolute() && path.starts_with(&target)).then_some(target)
+        })
+        .max_by_key(|point| point.components().count());
+    point.is_some_and(|point| {
+        !mounts
+            .lines()
+            .filter_map(|line| line.split_whitespace().nth(1))
+            .any(|target| Path::new(&unescape_mount_field(target)) == point)
+    })
 }
 
 /// canonicalize して、中を1件読む。マウントの一覧に残ったまま NAS が落ちていると、
@@ -358,6 +425,28 @@ fn gio_mount(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fstab_mounts_use_longest_matching_path_and_decode_spaces() {
+        let fstab = "# comment\n/dev/root / ext4 defaults 0 1\nserver /mnt/nas nfs defaults 0 0\nserver /mnt/nas/My\\040Share nfs defaults 0 0\nnone none swap sw 0 0\n";
+        let mounts = "root / ext4 rw 0 0\nserver /mnt/nas nfs rw 0 0\n";
+        assert!(!fstab_mount_missing(
+            Path::new("/mnt/nas/other"),
+            fstab,
+            mounts
+        ));
+        assert!(fstab_mount_missing(
+            Path::new("/mnt/nas/My Share/photos"),
+            fstab,
+            mounts
+        ));
+        assert!(!fstab_mount_missing(
+            Path::new("/mnt/nas/My Share/photos"),
+            fstab,
+            &format!("{mounts}server /mnt/nas/My\\040Share nfs rw 0 0\n")
+        ));
+        assert!(!fstab_mount_missing(Path::new("/mnt/nas2"), fstab, mounts));
+    }
 
     #[test]
     #[cfg(not(windows))]

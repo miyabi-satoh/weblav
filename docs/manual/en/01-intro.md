@@ -62,7 +62,12 @@ Only content registered in the admin pages appears for viewers.
 3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you choose “Open WebLAV” from the menu bar on the computer running WebLAV (→ [Add shares](04-shares.md)).
 <!-- /os -->
 
+   <!-- os: windows linux -->
    ![The Shares page](images/quickstart-roots.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![The Shares page](images/quickstart-roots-macos.webp)
+   <!-- /os -->
 
 4. In “Content”, choose “Shortcut” from “Add content...” and register the folder or file you want to show.
 

@@ -78,4 +78,21 @@ test.describe('macOS: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無い'
 		assert.deepEqual(names(browse), ['hello.txt']);
 		assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
 	});
+
+	test('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async () => {
+		assert.ok(share, '前のテストで共有にしている');
+		await quit(running);
+		running = null;
+		await unmount(await smbMountPoint(SMB));
+		running = await launch({ fresh: false });
+		await running.api.login();
+		// ログインの後に NAS をつなぐ Finder の代わりに、このテストが載せる
+		await mountSmb(SMB);
+		const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+			label: '後から載った共有を見られる',
+			timeout: 30_000,
+			interval: 2000
+		});
+		assert.deepEqual(names(browse), ['hello.txt']);
+	});
 });

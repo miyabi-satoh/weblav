@@ -775,6 +775,11 @@ fn normalize_axis_values(
             super::validate::non_empty(&entry.raw_value, "value must not be empty")?;
             entry.raw_value
         };
+        let raw_value = if source == AxisSource::DirLevel {
+            super::file_filter::nfc(&raw_value).into_owned()
+        } else {
+            raw_value
+        };
         if !seen.insert(raw_value.clone()) {
             return Err(AppError::Validation(format!(
                 "duplicate value '{raw_value}'"
@@ -1278,6 +1283,13 @@ mod tests {
                 "{source:?} {dir_level:?}"
             );
         }
+    }
+
+    #[test]
+    fn directory_axis_values_are_normalized() {
+        let rows = normalize_axis_values(AxisSource::DirLevel, values(&["カ\u{3099}イド"]))
+            .expect("階層の値を受け付けるはず");
+        assert_eq!(rows[0].raw_value, "ガイド");
     }
 
     fn values(raw_values: &[&str]) -> Vec<AxisValueInput> {

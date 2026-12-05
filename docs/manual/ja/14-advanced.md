@@ -18,6 +18,8 @@
   ```
   cd ~/Library/Containers/com.amiiby.weblav/Data/Library/Application\ Support/com.amiiby.weblav && touch config.toml && open -e config.toml
   ```
+
+  テキストエディットでは入力した `"` が別の引用符に変わり、WebLAV が起動できなくなることがあるので、このページの例をコピーして貼り付けてください。
 <!-- /os -->
 
 <!-- os: linux -->
@@ -49,6 +51,9 @@
 <!-- os: windows linux -->
 - `bind` にコンピューターの特定のアドレス (`192.168.1.10` など) を書くと、「セットアップ」の画面を開けません。最初の管理者を作る間だけ、既定値に戻します。
 <!-- /os -->
+<!-- os: macos -->
+- `bind` にコンピューターの特定のアドレス (`192.168.1.10` など) を書くと、アプリウィンドウを開けません。この Mac から `localhost` を通じてログインするためです。`config.toml` で既定値に戻してください。
+<!-- /os -->
 - 「詳細ログ」を画面でオンにしても、起動し直すと `filter` の値に戻ります。
 - `secret` を書き間違えると起動できなくなり、書き換えると全員のログインが切れます。
 
@@ -73,6 +78,12 @@ nginx や Caddy などのリバースプロキシを WebLAV と同じコンピ�
    proxy_set_header Host $host;
    ```
 
+<!-- os: windows linux -->
 **2 を忘れると、ネットワーク上の誰でも最初の管理者を作れてしまいます。**
 
 最初の管理者の作成と「共有」の追加は、WebLAV を動かしているコンピューターの Edge か Chrome で、メニューから開いて操作します。
+<!-- /os -->
+
+<!-- os: macos -->
+「共有」の追加は、この Mac のメニューバーの「WebLAV を開く」からアプリウィンドウを開いて行います。
+<!-- /os -->

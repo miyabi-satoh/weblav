@@ -36,6 +36,8 @@ enum UserEvent {
     DownloadFinished(tao::window::WindowId, PathBuf, bool),
     #[cfg(target_os = "macos")]
     OpenExtraWindow(String),
+    #[cfg(target_os = "macos")]
+    QuitRequested(bool),
     // ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
     #[cfg(target_os = "macos")]
     CloseExtraWindow(tao::window::WindowId),
@@ -50,7 +52,7 @@ enum UserEvent {
 /// 起動済みのサーバーを受け取り、トレイを出す。
 ///
 /// `tao` のイベントループ(`event_loop.run`)は正常終了時も `-> !` で戻ってこない。
-/// そのため `server` の所有権をイベントループに移し、終了メニュー選択時に止める。
+/// そのため `server` の所有権をイベントループに移し、終了時に止める。
 /// `pick_requests` は、サーバーからのフォルダー選択の窓を開く頼み。メインスレッドで開く。
 pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     // タスクトレイ常駐モード。ターミナルから起動された場合でもそのターミナルは
@@ -71,12 +73,6 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
         .clone();
     let mut language = server.tray_language;
     let mut saver = Some(LanguageSaver::spawn(server.config_path.clone()));
-    #[cfg(target_os = "macos")]
-    let owner_created = server.owner.as_ref().is_some_and(|owner| {
-        owner
-            .created_on_startup
-            .load(std::sync::atomic::Ordering::Relaxed)
-    });
     let mut server = Some(server);
 
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
@@ -207,6 +203,8 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     let mut leave_token = 0u64;
     #[cfg(target_os = "macos")]
     let mut quit_blocked = None;
+    #[cfg(target_os = "macos")]
+    let mut terminate_pending = false;
     // ウィンドウが前にあるときのアプリのメニュー (macOS だけ)。
     #[cfg(target_os = "macos")]
     let mut _app_menu: Option<AppMenu> = None;
@@ -230,6 +228,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 }
                 #[cfg(target_os = "macos")]
                 {
+                    install_terminate_hook(window_proxy.clone());
                     _app_menu = Some(super::app_window::install_menu(locale.get()));
                     append(&items.app_open);
                 }
@@ -260,7 +259,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     menu = Some(root);
                 }
                 #[cfg(target_os = "macos")]
-                if open_setup_on_launch && owner_created {
+                if open_setup_on_launch && !launched_as_login_item() {
                     open_window(
                         &mut app_window,
                         _target,
@@ -329,24 +328,14 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             }
             #[cfg(target_os = "macos")]
             Event::UserEvent(UserEvent::OpenExtraWindow(url)) => {
-                let origin = browser_origin(poll_addr);
-                let (redirect, open_new, download_finished) = window_callbacks(&window_proxy);
-                let previous = extra_windows.last().or(app_window.as_ref());
-                let proxy = window_proxy.clone();
-                let close = std::sync::Arc::new(move |id| {
-                    let _ = proxy.send_event(UserEvent::CloseExtraWindow(id));
-                });
-                if let Some(window) = super::app_window::AppWindow::open_extra(
+                open_extra_window(
+                    &app_window,
+                    &mut extra_windows,
                     _target,
-                    &origin,
+                    poll_addr,
+                    &window_proxy,
                     &url,
-                    redirect,
-                    (open_new, download_finished),
-                    previous,
-                    close,
-                ) {
-                    extra_windows.push(window);
-                }
+                );
             }
             #[cfg(target_os = "macos")]
             Event::UserEvent(UserEvent::CloseExtraWindow(id)) => {
@@ -415,6 +404,10 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                                 locale.get(),
                                 downloading,
                             );
+                        if canceled && quitting && terminate_pending {
+                            terminate_pending = false;
+                            reply_terminate(false);
+                        }
                         if !canceled {
                             match pending.action {
                                 super::app_window::LeaveAction::Close => {
@@ -435,8 +428,18 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                                     }
                                 }
                                 super::app_window::LeaveAction::Quit => {
-                                    shut_down(&mut saver, &mut server);
-                                    *control_flow = ControlFlow::Exit;
+                                    drop_windows(
+                                        &mut app_window,
+                                        &mut extra_windows,
+                                        &mut retired_windows,
+                                    );
+                                    if terminate_pending {
+                                        terminate_pending = false;
+                                        reply_terminate(true);
+                                    } else {
+                                        shut_down(&mut saver, &mut server);
+                                        *control_flow = ControlFlow::Exit;
+                                    }
                                 }
                             }
                         }
@@ -517,13 +520,65 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             }
             // Windows のサインアウト・シャットダウンのとき。
             // tao はこのイベントを送った直後にプロセスを終えるので、ここでサーバーを止めきる。
-            Event::LoopDestroyed => shut_down(&mut saver, &mut server),
+            Event::LoopDestroyed => {
+                #[cfg(target_os = "macos")]
+                drop_windows(&mut app_window, &mut extra_windows, &mut retired_windows);
+                shut_down(&mut saver, &mut server);
+            }
             // 窓を閉じるまでイベントループは止まる。窓はモーダルで、閉じるまでほかの操作を受けないため。
             Event::UserEvent(UserEvent::PickFolder(request)) => request.serve(),
             Event::UserEvent(UserEvent::ServerExited) => {
                 tracing::error!("the server stopped unexpectedly");
+                #[cfg(target_os = "macos")]
+                drop_windows(&mut app_window, &mut extra_windows, &mut retired_windows);
                 shut_down(&mut saver, &mut server);
                 *control_flow = ControlFlow::Exit;
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::QuitRequested(from_terminate)) => {
+                if pending_leave.is_some() {
+                    if from_terminate {
+                        reply_terminate(false);
+                    }
+                } else {
+                    let ids = app_window
+                        .iter()
+                        .chain(extra_windows.iter())
+                        .map(|window| window.id())
+                        .collect::<Vec<_>>();
+                    if ids.is_empty() {
+                        let downloading = retired_windows
+                            .iter()
+                            .any(|window: &super::app_window::AppWindow| window.downloading());
+                        let quit = !downloading
+                            || super::app_window::AppWindow::confirm_leave(
+                                None,
+                                super::app_window::LeaveAction::Quit,
+                                locale.get(),
+                                true,
+                            );
+                        if quit {
+                            drop_windows(&mut app_window, &mut extra_windows, &mut retired_windows);
+                        }
+                        if from_terminate {
+                            reply_terminate(quit);
+                        } else if quit {
+                            shut_down(&mut saver, &mut server);
+                            *control_flow = ControlFlow::Exit;
+                        }
+                    } else {
+                        terminate_pending = from_terminate;
+                        start_leave(
+                            &mut pending_leave,
+                            &mut leave_token,
+                            super::app_window::LeaveAction::Quit,
+                            ids,
+                            &app_window,
+                            &extra_windows,
+                            &window_proxy,
+                        );
+                    }
+                }
             }
             Event::UserEvent(UserEvent::Menu(event)) => {
                 let choices = language_choices(&items.system_language, &ja_item, &en_item);
@@ -537,40 +592,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         *control_flow = ControlFlow::Exit;
                     }
                     #[cfg(target_os = "macos")]
-                    if pending_leave.is_none() {
-                        let ids = app_window
-                            .iter()
-                            .chain(extra_windows.iter())
-                            .map(|window| window.id())
-                            .collect::<Vec<_>>();
-                        if ids.is_empty() {
-                            // 開いているウィンドウが無くても、閉じた後にダウンロードを続けていれば止まる
-                            let downloading = retired_windows
-                                .iter()
-                                .any(|window: &super::app_window::AppWindow| window.downloading());
-                            if !downloading
-                                || super::app_window::AppWindow::confirm_leave(
-                                    None,
-                                    super::app_window::LeaveAction::Quit,
-                                    locale.get(),
-                                    true,
-                                )
-                            {
-                                shut_down(&mut saver, &mut server);
-                                *control_flow = ControlFlow::Exit;
-                            }
-                        } else {
-                            start_leave(
-                                &mut pending_leave,
-                                &mut leave_token,
-                                super::app_window::LeaveAction::Quit,
-                                ids,
-                                &app_window,
-                                &extra_windows,
-                                &window_proxy,
-                            );
-                        }
-                    }
+                    let _ = window_proxy.send_event(UserEvent::QuitRequested(false));
                 } else if let Some(chosen) = choices
                     .into_iter()
                     .find_map(|(item, value)| (event.id == item.id()).then_some(value))
@@ -695,13 +717,13 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     );
                 } else if is_app_menu_manual(_app_menu.as_ref(), &event) {
                     #[cfg(target_os = "macos")]
-                    open_window(
+                    open_manual(
                         &mut app_window,
+                        &mut extra_windows,
                         _target,
                         poll_addr,
                         &window_keys,
                         &window_proxy,
-                        "/help",
                     );
                 } else if event.id == items.open.id() {
                     // `that_detached` も、ランチャーが終わるのを最大 250ms 待つ (open 5.4.5)。
@@ -711,13 +733,13 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     });
                 } else if event.id == items.manual.id() {
                     #[cfg(target_os = "macos")]
-                    open_window(
+                    open_manual(
                         &mut app_window,
+                        &mut extra_windows,
                         _target,
                         poll_addr,
                         &window_keys,
                         &window_proxy,
-                        "/help",
                     );
                     // マニュアルはログインしなくても読める (→ docs/help.md)。
                     #[cfg(not(target_os = "macos"))]
@@ -729,6 +751,143 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             _ => {}
         }
     });
+}
+
+#[cfg(target_os = "macos")]
+static TERMINATE_PROXY: std::sync::OnceLock<EventLoopProxy<UserEvent>> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "macos")]
+unsafe extern "C-unwind" fn should_terminate(
+    _: &objc2::runtime::AnyObject,
+    _: objc2::runtime::Sel,
+    _: &objc2::runtime::AnyObject,
+) -> isize {
+    if TERMINATE_PROXY
+        .get()
+        .is_some_and(|proxy| proxy.send_event(UserEvent::QuitRequested(true)).is_ok())
+    {
+        // ADR: Cancel ではログアウト・再起動・システム終了が中断されたと macOS に伝わる。
+        2 // NSTerminateLater
+    } else {
+        0 // NSTerminateCancel
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn install_terminate_hook(proxy: EventLoopProxy<UserEvent>) {
+    use objc2::runtime::{AnyObject, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+    let _ = TERMINATE_PROXY.set(proxy);
+    // SAFETY: Init はメインスレッドで実行され、delegate は tao が作成済み。
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![app, delegate];
+        assert!(!delegate.is_null(), "application delegate exists");
+        let class = objc2::ffi::object_getClass(delegate) as *mut _;
+        let selector = sel!(applicationShouldTerminate:);
+        let imp: Imp = std::mem::transmute(
+            should_terminate as unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject) -> isize,
+        );
+        if !objc2::ffi::class_addMethod(class, selector, imp, c"q@:@".as_ptr()).as_bool() {
+            objc2::ffi::class_replaceMethod(class, selector, imp, c"q@:@".as_ptr());
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn reply_terminate(quit: bool) {
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::{class, msg_send};
+    // SAFETY: AppKit の終了要求に対し、メインスレッドから一度だけ返答する。
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let _: () = msg_send![app, replyToApplicationShouldTerminate: Bool::new(quit)];
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn launched_as_login_item() -> bool {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    // SAFETY: 起動イベントは Init の間だけ読み、返されたオブジェクトを保持しない。
+    unsafe {
+        let manager: *mut AnyObject =
+            msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+        let event: *mut AnyObject = msg_send![manager, currentAppleEvent];
+        if event.is_null() {
+            return false;
+        }
+        let parameter: *mut AnyObject =
+            msg_send![event, paramDescriptorForKeyword: u32::from_be_bytes(*b"prdt")];
+        if parameter.is_null() {
+            return false;
+        }
+        let code: u32 = msg_send![parameter, enumCode];
+        code == u32::from_be_bytes(*b"lgit")
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn drop_windows(
+    main: &mut Option<super::app_window::AppWindow>,
+    extras: &mut Vec<super::app_window::AppWindow>,
+    retired: &mut Vec<super::app_window::AppWindow>,
+) {
+    *main = None;
+    extras.clear();
+    retired.clear();
+}
+
+#[cfg(target_os = "macos")]
+fn open_extra_window(
+    main: &Option<super::app_window::AppWindow>,
+    extras: &mut Vec<super::app_window::AppWindow>,
+    target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    addr: std::net::SocketAddr,
+    proxy: &EventLoopProxy<UserEvent>,
+    url: &str,
+) {
+    let origin = browser_origin(addr);
+    let (redirect, open_new, download_finished) = window_callbacks(proxy);
+    let previous = extras.last().or(main.as_ref());
+    let proxy = proxy.clone();
+    let close = std::sync::Arc::new(move |id| {
+        let _ = proxy.send_event(UserEvent::CloseExtraWindow(id));
+    });
+    if let Some(window) = super::app_window::AppWindow::open_extra(
+        target,
+        &origin,
+        url,
+        redirect,
+        (open_new, download_finished),
+        previous,
+        close,
+    ) {
+        extras.push(window);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn open_manual(
+    main: &mut Option<super::app_window::AppWindow>,
+    extras: &mut Vec<super::app_window::AppWindow>,
+    target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    addr: std::net::SocketAddr,
+    keys: &weblav::owner::WindowKeys,
+    proxy: &EventLoopProxy<UserEvent>,
+) {
+    if main.is_some() || !extras.is_empty() {
+        open_extra_window(
+            main,
+            extras,
+            target,
+            addr,
+            proxy,
+            &format!("{}/help", browser_origin(addr)),
+        );
+    } else {
+        open_window(main, target, addr, keys, proxy, "/help");
+    }
 }
 
 /// ウィンドウを前に出す。開いていれば読み込み直さない (入力の途中や、アップロードの途中を消さないため)。

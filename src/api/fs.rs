@@ -41,8 +41,6 @@ pub(super) const SCAN_LIMIT: usize = 500_000;
 /// Windowsでは `AppData` のように名前がドットで始まらない隠しディレクトリがあり、
 /// ドット始まりの除外だけでは一覧に出てしまう。
 ///
-/// Unix向けにはこの関数自体を用意しない。隠しはドット始まりで表す慣習で、
-/// `Metadata` を読むための追加のシステムコールを払う理由がないため。
 #[cfg(windows)]
 pub(super) fn is_hidden_by_attribute(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -52,6 +50,13 @@ pub(super) fn is_hidden_by_attribute(metadata: &std::fs::Metadata) -> bool {
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 
     metadata.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn is_hidden_by_attribute(metadata: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const UF_HIDDEN: u32 = 0x8000;
+    metadata.st_flags() & UF_HIDDEN != 0
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

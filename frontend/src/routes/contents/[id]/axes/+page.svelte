@@ -23,6 +23,7 @@
 	import { byPosition } from '#lib/sort.ts';
 	import { axisSourceLabel } from '#lib/axis-labels.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import IntegerInput from '#lib/components/integer-input.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -115,7 +116,7 @@
 	let editingAxisId = $state<number | null>(null);
 	let axisFormName = $state('');
 	let axisFormSource = $state<AxisSource>('dirLevel');
-	let axisFormDirLevel = $state<number | undefined>(1);
+	let axisFormDirLevel = $state<number>(1);
 	let axisFormFilterable = $state(true);
 	let axisFormOptionalInTitle = $state(false);
 	let axisSaving = $state(false);
@@ -1542,10 +1543,10 @@
 								<Field.FieldLabel for="axis-dir-level" required>
 									{m.archive_axes_dialog_dir_level_label()}
 								</Field.FieldLabel>
-								<Input
+								<IntegerInput
 									id="axis-dir-level"
-									type="number"
 									min={1}
+									max={Number.MAX_SAFE_INTEGER}
 									bind:value={axisFormDirLevel}
 									required
 								/>

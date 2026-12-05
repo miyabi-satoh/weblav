@@ -18,6 +18,8 @@ If saving Site settings shows “The settings file (config.toml) cannot be read.
   ```
   cd ~/Library/Containers/com.amiiby.weblav/Data/Library/Application\ Support/com.amiiby.weblav && touch config.toml && open -e config.toml
   ```
+
+  TextEdit can turn a typed `"` into a curly quote, which prevents WebLAV from starting, so copy and paste the examples from this page.
 <!-- /os -->
 
 <!-- os: linux -->
@@ -49,6 +51,9 @@ Items you do not write use their default values.
 <!-- os: windows linux -->
 - If `bind` is set to a specific address of the computer (such as `192.168.1.10`), the “Setup” screen cannot be opened. Set it back to the default while creating the first administrator.
 <!-- /os -->
+<!-- os: macos -->
+- If `bind` is set to a specific address of the computer (such as `192.168.1.10`), the app window cannot open because it logs in from this Mac through `localhost`. Restore the default in `config.toml`.
+<!-- /os -->
 - Even if you turn on “Detailed logs” in the pages, it returns to the `filter` value after WebLAV restarts.
 - A typo in `secret` prevents WebLAV from starting. Changing it logs everyone out.
 
@@ -73,6 +78,12 @@ Run a reverse proxy such as nginx or Caddy on the same computer as WebLAV. Let i
    proxy_set_header Host $host;
    ```
 
+<!-- os: windows linux -->
 **If you forget step 2, anyone on the network can create the first administrator.**
 
 Create the first administrator and add “Shares” from Edge or Chrome on the computer running WebLAV, opened from the menu.
+<!-- /os -->
+
+<!-- os: macos -->
+To add “Shares”, open the WebLAV window on this Mac with “Open WebLAV” in the menu bar.
+<!-- /os -->

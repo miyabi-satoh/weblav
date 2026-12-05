@@ -15,15 +15,15 @@ Check these in order.
    - **Windows**: In Settings > Network & internet > the network you use, set “Network profile type” to “Private network”.
 <!-- /os -->
 <!-- os: macos -->
-   - **macOS**: In System Settings > Network > Firewall > Options, set WebLAV to “Allow incoming connections”.
+   - **macOS**: On macOS 13 or later, go to System Settings > Network > Firewall > Options. On macOS 12 or earlier, go to System Preferences > Security & Privacy > Firewall. Allow incoming connections for WebLAV.
 <!-- /os -->
 <!-- os: linux -->
    - **Ubuntu**: If you have turned on the firewall (ufw), enter `sudo ufw allow 8370/tcp` in Terminal (if the number after `:` in that address is not 8370, use that number).
 <!-- /os -->
-5. Check the device settings, if it opens in Safari but not Chrome or another browser.
+5. Check the device settings, if it opens in one browser but not another.
    - **iPhone and iPad**: In Settings > Privacy & Security > Local Network, turn on the browser.
    - **Mac**: In System Settings > Privacy & Security > Local Network, turn on the browser.
-   - **Android**: In Settings > Apps > your browser > Permissions, allow “Nearby devices”.
+   - If your smartphone or tablet asks for “Nearby devices” permission, allow it for the browser.
 6. Reconnect to Wi-Fi or restart the router.
 
 ## The port number changed
@@ -57,7 +57,7 @@ Set your computer so that it does not sleep.
 - **Windows**: Settings > System > Power
 <!-- /os -->
 <!-- os: macos -->
-- **macOS**: System Settings > Energy (or Battery on a laptop)
+- **macOS**: On macOS 13 or later, System Settings > Energy; on macOS 12 or earlier, System Preferences > Energy Saver (Battery on a laptop for both).
 <!-- /os -->
 <!-- os: linux -->
 - **Ubuntu**: In Settings > Power, turn off Automatic Suspend

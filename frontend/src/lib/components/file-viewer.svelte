@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { beforeNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
 	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
@@ -36,6 +38,10 @@
 	let showingSource = $derived(markdownSource || previewUnavailable);
 
 	let current = $derived(fileViewer.current);
+	// Mac のアプリウィンドウには印刷や保存のメニューが無く、新しいタブの代わりに開く2つ目のウィンドウでも
+	// できないので、保存のボタンを出す。保存したファイルをほかのアプリで開いて印刷する。
+	// 動画サイトの埋め込みは WebLAV の外のページなので出さない (押すとウィンドウがそのページへ移る)。
+	let windowSession = $derived(page.data.user?.windowSession === true);
 
 	// 戻るなどで画面を移ったら閉じる。移った先の上に、前の画面のファイルを残さない。
 	// 開いているものを URL に写す shallow routing の履歴 (→ #lib/preview-url.svelte.ts) は、画面の移動にならないので、ここは通らない。
@@ -144,6 +150,14 @@
 								{/each}
 							</div>
 						</div>
+					{/if}
+					{#if windowSession && current.kind !== 'embed'}
+						<!-- API への直リンク (→ #lib/api/urls.ts)。`download` 属性の付いたリンクは SPA ルーターが横取りしない。 -->
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+						<a href={current.src} download={current.fileName} class={viewerButtonClass}>
+							<DownloadIcon class="size-5" />
+							<span class="sr-only">{m.file_viewer_download_button()}</span>
+						</a>
 					{/if}
 					<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
 					<a

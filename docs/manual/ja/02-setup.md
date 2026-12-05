@@ -61,6 +61,11 @@ WebLAV のアイコンは、タスクバーの右端の「^」を押すと出る
 
 画面右上のユーザー名を押し、「管理ページ」を選びます。
 
+<!-- os: windows linux -->
 ![画面右上のユーザー名のメニュー](images/setup-admin-menu.webp)
+<!-- /os -->
+<!-- os: macos -->
+![画面右上のユーザー名のメニュー](images/setup-admin-menu-macos.webp)
+<!-- /os -->
 
 次は [共有を追加する](04-shares.md) に進みます。

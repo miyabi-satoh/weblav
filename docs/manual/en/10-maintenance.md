@@ -125,4 +125,6 @@ Files inside shares are not deleted.
 | Ubuntu | `~/.config/weblav` | `~/.local/share/weblav` |
 <!-- /os -->
 
+<!-- os: windows linux -->
 Set the `WEBLAV_HOME` environment variable to store everything together in that location.
+<!-- /os -->

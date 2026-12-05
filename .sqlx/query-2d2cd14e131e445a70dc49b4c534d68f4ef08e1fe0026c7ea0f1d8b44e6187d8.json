@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM archive_dirs WHERE rowid IN (SELECT rowid FROM archive_dirs WHERE archive_id = ? AND (rel_path = ? OR (rel_path >= ? AND rel_path < ?)) LIMIT ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "2d2cd14e131e445a70dc49b4c534d68f4ef08e1fe0026c7ea0f1d8b44e6187d8"
+}

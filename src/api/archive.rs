@@ -539,8 +539,8 @@ fn visible_count<'a>(
 }
 
 /// 索引の読み方の版。読み方を変えたら上げ、古い版で読んだ行を、変わっていなくても読み直す。
-/// 2 は写真の撮影日 (EXIF) を読む版。
-const READ_VERSION: i64 = 2;
+/// 3 は HEIC・HEIF の撮影日も読む版。
+const READ_VERSION: i64 = 3;
 
 /// 前のスキャンで読んだときのファイルの大きさと更新日時。`rel_path` ごと。
 /// 同じなら中身も変わっていないとみなし、読み直さない (→ docs/archive.md「スキャン」)。
@@ -905,18 +905,23 @@ pub(crate) fn spawn_auto_rescan(state: AppState) {
     tokio::spawn(async move {
         // 試した時刻 (UNIX 秒)。
         let mut tried: HashMap<i64, i64> = HashMap::new();
+        let mut failed: HashMap<i64, i64> = HashMap::new();
         let mut ticker = tokio::time::interval(AUTO_RESCAN_CHECK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
-            if let Err(err) = run_due_rescans(&state, &mut tried).await {
+            if let Err(err) = run_due_rescans(&state, &mut tried, &mut failed).await {
                 tracing::warn!(error = %crate::error::error_chain(&err), "automatic rescan check failed");
             }
         }
     });
 }
 
-async fn run_due_rescans(state: &AppState, tried: &mut HashMap<i64, i64>) -> Result<(), AppError> {
+async fn run_due_rescans(
+    state: &AppState,
+    tried: &mut HashMap<i64, i64>,
+    failed: &mut HashMap<i64, i64>,
+) -> Result<(), AppError> {
     let rows = sqlx::query!(
         r#"SELECT id as "id!", auto_rescan_mode as "auto_rescan_mode: AutoMode",
                   auto_rescan_hours, auto_rescan_time, last_scanned_at
@@ -938,13 +943,12 @@ async fn run_due_rescans(state: &AppState, tried: &mut HashMap<i64, i64>) -> Res
             }
             _ => None,
         };
-        // 失敗したもの (NAS につながらない・フォルダーが無い) は、試した時刻を前回とみなし、次の回まで試し直さない。
-        // 毎回の見回りで同じ失敗を繰り返し、ログを埋めないため。
+        // 時間間隔の失敗は次の回まで、毎日の失敗は30分待つ。ログを埋めないため。
         let last = row
             .last_scanned_at
             .map(|at| at / 1000)
             .max(tried.get(&row.id).copied());
-        if !super::schedule::is_due(&auto, last, now, daily_mark) {
+        if !rescan_due(&auto, last, now, daily_mark, failed.get(&row.id).copied()) {
             continue;
         }
         // ほかの処理 (手で始めたスキャン・一覧を開いたときの読み直し・裏で読む大きさ) が排他を持っていれば、
@@ -952,7 +956,6 @@ async fn run_due_rescans(state: &AppState, tried: &mut HashMap<i64, i64>) -> Res
         let Ok(scan_guard) = state.archive_scans.acquire(row.id) else {
             continue;
         };
-        tried.insert(row.id, now);
         let progress = scan_guard.progress();
         progress.start_listing();
         let archive = load_archive(&state.pool, row.id).await?;
@@ -960,11 +963,30 @@ async fn run_due_rescans(state: &AppState, tried: &mut HashMap<i64, i64>) -> Res
         // (→ docs/archive.md「件数の上限」)。
         let limit = Some(super::fs::SCAN_LIMIT);
         if let Err(err) = scan_and_sync(state, row.id, archive, progress, limit).await {
+            if auto.mode == AutoMode::Daily {
+                failed.insert(row.id, now);
+            } else {
+                tried.insert(row.id, now);
+            }
             tracing::info!(archive_id = row.id, error = %crate::error::error_chain(&err), "automatic rescan skipped");
+        } else {
+            tried.insert(row.id, now);
+            failed.remove(&row.id);
         }
         drop(scan_guard);
     }
     Ok(())
+}
+
+fn rescan_due(
+    auto: &AutoRefresh,
+    last: Option<i64>,
+    now: i64,
+    daily_mark: Option<i64>,
+    failed: Option<i64>,
+) -> bool {
+    super::schedule::is_due(auto, last, now, daily_mark)
+        && (auto.mode != AutoMode::Daily || failed.is_none_or(|at| now.saturating_sub(at) >= 1800))
 }
 
 /// 一覧の表示を開いたときに、前のスキャンから中身が変わったフォルダーだけを読み直す (→ docs/archive.md「スキャン」)。
@@ -1173,27 +1195,29 @@ fn find_dir_changes(
 }
 
 /// フォルダーの変わり方を索引へ書く。新しく足したファイルを返す。
+///
+/// 途中で登録先が変わった・消えたときは、書くのをやめて何も足さなかったことにする。続きは次のスキャンに任せる。
 async fn apply_dir_changes(
     pool: &sqlx::SqlitePool,
     id: i64,
     scanned_path: &str,
     changes: DirChanges,
 ) -> Result<Vec<String>, AppError> {
-    let mut tx = crate::db::begin_write(pool).await?;
-    let current_path = sqlx::query_scalar!("SELECT path FROM contents WHERE id = ?", id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
-    if current_path.as_deref() != Some(scanned_path) {
-        return Ok(Vec::new());
+    match write_dir_changes(pool, id, scanned_path, changes).await {
+        Err(AppError::Conflict(_) | AppError::NotFound) => Ok(Vec::new()),
+        result => result,
     }
-    let existing: Vec<String> = sqlx::query_scalar!(
-        "SELECT rel_path FROM archive_items WHERE archive_id = ?",
-        id
-    )
-    .fetch_all(&mut *tx)
-    .await?;
-    // 既存の全件と照らすので、件数に比例して重い。非同期のワーカーを塞がない。
+}
+
+/// `apply_dir_changes` の本体。`WRITE_BATCH` 件ずつ別のトランザクションで書き、ほかの書き込みを長く待たせない。
+async fn write_dir_changes(
+    pool: &sqlx::SqlitePool,
+    id: i64,
+    scanned_path: &str,
+    changes: DirChanges,
+) -> Result<Vec<String>, AppError> {
+    let existing = load_existing_items(pool, id, scanned_path).await?;
+    let existing: Vec<String> = existing.into_iter().collect();
     let (changes, gone, added) = run_blocking(move || {
         let (gone, added) = plan_dir_changes(&existing, &changes);
         (changes, gone, added)
@@ -1201,44 +1225,55 @@ async fn apply_dir_changes(
     .await?;
 
     for dir in &changes.removed_dirs {
-        delete_index_under(&mut tx, id, dir).await?;
+        let prefix = format!("{dir}/");
+        let end = format!("{dir}0");
+        let limit = WRITE_BATCH as i64;
+        loop {
+            let mut tx = begin_scan_write(pool, id, scanned_path).await?;
+            let items = sqlx::query!("DELETE FROM archive_items WHERE rowid IN (SELECT rowid FROM archive_items WHERE archive_id = ? AND (rel_path = ? OR (rel_path >= ? AND rel_path < ?)) LIMIT ?)", id, dir, prefix, end, limit).execute(&mut *tx).await?.rows_affected();
+            let dirs = sqlx::query!("DELETE FROM archive_dirs WHERE rowid IN (SELECT rowid FROM archive_dirs WHERE archive_id = ? AND (rel_path = ? OR (rel_path >= ? AND rel_path < ?)) LIMIT ?)", id, dir, prefix, end, limit).execute(&mut *tx).await?.rows_affected();
+            tx.commit().await?;
+            if items == 0 && dirs == 0 {
+                break;
+            }
+        }
     }
-    for rel_path in &gone {
-        delete_item(&mut tx, id, rel_path).await?;
+    for batch in gone.chunks(WRITE_BATCH) {
+        let mut tx = begin_scan_write(pool, id, scanned_path).await?;
+        for rel_path in batch {
+            delete_item(&mut tx, id, rel_path).await?;
+        }
+        tx.commit().await?;
     }
-    for (dir, modified_ns, _) in &changes.changed_dirs {
-        sqlx::query!(
-            "UPDATE archive_dirs SET modified_ns = ? WHERE archive_id = ? AND rel_path = ?",
-            modified_ns,
-            id,
-            dir
-        )
-        .execute(&mut *tx)
-        .await?;
+    for batch in added.chunks(WRITE_BATCH) {
+        let mut tx = begin_scan_write(pool, id, scanned_path).await?;
+        for rel_path in batch {
+            sqlx::query!("INSERT OR IGNORE INTO archive_items (archive_id, rel_path, read_version) VALUES (?, ?, ?)", id, rel_path, READ_VERSION).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
     }
-    for (dir, modified_ns) in &changes.new_dirs {
-        sqlx::query!(
-            "INSERT OR REPLACE INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, ?)",
-            id,
-            dir,
-            modified_ns
-        )
-        .execute(&mut *tx)
-        .await?;
+    for batch in changes.new_dirs.chunks(WRITE_BATCH) {
+        let mut tx = begin_scan_write(pool, id, scanned_path).await?;
+        for (dir, modified_ns) in batch {
+            sqlx::query!("INSERT OR REPLACE INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, ?)", id, dir, modified_ns).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
     }
-    // 大きさなどはまだ読んでいない (`file_size` が NULL) まま足し、裏で読む (`fill_previews`)。
-    for rel_path in &added {
-        sqlx::query!(
-            "INSERT OR IGNORE INTO archive_items (archive_id, rel_path, read_version)
-             VALUES (?, ?, ?)",
-            id,
-            rel_path,
-            READ_VERSION
-        )
-        .execute(&mut *tx)
-        .await?;
+    // 更新日時は他の書き込みが終わってから残し、中断時は次の読み直しで再試行する。
+    for batch in changes.changed_dirs.chunks(WRITE_BATCH) {
+        let mut tx = begin_scan_write(pool, id, scanned_path).await?;
+        for (dir, modified_ns, _) in batch {
+            sqlx::query!(
+                "UPDATE archive_dirs SET modified_ns = ? WHERE archive_id = ? AND rel_path = ?",
+                modified_ns,
+                id,
+                dir
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
     }
-    tx.commit().await?;
     Ok(added)
 }
 
@@ -1304,7 +1339,7 @@ async fn fill_previews(
 ///
 /// `rel` は空にしない。空だと登録先そのもののフォルダーの行 (`rel_path = ''`) を消し、次の再スキャンが一度も読んでいない扱いで何もしなくなるため。
 ///
-/// 頭の一致は LIKE でなく substr で照らす。LIKE は ASCII の大文字・小文字を区別しないので、
+/// 頭の一致はバイト順の範囲で照らす。LIKE は ASCII の大文字・小文字を区別しないので、
 /// 大文字・小文字を区別するファイルシステムで、綴りの違う隣のものまで巻き込まないため。
 /// `a` と `ab` を取り違えないよう、頭は `a/` で照らす。
 pub(super) async fn delete_index_under(
@@ -1313,19 +1348,22 @@ pub(super) async fn delete_index_under(
     rel: &str,
 ) -> Result<(), AppError> {
     let prefix = format!("{rel}/");
+    let end = format!("{rel}0");
     sqlx::query!(
-        "DELETE FROM archive_items WHERE archive_id = ?1 AND (rel_path = ?2 OR substr(rel_path, 1, length(?3)) = ?3)",
+        "DELETE FROM archive_items WHERE archive_id = ?1 AND (rel_path = ?2 OR (rel_path >= ?3 AND rel_path < ?4))",
         id,
         rel,
-        prefix
+        prefix,
+        end
     )
     .execute(&mut *conn)
     .await?;
     sqlx::query!(
-        "DELETE FROM archive_dirs WHERE archive_id = ?1 AND (rel_path = ?2 OR substr(rel_path, 1, length(?3)) = ?3)",
+        "DELETE FROM archive_dirs WHERE archive_id = ?1 AND (rel_path = ?2 OR (rel_path >= ?3 AND rel_path < ?4))",
         id,
         rel,
-        prefix
+        prefix,
+        end
     )
     .execute(&mut *conn)
     .await?;
@@ -1574,7 +1612,10 @@ pub(super) struct DirLevelDict {
 }
 
 impl DirLevelDict {
-    pub(super) fn new(rows: Vec<AxisDictRow>) -> Self {
+    pub(super) fn new(mut rows: Vec<AxisDictRow>) -> Self {
+        for row in &mut rows {
+            row.raw_value = super::file_filter::nfc(&row.raw_value).into_owned();
+        }
         let positions = DisplayPositions::new(&rows);
         let display_names = rows
             .iter()
@@ -1766,9 +1807,8 @@ fn word_matches(name: &str, stem: &str, word: &str, match_position: AxisMatchPos
 /// 階層の軸と日付の軸の、辞書を引く前の生の値。照合語の軸は辞書の行で決まるので `None`。
 pub(super) fn raw_axis_value(dict: &AxisDict, item: ItemFacts<'_>) -> Option<String> {
     match dict {
-        AxisDict::DirLevel { dir_level, .. } => {
-            dir_level_value(item.rel_path, *dir_level).map(str::to_string)
-        }
+        AxisDict::DirLevel { dir_level, .. } => dir_level_value(item.rel_path, *dir_level)
+            .map(|value| super::file_filter::nfc(value).into_owned()),
         AxisDict::Date { month, .. } => date_value(item.dated_at?, *month),
         AxisDict::FilenameWord { .. } => None,
     }
@@ -2234,6 +2274,18 @@ mod tests {
             last_scanned_at, None,
             "全体を見ていないので、スキャンした時刻は書かないはず"
         );
+    }
+
+    #[test]
+    fn failed_daily_rescan_retries_after_thirty_minutes() {
+        let auto = AutoRefresh {
+            mode: AutoMode::Daily,
+            hours: None,
+            time: Some("03:00".into()),
+        };
+        assert!(!rescan_due(&auto, Some(1), 2799, Some(1000), Some(1000)));
+        assert!(rescan_due(&auto, Some(1), 2800, Some(1000), Some(1000)));
+        assert!(!rescan_due(&auto, Some(2800), 5000, Some(1000), None));
     }
 
     #[test]
