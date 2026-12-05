@@ -32,7 +32,6 @@ import {
 	revealInFinder,
 	visibleArea,
 	pressMenu,
-	describeWindow,
 	hasElement,
 	press,
 	pressAppMenuItem,
@@ -43,18 +42,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 const jxaEscape = () => execFileAsync('osascript', ['-e', 'tell application "System Events" to key code 53']);
-const DUMP = '/private/tmp/claude-501/s/259595585136/scratchpad/e2e-runner/dump.txt';
 
 test.describe('macOS: ウィンドウの中の操作', () => {
 	let running;
 	let folder;
 	let saveDir;
 	let shareName;
-	const lines = [];
-	const dump = async (label) => {
-		lines.push(`== ${label}`, JSON.stringify(await appWindows(running.pid)), ...(await describeWindow(running.pid)));
-		await fs.writeFile(DUMP, lines.join('\n'));
-	};
 	// 数えるのは普通のウィンドウだけ (共有の窓などが、題の無いウィンドウとして残ることがあるため)
 	const windowCount = () =>
 		appWindows(running.pid).then((w) => w.filter((x) => x.subrole === 'AXStandardWindow').length);

@@ -387,16 +387,26 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         } else {
                             None
                         };
-                        let canceled = confirm_id
-                            .and_then(|id| {
-                                app_window
-                                    .iter()
-                                    .chain(extra_windows.iter())
-                                    .find(|window| window.id() == id)
-                            })
-                            .is_some_and(|window| {
-                                !window.confirm_leave(pending.action, locale.get())
-                            });
+                        let window = confirm_id.and_then(|id| {
+                            app_window
+                                .iter()
+                                .chain(extra_windows.iter())
+                                .find(|window| window.id() == id)
+                        });
+                        // 終了すると、閉じた後もダウンロードを続けているウィンドウのものまで止まる
+                        let downloading = quitting
+                            && app_window
+                                .iter()
+                                .chain(extra_windows.iter())
+                                .chain(retired_windows.iter())
+                                .any(|window| window.downloading());
+                        let canceled = (window.is_some() || downloading)
+                            && !super::app_window::AppWindow::confirm_leave(
+                                window,
+                                pending.action,
+                                locale.get(),
+                                downloading,
+                            );
                         if !canceled {
                             match pending.action {
                                 super::app_window::LeaveAction::Close => {
@@ -526,8 +536,21 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                             .map(|window| window.id())
                             .collect::<Vec<_>>();
                         if ids.is_empty() {
-                            shut_down(&mut saver, &mut server);
-                            *control_flow = ControlFlow::Exit;
+                            // 開いているウィンドウが無くても、閉じた後にダウンロードを続けていれば止まる
+                            let downloading = retired_windows
+                                .iter()
+                                .any(|window: &super::app_window::AppWindow| window.downloading());
+                            if !downloading
+                                || super::app_window::AppWindow::confirm_leave(
+                                    None,
+                                    super::app_window::LeaveAction::Quit,
+                                    locale.get(),
+                                    true,
+                                )
+                            {
+                                shut_down(&mut saver, &mut server);
+                                *control_flow = ControlFlow::Exit;
+                            }
                         } else {
                             start_leave(
                                 &mut pending_leave,

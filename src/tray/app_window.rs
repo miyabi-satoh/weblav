@@ -582,7 +582,14 @@ impl AppWindow {
         self.webview.evaluate_script_with_callback("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()", callback)
     }
 
-    pub fn confirm_leave(&self, action: LeaveAction, locale: TrayLocale) -> bool {
+    /// 離れてよいかを確かめる窓を出す。`window` があればその上に出す。
+    /// `downloading` なら、途中のダウンロードも失われると添える (終了のとき)。
+    pub fn confirm_leave(
+        window: Option<&Self>,
+        action: LeaveAction,
+        locale: TrayLocale,
+        downloading: bool,
+    ) -> bool {
         let ja = locale == TrayLocale::Ja;
         let (title, button) = match (action, ja) {
             (LeaveAction::Close, true) => ("このウインドウを閉じますか?", "閉じる"),
@@ -592,20 +599,24 @@ impl AppWindow {
             (LeaveAction::Reload, false) => ("Reload this page?", "Reload"),
             (LeaveAction::Quit, false) => ("Quit WebLAV?", "Quit"),
         };
-        let result = rfd::MessageDialog::new()
+        let description = match (downloading, ja) {
+            (false, true) => "保存していない変更や、途中のアップロードは失われます。",
+            (true, true) => "保存していない変更や、途中のアップロード・ダウンロードは失われます。",
+            (false, false) => "Unsaved changes and uploads in progress will be lost.",
+            (true, false) => "Unsaved changes, uploads and downloads in progress will be lost.",
+        };
+        let mut dialog = rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title(title)
-            .set_description(if ja {
-                "保存していない変更や、途中のアップロードは失われます。"
-            } else {
-                "Unsaved changes and uploads in progress will be lost."
-            })
+            .set_description(description)
             .set_buttons(rfd::MessageButtons::OkCancelCustom(
                 button.into(),
                 if ja { "キャンセル" } else { "Cancel" }.into(),
-            ))
-            .set_parent(self.window.as_ref())
-            .show();
+            ));
+        if let Some(window) = window {
+            dialog = dialog.set_parent(window.window.as_ref());
+        }
+        let result = dialog.show();
         result == rfd::MessageDialogResult::Custom(button.into())
             || result == rfd::MessageDialogResult::Ok
     }
