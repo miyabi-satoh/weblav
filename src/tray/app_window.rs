@@ -446,7 +446,7 @@ impl AppWindow {
                 }
             })
             .with_new_window_req_handler(move |url, _| {
-                if is_own_page(&url, &new_window_origin) {
+                if opens_in_app_window(&url, &new_window_origin) {
                     open_new_window(url);
                 } else {
                     open_in_browser(url);
@@ -722,6 +722,12 @@ fn is_browser_url(url: &str) -> bool {
 /// 埋め込みを WebLAV のページの外と見なすと、プレイヤーを読まずにブラウザーが開く。
 const EMBED_PREFIXES: &[&str] = &["https://www.youtube-nocookie.com/embed/"];
 
+/// 新しいウィンドウとしてアプリで開くか。WebLAV 自身のページだけ。動画サイトの埋め込みはページの中で読むために
+/// 許しているもので、それ自体を新しいウィンドウで開くなら、ほかのサイトと同じくブラウザーに渡す。
+fn opens_in_app_window(url: &str, origin: &str) -> bool {
+    !EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) && is_own_page(url, origin)
+}
+
 /// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
 /// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
 fn is_own_page(url: &str, origin: &str) -> bool {
@@ -963,7 +969,18 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_browser_url, is_login_path, is_own_page, zoom_index};
+    use super::{is_browser_url, is_login_path, is_own_page, opens_in_app_window, zoom_index};
+
+    #[test]
+    fn embedded_players_opened_as_new_windows_go_to_the_browser() {
+        let origin = "http://localhost:8370";
+        assert!(opens_in_app_window("http://localhost:8370/s/1", origin));
+        assert!(!opens_in_app_window(
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            origin
+        ));
+        assert!(!opens_in_app_window("https://example.com/", origin));
+    }
 
     #[test]
     fn zoom_steps_stop_at_limits_and_reset() {
