@@ -472,8 +472,8 @@ fn show_window(
     }
 }
 
-/// 新しい鍵でこのコンピューターのアカウントにログインして、ウィンドウで `next` を開く
-/// (→ docs/access.md「このコンピューターのアカウント (macOS)」)。開いていれば、そのウィンドウを移す。
+/// 新しい鍵でこのコンピューターのユーザーにログインして、ウィンドウで `next` を開く
+/// (→ docs/access.md「このコンピューターのユーザー (macOS)」)。開いていれば、そのウィンドウを移す。
 #[cfg(target_os = "macos")]
 fn open_window(
     slot: &mut Option<super::app_window::AppWindow>,

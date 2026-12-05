@@ -84,7 +84,7 @@ pub struct AppState {
     /// 初回セットアップの管理者作成も、「adminが0人」の確認から作成までをこの鍵で
     /// 直列化する(→ `api::setup`)。
     pub users_write_lock: Arc<Mutex<()>>,
-    /// macOS の本人アカウントを使うときの設定（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    /// このコンピューターのユーザーを使うときの設定（docs/access.md「このコンピューターのユーザー (macOS)」）。
     pub owner: Option<crate::owner::OwnerMode>,
     /// 初回セットアップ用に発行したトークン(→ docs/access.md「初回セットアップ」)。
     pub setup_tokens: Arc<SetupTokens>,

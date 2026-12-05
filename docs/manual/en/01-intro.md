@@ -41,7 +41,7 @@ Only content registered in the admin pages appears for viewers.
 1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the system tray.
 <!-- /os -->
 <!-- os: macos -->
-1. WebLAV opens in its window using this computer’s account. To reopen it, choose “Open WebLAV” from the menu bar.
+1. WebLAV opens in its window. No sign-in is needed. To reopen it, choose “Open WebLAV” from the menu bar.
 <!-- /os -->
 <!-- os: linux -->
 1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the top right of the screen.

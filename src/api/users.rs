@@ -28,7 +28,7 @@ pub struct UserListItem {
     /// そのユーザーが作成者の `private` の件数。削除の確認で、`hidden` として残る件数を
     /// 示すため (→ docs/access.md「ユーザーの削除と作成者」)。
     pub private_content_count: i64,
-    /// このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。
     pub is_owner: bool,
 }
 

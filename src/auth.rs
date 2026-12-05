@@ -171,7 +171,7 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, Error> {
     }
 }
 
-/// 空のハッシュはパスワード未設定を表す（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// 空のハッシュはパスワード未設定を表す（docs/access.md「このコンピューターのユーザー (macOS)」）。
 pub fn has_password(hash: &str) -> bool {
     !hash.is_empty()
 }
@@ -267,7 +267,7 @@ static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
 });
 
 pub const SESSION_USER_ID_KEY: &str = "user_id";
-/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「このコンピューターのユーザー (macOS)」）。
 pub const SESSION_WINDOW_KEY: &str = "window";
 
 /// 最後にパスワードを確かめた記録 (→ docs/access.md「操作の前のパスワードの確認」)。ログインでも入る。
@@ -602,7 +602,7 @@ pub struct AuthUser {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。
     pub has_recovery_code: bool,
-    /// このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。
     pub is_owner: bool,
     /// ブラウザー用のパスワードがあるか。
     pub has_password: bool,

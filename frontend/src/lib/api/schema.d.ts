@@ -512,10 +512,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+        /** ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
         put: operations["set_owner_password"];
         post?: never;
-        /** ブラウザー用パスワードを消す（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+        /** ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
         delete: operations["delete_owner_password"];
         options?: never;
         head?: never;
@@ -606,7 +606,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
         get: operations["window_login"];
         put?: never;
         post?: never;
@@ -3411,7 +3411,7 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             id: number;
-            /** @description このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
             isOwner: boolean;
             /**
              * Format: int64
@@ -3427,7 +3427,7 @@ export interface components {
             hasRecoveryCode: boolean;
             /** Format: int64 */
             id: number;
-            /** @description このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
             isOwner: boolean;
             role: components["schemas"]["Role"];
             username: string;

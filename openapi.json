@@ -1950,7 +1950,7 @@
     },
     "/api/v1/auth/owner-password": {
       "put": {
-        "summary": "ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのアカウント (macOS)」）。",
+        "summary": "ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー (macOS)」）。",
         "operationId": "set_owner_password",
         "requestBody": {
           "content": {
@@ -1989,7 +1989,7 @@
         }
       },
       "delete": {
-        "summary": "ブラウザー用パスワードを消す（docs/access.md「このコンピューターのアカウント (macOS)」）。",
+        "summary": "ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。",
         "operationId": "delete_owner_password",
         "responses": {
           "204": {
@@ -2218,7 +2218,7 @@
     },
     "/api/v1/auth/window": {
       "get": {
-        "summary": "アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのアカウント (macOS)」）。",
+        "summary": "アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー (macOS)」）。",
         "operationId": "window_login",
         "parameters": [
           {
@@ -11091,7 +11091,7 @@
           },
           "isOwner": {
             "type": "boolean",
-            "description": "このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。"
+            "description": "このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。"
           },
           "privateContentCount": {
             "type": "integer",
@@ -11126,7 +11126,7 @@
           },
           "isOwner": {
             "type": "boolean",
-            "description": "このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。"
+            "description": "このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。"
           },
           "role": {
             "$ref": "#/components/schemas/Role"

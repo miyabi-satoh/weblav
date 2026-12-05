@@ -20,7 +20,7 @@ The app window has no “Log out” item.
 ## Manage your account
 
 <!-- os: macos -->
-This computer’s account works in the app window without a password. To sign in on another device, set a password under “Sign-in from other devices”. Removing it signs out other devices. Recovery codes and account deletion are unavailable for this account.
+In the app window, the person signed in to this Mac uses WebLAV as “this computer’s user”, without signing in. To sign in as this user from a browser on another device, choose “Access from other devices” from the username menu at the top right and set a password. Removing the password signs out other devices, and they can no longer sign in as this user. This user has no recovery code and cannot be deleted.
 <!-- /os -->
 
 Change your username, password, and recovery code on the account page.
@@ -34,7 +34,7 @@ Change your username, password, and recovery code on the account page.
    ![The account page](images/account-page.webp)
 
 If 10 minutes pass after you log in or confirm your password without saving such a change, you are asked for your current password when you save. Enter it and select “Confirm” to save.
-The same applies to actions on the admin pages and to administrators changing content created by other people. The app window for this computer’s account does not ask for confirmation.
+The same applies to actions on the admin pages and to administrators changing content created by other people. The app window does not ask for confirmation.
 
 If you forget your password, reset it yourself with your recovery code (→ “Forgot your password” below), or ask an administrator to reset it.
 
@@ -63,7 +63,7 @@ If the last administrator deletes their account, there will be no administrator.
 ## Forgot your password
 
 <!-- os: macos -->
-If you forget the password of this computer’s account, set a new one on the account page in the app window.
+If you forget the password of this computer’s user, set a new one under “Access from other devices” in the app window.
 <!-- /os -->
 
 1. On the login screen, select “Forgot your password?”.

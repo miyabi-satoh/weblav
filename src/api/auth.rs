@@ -30,7 +30,7 @@ pub struct UserResponse {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。管理画面で作るよう促すのに使う。
     pub has_recovery_code: bool,
-    /// このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。
     pub is_owner: bool,
 }
 
@@ -558,7 +558,7 @@ struct WindowQuery {
     next: Option<String>,
 }
 
-/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー (macOS)」）。
 #[utoipa::path(
     get,
     path = "/auth/window",
@@ -656,7 +656,7 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     }
 }
 
-/// ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー (macOS)」）。
 #[utoipa::path(
     put,
     path = "/auth/owner-password",
@@ -677,7 +677,7 @@ async fn set_owner_password(
     set_owner_hash(&user, &state, &hash).await
 }
 
-/// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。
 #[utoipa::path(
     delete,
     path = "/auth/owner-password",

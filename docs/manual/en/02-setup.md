@@ -33,7 +33,7 @@ To start automatically, turn on “Start at login” from the WebLAV icon at the
 ## 2. Set up an account
 
 <!-- os: macos -->
-On first launch, WebLAV creates this computer’s account and opens its window. No sign-in is needed. To reopen it, choose “Open WebLAV” from the menu bar. To use this account on another device, set a password on the account page.
+WebLAV opens in its window, where you can do everything without signing in. To reopen it, choose “Open WebLAV” from the menu bar. To use the admin pages from another device, set a password under “Access from other devices” in the window.
 <!-- /os -->
 
 <!-- os: windows -->

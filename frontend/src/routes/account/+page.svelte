@@ -115,7 +115,7 @@
 		else createRecoveryCode();
 	}
 
-	// このコンピューターのアカウントのパスワードを変える窓。設定済みのときは区画に欄を出さず、
+	// このコンピューターのユーザーのパスワードを変える窓。設定済みのときは区画に欄を出さず、
 	// 状態と操作だけにする (未設定のときの設定と見分けやすくするため)。
 	let changeOpen = $state(false);
 	let changePassword = $state('');
@@ -194,11 +194,16 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(m.account_title())}</title></svelte:head>
+<svelte:head
+	><title>{pageTitle(ownerWindow ? m.account_owner_title() : m.account_title())}</title
+	></svelte:head
+>
 
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
-		<h1 class={pageHeadingTextClass}>{m.account_title()}</h1>
+		<h1 class={pageHeadingTextClass}>
+			{ownerWindow ? m.account_owner_title() : m.account_title()}
+		</h1>
 	</div>
 	<div class={sectionGridClass} {@attach masonry}>
 		<form
@@ -209,10 +214,23 @@
 			<!-- 区画の欄はユーザー名だけなので、見出しを欄のラベルにして同じ語を2度出さない (ユーザーの編集ページと同じ)。 -->
 			<h2 id="account-username-heading">
 				<Field.FieldLabel for="account-username" required class="text-base font-semibold"
-					>{m.common_username_label()}</Field.FieldLabel
+					>{ownerWindow
+						? m.account_owner_username_label()
+						: m.common_username_label()}</Field.FieldLabel
 				>
 			</h2>
-			<Input id="account-username" autocomplete="username" bind:value={username} required />
+			<Input
+				id="account-username"
+				autocomplete="username"
+				bind:value={username}
+				required
+				aria-describedby={ownerWindow ? 'account-username-description' : undefined}
+			/>
+			{#if ownerWindow}
+				<Field.FieldDescription id="account-username-description"
+					>{m.account_owner_username_description()}</Field.FieldDescription
+				>
+			{/if}
 			<div>
 				<LoadingButton
 					type="submit"

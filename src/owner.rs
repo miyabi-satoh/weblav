@@ -1,4 +1,4 @@
-//! このコンピューターのアカウントと、アプリウィンドウ専用の使い切り鍵。
+//! このコンピューターのユーザーと、アプリウィンドウ専用の使い切り鍵。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use sqlx::SqlitePool;
 
-/// macOS のアプリ内認証に必要な情報（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// macOS のアプリ内認証に必要な情報（docs/access.md「このコンピューターのユーザー (macOS)」）。
 #[derive(Clone)]
 pub struct OwnerMode {
     /// 初回作成時に使う OS のログイン名。
@@ -17,7 +17,7 @@ pub struct OwnerMode {
     pub created_on_startup: Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのアカウント (macOS)」）。
+/// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー (macOS)」）。
 #[derive(Default)]
 pub struct WindowKeys(Mutex<HashMap<String, Instant>>);
 
@@ -52,8 +52,8 @@ impl WindowKeys {
     }
 }
 
-/// このコンピューターのアカウントが無ければ作り、作ったときは true を返す
-/// (→ docs/access.md「このコンピューターのアカウント (macOS)」)。呼び出し側は `users_write_lock` を持つこと。
+/// このコンピューターのユーザーが無ければ作り、作ったときは true を返す
+/// (→ docs/access.md「このコンピューターのユーザー (macOS)」)。呼び出し側は `users_write_lock` を持つこと。
 pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bool, sqlx::Error> {
     if sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")
         .fetch_optional(pool)
@@ -83,7 +83,7 @@ pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bo
         .await
         {
             Ok(_) => return Ok(true),
-            // 一意の制約は、名前の重なりのほかに「このコンピューターのアカウントは1つ」にも当たる。
+            // 一意の制約は、名前の重なりのほかに「このコンピューターのユーザーは1つ」にも当たる。
             // 後者なら、ほかが先に作ったので作らずに終える (名前を変えて試し続けない)。
             Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
                 if sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")

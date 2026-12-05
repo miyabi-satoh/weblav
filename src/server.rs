@@ -87,7 +87,7 @@ impl StartupError {
 
 /// 動いているサーバー。`stop` で止める。
 pub struct Running {
-    /// トレイと共有する本人アカウントの設定（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    /// トレイと共有するこのコンピューターのユーザーの設定（docs/access.md「このコンピューターのユーザー (macOS)」）。
     pub owner: Option<crate::owner::OwnerMode>,
     /// 実際の待ち受けのアドレス。設定のポートが使えずにずらしたときは `configured` と違う。
     pub addr: SocketAddr,
