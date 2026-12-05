@@ -149,6 +149,9 @@
 		);
 		changing = false;
 		if (done === null) return;
+		changePassword = '';
+		changePasswordConfirm = '';
+		changeForm.markPristine();
 		changeOpen = false;
 		// 窓を閉じて終わり、画面には何も変わらないので知らせる (→ docs/ui.md「UI 全般」のトースト)。
 		toast.success(m.account_owner_password_change_done_toast());
@@ -341,6 +344,7 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.account_owner_password_change_title()}</Dialog.Title>
+			<Dialog.Description>{m.account_owner_password_change_description()}</Dialog.Description>
 		</Dialog.Header>
 		<form onsubmit={handleChangeSubmit} class={dialogFormClass}>
 			<Dialog.Body>

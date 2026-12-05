@@ -7,6 +7,7 @@
 	"account_owner_password_set_button": "Set password",
 	"account_owner_password_change_button": "Change password...",
 	"account_owner_password_change_title": "Change password",
+	"account_owner_password_change_description": "Other devices will be signed out.",
 	"account_owner_password_change_confirm": "Change",
 	"account_owner_password_change_done_toast": "Password changed.",
 	"account_owner_password_remove_button": "Remove password...",

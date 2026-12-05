@@ -7,6 +7,7 @@
 	"account_owner_password_set_button": "設定する",
 	"account_owner_password_change_button": "パスワードを変更...",
 	"account_owner_password_change_title": "パスワードの変更",
+	"account_owner_password_change_description": "変更すると、ほかの端末はログアウトされます。",
 	"account_owner_password_change_confirm": "変更する",
 	"account_owner_password_change_done_toast": "パスワードを変更しました。",
 	"account_owner_password_remove_button": "パスワードを消去...",
