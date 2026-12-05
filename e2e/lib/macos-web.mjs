@@ -200,6 +200,7 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	// クリップボードの文字は元に戻す (文字以外の中身は戻らない)
 	const pasteboard = $.NSPasteboard.generalPasteboard;
 	const saved = pasteboard.stringForType($.NSPasteboardTypeString);
+	const before = str(el, 'AXValue');
 	try {
 		delay(0.3);
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
@@ -209,8 +210,9 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
 		Application('System Events').keystroke('v', { using: 'command down' });
 		// ページが貼り付けを読む前にクリップボードを戻さないよう、欄に入ったのを見てから戻す
-		const pasted = () => { const v = str(el, 'AXValue'); return v !== null && v.includes(args.text); };
+		const pasted = () => { const v = str(el, 'AXValue'); return v !== null && v !== before && v.includes(args.text); };
 		for (let i = 0; i < 50 && !pasted(); i++) delay(0.1);
+		if (!pasted()) throw new Error('貼り付けた文字が欄に入らない: ' + args.text);
 	} finally {
 		pasteboard.clearContents;
 		if (!saved.isNil()) pasteboard.setStringForType(saved, $.NSPasteboardTypeString);
