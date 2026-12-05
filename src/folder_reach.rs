@@ -141,8 +141,12 @@ impl FolderReach {
         };
         let pool = pool.clone();
         tokio::spawn(async move {
-            // つなぎ直しに使うブックマークは、つなぎ直してよいときだけ読む (macOS 以外は行が無い)。
-            let bookmark = if reconnect {
+            // つなぎ直すときと、macOS でまだ許可を戻せていないときに読む。
+            #[cfg(target_os = "macos")]
+            let needs_bookmark = reconnect || !crate::folder_access::is_started(&finish.path);
+            #[cfg(not(target_os = "macos"))]
+            let needs_bookmark = reconnect;
+            let bookmark = if needs_bookmark {
                 crate::folder_access::load(&pool, &finish.path).await
             } else {
                 None
@@ -213,6 +217,9 @@ impl Drop for Finish {
 
 /// 確かめる。2つ目の値は、つなぎ直しを頼んだか。
 fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool) {
+    if let Some(bookmark) = &bookmark {
+        crate::folder_access::start_if_needed(path, bookmark);
+    }
     if let Ok(canonical) = readable(Path::new(path)) {
         return (Reach::Ready(canonical), false);
     }
@@ -230,6 +237,8 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
         tracing::info!(%path, %err, "failed to reconnect a shared folder");
         return (Reach::Unreachable, true);
     }
+    #[cfg(target_os = "macos")]
+    crate::folder_access::mark_started(path);
     match readable(Path::new(path)) {
         Ok(canonical) => (Reach::Ready(canonical), true),
         Err(_) => (Reach::Unreachable, true),
