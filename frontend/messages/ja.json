@@ -15,7 +15,7 @@
 	"account_owner_password_change_done_toast": "パスワードを変更しました。",
 	"account_owner_password_remove_button": "パスワードを消去...",
 	"account_owner_password_remove_title": "パスワードを消去しますか？",
-	"account_owner_password_remove_description": "ほかの端末はログアウトされ、このコンピューターのユーザーとしては WebLAV にログインできなくなります。",
+	"account_owner_password_remove_description": "このコンピューターのユーザーとして、ほかの端末から WebLAV にログインできなくなります。",
 	"account_owner_password_remove_confirm": "消去する",
 	"action_add": "追加する",
 	"action_add_menu": "追加",

@@ -15,7 +15,7 @@
 	"account_owner_password_change_done_toast": "Password changed.",
 	"account_owner_password_remove_button": "Remove password...",
 	"account_owner_password_remove_title": "Remove the password?",
-	"account_owner_password_remove_description": "Other devices will be signed out and can no longer sign in to WebLAV as this computer's user.",
+	"account_owner_password_remove_description": "Other devices will no longer be able to sign in to WebLAV as this computer's user.",
 	"account_owner_password_remove_confirm": "Remove password",
 	"action_add": "Add",
 	"action_add_menu": "Add",
