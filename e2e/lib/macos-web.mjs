@@ -208,7 +208,9 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 		if (args.replace) Application('System Events').keystroke('a', { using: 'command down' });
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
 		Application('System Events').keystroke('v', { using: 'command down' });
-		delay(0.3);
+		// ページが貼り付けを読む前にクリップボードを戻さないよう、欄に入ったのを見てから戻す
+		const pasted = () => { const v = str(el, 'AXValue'); return v !== null && v.includes(args.text); };
+		for (let i = 0; i < 50 && !pasted(); i++) delay(0.1);
 	} finally {
 		pasteboard.clearContents;
 		if (!saved.isNil()) pasteboard.setStringForType(saved, $.NSPasteboardTypeString);
@@ -431,4 +433,3 @@ export function visibleArea() {
 		{}
 	);
 }
-
