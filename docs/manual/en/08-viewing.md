@@ -47,7 +47,7 @@ Some content is visible only to logged-in users (→ [Log in and display](03-acc
 - To print or save, first open it in a new tab with the arrow button at the top.
 <!-- /os -->
 <!-- os: macos -->
-- To print or save, choose “Download” from the file row’s “⋮” menu, then open the saved file in Preview.
+- To print or save in a browser, first open the file in a new tab with the arrow button at the top. In the app window on the Mac, choose “Download” from the file row’s “⋮” menu, then open the saved file in its app (Preview for PDFs and images).
 <!-- /os -->
 
   ![An open PDF, with zoom and Open in new tab buttons at the top and buttons at the sides to move between files](images/viewing-viewer.webp)
