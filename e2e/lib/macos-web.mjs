@@ -4,7 +4,7 @@
 import { jxa, waitFor } from './macos.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
-// 役割 (`q.role`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む) で探す
+// 役割 (`q.role`・`q.subrole`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む。`q.pattern` は正規表現) で探す
 const WEB = `
 	ObjC.import('AppKit');
 	ObjC.import('ApplicationServices');
@@ -17,7 +17,7 @@ const WEB = `
 	const windows = () => { const v = get(app, 'AXWindows'); const o = []; for (let i = 0; v && i < v.count; i++) o.push(v.objectAtIndex(i)); return o; };
 	const front = () => get(app, 'AXFocusedWindow') ?? windows()[0] ?? null;
 	const names = (el) => [str(el, 'AXTitle'), str(el, 'AXDescription'), str(el, 'AXValue')].filter(Boolean);
-	const matches = (el, q) => (!q.role || str(el, 'AXRole') === q.role) && (!q.subrole || str(el, 'AXSubrole') === q.subrole) && (!q.name || names(el).some((n) => q.contains ? n.includes(q.name) : n === q.name));
+	const matches = (el, q) => (!q.role || str(el, 'AXRole') === q.role) && (!q.subrole || str(el, 'AXSubrole') === q.subrole) && (!q.pattern || names(el).some((n) => new RegExp(q.pattern).test(n))) && (!q.name || names(el).some((n) => q.contains ? n.includes(q.name) : n === q.name));
 	const find = (q, root = front()) => {
 		const stack = root ? [root] : [];
 		let seen = 0;

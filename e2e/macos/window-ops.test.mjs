@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import {
 	cleanUp,
 	createAdmin,
+	jxa,
 	launch,
 	pickAndAddRoot,
 	quit,
@@ -63,7 +64,7 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		shareName = path.basename(folder);
 		await fs.writeFile(path.join(folder, 'note.txt'), 'hello from weblav e2e');
 		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-frames:v', '1', path.join(folder, 'photo.png')]);
-		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', path.join(folder, 'clip.mp4')]);
+		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '30', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', path.join(folder, 'clip.mp4')]);
 		await execFileAsync('zip', ['-q', '-j', path.join(folder, 'archive.zip'), path.join(folder, 'note.txt')]);
 		running = await launch({ openSetupOnLaunch: true });
 		await waitFor(() => windowCount(), (n) => n > 0, { label: 'ウィンドウが出る' });
@@ -184,6 +185,22 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXButton', name: '全画面表示を終了' });
 		await waitElement(running.pid, { role: 'AXButton', name: '全画面表示' }, { label: '全画面表示から戻る' });
 		await sleep(1500);
+		await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		await waitElement(running.pid, { role: 'AXHeading', name: shareName });
+	});
+
+	test('ウィンドウをしまっている間も、動画の再生は続く', async () => {
+		await press(running.pid, { role: 'AXLink', name: 'clip.mp4', contains: true });
+		await press(running.pid, { role: 'AXButton', name: '再生' });
+		await waitElement(running.pid, { role: 'AXStaticText', name: '0:01' }, { label: '再生が進む' });
+		await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
+		await sleep(6000);
+		await jxa(
+			`const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+		process.windows[0].attributes['AXMinimized'].value = false;`,
+			{ pid: running.pid }
+		);
+		await waitElement(running.pid, { role: 'AXStaticText', pattern: '^0:(0[6-9]|[1-2][0-9])$' }, { label: 'しまっていた間も再生が進んでいる', timeout: 5000 });
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await waitElement(running.pid, { role: 'AXHeading', name: shareName });
 	});
