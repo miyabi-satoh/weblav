@@ -17,7 +17,7 @@ const WEB = `
 	const windows = () => { const v = get(app, 'AXWindows'); const o = []; for (let i = 0; v && i < v.count; i++) o.push(v.objectAtIndex(i)); return o; };
 	const front = () => get(app, 'AXFocusedWindow') ?? windows()[0] ?? null;
 	const names = (el) => [str(el, 'AXTitle'), str(el, 'AXDescription'), str(el, 'AXValue')].filter(Boolean);
-	const matches = (el, q) => (!q.role || str(el, 'AXRole') === q.role) && (!q.name || names(el).some((n) => q.contains ? n.includes(q.name) : n === q.name));
+	const matches = (el, q) => (!q.role || str(el, 'AXRole') === q.role) && (!q.subrole || str(el, 'AXSubrole') === q.subrole) && (!q.name || names(el).some((n) => q.contains ? n.includes(q.name) : n === q.name));
 	const find = (q, root = front()) => {
 		const stack = root ? [root] : [];
 		let seen = 0;
@@ -85,7 +85,7 @@ export async function press(pid, query, options = {}) {
 }
 
 /**
- * `query` に合う要素の真ん中を、マウスで押す。`command` なら ⌘ を押しながら、`button` が 'middle' なら中ボタンで押す。
+ * `query` に合う要素の真ん中を、マウスで押す。`command` なら ⌘ を押しながら、`button` ('left'・'right'・'middle') のボタンで押す。
  * 合成のクリックは WebLAV が前面でないとほかのアプリに入るので、前面かを確かめてから押す
  */
 export async function click(pid, query, { command = false, button = 'left', ...options } = {}) {
@@ -107,10 +107,10 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 	const [x, y] = value('AXPosition', 'x', 'y');
 	const [w, h] = value('AXSize', 'w', 'h');
 	const point = $.CGPointMake(x + w / 2, y + h / 2);
-	const middle = args.button === 'middle';
-	const down = middle ? $.kCGEventOtherMouseDown : $.kCGEventLeftMouseDown;
-	const up = middle ? $.kCGEventOtherMouseUp : $.kCGEventLeftMouseUp;
-	const mouseButton = middle ? $.kCGMouseButtonCenter : $.kCGMouseButtonLeft;
+	const kind = { left: ['LeftMouseDown', 'LeftMouseUp', 'Left'], right: ['RightMouseDown', 'RightMouseUp', 'Right'], middle: ['OtherMouseDown', 'OtherMouseUp', 'Center'] }[args.button];
+	const down = $['kCGEvent' + kind[0]];
+	const up = $['kCGEvent' + kind[1]];
+	const mouseButton = $['kCGMouseButton' + kind[2]];
 	const flags = args.command ? $.kCGEventFlagMaskCommand : 0;
 	for (const type of [down, up]) {
 		const event = $.CGEventCreateMouseEvent(null, type, point, mouseButton);
@@ -178,4 +178,59 @@ export async function choosePath(pid, location) {
 	await waitFor(() => panelShown(pid).then((shown) => !shown), Boolean, {
 		label: '保存・ファイル選択の窓が閉じる'
 	});
+}
+
+/**
+ * `query` に合う入力欄にフォーカスを移し、`text` を打つ (英字の入力ソースで)。打つたびに WebLAV が前面かを確かめる。
+ * 値を直に書き換えず打つのは、ページの入力のイベント (保存していない変更の判定など) を通すため
+ */
+export async function typeInto(pid, query, text, { replace = false } = {}) {
+	await click(pid, query);
+	await jxa(
+		`${WEB}
+	ObjC.import('Carbon');
+	const el = find(args.query);
+	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+	const mine = () => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier === args.pid;
+	for (let i = 0; i < 30 && !mine(); i++) delay(0.1);
+	$.AXUIElementSetAttributeValue(el, $('AXFocused'), $.kCFBooleanTrue);
+	delay(0.3);
+	const inputSource = $.TISCopyCurrentKeyboardInputSource();
+	try {
+		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
+		delay(0.3);
+		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
+		if (args.replace) Application('System Events').keystroke('a', { using: 'command down' });
+		Application('System Events').keystroke(args.text);
+	} finally {
+		$.TISSelectInputSource(inputSource);
+	}`,
+		{ pid, query, text, replace }
+	);
+}
+
+/** Return か Esc を WebLAV に送る (確認の窓の既定のボタンか、取り消し)。WebLAV が前面でなければ送らない */
+export function pressKey(pid, key) {
+	return jxa(
+		`ObjC.import('AppKit');
+	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+	for (let i = 0; i < 30 && $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== args.pid; i++) delay(0.1);
+	delay(0.3);
+	if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== args.pid) throw new Error('WebLAV が前面でないので打たない');
+	Application('System Events').keyCode(args.key === 'return' ? 36 : 53);`,
+		{ pid, key }
+	);
+}
+
+/** アプリが出しているメニュー (右クリックのメニューなど) の項目を読む */
+export function describeMenus(pid) {
+	return jxa(
+		`${WEB}
+	const out = [];
+	const walk = (el, depth) => { if (depth > 6) return; const role = str(el, 'AXRole'); if (role === 'AXMenu' || role === 'AXMenuItem') out.push('  '.repeat(depth) + role + ' ' + names(el).join(' | ')); for (const k of kids(el)) walk(k, depth + 1); };
+	for (const k of kids(app)) if (str(k, 'AXRole') === 'AXMenu') walk(k, 0);
+	return out;`,
+		{ pid }
+	);
 }

@@ -11,18 +11,24 @@ import {
 	launch,
 	pickAndAddRoot,
 	quit,
+	readLog,
 	sleep,
+	weblavPids,
 	waitFor,
 	workDir
 } from '../lib/macos.mjs';
 import {
 	appWindows,
 	choosePath,
+	panelShown,
 	click,
+	describeMenus,
 	describeWindow,
 	hasElement,
 	press,
 	pressAppMenuItem,
+	pressKey,
+	typeInto,
 	waitElement
 } from '../lib/macos-web.mjs';
 
@@ -40,7 +46,9 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		lines.push(`== ${label}`, JSON.stringify(await appWindows(running.pid)), ...(await describeWindow(running.pid)));
 		await fs.writeFile(DUMP, lines.join('\n'));
 	};
-	const windowCount = () => appWindows(running.pid).then((w) => w.length);
+	// 数えるのは普通のウィンドウだけ (共有の窓などが、題の無いウィンドウとして残ることがあるため)
+	const windowCount = () =>
+		appWindows(running.pid).then((w) => w.filter((x) => x.subrole === 'AXStandardWindow').length);
 	const closeFront = () => pressAppMenuItem(running.pid, 'ウインドウ', 'ウインドウを閉じる');
 	const openShare = async () => {
 		await press(running.pid, { role: 'AXLink', name: 'WebLAV' });
@@ -54,6 +62,7 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		shareName = path.basename(folder);
 		await fs.writeFile(path.join(folder, 'note.txt'), 'hello from weblav e2e');
 		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-frames:v', '1', path.join(folder, 'photo.png')]);
+		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', path.join(folder, 'clip.mp4')]);
 		await execFileAsync('zip', ['-q', '-j', path.join(folder, 'archive.zip'), path.join(folder, 'note.txt')]);
 		running = await launch({ openSetupOnLaunch: true });
 		await waitFor(() => windowCount(), (n) => n > 0, { label: 'ウィンドウが出る' });
@@ -164,15 +173,75 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(() => hasElement(running.pid, { role: 'AXPopover' }), (shown) => !shown, { label: '共有の窓が閉じる' });
 	});
 
-	test('試し: 画面の作りを読む', async () => {
+	test('動画は再生でき、全画面表示に入って戻れる', async () => {
+		await press(running.pid, { role: 'AXLink', name: 'clip.mp4', contains: true });
+		await press(running.pid, { role: 'AXButton', name: '再生' });
+		await waitElement(running.pid, { role: 'AXStaticText', name: '0:01' }, { label: '再生が進む' });
+		await press(running.pid, { role: 'AXButton', name: '全画面表示' });
+		await waitElement(running.pid, { role: 'AXButton', name: '全画面表示を終了' }, { label: '全画面表示に入る' });
+		await sleep(1500);
+		await press(running.pid, { role: 'AXButton', name: '全画面表示を終了' });
+		await waitElement(running.pid, { role: 'AXButton', name: '全画面表示' }, { label: '全画面表示から戻る' });
+		await sleep(1500);
+		await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		await waitElement(running.pid, { role: 'AXHeading', name: shareName });
+	});
+
+	test('編集メニューの「検索...」で検索バーが出て、Esc で閉じる', async () => {
+		const field = { role: 'AXTextField', subrole: 'AXSearchField' };
+		await pressAppMenuItem(running.pid, '編集', '検索...');
+		await waitElement(running.pid, field, { label: '検索バーが出る' });
+		await typeInto(running.pid, field, 'note', { replace: true });
+		await waitElement(running.pid, { role: 'AXTextField', subrole: 'AXSearchField', name: 'note' }, { label: '検索の語が入る' });
+		await sleep(1000);
+		assert.ok(!(await hasElement(running.pid, { role: 'AXStaticText', name: '0' })), 'ページの中に見つかる (0 件でない)');
+		await pressKey(running.pid, 'escape');
+		await waitFor(() => hasElement(running.pid, field), (shown) => !shown, { label: '検索バーが閉じる' });
+	});
+
+	test('試し: 右クリックのメニューを読む', async () => {
 		try {
-			await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
-			await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
-			await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
-			await sleep(2000);
-			await dump('settings');
+			await click(running.pid, { role: 'AXLink', name: 'note.txt', contains: true }, { button: 'right' });
+			await sleep(1000);
+			lines.push('== context-menu', ...(await describeMenus(running.pid)));
+			await fs.writeFile(DUMP, lines.join('\n'));
+			await jxaEscape();
 		} finally {
 			await dump('end').catch(() => {});
 		}
+	});
+
+	test('保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる', async () => {
+		const sheetShown = () => panelShown(running.pid);
+		const sheetGone = () => sheetShown().then((shown) => !shown);
+		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
+		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
+		await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
+		await typeInto(running.pid, { role: 'AXTextField', name: 'サイト名' }, 'e2e');
+		await waitElement(running.pid, { role: 'AXTextField', name: 'e2e', contains: true }, { label: '入力が入る' });
+		const windows = await windowCount();
+
+		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
+		await waitFor(sheetShown, Boolean, { label: '再読み込みの確認が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+
+		await closeFront();
+		await waitFor(sheetShown, Boolean, { label: '閉じる確認が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		assert.equal(await windowCount(), windows, '取り消すとウィンドウは残る');
+
+		await pressAppMenuItem(running.pid, 'WebLAV', 'WebLAV を終了');
+		await waitFor(sheetShown, Boolean, { label: '終了の確認が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
+
+		await closeFront();
+		await waitFor(sheetShown, Boolean, { label: '閉じる確認がまた出る' });
+		await pressKey(running.pid, 'return');
+		await waitFor(windowCount, (n) => n === windows - 1, { label: '閉じるを選ぶとウィンドウが閉じる' });
 	});
 });

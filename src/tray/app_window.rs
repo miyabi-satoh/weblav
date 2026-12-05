@@ -1,9 +1,16 @@
 //! macOS で、WebLAV の画面 (セットアップ・ログイン・管理・閲覧) をアプリのウィンドウ (WKWebView) で開く
 //! (→ docs/architecture.md「macOS のアプリウィンドウ」)。
 
-use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSMenuItem};
-use objc2_foundation::NSObjectProtocol;
+use std::cell::{Cell, RefCell};
+
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSTextFinder,
+    NSTextFinderAction, NSTextFinderBarContainer, NSView,
+};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -26,10 +33,118 @@ type WindowCallbacks = (
     Arc<dyn Fn(WindowId, std::path::PathBuf, bool) + Send + Sync>,
 );
 
+struct FindBarIvars {
+    webview: Retained<NSView>,
+    bar: RefCell<Option<Retained<NSView>>>,
+    visible: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "WeblavFindBarContainer"]
+    #[ivars = FindBarIvars]
+    struct FindBarContainer;
+
+    impl FindBarContainer {
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: NSSize) {
+            // SAFETY: NSView の実装にサイズの変更を渡す。
+            unsafe { let _: () = msg_send![super(self), setFrameSize: size]; }
+            self.layout_views();
+        }
+        #[unsafe(method(findBarView))]
+        fn find_bar_view(&self) -> *const NSView {
+            self.ivars().bar.borrow().as_ref().map_or(std::ptr::null(), |bar| &**bar)
+        }
+
+        #[unsafe(method(setFindBarView:))]
+        fn set_find_bar_view(&self, bar: Option<&NSView>) {
+            // FIX: ここで検索バーをビューに足すと、NSTextFinder が setFindBarVisible: を呼ばず、バーが出ない
+            // (macOS 26)。足すのは出すときにする (Apple の CocoaWebViewAdapter.swift と同じ)。
+            if let Some(old) = self.ivars().bar.borrow_mut().take() {
+                old.removeFromSuperview();
+            }
+            *self.ivars().bar.borrow_mut() = bar.map(|bar| bar.retain());
+            if self.ivars().visible.get() {
+                self.attach_bar();
+            }
+        }
+
+        #[unsafe(method(isFindBarVisible))]
+        fn is_find_bar_visible(&self) -> bool {
+            self.ivars().visible.get()
+        }
+
+        #[unsafe(method(setFindBarVisible:))]
+        fn set_find_bar_visible(&self, visible: bool) {
+            self.ivars().visible.set(visible);
+            if visible {
+                self.attach_bar();
+            } else if let Some(bar) = self.ivars().bar.borrow().as_ref() {
+                bar.removeFromSuperview();
+            }
+            self.layout_views();
+            if !visible && let Some(window) = self.window() {
+                window.makeFirstResponder(Some(&self.ivars().webview));
+            }
+        }
+
+        #[unsafe(method(findBarViewDidChangeHeight))]
+        fn find_bar_view_did_change_height(&self) { self.layout_views(); }
+
+        #[unsafe(method(contentView))]
+        fn content_view(&self) -> *const NSView {
+            &*self.ivars().webview
+        }
+    }
+
+    unsafe impl NSObjectProtocol for FindBarContainer {}
+    unsafe impl NSTextFinderBarContainer for FindBarContainer {}
+);
+
+impl FindBarContainer {
+    /// 検索バーをビューに足す (足してあれば何もしない)。
+    fn attach_bar(&self) {
+        if let Some(bar) = self.ivars().bar.borrow().as_ref()
+            && unsafe { bar.superview() }.is_none()
+        {
+            self.addSubview(bar);
+        }
+        self.layout_views();
+    }
+
+    fn layout_views(&self) {
+        let bounds = self.bounds();
+        let bar = self.ivars().bar.borrow();
+        let height = if self.ivars().visible.get() {
+            bar.as_ref()
+                .map_or(0.0, |bar| bar.frame().size.height)
+                .min(bounds.size.height)
+        } else {
+            0.0
+        };
+        self.ivars().webview.setFrame(NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(bounds.size.width, bounds.size.height - height),
+        ));
+        if let Some(bar) = bar.as_ref()
+            && height > 0.0
+        {
+            bar.setFrame(NSRect::new(
+                NSPoint::new(0.0, bounds.size.height - height),
+                NSSize::new(bounds.size.width, height),
+            ));
+        }
+    }
+}
+
 /// 開いているウィンドウ。閉じたら捨てて、次に開くときに作り直す。
 pub struct AppWindow {
     // WebView は載せている窓より先に捨てる (フィールドは書いた順に捨てられる)。
     webview: WebView,
+    finder: Retained<NSTextFinder>,
+    _find_container: Retained<FindBarContainer>,
     window: Rc<Window>,
     zoom_index: usize,
     downloads: Rc<
@@ -285,8 +400,41 @@ impl AppWindow {
                 .preferences()
                 .setFraudulentWebsiteWarningEnabled(false);
         }
+        let view = webview.webview();
+        // SAFETY: メインスレッドで、wry が作った直後の WebView の親を取る。
+        let parent = unsafe { view.superview() }.expect("web view has no parent");
+        let mtm = MainThreadMarker::new().expect("app window must be created on the main thread");
+        let container = FindBarContainer::alloc(mtm).set_ivars(FindBarIvars {
+            webview: Retained::clone(&view).into_super().into_super(),
+            bar: RefCell::new(None),
+            visible: Cell::new(false),
+        });
+        // SAFETY: ivar を初期化済みで、NSView の初期化に親の bounds を渡す。
+        let container: Retained<FindBarContainer> =
+            unsafe { msg_send![super(container), initWithFrame: parent.bounds()] };
+        container.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        view.removeFromSuperview();
+        parent.addSubview(&container);
+        container.addSubview(&view);
+        container.layout_views();
+        let finder = NSTextFinder::new();
+        finder.setIncrementalSearchingEnabled(true);
+        finder.setIncrementalSearchingShouldDimContentView(false);
+        // SAFETY: 代入する2つのオブジェクトは finder の使用中生存し、Drop で参照を外す。
+        unsafe {
+            finder.setClient(Some(ProtocolObject::from_ref(&**view)));
+            finder.setFindBarContainer(Some(ProtocolObject::from_ref(&*container)));
+        }
+        if let Some(window) = view.window() {
+            window.makeFirstResponder(Some(&view));
+        }
         Ok(Self {
             webview,
+            finder,
+            _find_container: container,
             window,
             zoom_index: 5,
             downloads,
@@ -380,18 +528,11 @@ impl AppWindow {
         }
     }
 
-    pub fn find(&self) {
-        let Some(mtm) = MainThreadMarker::new() else {
-            return;
-        };
-        let item = NSMenuItem::new(mtm);
-        item.setTag(1);
-        let view = self.webview.webview();
-        if view.respondsToSelector(sel!(performTextFinderAction:)) {
-            // SAFETY: セレクターの有無を確認し、タグを付けた NSMenuItem を渡す。
-            unsafe {
-                view.performTextFinderAction(Some(&item));
-            }
+    pub fn find(&self, action: NSTextFinderAction) {
+        let valid = self.finder.validateAction(action);
+        tracing::debug!(action = action.0, valid, "find action");
+        if valid {
+            self.finder.performAction(action);
         }
     }
 
@@ -414,6 +555,16 @@ impl AppWindow {
         }
         if slot.is_none() && extras.is_empty() {
             set_menu_bar_only();
+        }
+    }
+}
+
+impl Drop for AppWindow {
+    fn drop(&mut self) {
+        // SAFETY: ビューを解放する前に finder の非所有参照を外す。
+        unsafe {
+            self.finder.setClient(None);
+            self.finder.setFindBarContainer(None);
         }
     }
 }
@@ -546,7 +697,7 @@ pub enum BrowserAction {
     ActualSize,
     ZoomIn,
     ZoomOut,
-    Find,
+    Find(NSTextFinderAction),
 }
 
 impl AppMenu {
@@ -581,6 +732,20 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
     let manual = MenuItem::new(label("WebLAV マニュアル", "WebLAV Manual"), true, None);
 
     let find = MenuItem::new(label("検索...", "Find..."), true, command(Code::KeyF));
+    let find_next = MenuItem::new(label("次を検索", "Find Next"), true, command(Code::KeyG));
+    let find_previous = MenuItem::new(
+        label("前を検索", "Find Previous"),
+        true,
+        Some(Accelerator::new(
+            Modifiers::META | Modifiers::SHIFT,
+            Code::KeyG,
+        )),
+    );
+    let find_selection = MenuItem::new(
+        label("選択部分を検索に使用", "Use Selection for Find"),
+        true,
+        command(Code::KeyE),
+    );
     let back = MenuItem::new(label("戻る", "Back"), true, command(Code::BracketLeft));
     let forward = MenuItem::new(label("進む", "Forward"), true, command(Code::BracketRight));
     let reload = MenuItem::new(
@@ -624,6 +789,9 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         &PredefinedMenuItem::select_all(Some(label("すべてを選択", "Select All"))),
         &PredefinedMenuItem::separator(),
         &find,
+        &find_next,
+        &find_previous,
+        &find_selection,
     ])
     .expect("failed to create edit menu");
     let view = Submenu::new(label("表示", "View"), true);
@@ -669,7 +837,22 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
             (actual, BrowserAction::ActualSize),
             (zoom_in, BrowserAction::ZoomIn),
             (zoom_out, BrowserAction::ZoomOut),
-            (find, BrowserAction::Find),
+            (
+                find,
+                BrowserAction::Find(NSTextFinderAction::ShowFindInterface),
+            ),
+            (
+                find_next,
+                BrowserAction::Find(NSTextFinderAction::NextMatch),
+            ),
+            (
+                find_previous,
+                BrowserAction::Find(NSTextFinderAction::PreviousMatch),
+            ),
+            (
+                find_selection,
+                BrowserAction::Find(NSTextFinderAction::SetSearchString),
+            ),
         ]
         .into_iter()
         .map(|(item, action)| (item.id().clone(), action))

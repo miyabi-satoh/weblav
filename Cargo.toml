@@ -154,12 +154,13 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSApplication",
     "NSButton",
     "NSControl",
-    "NSMenuItem",
     "NSEvent",
     "NSResponder",
     "NSRunningApplication",
     "NSStatusBarButton",
     "NSStatusItem",
+    "NSTextFinder",
+    "NSWindow",
     "NSView",
 ] }
 # アプリのウィンドウの WebView の設定 (→ src/tray/app_window.rs)。wry が引いている版。

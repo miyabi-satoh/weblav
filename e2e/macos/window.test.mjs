@@ -19,7 +19,7 @@ const LABELS = {
 		manualTitle: 'マニュアル - WebLAV',
 		menus: {
 			WebLAV: ['WebLAV について', 'WebLAV を隠す', 'ほかを隠す', 'すべてを表示', 'WebLAV を終了'],
-			編集: ['取り消す', 'やり直す', 'カット', 'コピー', 'ペースト', 'すべてを選択', '検索...'],
+			編集: ['取り消す', 'やり直す', 'カット', 'コピー', 'ペースト', 'すべてを選択', '検索...', '次を検索', '前を検索', '選択部分を検索に使用'],
 			表示: ['戻る', '進む', 'ページを再読み込み', '実際のサイズ', '拡大', '縮小'],
 			ウインドウ: ['しまう', '拡大/縮小', 'ウインドウを閉じる'],
 			ヘルプ: ['WebLAV マニュアル']
@@ -34,7 +34,7 @@ const LABELS = {
 		manualTitle: 'Manual - WebLAV',
 		menus: {
 			WebLAV: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
-			Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select All', 'Find...'],
+			Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select All', 'Find...', 'Find Next', 'Find Previous', 'Use Selection for Find'],
 			View: ['Back', 'Forward', 'Reload Page', 'Actual Size', 'Zoom In', 'Zoom Out'],
 			Window: ['Minimize', 'Zoom', 'Close Window'],
 			Help: ['WebLAV Manual']
@@ -73,10 +73,17 @@ const MAIN_MENU = `
 function readAppMenu(pid) {
 	return jxa(
 		`${MAIN_MENU}
-		return bar.menuBarItems().map((item) => ({
-			title: item.name(),
-			items: item.menus[0].menuItems().map((entry) => entry.name() || '')
-		}));`,
+		// 名前は一度にまとめて読む (項目ごとに name() を呼ぶと、名前の無い項目で落ちる)
+		const titles = bar.menuBarItems.name();
+		return titles.map((title, i) => {
+			let items;
+			try {
+				items = bar.menuBarItems[i].menus[0].menuItems.name().map((name) => name || '');
+			} catch (error) {
+				items = ['<読めない: ' + error.message + '>'];
+			}
+			return { title, items };
+		});`,
 		{ pid }
 	);
 }
@@ -120,7 +127,14 @@ test.describe('macOS: アプリウィンドウ', () => {
 		);
 
 		// 先頭はシステムの Apple のメニュー。アプリのメニューの題は束の名前 (CFBundleName) で出る
-		const menus = (await readAppMenu(pid)).slice(1);
+		// ウィンドウが出た直後は、メニューを読めないことがある
+		const menus = (
+			await waitFor(
+				() => readAppMenu(pid).catch((error) => ({ error: String(error.stderr || error.message).slice(-300) })),
+				(read) => Array.isArray(read),
+				{ label: 'アプリのメニューを読める' }
+			)
+		).slice(1);
 		assert.deepEqual(
 			menus.map((menu) => menu.title),
 			Object.keys(labels.menus)

@@ -647,7 +647,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                                     BrowserAction::ActualSize => window.zoom(0),
                                     BrowserAction::ZoomIn => window.zoom(1),
                                     BrowserAction::ZoomOut => window.zoom(-1),
-                                    BrowserAction::Find => window.find(),
+                                    BrowserAction::Find(action) => window.find(action),
                                     BrowserAction::Reload => {}
                                 }
                             }
