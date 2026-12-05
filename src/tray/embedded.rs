@@ -29,7 +29,16 @@ enum UserEvent {
     #[cfg(not(target_os = "macos"))]
     Setup(bool),
     #[cfg(target_os = "macos")]
-    WindowLogin(String),
+    WindowLogin(tao::window::WindowId, String),
+    #[cfg(target_os = "macos")]
+    LeaveResult(u64, bool),
+    #[cfg(target_os = "macos")]
+    DownloadFinished(tao::window::WindowId, PathBuf, bool),
+    #[cfg(target_os = "macos")]
+    OpenExtraWindow(String),
+    // ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
+    #[cfg(target_os = "macos")]
+    CloseExtraWindow(tao::window::WindowId),
     // サーバーが自分で落ちた。
     ServerExited,
     // 「ログイン時に起動」の読み直しの結果。読めなければ `None`。
@@ -186,6 +195,18 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
 
     #[cfg(target_os = "macos")]
     let mut app_window = None;
+    #[cfg(target_os = "macos")]
+    let mut extra_windows = Vec::new();
+    #[cfg(target_os = "macos")]
+    let mut retired_windows = Vec::new();
+    #[cfg(target_os = "macos")]
+    let mut focused = None;
+    #[cfg(target_os = "macos")]
+    let mut pending_leave: Option<PendingLeave> = None;
+    #[cfg(target_os = "macos")]
+    let mut leave_token = 0u64;
+    #[cfg(target_os = "macos")]
+    let mut quit_blocked = None;
     // ウィンドウが前にあるときのアプリのメニュー (macOS だけ)。
     #[cfg(target_os = "macos")]
     let mut _app_menu: Option<AppMenu> = None;
@@ -284,15 +305,171 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 }
             }
             #[cfg(target_os = "macos")]
-            Event::UserEvent(UserEvent::WindowLogin(next)) => {
-                open_window(
-                    &mut app_window,
+            Event::UserEvent(UserEvent::WindowLogin(id, next)) => {
+                if let Some(window) = extra_windows
+                    .iter()
+                    .find(|window: &&super::app_window::AppWindow| window.id() == id)
+                {
+                    if let Some(url) = window_login_url(poll_addr, &window_keys, &next) {
+                        window.load_url(url.as_str());
+                    }
+                } else if app_window
+                    .as_ref()
+                    .is_some_and(|window: &super::app_window::AppWindow| window.id() == id)
+                {
+                    open_window(
+                        &mut app_window,
+                        _target,
+                        poll_addr,
+                        &window_keys,
+                        &window_proxy,
+                        &next,
+                    );
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::OpenExtraWindow(url)) => {
+                let origin = browser_origin(poll_addr);
+                let (redirect, open_new, download_finished) = window_callbacks(&window_proxy);
+                let previous = extra_windows.last().or(app_window.as_ref());
+                let proxy = window_proxy.clone();
+                let close = std::sync::Arc::new(move |id| {
+                    let _ = proxy.send_event(UserEvent::CloseExtraWindow(id));
+                });
+                if let Some(window) = super::app_window::AppWindow::open_extra(
                     _target,
-                    poll_addr,
-                    &window_keys,
-                    &window_proxy,
-                    &next,
+                    &origin,
+                    &url,
+                    redirect,
+                    (open_new, download_finished),
+                    previous,
+                    close,
+                ) {
+                    extra_windows.push(window);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::CloseExtraWindow(id)) => {
+                super::app_window::AppWindow::retire(
+                    &mut app_window,
+                    &mut extra_windows,
+                    &mut retired_windows,
+                    id,
                 );
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::LeaveResult(token, blocked)) => {
+                if pending_leave
+                    .as_ref()
+                    .is_some_and(|pending| pending.token == token)
+                {
+                    let mut pending = pending_leave.take().expect("pending leave exists");
+                    let id = pending.current;
+                    let quitting = matches!(pending.action, super::app_window::LeaveAction::Quit);
+                    if quitting && blocked && quit_blocked.is_none() {
+                        quit_blocked = Some(id);
+                    }
+                    if quitting && !pending.remaining.is_empty() {
+                        start_leave(
+                            &mut pending_leave,
+                            &mut leave_token,
+                            pending.action,
+                            std::mem::take(&mut pending.remaining),
+                            &app_window,
+                            &extra_windows,
+                            &window_proxy,
+                        );
+                    } else {
+                        let confirm_id = if quitting {
+                            quit_blocked.take()
+                        } else if blocked {
+                            Some(id)
+                        } else {
+                            None
+                        };
+                        let window = confirm_id.and_then(|id| {
+                            app_window
+                                .iter()
+                                .chain(extra_windows.iter())
+                                .find(|window| window.id() == id)
+                        });
+                        // 終了すると、閉じた後もダウンロードを続けているウィンドウのものまで止まる
+                        let downloading = quitting
+                            && app_window
+                                .iter()
+                                .chain(extra_windows.iter())
+                                .chain(retired_windows.iter())
+                                .any(|window| window.downloading());
+                        // ダウンロードのためだけに確かめるときは、前に出ているウィンドウがあればその上に出す。
+                        // 無ければどのウィンドウにも付けない (しまったウィンドウに付けると見えない所に出るため)
+                        let parent = window.or_else(|| {
+                            app_window
+                                .iter()
+                                .chain(extra_windows.iter())
+                                .find(|window| Some(window.id()) == focused)
+                        });
+                        let canceled = (window.is_some() || downloading)
+                            && !super::app_window::AppWindow::confirm_leave(
+                                parent,
+                                pending.action,
+                                locale.get(),
+                                downloading,
+                            );
+                        if !canceled {
+                            match pending.action {
+                                super::app_window::LeaveAction::Close => {
+                                    super::app_window::AppWindow::retire(
+                                        &mut app_window,
+                                        &mut extra_windows,
+                                        &mut retired_windows,
+                                        id,
+                                    )
+                                }
+                                super::app_window::LeaveAction::Reload => {
+                                    if let Some(window) = app_window
+                                        .iter()
+                                        .chain(extra_windows.iter())
+                                        .find(|window| window.id() == id)
+                                    {
+                                        window.script("location.reload()");
+                                    }
+                                }
+                                super::app_window::LeaveAction::Quit => {
+                                    shut_down(&mut saver, &mut server);
+                                    *control_flow = ControlFlow::Exit;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::DownloadFinished(id, path, success)) => {
+                if success {
+                    use objc2_foundation::{NSDistributedNotificationCenter, NSString};
+                    let name = NSString::from_str("com.apple.DownloadFileFinished");
+                    let file = NSString::from_str(&path.to_string_lossy());
+                    // SAFETY: 通知名と保存先は有効な NSString。
+                    unsafe {
+                        NSDistributedNotificationCenter::defaultCenter()
+                            .postNotificationName_object(&name, Some(&file));
+                    }
+                } else {
+                    let ja = locale.get() == TrayLocale::Ja;
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    rfd::MessageDialog::new()
+                        .set_level(rfd::MessageLevel::Error)
+                        .set_title(if ja {
+                            "ダウンロードできませんでした"
+                        } else {
+                            "The download failed"
+                        })
+                        .set_description(name.as_ref())
+                        .show();
+                }
+                retired_windows.retain(|window: &super::app_window::AppWindow| {
+                    window.id() != id || window.downloading()
+                });
             }
             // Dock のアイコンを押したとき・動いている WebLAV を Finder などからもう一度開いたとき。
             #[cfg(target_os = "macos")]
@@ -311,7 +488,32 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 ref event,
                 ..
             } => {
-                super::app_window::AppWindow::handle_event(&mut app_window, window_id, event);
+                use tao::event::WindowEvent;
+                if matches!(event, WindowEvent::Focused(true)) {
+                    focused = Some(window_id);
+                }
+                if matches!(event, WindowEvent::Focused(false)) && focused == Some(window_id) {
+                    focused = None;
+                }
+                if matches!(event, WindowEvent::CloseRequested) && pending_leave.is_none() {
+                    start_leave(
+                        &mut pending_leave,
+                        &mut leave_token,
+                        super::app_window::LeaveAction::Close,
+                        vec![window_id],
+                        &app_window,
+                        &extra_windows,
+                        &window_proxy,
+                    );
+                }
+                if matches!(event, WindowEvent::Destroyed) {
+                    super::app_window::AppWindow::handle_event(
+                        &mut app_window,
+                        &mut extra_windows,
+                        window_id,
+                        event,
+                    );
+                }
             }
             // Windows のサインアウト・シャットダウンのとき。
             // tao はこのイベントを送った直後にプロセスを終えるので、ここでサーバーを止めきる。
@@ -329,8 +531,46 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     tracing::info!("quit menu item selected");
                     // `tao`は`ControlFlow::Exit`をセットすると事実上即座にプロセスを終了させる
                     // ため、先にサーバーを止めきっておかないと graceful shutdown が完走しない。
-                    shut_down(&mut saver, &mut server);
-                    *control_flow = ControlFlow::Exit;
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        shut_down(&mut saver, &mut server);
+                        *control_flow = ControlFlow::Exit;
+                    }
+                    #[cfg(target_os = "macos")]
+                    if pending_leave.is_none() {
+                        let ids = app_window
+                            .iter()
+                            .chain(extra_windows.iter())
+                            .map(|window| window.id())
+                            .collect::<Vec<_>>();
+                        if ids.is_empty() {
+                            // 開いているウィンドウが無くても、閉じた後にダウンロードを続けていれば止まる
+                            let downloading = retired_windows
+                                .iter()
+                                .any(|window: &super::app_window::AppWindow| window.downloading());
+                            if !downloading
+                                || super::app_window::AppWindow::confirm_leave(
+                                    None,
+                                    super::app_window::LeaveAction::Quit,
+                                    locale.get(),
+                                    true,
+                                )
+                            {
+                                shut_down(&mut saver, &mut server);
+                                *control_flow = ControlFlow::Exit;
+                            }
+                        } else {
+                            start_leave(
+                                &mut pending_leave,
+                                &mut leave_token,
+                                super::app_window::LeaveAction::Quit,
+                                ids,
+                                &app_window,
+                                &extra_windows,
+                                &window_proxy,
+                            );
+                        }
+                    }
                 } else if let Some(chosen) = choices
                     .into_iter()
                     .find_map(|(item, value)| (event.id == item.id()).then_some(value))
@@ -401,6 +641,49 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                         // 失敗したときや許可が要るときも、読み直した実際の状態にチェックを合わせる。
                         spawn_login_task(login_proxy.clone(), change);
                     }
+                } else if app_menu_action(_app_menu.as_ref(), &event) {
+                    #[cfg(target_os = "macos")]
+                    if let Some(action) = _app_menu.as_ref().and_then(|menu| menu.action(&event.id))
+                    {
+                        use super::app_window::BrowserAction;
+                        let id = focused
+                            .filter(|id| {
+                                app_window
+                                    .iter()
+                                    .chain(extra_windows.iter())
+                                    .any(|window| window.id() == *id)
+                            })
+                            .or_else(|| app_window.as_ref().map(|window| window.id()));
+                        if let Some(id) = id {
+                            if matches!(action, BrowserAction::Reload) {
+                                if pending_leave.is_none() {
+                                    start_leave(
+                                        &mut pending_leave,
+                                        &mut leave_token,
+                                        super::app_window::LeaveAction::Reload,
+                                        vec![id],
+                                        &app_window,
+                                        &extra_windows,
+                                        &window_proxy,
+                                    );
+                                }
+                            } else if let Some(window) = app_window
+                                .iter_mut()
+                                .chain(extra_windows.iter_mut())
+                                .find(|window| window.id() == id)
+                            {
+                                match action {
+                                    BrowserAction::Back => window.script("history.back()"),
+                                    BrowserAction::Forward => window.script("history.forward()"),
+                                    BrowserAction::ActualSize => window.zoom(0),
+                                    BrowserAction::ZoomIn => window.zoom(1),
+                                    BrowserAction::ZoomOut => window.zoom(-1),
+                                    BrowserAction::Find(action) => window.find(action),
+                                    BrowserAction::Reload => {}
+                                }
+                            }
+                        }
+                    }
                 } else if cfg!(target_os = "macos") && is_app_open(&items, &event) {
                     #[cfg(target_os = "macos")]
                     show_window(
@@ -460,12 +743,14 @@ fn show_window(
 ) {
     if slot.is_some() {
         let origin = browser_origin(addr);
+        let (redirect, open_new, download_finished) = window_callbacks(proxy);
         super::app_window::AppWindow::open(
             slot,
             target,
             &origin,
             None,
-            std::sync::Arc::new(|_| {}),
+            redirect,
+            (open_new, download_finished),
         );
     } else {
         open_window(slot, target, addr, keys, proxy, "/");
@@ -483,24 +768,123 @@ fn open_window(
     proxy: &EventLoopProxy<UserEvent>,
     next: &str,
 ) {
-    let key = match keys.issue() {
-        Ok(key) => key,
-        Err(error) => {
-            tracing::error!(%error, "failed to issue window key");
-            return;
-        }
+    let Some(url) = window_login_url(addr, keys, next) else {
+        return;
     };
     let origin = browser_origin(addr);
-    let mut url =
-        url::Url::parse(&format!("{origin}/api/v1/auth/window")).expect("valid local origin");
+    let (redirect, open_new, download_finished) = window_callbacks(proxy);
+    super::app_window::AppWindow::open(
+        slot,
+        target,
+        &origin,
+        Some(url.as_str()),
+        redirect,
+        (open_new, download_finished),
+    );
+}
+
+#[cfg(target_os = "macos")]
+type WindowCallback = std::sync::Arc<dyn Fn(String) + Send + Sync>;
+#[cfg(target_os = "macos")]
+type LoginCallback = std::sync::Arc<dyn Fn(tao::window::WindowId, String) + Send + Sync>;
+
+#[cfg(target_os = "macos")]
+type DownloadCallback = std::sync::Arc<dyn Fn(tao::window::WindowId, PathBuf, bool) + Send + Sync>;
+
+#[cfg(target_os = "macos")]
+fn window_callbacks(
+    proxy: &EventLoopProxy<UserEvent>,
+) -> (LoginCallback, WindowCallback, DownloadCallback) {
+    let login_proxy = proxy.clone();
+    let window_proxy = proxy.clone();
+    let download_proxy = proxy.clone();
+    (
+        std::sync::Arc::new(move |id, next| {
+            let _ = login_proxy.send_event(UserEvent::WindowLogin(id, next));
+        }),
+        std::sync::Arc::new(move |url| {
+            let _ = window_proxy.send_event(UserEvent::OpenExtraWindow(url));
+        }),
+        std::sync::Arc::new(move |id, path, success| {
+            let _ = download_proxy.send_event(UserEvent::DownloadFinished(id, path, success));
+        }),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn window_login_url(
+    addr: std::net::SocketAddr,
+    keys: &weblav::owner::WindowKeys,
+    next: &str,
+) -> Option<url::Url> {
+    let key = keys
+        .issue()
+        .inspect_err(|error| tracing::error!(%error, "failed to issue window key"))
+        .ok()?;
+    let mut url = url::Url::parse(&format!("{}/api/v1/auth/window", browser_origin(addr)))
+        .expect("valid local origin");
     url.query_pairs_mut()
         .append_pair("key", &key)
         .append_pair("next", next);
-    let proxy = proxy.clone();
-    let redirect = std::sync::Arc::new(move |next| {
-        let _ = proxy.send_event(UserEvent::WindowLogin(next));
+    Some(url)
+}
+
+#[cfg(target_os = "macos")]
+struct PendingLeave {
+    token: u64,
+    current: tao::window::WindowId,
+    remaining: Vec<tao::window::WindowId>,
+    action: super::app_window::LeaveAction,
+}
+
+#[cfg(target_os = "macos")]
+fn start_leave(
+    pending: &mut Option<PendingLeave>,
+    token: &mut u64,
+    action: super::app_window::LeaveAction,
+    mut ids: Vec<tao::window::WindowId>,
+    main: &Option<super::app_window::AppWindow>,
+    extras: &[super::app_window::AppWindow],
+    proxy: &EventLoopProxy<UserEvent>,
+) {
+    let id = ids.remove(0);
+    *token += 1;
+    let current_token = *token;
+    *pending = Some(PendingLeave {
+        token: current_token,
+        current: id,
+        remaining: ids,
+        action,
     });
-    super::app_window::AppWindow::open(slot, target, &origin, Some(url.as_str()), redirect);
+    let callback_proxy = proxy.clone();
+    let result = main
+        .iter()
+        .chain(extras.iter())
+        .find(|window| window.id() == id)
+        .map(|window| {
+            window.check_leave(move |value| {
+                let _ = callback_proxy
+                    .send_event(UserEvent::LeaveResult(current_token, value == "true"));
+            })
+        });
+    if !matches!(result, Some(Ok(()))) {
+        let _ = proxy.send_event(UserEvent::LeaveResult(current_token, false));
+        return;
+    }
+    let timeout_proxy = proxy.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let _ = timeout_proxy.send_event(UserEvent::LeaveResult(current_token, false));
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn app_menu_action(menu: Option<&AppMenu>, event: &MenuEvent) -> bool {
+    menu.and_then(|menu| menu.action(&event.id)).is_some()
+}
+#[cfg(not(target_os = "macos"))]
+fn app_menu_action(_: Option<&AppMenu>, _: &MenuEvent) -> bool {
+    false
 }
 
 /// 表示言語で文言が変わる項目。選び直したときに、まとめて書き換える。
