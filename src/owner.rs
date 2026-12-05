@@ -52,7 +52,8 @@ impl WindowKeys {
     }
 }
 
-/// 本人のアカウントが無ければ作り、作成したとき true を返す（docs/access.md「このコンピューターのアカウント (macOS)」）。呼び出し側は users_write_lock を持つ。
+/// このコンピューターのアカウントが無ければ作り、作ったときは true を返す
+/// (→ docs/access.md「このコンピューターのアカウント (macOS)」)。呼び出し側は `users_write_lock` を持つこと。
 pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bool, sqlx::Error> {
     if sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")
         .fetch_optional(pool)
@@ -82,7 +83,18 @@ pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bo
         .await
         {
             Ok(_) => return Ok(true),
-            Err(sqlx::Error::Database(err)) if err.is_unique_violation() => suffix += 1,
+            // 一意の制約は、名前の重なりのほかに「このコンピューターのアカウントは1つ」にも当たる。
+            // 後者なら、ほかが先に作ったので作らずに終える (名前を変えて試し続けない)。
+            Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
+                if sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")
+                    .fetch_optional(pool)
+                    .await?
+                    .is_some()
+                {
+                    return Ok(false);
+                }
+                suffix += 1;
+            }
             Err(err) => return Err(err),
         }
     }

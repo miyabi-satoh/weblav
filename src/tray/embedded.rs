@@ -297,13 +297,12 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
             // Dock のアイコンを押したとき・動いている WebLAV を Finder などからもう一度開いたとき。
             #[cfg(target_os = "macos")]
             Event::Reopen { .. } => {
-                open_window(
+                show_window(
                     &mut app_window,
                     _target,
                     poll_addr,
                     &window_keys,
                     &window_proxy,
-                    "/",
                 );
             }
             #[cfg(target_os = "macos")]
@@ -404,13 +403,12 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                     }
                 } else if cfg!(target_os = "macos") && is_app_open(&items, &event) {
                     #[cfg(target_os = "macos")]
-                    open_window(
+                    show_window(
                         &mut app_window,
                         _target,
                         poll_addr,
                         &window_keys,
                         &window_proxy,
-                        "/",
                     );
                 } else if is_app_menu_manual(_app_menu.as_ref(), &event) {
                     #[cfg(target_os = "macos")]
@@ -450,6 +448,32 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
     });
 }
 
+/// ウィンドウを前に出す。開いていれば読み込み直さない (入力の途中や、アップロードの途中を消さないため)。
+/// 無ければ、鍵でログインしてサイトの先頭を開く。
+#[cfg(target_os = "macos")]
+fn show_window(
+    slot: &mut Option<super::app_window::AppWindow>,
+    target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    addr: std::net::SocketAddr,
+    keys: &weblav::owner::WindowKeys,
+    proxy: &EventLoopProxy<UserEvent>,
+) {
+    if slot.is_some() {
+        let origin = browser_origin(addr);
+        super::app_window::AppWindow::open(
+            slot,
+            target,
+            &origin,
+            None,
+            std::sync::Arc::new(|_| {}),
+        );
+    } else {
+        open_window(slot, target, addr, keys, proxy, "/");
+    }
+}
+
+/// 新しい鍵でこのコンピューターのアカウントにログインして、ウィンドウで `next` を開く
+/// (→ docs/access.md「このコンピューターのアカウント (macOS)」)。開いていれば、そのウィンドウを移す。
 #[cfg(target_os = "macos")]
 fn open_window(
     slot: &mut Option<super::app_window::AppWindow>,

@@ -4,6 +4,7 @@
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
 use tao::event_loop::EventLoopWindowTarget;
@@ -14,6 +15,9 @@ use url::Url;
 use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewExtMacOS};
 
 use super::TrayLocale;
+
+/// ウィンドウのログインし直しが効かなかったとみなす間 (→ `create` の navigation handler)。
+const LOGIN_RETRY_INTERVAL: Duration = Duration::from_secs(10);
 
 /// 開いているウィンドウ。閉じたら捨てて、次に開くときに作り直す。
 pub struct AppWindow {
@@ -85,6 +89,7 @@ impl AppWindow {
         let own_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
         // ほかのサイトと新しいウィンドウは既定のブラウザーに渡し、ダウンロードは保存の窓で保存先を選ばせる。
+        let last_login_redirect = std::sync::Mutex::new(None);
         let webview = WebViewBuilder::new()
             .with_url(url)
             // ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
@@ -110,10 +115,21 @@ impl AppWindow {
                     if let Ok(parsed) = Url::parse(&url)
                         && parsed.path() == "/login"
                     {
+                        // ログインし直した直後にまたログインの画面へ送られたときは、鍵でのログインが効いていない
+                        // (Cookie を残せないなど)。繰り返すと読み込み直しが止まらないので、ログインの画面を出す。
+                        let mut last = last_login_redirect
+                            .lock()
+                            .expect("login redirect lock poisoned");
+                        if last.is_some_and(|at: Instant| at.elapsed() < LOGIN_RETRY_INTERVAL) {
+                            tracing::warn!("window login did not stick; showing the login page");
+                            return true;
+                        }
+                        *last = Some(Instant::now());
                         let next = parsed
                             .query_pairs()
                             .find(|(key, _)| key == "redirect")
                             .map(|(_, value)| value.into_owned())
+                            .filter(|next| !next.starts_with("/login"))
                             .unwrap_or_else(|| "/".to_string());
                         login_redirect(next);
                         return false;
