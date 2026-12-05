@@ -20,18 +20,38 @@ The app window has no “Log out” item.
 ## Manage your account
 
 <!-- os: macos -->
-In the app window, the person signed in to this Mac uses WebLAV as “this computer’s user”, without signing in. To sign in to WebLAV as this user from a browser on another device, choose “Access from other devices” from the username menu at the top right and set a password. Removing the password signs out other devices, and they can no longer sign in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
+In the app window, the person logged in to this Mac uses WebLAV as “this computer’s user”, without logging in. To log in to WebLAV as this user from a browser on another device, choose “Access from other devices” from the username menu at the top right and set a password. Removing the password logs out other devices, and they can no longer log in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
 <!-- /os -->
 
 Change your username, password, and recovery code on the account page.
 
+<!-- os: windows linux -->
 1. Select your username at the top right, then choose “Account”.
+<!-- /os -->
+<!-- os: macos -->
+1. Select your username at the top right, then choose “Access from other devices” in the app window or “Account” in a browser.
+<!-- /os -->
 
+   <!-- os: windows linux -->
    ![The username menu](images/header-user-menu.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![The username menu](images/header-user-menu-macos.webp)
+   <!-- /os -->
 
+<!-- os: windows linux -->
 2. Change the values in the section you want, then select “Save”.
+<!-- /os -->
+<!-- os: macos -->
+2. Change the values in the section you want, then select “Save” for the username or “Set password” for the password in the app window (“Save” in a browser).
+<!-- /os -->
 
+   <!-- os: windows linux -->
    ![The account page](images/account-page.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![The account page](images/account-page-macos.webp)
+   <!-- /os -->
 
 If 10 minutes pass after you log in or confirm your password without saving such a change, you are asked for your current password when you save. Enter it and select “Confirm” to save.
 The same applies to actions on the admin pages and to administrators changing content created by other people. The app window does not ask for confirmation.

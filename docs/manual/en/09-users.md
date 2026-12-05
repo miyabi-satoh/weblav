@@ -17,7 +17,13 @@ After you add the user, their edit page opens. To make them an administrator, ch
 - **Standard user**: Can register content. They can change or delete only content they registered. They cannot change content registered by other people. They cannot open the admin pages.
 - **Admin**: Can change or delete all content. They can also manage users, shares, and site settings.
 
-Change your own username and password, or delete your own account, in “Account”, like everyone else (→ [Log in and display](03-account.md)). In the “Users” list, your own row is marked “(you)” and does not open. To make yourself a standard user, ask another administrator.
+<!-- os: windows linux -->
+Change your own username and password, or delete your own account, in “Account”, like everyone else (→ [Log in and display](03-account.md)).
+<!-- /os -->
+<!-- os: macos -->
+Change your own username and password, or delete your own account, under “Account” in a browser (→ [Log in and display](03-account.md)). This computer’s user has no recovery code. The person at the Mac sets or removes its password for other devices under “Access from other devices”. Other administrators cannot change this user’s name, role, or password, or delete the user.
+<!-- /os -->
+In the “Users” list, your own row is marked “(you)” and does not open. To make yourself a standard user, ask another administrator.
 
 What standard users can do in a share (view, add, move, delete) is set for each share. To give a person different permissions, in “Shares” in the admin pages, select the share row to open its edit page, then add that person under “Per-user exceptions” and choose their permission in the “Permissions” section (→ [Add shares](04-shares.md)). Administrators can do everything in every share.
 
@@ -33,7 +39,10 @@ When someone forgets their password, an administrator chooses a new password and
 
 Resetting the password also makes that user's recovery code stop working. Ask them to create a new one.
 
-Users with a recovery code can also reset their own password (→ [Log in and display](03-account.md)). If there is only one administrator, that administrator’s password can be reset only with their recovery code.
+Users with a recovery code can also reset their own password (→ [Log in and display](03-account.md)).
+<!-- os: windows linux -->
+If there is only one administrator, that administrator’s password can be reset only with their recovery code.
+<!-- /os -->
 
 ## Change a username or role
 

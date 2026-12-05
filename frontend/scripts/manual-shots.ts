@@ -69,6 +69,7 @@ const SAMPLE = {
 		browserLang: 'ja-JP',
 		school: '学校',
 		windowsPath: 'C:\\Users\\user\\Documents\\学校',
+		macosPath: '/Users/user/Documents/学校',
 		photos: '写真',
 		music: '音楽',
 		documents: '書類',
@@ -113,6 +114,7 @@ const SAMPLE = {
 		browserLang: 'en-US',
 		school: 'School',
 		windowsPath: 'C:\\Users\\user\\Documents\\School',
+		macosPath: '/Users/user/Documents/School',
 		photos: 'Photos',
 		music: 'Music',
 		documents: 'Documents',
@@ -202,6 +204,12 @@ const startsWith = (text: string) => new RegExp(`^${escapeRegExp(text)}`);
 /** 撮れる画像。WebLAV の画面か図かで分ける。 */
 const ADMIN_SHOTS = [
 	'roots-page',
+	'roots-menu-macos',
+	'roots-delete-macos',
+	'quickstart-roots-macos',
+	'header-user-menu-macos',
+	'setup-admin-menu-macos',
+	'account-page-macos',
 	'roots-menu',
 	'users-page',
 	'user-menu',
@@ -309,10 +317,10 @@ const VIEWPORT_HEIGHT = 2400;
 /** WebP の品質。1枚あたり数十 KB に収まり、文字が滲まない (→ docs/help.md)。 */
 const WEBP_QUALITY = 0.85;
 /**
- * 画像に写すパス (SAMPLE の windowsPath)。OS で違う画面は Windows のものを載せる (→ docs/help.md) ので、
- * 手元のパスを API の応答の中でこれに置き換える。
+ * 画像に写すパス。手元のパスを API の応答の中で置き換える。
  */
 const windowsSharedPath = () => data().windowsPath;
+const macosSharedPath = () => data().macosPath;
 
 /**
  * 言語ごとに起動し直すブラウザー。
@@ -362,7 +370,7 @@ async function newPage(
 	backend: Backend,
 	width: number,
 	sharedPath?: string,
-	{ anonymous = false, height = VIEWPORT_HEIGHT } = {}
+	{ anonymous = false, height = VIEWPORT_HEIGHT, macos = false } = {}
 ): Promise<Page> {
 	const context = await browser.newContext({
 		viewport: { width, height },
@@ -378,13 +386,36 @@ async function newPage(
 		username: TEST_ADMIN.username,
 		password: TEST_ADMIN.password
 	});
+	if (macos) {
+		await page.route('**/api/v1/auth/me', async (route) => {
+			const res = await route.fetch();
+			const user = await res.json();
+			await route.fulfill({
+				response: res,
+				json: {
+					...user,
+					isOwner: true,
+					windowSession: true,
+					hasPassword: false,
+					hasRecoveryCode: false,
+					recoveryCodeCreatedAt: null
+				}
+			});
+		});
+	}
 	if (sharedPath) {
 		const local = JSON.stringify(sharedPath).slice(1, -1);
-		const windows = JSON.stringify(windowsSharedPath()).slice(1, -1);
+		const displayPath = JSON.stringify(macos ? macosSharedPath() : windowsSharedPath()).slice(
+			1,
+			-1
+		);
 		await page.route('**/api/v1/admin/roots', async (route) => {
 			if (route.request().method() !== 'GET') return route.continue();
 			const res = await route.fetch();
-			await route.fulfill({ response: res, body: (await res.text()).replaceAll(local, windows) });
+			await route.fulfill({
+				response: res,
+				body: (await res.text()).replaceAll(local, displayPath)
+			});
 		});
 	}
 	return page;
@@ -676,6 +707,51 @@ async function shootAdmin() {
 		}
 
 		await shootUsers(page);
+		if (
+			[
+				'header-user-menu-macos',
+				'setup-admin-menu-macos',
+				'account-page-macos',
+				'roots-menu-macos',
+				'roots-delete-macos',
+				'quickstart-roots-macos'
+			].some(want)
+		) {
+			const mac = await newPage(backend, DESKTOP_WIDTH, shared, { macos: true });
+			for (const name of ['header-user-menu-macos', 'setup-admin-menu-macos']) {
+				if (!want(name)) continue;
+				await gotoReady(mac, '/');
+				await mac.getByRole('banner').getByRole('button', { name: TEST_ADMIN.username }).click();
+				await mac.getByRole('menu').waitFor();
+				await shotBetween(mac, name, mac.getByRole('banner'), mac.getByRole('menu'), {
+					padBottom: 16
+				});
+				await mac.keyboard.press('Escape');
+				await mac.getByRole('menu').waitFor({ state: 'hidden' });
+			}
+			if (want('account-page-macos')) {
+				await gotoReady(mac, '/account');
+				await shotBetween(
+					mac,
+					'account-page-macos',
+					mac.getByRole('heading', { level: 1, name: exactly(t('account_owner_title')) }),
+					mac.getByRole('button', { name: exactly(t('account_owner_password_set_button')) }),
+					{ padTop: 16, padBottom: 24 }
+				);
+			}
+			if (want('roots-menu-macos')) {
+				await gotoReady(mac, '/admin/roots');
+				const actions = mac.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first();
+				await actions.click();
+				await mac.getByRole('menu').waitFor();
+				await shotBetween(mac, 'roots-menu-macos', actions, mac.getByRole('menu'), {
+					padTop: 24,
+					padBottom: 16
+				});
+				await mac.keyboard.press('Escape');
+			}
+			await mac.context().close();
+		}
 
 		const folderIds = new Map<string, number>();
 		for (const title of [data().photos, data().music, data().documents]) {
@@ -885,6 +961,14 @@ async function shootAdmin() {
 			await narrow.context().close();
 		}
 
+		if (want('quickstart-roots-macos')) {
+			const narrow = await newPage(backend, MOBILE_WIDTH, shared, { macos: true });
+			await gotoReady(narrow, '/admin/roots');
+			const rootRow = narrow.getByText(macosSharedPath()).locator('xpath=ancestor::tr[1]');
+			await shotBetween(narrow, 'quickstart-roots-macos', adminNav(narrow), rootRow);
+			await narrow.context().close();
+		}
+
 		if (want('add-archive-picker')) {
 			await gotoReady(page, '/admin/contents');
 			await openAddDialog(page, CONTENT_ADD_BUTTON_NAME);
@@ -972,6 +1056,16 @@ async function shootAdmin() {
 			await page.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
 			await page.getByRole('alertdialog').waitFor();
 			await shotElement(page, 'roots-delete', page.getByRole('alertdialog'));
+		}
+
+		if (want('roots-delete-macos')) {
+			const mac = await newPage(backend, DESKTOP_WIDTH, shared, { macos: true });
+			await gotoReady(mac, '/admin/roots');
+			await mac.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first().click();
+			await mac.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
+			await mac.getByRole('alertdialog').waitFor();
+			await shotElement(mac, 'roots-delete-macos', mac.getByRole('alertdialog'));
+			await mac.context().close();
 		}
 
 		const axes = [

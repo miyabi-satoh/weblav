@@ -59,6 +59,11 @@ The recovery code lets you reset your password. Keep it where others cannot see 
 
 Select your username at the top right, then choose “Admin”.
 
+<!-- os: windows linux -->
 ![The username menu at the top right](images/setup-admin-menu.webp)
+<!-- /os -->
+<!-- os: macos -->
+![The username menu at the top right](images/setup-admin-menu-macos.webp)
+<!-- /os -->
 
 Next, go to [Add shares](04-shares.md).

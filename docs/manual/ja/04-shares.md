@@ -36,7 +36,12 @@
 2. 画面右上のユーザー名を押して「管理ページ」を選ぶ
 <!-- /os -->
 
+   <!-- os: windows linux -->
    ![画面右上のユーザー名のメニュー](images/setup-admin-menu.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![画面右上のユーザー名のメニュー](images/setup-admin-menu-macos.webp)
+   <!-- /os -->
 
 3. 「共有」のタブを押す
 
@@ -150,11 +155,21 @@ NAS やネットワークのドライブでは、ごみ箱を使えません。�
 
 1. 共有の行の「⋮」を押し、「削除...」を選ぶ (編集ページのいちばん下の「削除」の区画からも選べます)
 
+   <!-- os: windows linux -->
    ![共有の行のメニュー](images/roots-menu.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![共有の行のメニュー](images/roots-menu-macos.webp)
+   <!-- /os -->
 
 2. 「削除する」を押す
 
+   <!-- os: windows linux -->
    ![削除の確認](images/roots-delete.webp)
+   <!-- /os -->
+   <!-- os: macos -->
+   ![削除の確認](images/roots-delete-macos.webp)
+   <!-- /os -->
 
 中に登録したコンテンツは見られなくなりますが、登録は残ります。同じフォルダーを追加し直せば、また見られます。追加し直せるのは、WebLAV を動かしているコンピューターで開いたときだけです。
 
