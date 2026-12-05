@@ -1,8 +1,9 @@
 //! macOS で、WebLAV の画面 (セットアップ・ログイン・管理・閲覧) をアプリのウィンドウ (WKWebView) で開く
 //! (→ docs/architecture.md「macOS のアプリウィンドウ」)。
 
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2::{MainThreadMarker, sel};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSMenuItem};
+use objc2_foundation::NSObjectProtocol;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,11 +21,22 @@ use super::TrayLocale;
 /// ウィンドウのログインし直しが効かなかったとみなす間 (→ `create` の navigation handler)。
 const LOGIN_RETRY_INTERVAL: Duration = Duration::from_secs(10);
 
+type WindowCallbacks = (
+    Arc<dyn Fn(String) + Send + Sync>,
+    Arc<dyn Fn(WindowId, std::path::PathBuf, bool) + Send + Sync>,
+);
+
 /// 開いているウィンドウ。閉じたら捨てて、次に開くときに作り直す。
 pub struct AppWindow {
     // WebView は載せている窓より先に捨てる (フィールドは書いた順に捨てられる)。
     webview: WebView,
     window: Rc<Window>,
+    zoom_index: usize,
+    downloads: Rc<
+        std::cell::RefCell<
+            std::collections::HashMap<String, std::collections::VecDeque<std::path::PathBuf>>,
+        >,
+    >,
 }
 
 impl AppWindow {
@@ -35,8 +47,8 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: Option<&str>,
-        login_redirect: Arc<dyn Fn(String) + Send + Sync>,
-        open_new_window: Arc<dyn Fn(String) + Send + Sync>,
+        login_redirect: Arc<dyn Fn(WindowId, String) + Send + Sync>,
+        callbacks: WindowCallbacks,
     ) {
         if let Some(existing) = slot {
             if let Some(url) = url
@@ -54,7 +66,7 @@ impl AppWindow {
             origin,
             url.unwrap_or(origin),
             login_redirect,
-            open_new_window,
+            callbacks,
             None,
             None,
         ) {
@@ -74,8 +86,8 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
-        login_redirect: Arc<dyn Fn(String) + Send + Sync>,
-        open_new_window: Arc<dyn Fn(String) + Send + Sync>,
+        login_redirect: Arc<dyn Fn(WindowId, String) + Send + Sync>,
+        callbacks: WindowCallbacks,
         previous: Option<&Self>,
         close_unshown: Arc<dyn Fn(WindowId) + Send + Sync>,
     ) -> Option<Self> {
@@ -84,7 +96,7 @@ impl AppWindow {
             origin,
             url,
             login_redirect,
-            open_new_window,
+            callbacks,
             previous,
             Some(close_unshown),
         ) {
@@ -103,11 +115,12 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
-        login_redirect: Arc<dyn Fn(String) + Send + Sync>,
-        open_new_window: Arc<dyn Fn(String) + Send + Sync>,
+        login_redirect: Arc<dyn Fn(WindowId, String) + Send + Sync>,
+        callbacks: WindowCallbacks,
         previous: Option<&Self>,
         close_unshown: Option<Arc<dyn Fn(WindowId) + Send + Sync>>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        let (open_new_window, download_finished) = callbacks;
         let window = WindowBuilder::new()
             .with_title("WebLAV")
             .with_inner_size(LogicalSize::new(1200.0, 800.0))
@@ -147,7 +160,15 @@ impl AppWindow {
         // ページを出さずに保存の窓だけを出し、ウィンドウは閉じる (Safari の新しいタブと同じ)。空のウィンドウを残さないため。
         let shown = Rc::new(std::cell::Cell::new(close_unshown.is_none()));
         let shown_on_load = Rc::clone(&shown);
+        let shown_on_navigation = Rc::clone(&shown);
+        let close_on_navigation = close_unshown.clone();
         let window_id = window.id();
+        let downloads = Rc::new(std::cell::RefCell::new(std::collections::HashMap::<
+            String,
+            std::collections::VecDeque<std::path::PathBuf>,
+        >::new()));
+        let starting_downloads = Rc::clone(&downloads);
+        let completed_downloads = Rc::clone(&downloads);
         let own_origin = origin.to_owned();
         let new_window_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
@@ -159,6 +180,20 @@ impl AppWindow {
             // ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
             .with_initialization_script(
                 r#"
+                // FIX: wry の navigation handler は修飾キーを渡さず、SvelteKit は修飾クリックをブラウザーに任せる。
+                for (const type of ['click', 'auxclick']) {
+                    document.addEventListener(type, (event) => {
+                        if (!(type === 'click' && event.metaKey && event.button === 0) &&
+                            !(type === 'auxclick' && event.button === 1)) return;
+                        const a = event.target instanceof Element && event.target.closest('a[href]');
+                        if (!a || a.hasAttribute('download')) return;
+                        const url = new URL(a.href, location.href);
+                        if (url.protocol === 'javascript:' || url.origin !== location.origin) return;
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        window.open(a.href, '_blank', 'noopener');
+                    }, true);
+                }
                 for (const name of ['pushState', 'replaceState']) {
                     const original = history[name];
                     history[name] = function(state, title, url) {
@@ -195,12 +230,15 @@ impl AppWindow {
                             .map(|(_, value)| value.into_owned())
                             .filter(|next| !is_login_path(next))
                             .unwrap_or_else(|| "/".to_string());
-                        login_redirect(next);
+                        login_redirect(window_id, next);
                         return false;
                     }
                     true
                 } else {
                     open_in_browser(url);
+                    if !shown_on_navigation.get() && let Some(close) = &close_on_navigation {
+                        close(window_id);
+                    }
                     false
                 }
             })
@@ -221,15 +259,15 @@ impl AppWindow {
                     window.set_focus();
                 }
             })
-            .with_download_started_handler(move |_url, destination| {
-                if shown.get() {
-                    return save_as(saving.upgrade().as_deref(), destination);
-                }
-                let save = save_as(None, destination);
-                if let Some(close) = &close_unshown {
-                    close(window_id);
-                }
+            .with_download_started_handler(move |url, destination| {
+                let save = save_as(if shown.get() { saving.upgrade() } else { None }.as_deref(), destination);
+                if save { starting_downloads.borrow_mut().entry(url).or_default().push_back(destination.clone()); }
+                if !shown.get() && let Some(close) = &close_unshown { close(window_id); }
                 save
+            })
+            .with_download_completed_handler(move |url, _, success| {
+                let path = completed_downloads.borrow_mut().get_mut(&url).and_then(|paths| paths.pop_front());
+                if let Some(path) = path { download_finished(window_id, path, success); }
             })
             .with_document_title_changed_handler(move |title| {
                 if let Some(window) = titled.upgrade() {
@@ -247,14 +285,113 @@ impl AppWindow {
                 .preferences()
                 .setFraudulentWebsiteWarningEnabled(false);
         }
-        Ok(Self { webview, window })
+        Ok(Self {
+            webview,
+            window,
+            zoom_index: 5,
+            downloads,
+        })
     }
 
-    /// ページを出さないまま用の済んだ追加のウィンドウを捨てる (→ `create` の `close_unshown`)。
-    pub fn close_extra(slot: &Option<Self>, extras: &mut Vec<Self>, id: WindowId) {
-        extras.retain(|window| window.window.id() != id);
+    pub fn downloading(&self) -> bool {
+        self.downloads
+            .borrow()
+            .values()
+            .any(|paths| !paths.is_empty())
+    }
+
+    pub fn retire(
+        slot: &mut Option<Self>,
+        extras: &mut Vec<Self>,
+        retired: &mut Vec<Self>,
+        id: WindowId,
+    ) {
+        let window = if slot.as_ref().is_some_and(|window| window.id() == id) {
+            slot.take()
+        } else {
+            extras
+                .iter()
+                .position(|window| window.id() == id)
+                .map(|index| extras.remove(index))
+        };
+        if let Some(window) = window
+            && window.downloading()
+        {
+            window.window.set_visible(false);
+            retired.push(window);
+        }
         if slot.is_none() && extras.is_empty() {
             set_menu_bar_only();
+        }
+    }
+
+    pub fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    pub fn load_url(&self, url: &str) {
+        if let Err(error) = self.webview.load_url(url) {
+            tracing::error!(%error, "failed to load app window URL");
+        }
+    }
+
+    pub fn script(&self, script: &str) {
+        if let Err(error) = self.webview.evaluate_script(script) {
+            tracing::warn!(%error, "failed to evaluate script");
+        }
+    }
+
+    pub fn check_leave(&self, callback: impl Fn(String) + Send + 'static) -> wry::Result<()> {
+        self.webview.evaluate_script_with_callback("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()", callback)
+    }
+
+    pub fn confirm_leave(&self, action: LeaveAction, locale: TrayLocale) -> bool {
+        let ja = locale == TrayLocale::Ja;
+        let (title, button) = match (action, ja) {
+            (LeaveAction::Close, true) => ("このウインドウを閉じますか?", "閉じる"),
+            (LeaveAction::Reload, true) => ("ページを再読み込みしますか?", "再読み込み"),
+            (LeaveAction::Quit, true) => ("WebLAV を終了しますか?", "終了"),
+            (LeaveAction::Close, false) => ("Close this window?", "Close"),
+            (LeaveAction::Reload, false) => ("Reload this page?", "Reload"),
+            (LeaveAction::Quit, false) => ("Quit WebLAV?", "Quit"),
+        };
+        let result = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title(title)
+            .set_description(if ja {
+                "保存していない変更や、途中のアップロードは失われます。"
+            } else {
+                "Unsaved changes and uploads in progress will be lost."
+            })
+            .set_buttons(rfd::MessageButtons::OkCancelCustom(
+                button.into(),
+                if ja { "キャンセル" } else { "Cancel" }.into(),
+            ))
+            .set_parent(self.window.as_ref())
+            .show();
+        result == rfd::MessageDialogResult::Custom(button.into())
+            || result == rfd::MessageDialogResult::Ok
+    }
+
+    pub fn zoom(&mut self, direction: i8) {
+        self.zoom_index = zoom_index(self.zoom_index, direction);
+        if let Err(error) = self.webview.zoom(ZOOM_STEPS[self.zoom_index]) {
+            tracing::warn!(%error, "failed to zoom webview");
+        }
+    }
+
+    pub fn find(&self) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let item = NSMenuItem::new(mtm);
+        item.setTag(1);
+        let view = self.webview.webview();
+        if view.respondsToSelector(sel!(performTextFinderAction:)) {
+            // SAFETY: セレクターの有無を確認し、タグを付けた NSMenuItem を渡す。
+            unsafe {
+                view.performTextFinderAction(Some(&item));
+            }
         }
     }
 
@@ -279,6 +416,27 @@ impl AppWindow {
             set_menu_bar_only();
         }
     }
+}
+
+const ZOOM_STEPS: [f64; 13] = [
+    0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
+];
+
+fn zoom_index(current: usize, direction: i8) -> usize {
+    if direction == 0 {
+        5
+    } else {
+        current
+            .saturating_add_signed(direction as isize)
+            .min(ZOOM_STEPS.len() - 1)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum LeaveAction {
+    Close,
+    Reload,
+    Quit,
 }
 
 /// ログインの画面のパスか (クエリ・断片が付いていてもよい)。`/login` で始まるほかのパスは含めない。
@@ -376,9 +534,27 @@ pub struct AppMenu {
     _menu: Menu,
     quit: MenuId,
     manual: MenuId,
+    actions: Vec<(MenuId, BrowserAction)>,
+}
+
+#[derive(Clone, Copy)]
+pub enum BrowserAction {
+    Back,
+    Forward,
+    Reload,
+    ActualSize,
+    ZoomIn,
+    ZoomOut,
+    Find,
 }
 
 impl AppMenu {
+    pub fn action(&self, id: &MenuId) -> Option<BrowserAction> {
+        self.actions
+            .iter()
+            .find_map(|(item, action)| (item == id).then_some(*action))
+    }
+
     /// 「WebLAV を終了」か。トレイの「終了する」と同じく、サーバーを止めてから終える。
     /// ADR: muda の標準の「終了」(`terminate:`) にしない。イベントループの外で終わり、サーバーを止めきれないため。
     pub fn is_quit(&self, id: &MenuId) -> bool {
@@ -403,6 +579,21 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
     );
     let manual = MenuItem::new(label("WebLAV マニュアル", "WebLAV Manual"), true, None);
 
+    let find = MenuItem::new(label("検索...", "Find..."), true, command(Code::KeyF));
+    let back = MenuItem::new(label("戻る", "Back"), true, command(Code::BracketLeft));
+    let forward = MenuItem::new(label("進む", "Forward"), true, command(Code::BracketRight));
+    let reload = MenuItem::new(
+        label("ページを再読み込み", "Reload Page"),
+        true,
+        command(Code::KeyR),
+    );
+    let actual = MenuItem::new(
+        label("実際のサイズ", "Actual Size"),
+        true,
+        command(Code::Digit0),
+    );
+    let zoom_in = MenuItem::new(label("拡大", "Zoom In"), true, command(Code::Equal));
+    let zoom_out = MenuItem::new(label("縮小", "Zoom Out"), true, command(Code::Minus));
     let app = Submenu::new("WebLAV", true);
     app.append_items(&[
         &PredefinedMenuItem::about(
@@ -430,8 +621,22 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         &PredefinedMenuItem::copy(Some(label("コピー", "Copy"))),
         &PredefinedMenuItem::paste(Some(label("ペースト", "Paste"))),
         &PredefinedMenuItem::select_all(Some(label("すべてを選択", "Select All"))),
+        &PredefinedMenuItem::separator(),
+        &find,
     ])
     .expect("failed to create edit menu");
+    let view = Submenu::new(label("表示", "View"), true);
+    view.append_items(&[
+        &back,
+        &forward,
+        &PredefinedMenuItem::separator(),
+        &reload,
+        &PredefinedMenuItem::separator(),
+        &actual,
+        &zoom_in,
+        &zoom_out,
+    ])
+    .expect("failed to create view menu");
     let window = Submenu::new(label("ウインドウ", "Window"), true);
     window
         .append_items(&[
@@ -445,7 +650,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
     help.append(&manual).expect("failed to create help menu");
 
     let menu = Menu::new();
-    menu.append_items(&[&app, &edit, &window, &help])
+    menu.append_items(&[&app, &edit, &view, &window, &help])
         .expect("failed to create application menu");
     // FIX: メインメニューが無いと、WKWebView に ⌘C・⌘V などのキーが届かない (メニューバーだけのアプリでも要る)。
     menu.init_for_nsapp();
@@ -456,12 +661,33 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         _menu: menu,
         quit: quit.id().clone(),
         manual: manual.id().clone(),
+        actions: [
+            (back, BrowserAction::Back),
+            (forward, BrowserAction::Forward),
+            (reload, BrowserAction::Reload),
+            (actual, BrowserAction::ActualSize),
+            (zoom_in, BrowserAction::ZoomIn),
+            (zoom_out, BrowserAction::ZoomOut),
+            (find, BrowserAction::Find),
+        ]
+        .into_iter()
+        .map(|(item, action)| (item.id().clone(), action))
+        .collect(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_browser_url, is_login_path, is_own_page};
+    use super::{is_browser_url, is_login_path, is_own_page, zoom_index};
+
+    #[test]
+    fn zoom_steps_stop_at_limits_and_reset() {
+        assert_eq!(zoom_index(0, -1), 0);
+        assert_eq!(zoom_index(12, 1), 12);
+        assert_eq!(zoom_index(5, 1), 6);
+        assert_eq!(zoom_index(6, -1), 5);
+        assert_eq!(zoom_index(12, 0), 5);
+    }
 
     #[test]
     fn only_web_urls_are_handed_to_the_browser() {

@@ -19,7 +19,8 @@ const LABELS = {
 		manualTitle: 'マニュアル - WebLAV',
 		menus: {
 			WebLAV: ['WebLAV について', 'WebLAV を隠す', 'ほかを隠す', 'すべてを表示', 'WebLAV を終了'],
-			編集: ['取り消す', 'やり直す', 'カット', 'コピー', 'ペースト', 'すべてを選択'],
+			編集: ['取り消す', 'やり直す', 'カット', 'コピー', 'ペースト', 'すべてを選択', '検索...'],
+			表示: ['戻る', '進む', 'ページを再読み込み', '実際のサイズ', '拡大', '縮小'],
 			ウインドウ: ['しまう', '拡大/縮小', 'ウインドウを閉じる'],
 			ヘルプ: ['WebLAV マニュアル']
 		},
@@ -33,7 +34,8 @@ const LABELS = {
 		manualTitle: 'Manual - WebLAV',
 		menus: {
 			WebLAV: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
-			Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select All'],
+			Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select All', 'Find...'],
+			View: ['Back', 'Forward', 'Reload Page', 'Actual Size', 'Zoom In', 'Zoom Out'],
 			Window: ['Minimize', 'Zoom', 'Close Window'],
 			Help: ['WebLAV Manual']
 		},
