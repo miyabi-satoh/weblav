@@ -37,9 +37,6 @@ If 10 minutes pass after you log in or confirm your password without saving such
 The same applies to actions on the admin pages and to administrators changing content created by other people. The app window for this computer’s account does not ask for confirmation.
 
 If you forget your password, reset it yourself with your recovery code (→ “Forgot your password” below), or ask an administrator to reset it.
-<!-- os: macos -->
-If you forget the password of this computer’s account, set a new one on the account page in the app window.
-<!-- /os -->
 
 ### Change your username
 
@@ -64,6 +61,10 @@ If the last administrator deletes their account, there will be no administrator.
 <!-- /os -->
 
 ## Forgot your password
+
+<!-- os: macos -->
+If you forget the password of this computer’s account, set a new one on the account page in the app window.
+<!-- /os -->
 
 1. On the login screen, select “Forgot your password?”.
 2. Enter your username, recovery code, and new password, then select “Reset password”.
