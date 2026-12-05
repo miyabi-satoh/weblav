@@ -20,7 +20,7 @@ The app window has no “Log out” item.
 ## Manage your account
 
 <!-- os: macos -->
-In the app window, the person signed in to this Mac uses WebLAV as “this computer’s user”, without signing in. To sign in to WebLAV as this user from a browser on another device, choose “Access from other devices” from the username menu at the top right and set a password. Removing the password signs out other devices, and they can no longer sign in as this user. This user has no recovery code and cannot be deleted.
+In the app window, the person signed in to this Mac uses WebLAV as “this computer’s user”, without signing in. To sign in to WebLAV as this user from a browser on another device, choose “Access from other devices” from the username menu at the top right and set a password. Removing the password signs out other devices, and they can no longer sign in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
 <!-- /os -->
 
 Change your username, password, and recovery code on the account page.

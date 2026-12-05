@@ -30,7 +30,13 @@ To start automatically, turn on “Start at login” from the WebLAV icon in the
 To start automatically, turn on “Start at login” from the WebLAV icon at the top right of the screen.
 <!-- /os -->
 
+<!-- os: macos -->
+## 2. Use the WebLAV window
+<!-- /os -->
+
+<!-- os: windows linux -->
 ## 2. Set up an account
+<!-- /os -->
 
 <!-- os: macos -->
 WebLAV opens in its window, where you can do everything without signing in. To reopen it, choose “Open WebLAV” from the menu bar. To use the admin pages from another device, set a password under “Access from other devices” in the window.
