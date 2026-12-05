@@ -453,6 +453,7 @@ fn open_in_browser(url: String) {
         tracing::warn!(%url, "refused to hand a non-web URL to the browser");
         return;
     }
+    tracing::info!(%url, "opening in the default browser");
     std::thread::spawn(move || {
         if let Err(error) = open::that_detached(&url) {
             tracing::warn!(%error, "failed to open URL in browser");
