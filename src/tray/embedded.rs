@@ -400,9 +400,18 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                                 .chain(extra_windows.iter())
                                 .chain(retired_windows.iter())
                                 .any(|window| window.downloading());
+                        // ダウンロードのためだけに確かめるときも、前に出ているウィンドウの上に出す
+                        let parent = window.or_else(|| {
+                            app_window
+                                .iter()
+                                .chain(extra_windows.iter())
+                                .find(|window| Some(window.id()) == focused)
+                                .or(app_window.as_ref())
+                                .or(extra_windows.first())
+                        });
                         let canceled = (window.is_some() || downloading)
                             && !super::app_window::AppWindow::confirm_leave(
-                                window,
+                                parent,
                                 pending.action,
                                 locale.get(),
                                 downloading,
