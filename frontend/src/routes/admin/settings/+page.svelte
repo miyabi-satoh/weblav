@@ -280,9 +280,11 @@
 		return client.POST('/api/v1/admin/backup/restore', { body: { id } });
 	}
 
-	// 戻すと全員のセッションが消える。自分のも消えているので、ログインし直してもらう。
+	// 戻すとセッションが消える。アプリのウィンドウは自動でログインし直す。
 	async function handleRestored() {
-		toast.success(m.backup_restored_toast());
+		toast.success(
+			page.data.user.windowSession ? m.backup_restored_window_toast() : m.backup_restored_toast()
+		);
 		// 戻した後は書きかけの値に意味が無いので、離れるときの確認を出さない。
 		await gotoWithoutLeaveConfirm(resolve('login'));
 	}
@@ -622,7 +624,9 @@
 			<div class="flex flex-col gap-2">
 				<BackupRestore stage={stageBackup} restore={restoreBackup} onrestored={handleRestored}>
 					{#snippet confirmNote()}
-						{m.backup_restore_confirm_relogin()}
+						{page.data.user.windowSession
+							? m.backup_restore_confirm_window_relogin()
+							: m.backup_restore_confirm_relogin()}
 					{/snippet}
 				</BackupRestore>
 			</div>

@@ -8,8 +8,10 @@
 		jobErrorMessage,
 		jobProgressRatio,
 		jobProgressText,
+		type DeleteRetry,
 		shareJobs
 	} from '#lib/share-jobs.svelte.ts';
+	import ShareDeleteDialog from '#lib/components/share-ops/share-delete-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
@@ -29,9 +31,14 @@
 	} = $props();
 
 	const errorDialog = new ErrorDialogState();
+	let retries = $state<DeleteRetry[]>([]);
 
 	onMount(() => {
-		shareJobs.onfinish = ({ job }) => {
+		shareJobs.onfinish = ({ job, deleteRetry }) => {
+			if (job.state === 'failed' && job.error === 'trash_unavailable' && deleteRetry) {
+				retries.push(deleteRetry);
+				return;
+			}
 			const error = jobErrorMessage(job);
 			if (error !== undefined) {
 				errorDialog.show(error, m.shares_job_failed_title());
@@ -89,3 +96,17 @@
 {/if}
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
+
+{#if retries.length > 0}
+	<ShareDeleteDialog
+		bind:target={
+			() => retries[0]?.target ?? null,
+			(target) => {
+				if (target === null) retries.shift();
+			}
+		}
+		shareId={retries[0].shareId}
+		ondone={retries[0].ondone}
+		forcePermanent
+	/>
+{/if}

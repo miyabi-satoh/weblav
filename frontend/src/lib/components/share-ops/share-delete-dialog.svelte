@@ -18,12 +18,14 @@
 	let {
 		target = $bindable(),
 		shareId,
-		ondone
+		ondone,
+		forcePermanent = false
 	}: {
 		/** 消すもの。入れると確かめてから開き、閉じると `null` に戻す。 */
 		target: ShareTarget | null;
 		shareId: number;
 		ondone: () => void | Promise<void>;
+		forcePermanent?: boolean;
 	} = $props();
 
 	let checked = $state<{ target: ShareTarget; result: DeleteCheck } | null>(null);
@@ -47,7 +49,10 @@
 				target = null;
 				return;
 			}
-			checked = { target: current, result: result.data };
+			checked = {
+				target: current,
+				result: forcePermanent ? { ...result.data, trash: false } : result.data
+			};
 		})();
 		return () => {
 			stale = true;
@@ -71,7 +76,13 @@
 				})
 			);
 			if (started?.data == null) return;
-			shareJobs.track(started.data.jobId, 'delete', jobLabel('delete', doomed.name), ondone);
+			shareJobs.track(
+				started.data.jobId,
+				'delete',
+				jobLabel('delete', doomed.name),
+				ondone,
+				result.trash ? { shareId, target: doomed, ondone } : undefined
+			);
 		} finally {
 			close();
 			busy = false;

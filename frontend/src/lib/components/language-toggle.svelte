@@ -3,6 +3,7 @@
 	import { getLocale, setLocale, locales, isLocale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { runWithLeaveConfirm } from '#lib/leave-guard.svelte.ts';
 	import { headerIconActionClass } from '#lib/header-action.ts';
 
 	const localeLabels: Record<string, () => string> = {
@@ -21,7 +22,8 @@
 			bind:value={
 				getLocale,
 				(locale) => {
-					if (isLocale(locale)) setLocale(locale);
+					if (isLocale(locale) && locale !== getLocale())
+						runWithLeaveConfirm(() => setLocale(locale));
 				}
 			}
 		>
