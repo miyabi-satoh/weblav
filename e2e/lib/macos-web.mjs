@@ -182,14 +182,13 @@ export async function choosePath(pid, location) {
 }
 
 /**
- * `query` に合う入力欄にフォーカスを移し、`text` を打つ (英字の入力ソースで)。打つたびに WebLAV が前面かを確かめる。
- * 値を直に書き換えず打つのは、ページの入力のイベント (保存していない変更の判定など) を通すため
+ * `query` に合う入力欄にフォーカスを移し、`text` を貼り付けて入れる。貼る前に WebLAV が前面かを確かめる。
+ * 値を直に書き換えず貼り付けるのは、ページの入力のイベント (保存していない変更の判定など) を通すため
  */
 export async function typeInto(pid, query, text, { replace = false } = {}) {
 	await click(pid, query);
 	await jxa(
 		`${WEB}
-	ObjC.import('Carbon');
 	const el = find(args.query);
 	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
 	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
@@ -197,29 +196,22 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	for (let i = 0; i < 30 && !mine(); i++) delay(0.1);
 	$.AXUIElementSetAttributeValue(el, $('AXFocused'), $.kCFBooleanTrue);
 	delay(0.3);
-	const inputSource = $.TISCopyCurrentKeyboardInputSource();
-	const ascii = $.TISCopyCurrentASCIICapableKeyboardInputSource();
-	// 欄にフォーカスが移った後、WebKit が少し遅れて入力ソースを戻すことがある。英字のままかを1文字ごとに確かめる
-	const sourceId = (source) => ObjC.castRefToObject($.TISGetInputSourceProperty(source, $.kTISPropertyInputSourceID)).js;
-	const asciiId = sourceId(ascii);
-	const asciiNow = () => sourceId($.TISCopyCurrentKeyboardInputSource()) === asciiId;
-	const ensureAscii = () => {
-		for (let i = 0; i < 20 && !asciiNow(); i++) { $.TISSelectInputSource(ascii); delay(0.1); }
-		if (!asciiNow()) throw new Error('英字の入力ソースに切り替わらない');
-	};
+	// 打たずに貼り付ける。1文字ずつ打つと、打った直後に日本語入力がかなに切り替わり、変換に入ることがある (英字かを確かめても防げない)。
+	// クリップボードの文字は元に戻す (文字以外の中身は戻らない)
+	const pasteboard = $.NSPasteboard.generalPasteboard;
+	const saved = pasteboard.stringForType($.NSPasteboardTypeString);
 	try {
-		delay(0.5);
-		ensureAscii();
 		delay(0.3);
 		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
+		pasteboard.clearContents;
+		pasteboard.setStringForType($(args.text), $.NSPasteboardTypeString);
 		if (args.replace) Application('System Events').keystroke('a', { using: 'command down' });
-		for (const ch of args.text) {
-			ensureAscii();
-			if (!mine()) throw new Error('WebLAV が前面でないので打たない');
-			Application('System Events').keystroke(ch);
-		}
+		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
+		Application('System Events').keystroke('v', { using: 'command down' });
+		delay(0.3);
 	} finally {
-		$.TISSelectInputSource(inputSource);
+		pasteboard.clearContents;
+		if (!saved.isNil()) pasteboard.setStringForType(saved, $.NSPasteboardTypeString);
 	}`,
 		{ pid, query, text, replace }
 	);
@@ -439,3 +431,4 @@ export function visibleArea() {
 		{}
 	);
 }
+

@@ -10,6 +10,8 @@ import {
 	createAdmin,
 	jxa,
 	launch,
+	preferredLanguage,
+	pressMenuItem,
 	pickAndAddRoot,
 	quit,
 	readLog,
@@ -18,6 +20,7 @@ import {
 	waitFor,
 	workDir
 } from '../lib/macos.mjs';
+import { labelsFor } from '../lib/tray-labels.mjs';
 import {
 	appWindows,
 	choosePath,
@@ -325,5 +328,56 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(sheetShown, Boolean, { label: '閉じる確認がまた出る' });
 		await pressKey(running.pid, 'return');
 		await waitFor(windowCount, (n) => n === windows - 1, { label: '閉じるを選ぶとウィンドウが閉じる' });
+	});
+
+	test('閉じた後も続けているダウンロードがあると、メニューバーから終了する前に確かめ、取り消せる', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		// 中身の無い 16GB のファイル (APFS では場所を取らない)。終わる前に閉じて終了するのに、落とすのに時間がかかる大きさにする
+		const big = path.join(folder, 'big.bin');
+		const handle = await fs.open(big, 'w');
+		await handle.truncate(16 * 1024 ** 3);
+		await handle.close();
+		const downloadDir = await workDir('ops-big');
+		// 親の無い確かめの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)。その窓を AX で見て押す
+		const notifier = async () =>
+			Number((await execFileAsync('pgrep', ['-x', 'UserNotificationCenter']).catch(() => ({ stdout: '0' }))).stdout.trim().split('\n')[0]);
+		const quitButton = { role: 'AXButton', name: '終了' };
+		const alertShown = async () => {
+			const pid = await notifier();
+			return pid > 0 && (await hasElement(pid, quitButton));
+		};
+		try {
+			if ((await windowCount()) === 0) await pressMenuItem(running.pid, tray.appOpen);
+			await waitFor(windowCount, (n) => n === 1, { label: 'ウィンドウが開く' });
+			await openShare();
+			await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
+			await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+			await choosePath(running.pid, downloadDir);
+			await waitFor(() => fs.readdir(downloadDir), (names) => names.length > 0, { label: 'ダウンロードが始まる' });
+			await closeFront();
+			await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
+
+			await pressMenuItem(running.pid, tray.quit);
+			await waitFor(alertShown, Boolean, { label: '終了の確認が出る' });
+			assert.ok(
+				await hasElement(await notifier(), { role: 'AXStaticText', name: 'ダウンロード', contains: true }),
+				'途中のダウンロードも失われると出る'
+			);
+			await press(await notifier(), { role: 'AXButton', name: 'キャンセル' });
+			await waitFor(alertShown, (shown) => !shown, { label: '取り消すと確認が閉じる' });
+			assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
+
+			await pressMenuItem(running.pid, tray.quit);
+			await waitFor(alertShown, Boolean, { label: '終了の確認がまた出る' });
+			await press(await notifier(), quitButton);
+			// 送っている途中のダウンロードは、サーバーが止まるときに SHUTDOWN_GRACE (10秒) 待ってから打ち切られる (src/server.rs)
+			await waitFor(weblavPids, (pids) => !pids.includes(running.pid), { label: '終了を選ぶと終わる', timeout: 30_000 });
+		} finally {
+			// 落ちたときに確かめの窓を残すと、システムの窓が前面を取り続ける (WebLAV を止めても消えない)
+			if (await alertShown().catch(() => false)) await press(await notifier(), { role: 'AXButton', name: 'キャンセル' }).catch(() => {});
+			await quit(running);
+			await fs.rm(downloadDir, { recursive: true, force: true });
+			await fs.rm(big, { force: true });
+		}
 	});
 });

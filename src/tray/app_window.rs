@@ -613,13 +613,9 @@ impl AppWindow {
                 button.into(),
                 if ja { "キャンセル" } else { "Cancel" }.into(),
             ));
+        // 親が無ければ、rfd はシステムの通知の窓 (CFUserNotification) で出す。アプリが後ろにいても前面に出る
         if let Some(window) = window {
             dialog = dialog.set_parent(window.window.as_ref());
-        } else if let Some(mtm) = MainThreadMarker::new() {
-            // FIX: rfd は親の無い警告の窓を出すときにアプリを前に出さない (rfd 0.18.0)。メニューバーから終了したときなど、
-            // アプリが後ろにいると窓がほかのアプリの後ろに出て、止まったように見えるため、先に前に出す。
-            #[allow(deprecated)]
-            NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
         }
         let result = dialog.show();
         result == rfd::MessageDialogResult::Custom(button.into())
