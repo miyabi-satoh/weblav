@@ -2600,11 +2600,13 @@ export interface components {
         HiddenSettingsResponse: {
             /** @description 既定のパターン。「既定に戻す」で入れる。 */
             defaultPatterns: string;
+            /** @description 隠し属性を持つサーバーの OS。 */
+            hiddenAttributeOs?: string | null;
             /** @description `patterns` が既定のままか。 */
             isDefault: boolean;
             /** @description サイト全体で、名前で表示しないもののパターン (1行に1つ)。既定のままなら既定の値。 */
             patterns: string;
-            /** @description Windows の隠し属性の付いたものを表示しないか。Windows で動いていなければ `None` (効かないので画面に出さない)。 */
+            /** @description Windows と macOS の隠し属性の付いたものを表示しないか。それらの OS で動いていなければ `None` (効かないので画面に出さない)。 */
             windowsHidden?: boolean | null;
         };
         /** @description 表示するときの画像の縦横 (px)。EXIF の向きを当てた後の値。 */
@@ -3366,7 +3368,7 @@ export interface components {
         UpdateHiddenSettingsRequest: {
             /** @description 1行に1つ。`null` か、既定と同じ内容なら既定のままにする。 */
             patterns?: string | null;
-            /** @description Windows の隠し属性の付いたものを表示しないか。省略したら今のまま。 */
+            /** @description Windows と macOS の隠し属性の付いたものを表示しないか。省略したら今のまま。 */
             windowsHidden?: boolean | null;
         };
         UpdateLogSettingsRequest: {

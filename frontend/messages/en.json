@@ -373,6 +373,7 @@
 	"admin_settings_hidden_fixed_own": "WebLAV's data and files in progress",
 	"admin_settings_hidden_patterns_label": "Name patterns",
 	"admin_settings_hidden_patterns_help": "One per line (for example, .* or @eaDir/). Patterns match names, so / can only go at the end.",
+	"admin_settings_hidden_macos_label": "Files hidden in Finder",
 	"admin_settings_hidden_windows_label": "Windows hidden files",
 	"not_shown_local_only": "To change these, open the admin pages from “Open in browser” in the WebLAV icon menu on the computer running WebLAV.",
 	"admin_settings_hidden_fetch_failed": "Failed to load the hidden item settings. Please try again later.",

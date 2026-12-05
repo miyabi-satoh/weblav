@@ -1092,13 +1092,9 @@ async fn download_item_by_path(
     Query(query): Query<ItemPathQuery>,
     request: Request,
 ) -> Result<Response, AppError> {
-    let item_id = sqlx::query_scalar!(
-        r#"SELECT id as "id!" FROM archive_items WHERE archive_id = ? AND rel_path = ?"#,
-        id,
-        query.path
-    )
-    .fetch_optional(&state.pool)
-    .await?;
+    let item_id = find_item_by_path(&state.pool, id, &query.path)
+        .await?
+        .map(|(item_id, _)| item_id);
     // 公開範囲の判定は、アイテムが無いときも先に通す。見えないアーカイブで、パスがあるかを答えないため。
     let Some(item_id) = item_id else {
         load_viewable_archive(&state.pool, &viewer, id).await?;
@@ -1106,6 +1102,31 @@ async fn download_item_by_path(
     };
     let file = item_file(&state, &viewer, id, item_id).await?;
     Ok(file.download(request).await)
+}
+
+async fn find_item_by_path(
+    pool: &sqlx::SqlitePool,
+    id: i64,
+    path: &str,
+) -> Result<Option<(i64, String)>, AppError> {
+    let nfc = super::file_filter::nfc(path);
+    let nfd = icu_normalizer::DecomposingNormalizerBorrowed::new_nfd().normalize(path);
+    for (index, candidate) in [path, nfc.as_ref(), nfd.as_ref()].into_iter().enumerate() {
+        if index > 0 && candidate == path || index == 2 && candidate == nfc.as_ref() {
+            continue;
+        }
+        let item = sqlx::query_scalar!(
+            r#"SELECT id as "id!" FROM archive_items WHERE archive_id = ? AND rel_path = ?"#,
+            id,
+            candidate
+        )
+        .fetch_optional(pool)
+        .await?;
+        if let Some(item) = item {
+            return Ok(Some((item, candidate.to_string())));
+        }
+    }
+    Ok(None)
 }
 
 /// 管理画面からのアイテムの配信 (→ docs/archive.md「アイテムの配信」)。絞り込みは閲覧の口と同じく当てる。
@@ -1150,17 +1171,10 @@ async fn manage_download_item_by_path(
     request: Request,
 ) -> Result<Response, AppError> {
     let meta = archive::load_manageable_archive(&state.pool, &user, id).await?;
-    let exists = sqlx::query_scalar!(
-        r#"SELECT 1 as "one!: i64" FROM archive_items WHERE archive_id = ? AND rel_path = ?"#,
-        id,
-        query.path
-    )
-    .fetch_optional(&state.pool)
-    .await?;
-    if exists.is_none() {
-        return Err(AppError::NotFound);
-    }
-    let file = contents::resolve_file_under(&state, &meta.path, &query.path, Some(id)).await?;
+    let (_, path) = find_item_by_path(&state.pool, id, &query.path)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let file = contents::resolve_file_under(&state, &meta.path, &path, Some(id)).await?;
     Ok(file.download(request).await)
 }
 
@@ -1278,6 +1292,23 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 
 #[cfg(test)]
 mod tests {
+    #[sqlx::test]
+    async fn path_lookup_accepts_both_unicode_forms(pool: sqlx::SqlitePool) {
+        let id = sqlx::query_scalar!("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id")
+            .fetch_one(&pool).await.expect("フォルダーを作れるはず");
+        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
+            .bind(id)
+            .bind("カ\u{3099}イト\u{3099}.png")
+            .execute(&pool)
+            .await
+            .expect("アイテムを作れるはず");
+        let (_, path) = super::find_item_by_path(&pool, id, "ガイド.png")
+            .await
+            .expect("検索できるはず")
+            .expect("正規化違いのアイテムが見つかるはず");
+        assert_eq!(path, "カ\u{3099}イト\u{3099}.png");
+    }
+
     use super::*;
     use crate::api::archive::{AxisDict, AxisDictRow, AxisIndex};
     use crate::api::archive_index::ItemRow;

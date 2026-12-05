@@ -550,7 +550,9 @@
 					{#if hidden.windowsHidden != null}
 						<Field.Field orientation="horizontal" data-disabled={!canEditHidden}>
 							<Field.FieldLabel for="hidden-windows"
-								>{m.admin_settings_hidden_windows_label()}</Field.FieldLabel
+								>{hidden.hiddenAttributeOs === 'macos'
+									? m.admin_settings_hidden_macos_label()
+									: m.admin_settings_hidden_windows_label()}</Field.FieldLabel
 							>
 							<Switch id="hidden-windows" bind:checked={windowsHidden} disabled={!canEditHidden} />
 						</Field.Field>

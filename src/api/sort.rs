@@ -70,8 +70,8 @@ impl ArchiveSortOrder {
 /// 数字は `u64` 等に変換せず、先頭の0を除いた桁数→文字列の順で比べる。
 /// 桁数の上限を気にしなくて済み、ファイル名由来の長い数字でも破綻しないため。
 pub(super) fn title_cmp(a: &str, b: &str) -> Ordering {
-    let left: Vec<char> = a.chars().collect();
-    let right: Vec<char> = b.chars().collect();
+    let left: Vec<char> = super::file_filter::nfc(a).chars().collect();
+    let right: Vec<char> = super::file_filter::nfc(b).chars().collect();
     let (mut i, mut j) = (0, 0);
 
     while i < left.len() && j < right.len() {
@@ -142,6 +142,15 @@ mod tests {
     fn sorted(mut titles: Vec<&str>) -> Vec<&str> {
         titles.sort_by(|a, b| title_cmp(a, b));
         titles
+    }
+
+    #[test]
+    fn decomposed_kana_sorts_like_composed_kana() {
+        assert_eq!(title_cmp("テ\u{3099}ータ", "テスト"), Ordering::Greater);
+        assert_eq!(
+            title_cmp("カ\u{3099}イト\u{3099}", "カメラ"),
+            Ordering::Greater
+        );
     }
 
     #[test]

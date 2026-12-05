@@ -189,14 +189,15 @@ async fn receive_file(
     let mut file = tokio::fs::File::create_new(&temp)
         .await
         .map_err(fsops::map_io_error)?;
-    let written = write_field(field, &mut file, max_bytes).await;
-    // 消す前に閉じる。Windows では開いたままのファイルを消せないため。
-    drop(file);
+    // 書き込みを待つ前に片付けの番を作る。接続が切れて途中で捨てられても、作業用のファイルを残さないため。
     let mut received = ReceivedFile {
         temp,
         head: Vec::new(),
         size: 0,
     };
+    let written = write_field(field, &mut file, max_bytes).await;
+    // 消す前に閉じる。Windows では開いたままのファイルを消せないため。
+    drop(file);
     (received.head, received.size) = written?;
     Ok(received)
 }

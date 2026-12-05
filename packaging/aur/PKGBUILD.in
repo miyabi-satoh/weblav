@@ -8,7 +8,7 @@ arch=('x86_64')
 url='https://amiiby.com/apps/weblav/'
 # 配るアプリは、ソースの LICENSE (PolyForm Strict) でなく利用規約で扱う (README.md「ライセンス」)
 license=('LicenseRef-WebLAV-Terms')
-depends=('gtk3' 'libayatana-appindicator')
+depends=('gtk3' 'libayatana-appindicator' 'zenity')
 provides=('weblav')
 conflicts=('weblav')
 # 中身は作り済みの .deb で、デバッグ情報を持たない。makepkg の既定 (debug) のままだと、中身の無い weblav-bin-debug ができる

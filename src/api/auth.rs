@@ -634,6 +634,7 @@ async fn set_owner_hash(
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::Forbidden)?;
+    record_or_warn(&state.pool, &OpRecord::new(Op::ChangePassword, user)).await;
     let session = &user.user_session()?.session;
     auth::mark_session_generation(session, generation).await?;
     auth::mark_password_confirmed(session, &auth::credential_fingerprint(hash)).await?;
