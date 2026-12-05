@@ -1,6 +1,7 @@
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
+use axum::response::Redirect;
 use serde::{Deserialize, Serialize};
 use tower_sessions::Session;
 use utoipa::ToSchema;
@@ -29,6 +30,8 @@ pub struct UserResponse {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。管理画面で作るよう促すのに使う。
     pub has_recovery_code: bool,
+    /// このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    pub is_owner: bool,
 }
 
 impl From<AuthUser> for UserResponse {
@@ -38,6 +41,7 @@ impl From<AuthUser> for UserResponse {
             username: user.username,
             role: user.role,
             has_recovery_code: user.has_recovery_code,
+            is_owner: user.is_owner,
         }
     }
 }
@@ -55,6 +59,10 @@ pub struct MeResponse {
     pub recovery_code_created_at: Option<String>,
     /// この利用者が唯一の管理者か。
     pub only_admin: bool,
+    /// アプリウィンドウからのセッションか。
+    pub window_session: bool,
+    /// ブラウザー用のパスワードを設定しているか。
+    pub has_password: bool,
 }
 
 /// 利用者と、その人に作ったリカバリコード。初回セットアップとリカバリコードでの
@@ -160,6 +168,10 @@ pub(super) async fn start_session(
 ) -> Result<(), AppError> {
     session.cycle_id().await.map_err(auth::Error::Session)?;
     session
+        .insert(auth::SESSION_WINDOW_KEY, false)
+        .await
+        .map_err(auth::Error::Session)?;
+    session
         .insert(SESSION_USER_ID_KEY, user_id)
         .await
         .map_err(auth::Error::Session)?;
@@ -207,11 +219,15 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
     .fetch_optional(&state.pool)
     .await?
     .flatten();
+    let window_session = user.window_session;
+    let has_password = user.has_password;
     Ok(Json(MeResponse {
         user: user.into(),
         hidden_content_count,
         recovery_code_created_at,
         only_admin,
+        window_session,
+        has_password,
     }))
 }
 
@@ -228,8 +244,12 @@ async fn delete_account(
     user: AuthUser,
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
+    if user.is_owner {
+        return Err(AppError::OwnerAccountLocked);
+    }
     user.require_confirmation().await?;
     let _users_guard = state.users_write_lock.lock().await;
+    super::users::reject_owner(&state.pool, user.id).await?;
     let _contents_guard = state.contents_write_lock.lock().await;
     let mut tx = crate::db::begin_write(&state.pool).await?;
     super::users::delete_user_data(&mut tx, user.id).await?;
@@ -352,6 +372,7 @@ async fn change_username(
     let username = validate::trimmed_non_empty(&payload.username, "username is required")?;
     user.require_confirmation().await?;
 
+    let _users_guard = state.users_write_lock.lock().await;
     auth::rename_user(&state.pool, user.id, &username).await?;
     if username != user.username {
         record_or_warn(
@@ -425,7 +446,13 @@ async fn create_recovery_code(
     user: AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<RecoveryCodeResponse>, AppError> {
+    if user.is_owner {
+        return Err(AppError::OwnerAccountLocked);
+    }
     user.require_confirmation().await?;
+
+    let _users_guard = state.users_write_lock.lock().await;
+    super::users::reject_owner(&state.pool, user.id).await?;
 
     let (recovery_code, hash) = auth::new_recovery_code().await?;
     sqlx::query!(
@@ -519,9 +546,146 @@ async fn recover(
             username: user.username,
             role: user.role,
             has_recovery_code: true,
+            is_owner: false,
         },
         recovery_code,
     }))
+}
+
+#[derive(Deserialize)]
+struct WindowQuery {
+    key: Option<String>,
+    next: Option<String>,
+}
+
+/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのアカウント (macOS)」）。
+#[utoipa::path(
+    get,
+    path = "/auth/window",
+    params(("key" = Option<String>, Query), ("next" = Option<String>, Query)),
+    responses(
+        (status = 303, description = "ウィンドウにログインした"),
+        (status = 404, description = "鍵が無効", body = crate::error::ErrorResponse),
+    )
+)]
+async fn window_login(
+    _local: super::local::LocalRequest,
+    State(state): State<AppState>,
+    session: Session,
+    query: Result<Query<WindowQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Redirect, AppError> {
+    let Query(query) = query.map_err(|_| AppError::NotFound)?;
+    let owner = state.owner.as_ref().ok_or(AppError::NotFound)?;
+    if !query
+        .key
+        .as_deref()
+        .is_some_and(|key| owner.keys.consume(key))
+    {
+        return Err(AppError::NotFound);
+    }
+    let row = sqlx::query!(
+        r#"SELECT id as "id!", password_hash, session_generation FROM users WHERE is_owner = 1"#
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    start_session(
+        &session,
+        row.id,
+        &auth::credential_fingerprint(&row.password_hash),
+        row.session_generation,
+    )
+    .await?;
+    session
+        .insert(auth::SESSION_WINDOW_KEY, true)
+        .await
+        .map_err(auth::Error::Session)?;
+    let target = query
+        .next
+        .as_deref()
+        .filter(|path| {
+            path.starts_with('/')
+                && !path.starts_with("//")
+                && !path.contains('\\')
+                && !path.chars().any(char::is_control)
+        })
+        .unwrap_or("/");
+    Ok(Redirect::to(target))
+}
+
+async fn set_owner_hash(
+    user: &AuthUser,
+    state: &AppState,
+    hash: &str,
+) -> Result<StatusCode, AppError> {
+    if !user.is_owner || !user.window_session {
+        return Err(AppError::Forbidden);
+    }
+    let generation = sqlx::query_scalar!(
+        "UPDATE users SET password_hash = ?, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
+        hash,
+        user.id
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::Forbidden)?;
+    let session = &user.user_session()?.session;
+    auth::mark_session_generation(session, generation).await?;
+    auth::mark_password_confirmed(session, &auth::credential_fingerprint(hash)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+struct OwnerWindow(AuthUser);
+
+impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, AppError> {
+        match auth::Viewer::from_request_parts(parts, state).await? {
+            auth::Viewer::User(user) if user.is_owner && user.window_session => Ok(Self(user)),
+            _ => Err(AppError::Forbidden),
+        }
+    }
+}
+
+/// ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのアカウント (macOS)」）。
+#[utoipa::path(
+    put,
+    path = "/auth/owner-password",
+    request_body = ChangePasswordRequest,
+    responses(
+        (status = 204, description = "パスワードを設定した"),
+        (status = 403, description = "ウィンドウの本人ではない", body = crate::error::ErrorResponse),
+        (status = 422, description = "パスワードが短い", body = crate::error::ErrorResponse),
+    )
+)]
+async fn set_owner_password(
+    OwnerWindow(user): OwnerWindow,
+    State(state): State<AppState>,
+    AppJson(payload): AppJson<ChangePasswordRequest>,
+) -> Result<StatusCode, AppError> {
+    super::password_policy::check_new_password(&state.pool, &payload.new_password).await?;
+    let hash = auth::hash_password_blocking(&payload.new_password).await?;
+    set_owner_hash(&user, &state, &hash).await
+}
+
+/// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのアカウント (macOS)」）。
+#[utoipa::path(
+    delete,
+    path = "/auth/owner-password",
+    responses(
+        (status = 204, description = "パスワードを消した"),
+        (status = 403, description = "ウィンドウの本人ではない", body = crate::error::ErrorResponse),
+    )
+)]
+async fn delete_owner_password(
+    OwnerWindow(user): OwnerWindow,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    set_owner_hash(&user, &state, "").await
 }
 
 pub(crate) fn router() -> OpenApiRouter<AppState> {
@@ -538,4 +702,6 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(delete_account))
         .routes(routes!(create_recovery_code))
         .routes(routes!(recover))
+        .routes(routes!(window_login))
+        .routes(routes!(set_owner_password, delete_owner_password))
 }

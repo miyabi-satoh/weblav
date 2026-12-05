@@ -504,6 +504,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/owner-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+        put: operations["set_owner_password"];
+        post?: never;
+        /** ブラウザー用パスワードを消す（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+        delete: operations["delete_owner_password"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -574,6 +592,23 @@ export interface paths {
         get?: never;
         /** 自分自身のユーザー名を変更する。パスワードの確かめ直しを求める (→ docs/access.md「ユーザー名の変更」)。 */
         put: operations["change_username"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+        get: operations["window_login"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2403,7 +2438,7 @@ export interface components {
          * @description API エラーの機械可読なコード。frontend はこの値で表示文言を選ぶ。
          * @enum {string}
          */
-        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "internal_error" | "conflict" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
+        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "internal_error" | "conflict" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
         /**
          * @description レスポンスボディの共通envelope。`code` が機械可読な契約(frontendはこちらでi18nする)、
          *     `message` は英語のデバッグ用の説明文で、画面には出さない。
@@ -2731,6 +2766,8 @@ export interface components {
         };
         /** @description ログイン中の利用者。ほかの応答の `UserResponse` に、画面の出し分けに使う件数を添える。 */
         MeResponse: components["schemas"]["UserResponse"] & {
+            /** @description ブラウザー用のパスワードを設定しているか。 */
+            hasPassword: boolean;
             /**
              * Format: int64
              * @description 非表示のコンテンツの一覧 (`GET /contents/hidden`) に並ぶ件数。ユーザーメニューに出す。
@@ -2743,6 +2780,8 @@ export interface components {
              *     アカウントのページで、控えの作成日時と見比べられるよう出す。
              */
             recoveryCodeCreatedAt?: string | null;
+            /** @description アプリウィンドウからのセッションか。 */
+            windowSession: boolean;
         };
         MoveRootRequest: {
             /** @description 新しい場所の絶対パス。フォルダー選択の窓 (`/admin/roots/pick`) が返す値をそのまま渡す。 */
@@ -3372,6 +3411,8 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             id: number;
+            /** @description このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+            isOwner: boolean;
             /**
              * Format: int64
              * @description そのユーザーが作成者の `private` の件数。削除の確認で、`hidden` として残る件数を
@@ -3386,6 +3427,8 @@ export interface components {
             hasRecoveryCode: boolean;
             /** Format: int64 */
             id: number;
+            /** @description このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。 */
+            isOwner: boolean;
             role: components["schemas"]["Role"];
             username: string;
         };
@@ -5246,6 +5289,73 @@ export interface operations {
             };
         };
     };
+    set_owner_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description パスワードを設定した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description パスワードが短い */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_owner_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description パスワードを消した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     change_password: {
         parameters: {
             query?: never;
@@ -5433,6 +5543,36 @@ export interface operations {
             };
             /** @description 新しいユーザー名が空、またはほかのユーザーが使っている */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    window_login: {
+        parameters: {
+            query?: {
+                key?: string;
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ウィンドウにログインした */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 鍵が無効 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

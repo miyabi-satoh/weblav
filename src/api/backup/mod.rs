@@ -377,6 +377,9 @@ pub(super) async fn restore_staged(state: &AppState, id: &str) -> Result<(), App
     match result {
         // 戻した DB の公開フォルダーを読めるようにする (→ docs/distribution.md「ビルド・配布の方法」)。
         Ok(()) => {
+            if let Some(owner) = &state.owner {
+                crate::owner::ensure_owner_account(&state.pool, &owner.os_name).await?;
+            }
             crate::folder_access::restore(&state.pool).await;
             Ok(())
         }

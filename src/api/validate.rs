@@ -12,7 +12,7 @@ pub(super) fn non_empty(value: &str, message: &str) -> Result<(), AppError> {
 }
 
 /// 前後の空白を落とし、空になれば `message` の422にする。
-pub(super) fn trimmed_non_empty(value: &str, message: &str) -> Result<String, AppError> {
+pub(crate) fn trimmed_non_empty(value: &str, message: &str) -> Result<String, AppError> {
     let value = value.trim();
     non_empty(value, message)?;
     Ok(value.to_string())

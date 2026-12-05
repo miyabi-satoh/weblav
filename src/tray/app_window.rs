@@ -30,6 +30,7 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: Option<&str>,
+        login_redirect: std::sync::Arc<dyn Fn(String) + Send + Sync>,
     ) {
         if let Some(existing) = slot {
             if let Some(url) = url
@@ -42,7 +43,7 @@ impl AppWindow {
             existing.window.set_focus();
             return;
         }
-        match Self::create(target, origin, url.unwrap_or(origin)) {
+        match Self::create(target, origin, url.unwrap_or(origin), login_redirect) {
             Ok(window) => {
                 activate();
                 window.window.set_visible(true);
@@ -57,6 +58,7 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
+        login_redirect: std::sync::Arc<dyn Fn(String) + Send + Sync>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let window = WindowBuilder::new()
             .with_title("WebLAV")
@@ -85,8 +87,37 @@ impl AppWindow {
         // ほかのサイトと新しいウィンドウは既定のブラウザーに渡し、ダウンロードは保存の窓で保存先を選ばせる。
         let webview = WebViewBuilder::new()
             .with_url(url)
+            // ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
+            .with_initialization_script(
+                r#"
+                for (const name of ['pushState', 'replaceState']) {
+                    const original = history[name];
+                    history[name] = function(state, title, url) {
+                        if (url != null) {
+                            const target = new URL(url, location.href);
+                            if (target.origin === location.origin && target.pathname === '/login') {
+                                location.assign(target.href);
+                                return;
+                            }
+                        }
+                        return original.apply(this, arguments);
+                    };
+                }
+            "#,
+            )
             .with_navigation_handler(move |url| {
                 if is_own_page(&url, &own_origin) {
+                    if let Ok(parsed) = Url::parse(&url)
+                        && parsed.path() == "/login"
+                    {
+                        let next = parsed
+                            .query_pairs()
+                            .find(|(key, _)| key == "redirect")
+                            .map(|(_, value)| value.into_owned())
+                            .unwrap_or_else(|| "/".to_string());
+                        login_redirect(next);
+                        return false;
+                    }
                     true
                 } else {
                     open_in_browser(url);

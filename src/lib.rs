@@ -11,6 +11,7 @@ pub mod folder_reach;
 pub mod logging;
 pub mod mdns;
 pub mod os_thumbnail;
+pub mod owner;
 pub mod server;
 pub mod session;
 pub mod single_instance;
@@ -107,6 +108,8 @@ fn is_compressible_content_type(content_type: &str) -> bool {
 ///
 /// `folder_picker` は「共有」を選ぶ窓を出す手段 (→ `folder_picker`)。
 /// `trash` は共有の中で消したものの行き先 (→ `api::TrashPolicy`)。テストでは本物のごみ箱を使わないものを渡す。
+/// `owner` は macOS の本人アカウントを使うときだけ渡す（docs/access.md「このコンピューターのアカウント (macOS)」）。
+#[allow(clippy::too_many_arguments)]
 pub async fn build_app(
     pool: SqlitePool,
     session_key: Key,
@@ -115,6 +118,7 @@ pub async fn build_app(
     lan_port: Option<u16>,
     folder_picker: folder_picker::FolderPicker,
     trash: api::TrashPolicy,
+    owner: Option<owner::OwnerMode>,
 ) -> Result<Router, Box<dyn std::error::Error + Send + Sync>> {
     let session_store = session::Store::new(pool.clone());
     session_store.migrate().await?;
@@ -177,6 +181,14 @@ pub async fn build_app(
         // (axum 0.8 route_layer.md)。静的ファイル配信への不要なDBアクセスを避けるため
         // `layer`ではなくこちらを使う。
         .route_layer(session_layer);
+    let users_write_lock = Arc::new(tokio::sync::Mutex::new(()));
+    if let Some(owner) = &owner {
+        let _guard = users_write_lock.lock().await;
+        let created = owner::ensure_owner_account(&pool, &owner.os_name).await?;
+        owner
+            .created_on_startup
+            .store(created, std::sync::atomic::Ordering::Relaxed);
+    }
     let state = AppState {
         pool,
         login_rate_limiter,
@@ -197,7 +209,8 @@ pub async fn build_app(
         share_jobs: Arc::default(),
         share_trash: trash,
         archive_index: Arc::default(),
-        users_write_lock: Arc::new(tokio::sync::Mutex::new(())),
+        users_write_lock,
+        owner,
         setup_tokens: Arc::new(api::setup::SetupTokens::default()),
         backup_work_dir,
         restore_staging: Arc::new(api::backup::RestoreStaging::default()),

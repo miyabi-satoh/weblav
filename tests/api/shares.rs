@@ -1312,6 +1312,7 @@ async fn without_a_trash_checks_say_so_and_only_a_permanent_delete_is_accepted(p
         None,
         FolderPicker::new(|| Ok(None)),
         TrashPolicy::Unavailable,
+        None,
     )
     .await
     .expect("failed to build app");

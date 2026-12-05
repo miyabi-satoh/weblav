@@ -19,7 +19,9 @@
 
 	// リカバリコードをまだ作っていない管理者には、作るよう促す (→ docs/access.md「リカバリコード」)。
 	// `/admin` の下は admin にしか開けないので (→ `+layout.ts`)、ここでは role を見ない。
-	let recoveryCodeMissing = $derived(page.data.user?.hasRecoveryCode === false);
+	let recoveryCodeMissing = $derived(
+		page.data.user?.hasRecoveryCode === false && !page.data.user.isOwner
+	);
 	const errorDialog = new ErrorDialogState();
 	// まだ無いので、作り直しの確かめは要らない。すぐ作って見せる。
 	const recoveryCode = new RecoveryCodeCreate(errorDialog);

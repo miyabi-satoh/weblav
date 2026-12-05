@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", username, password_hash, role as \"role: Role\",\n                      recovery_code_hash IS NOT NULL as \"has_recovery_code!: bool\",\n                      session_generation\n               FROM users WHERE id = ?",
+  "query": "SELECT id as \"id!\", username, password_hash, role as \"role: Role\",\n                      recovery_code_hash IS NOT NULL as \"has_recovery_code!: bool\",\n                      session_generation, is_owner as \"is_owner!: bool\"\n               FROM users WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -63,6 +63,17 @@
             "name": "session_generation"
           }
         }
+      },
+      {
+        "name": "is_owner!: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_owner"
+          }
+        }
       }
     ],
     "parameters": {
@@ -74,8 +85,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "015d99e901d4c93f76e9426a619b748f2cd1c823d91752cf302190994d64f56d"
+  "hash": "ee7eff4fd2f0f80fa6c73f97805594e6960d793da66301da5479d3a97400a8a9"
 }

@@ -83,12 +83,20 @@ Send the logs in the `logs` folder at the data location (→ [Maintain WebLAV](1
 
 ## Forgot the administrator password
 
+<!-- os: macos -->
+For this computer’s account, set a new browser password on the account page in the app window. For other accounts, use a recovery code or reset the password from this computer’s account.
+<!-- /os -->
+
+<!-- os: windows linux -->
+
 Reset it with your recovery code (→ “Forgot your password” in [Log in and display](03-account.md)).
 You can also ask another administrator to reset it (→ [Manage users](09-users.md)).
 
 If you have also lost the recovery code and there is no other administrator, WebLAV cannot recover it.
-Remove the data and start over from “Create the first administrator” in [Set up](02-setup.md). All users and registered content are removed too.
+Remove the data and start over from “Set up an account” in [Set up](02-setup.md). All users and registered content are removed too.
 
 1. Quit WebLAV.
 2. Move `weblav.db` out of the data location (→ [Maintain WebLAV](10-maintenance.md)).
 3. Start WebLAV and create an administrator again from “Setup”.
+
+<!-- /os -->

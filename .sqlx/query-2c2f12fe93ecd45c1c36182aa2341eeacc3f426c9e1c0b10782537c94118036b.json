@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO users (username, password_hash) VALUES ('Alice', 'hash')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "2c2f12fe93ecd45c1c36182aa2341eeacc3f426c9e1c0b10782537c94118036b"
+}

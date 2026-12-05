@@ -42,6 +42,7 @@
 
 	let { data }: PageProps = $props();
 	let me = $derived(data.me);
+	let ownerWindow = $derived(me.isOwner && me.windowSession);
 
 	let username = $state(untrack(() => data.me.username));
 	const usernameForm = new FormDirtyState(() => ({ username }));
@@ -78,16 +79,22 @@
 			return;
 		}
 		mismatch = false;
-		await sections.save('password', m.account_password_heading(), async () => {
-			const result = await errorDialog.attempt(() =>
-				client.PUT('/api/v1/auth/password', { body: { newPassword } })
-			);
-			if (result === null) return false;
-			newPassword = '';
-			newPasswordConfirm = '';
-			passwordForm.markPristine();
-			return true;
-		});
+		await sections.save(
+			'password',
+			ownerWindow ? m.account_owner_password_heading() : m.account_password_heading(),
+			async () => {
+				const result = await errorDialog.attempt(() =>
+					ownerWindow
+						? client.PUT('/api/v1/auth/owner-password', { body: { newPassword } })
+						: client.PUT('/api/v1/auth/password', { body: { newPassword } })
+				);
+				if (result === null) return false;
+				newPassword = '';
+				newPasswordConfirm = '';
+				passwordForm.markPristine();
+				return true;
+			}
+		);
 	}
 
 	// リカバリコード。作り直すと前のものは使えなくなるので、持っているときだけ先に確かめる。
@@ -103,6 +110,20 @@
 	function handleRecoveryCodeClick() {
 		if (me.hasRecoveryCode) replaceConfirmOpen = true;
 		else createRecoveryCode();
+	}
+
+	let removePasswordOpen = $state(false);
+	let removingPassword = $state(false);
+	async function removeOwnerPassword() {
+		if (removingPassword) return;
+		removingPassword = true;
+		try {
+			const result = await errorDialog.attempt(() => client.DELETE('/api/v1/auth/owner-password'));
+			if (result !== null) await refreshAll();
+		} finally {
+			removePasswordOpen = false;
+			removingPassword = false;
+		}
 	}
 
 	let deleteOpen = $state(false);
@@ -163,8 +184,14 @@
 			class={sectionCardClass}
 		>
 			<h2 id="account-password-heading" class="text-base font-semibold">
-				{m.account_password_heading()}
+				{ownerWindow ? m.account_owner_password_heading() : m.account_password_heading()}
 			</h2>
+			{#if ownerWindow}
+				<p class="text-sm">{m.account_owner_password_description()}</p>
+				<p class="text-sm">
+					{me.hasPassword ? m.account_owner_password_set() : m.account_owner_password_unset()}
+				</p>
+			{/if}
 			<!-- パスワードマネージャーが新しいパスワードを結び付けられるよう、見えないユーザー名を添える。 -->
 			<input
 				type="text"
@@ -212,40 +239,61 @@
 					>{m.action_save()}</LoadingButton
 				>
 			</div>
+			{#if ownerWindow && me.hasPassword}
+				<div>
+					<Button type="button" variant="outline" onclick={() => (removePasswordOpen = true)}
+						>{m.account_owner_password_remove_button()}</Button
+					>
+				</div>
+			{/if}
 		</form>
 
-		<section aria-labelledby="account-recovery-heading" class={sectionCardClass}>
-			<h2 id="account-recovery-heading" class="text-base font-semibold">
-				{m.recovery_code_label()}
-			</h2>
-			<p class="text-sm">
-				{#if me.recoveryCodeCreatedAt}
-					{m.account_recovery_code_created_on({ date: formatDate(me.recoveryCodeCreatedAt) })}
-				{:else}
-					{m.account_recovery_code_missing()}
-				{/if}
-			</p>
-			<div>
-				<LoadingButton
-					variant="outline"
-					loading={recoveryCode.creating}
-					onclick={handleRecoveryCodeClick}
-					>{me.hasRecoveryCode
-						? m.account_recovery_code_replace_button()
-						: m.account_recovery_code_create_button()}</LoadingButton
-				>
-			</div>
-		</section>
+		{#if !me.isOwner}
+			<section aria-labelledby="account-recovery-heading" class={sectionCardClass}>
+				<h2 id="account-recovery-heading" class="text-base font-semibold">
+					{m.recovery_code_label()}
+				</h2>
+				<p class="text-sm">
+					{#if me.recoveryCodeCreatedAt}
+						{m.account_recovery_code_created_on({ date: formatDate(me.recoveryCodeCreatedAt) })}
+					{:else}
+						{m.account_recovery_code_missing()}
+					{/if}
+				</p>
+				<div>
+					<LoadingButton
+						variant="outline"
+						loading={recoveryCode.creating}
+						onclick={handleRecoveryCodeClick}
+						>{me.hasRecoveryCode
+							? m.account_recovery_code_replace_button()
+							: m.account_recovery_code_create_button()}</LoadingButton
+					>
+				</div>
+			</section>
+		{/if}
 	</div>
-	<DeleteSection
-		notes={[
-			m.common_delete_section_irreversible(),
-			m.account_delete_section_note(),
-			...(me.onlyAdmin ? [m.account_delete_only_admin_note()] : [])
-		]}
-		onclick={() => (deleteOpen = true)}
-	/>
+	{#if !me.isOwner}
+		<DeleteSection
+			notes={[
+				m.common_delete_section_irreversible(),
+				m.account_delete_section_note(),
+				...(me.onlyAdmin ? [m.account_delete_only_admin_note()] : [])
+			]}
+			onclick={() => (deleteOpen = true)}
+		/>
+	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={removePasswordOpen}
+	title={m.account_owner_password_remove_title()}
+	busy={removingPassword}
+	onconfirm={removeOwnerPassword}
+	confirmLabel={m.account_owner_password_remove_confirm()}
+>
+	{m.account_owner_password_remove_description()}
+</ConfirmDialog>
 
 <ConfirmDialog
 	bind:open={deleteOpen}

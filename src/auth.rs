@@ -159,11 +159,21 @@ pub async fn hash_password_blocking(password: &str) -> Result<String, Error> {
 /// 等の想定外の失敗で、呼び出し側で区別できるようにしている
 /// (両方を`false`にまとめると、壊れたハッシュが「パスワード不一致」として握り潰されてしまう)。
 pub fn verify_password(password: &str, hash: &str) -> Result<bool, Error> {
+    if !has_password(hash) {
+        // パスワードが無い場合も照合に同じ程度の時間をかける。
+        let _ = Argon2::default().verify_password(password.as_bytes(), DUMMY_HASH.as_str());
+        return Ok(false);
+    }
     match Argon2::default().verify_password(password.as_bytes(), hash) {
         Ok(()) => Ok(true),
         Err(argon2::password_hash::Error::PasswordInvalid) => Ok(false),
         Err(err) => Err(Error::Verify(err)),
     }
+}
+
+/// 空のハッシュはパスワード未設定を表す（docs/access.md「このコンピューターのアカウント (macOS)」）。
+pub fn has_password(hash: &str) -> bool {
+    !hash.is_empty()
 }
 
 /// リカバリコードの字 (Crockford の base32)。紛らわしい `I`・`L`・`O`・`U` を含まない。
@@ -224,7 +234,7 @@ pub async fn verify_recovery_code(
 ) -> Result<Option<(i64, String)>, AppError> {
     let row = sqlx::query!(
         r#"SELECT id as "id!", recovery_code_hash FROM users
-           WHERE username = ? COLLATE NOCASE"#,
+           WHERE username = ? COLLATE NOCASE AND is_owner = 0"#,
         username
     )
     .fetch_optional(pool)
@@ -257,6 +267,8 @@ static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
 });
 
 pub const SESSION_USER_ID_KEY: &str = "user_id";
+/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「このコンピューターのアカウント (macOS)」）。
+pub const SESSION_WINDOW_KEY: &str = "window";
 
 /// 最後にパスワードを確かめた記録 (→ docs/access.md「操作の前のパスワードの確認」)。ログインでも入る。
 const SESSION_PASSWORD_CONFIRMATION_KEY: &str = "password_confirmation";
@@ -370,6 +382,7 @@ struct UserRow {
     role: Role,
     has_recovery_code: bool,
     session_generation: i64,
+    is_owner: bool,
 }
 
 /// ユーザー名・パスワードを検証する。ユーザーが存在しない場合は `DUMMY_HASH` と照合してから
@@ -388,7 +401,7 @@ pub async fn authenticate(
         UserRow,
         r#"SELECT id as "id!", username, password_hash, role as "role: Role",
                   recovery_code_hash IS NOT NULL as "has_recovery_code!: bool",
-                  session_generation
+                  session_generation, is_owner as "is_owner!: bool"
            FROM users WHERE username = ? COLLATE NOCASE"#,
         username
     )
@@ -424,6 +437,9 @@ fn verify_row(row: Option<UserRow>, password: &str) -> Result<Option<Authenticat
                     username: row.username,
                     role: row.role,
                     has_recovery_code: row.has_recovery_code,
+                    is_owner: row.is_owner,
+                    has_password: has_password(&row.password_hash),
+                    window_session: false,
                     session: None,
                 },
             }))
@@ -586,6 +602,12 @@ pub struct AuthUser {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。
     pub has_recovery_code: bool,
+    /// このコンピューターのアカウントか（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    pub is_owner: bool,
+    /// ブラウザー用のパスワードがあるか。
+    pub has_password: bool,
+    /// アプリウィンドウで認証されたセッションか。
+    pub window_session: bool,
     /// この要求のセッションと今のパスワードの指紋。確かめ直し (`require_confirmation`) に使う。
     /// 要求から取り出したときだけ入る (ログインの照合で作ったものとテストでは `None`)。
     pub session: Option<UserSession>,
@@ -605,6 +627,9 @@ impl AuthUser {
 
     /// 確かめ直しが要る操作の前に呼ぶ (→ `require_password_confirmation`)。
     pub async fn require_confirmation(&self) -> Result<(), AppError> {
+        if self.is_owner && self.window_session {
+            return Ok(());
+        }
         let s = self.user_session()?;
         require_password_confirmation(&s.session, &s.credential).await
     }
@@ -632,6 +657,9 @@ impl AuthUser {
             username: format!("user{id}"),
             role,
             has_recovery_code: false,
+            is_owner: false,
+            has_password: true,
+            window_session: false,
             session: None,
         }
     }
@@ -662,7 +690,7 @@ impl FromRequestParts<AppState> for AuthUser {
             UserRow,
             r#"SELECT id as "id!", username, password_hash, role as "role: Role",
                       recovery_code_hash IS NOT NULL as "has_recovery_code!: bool",
-                      session_generation
+                      session_generation, is_owner as "is_owner!: bool"
                FROM users WHERE id = ?"#,
             user_id
         )
@@ -684,11 +712,21 @@ impl FromRequestParts<AppState> for AuthUser {
             return Err(AppError::Unauthorized);
         }
 
+        let window_session = state.owner.is_some()
+            && user.is_owner
+            && session
+                .get::<bool>(SESSION_WINDOW_KEY)
+                .await
+                .map_err(Error::Session)?
+                .unwrap_or(false);
         Ok(AuthUser {
             id: user.id,
             username: user.username,
             role: user.role,
             has_recovery_code: user.has_recovery_code,
+            is_owner: user.is_owner,
+            has_password: has_password(&user.password_hash),
+            window_session,
             session: Some(UserSession {
                 session,
                 credential: credential_fingerprint(&user.password_hash),
@@ -978,6 +1016,22 @@ mod tests {
             .expect("authenticate should not error");
 
         assert!(user.is_none());
+    }
+
+    #[sqlx::test]
+    async fn authenticate_rejects_user_without_password(pool: SqlitePool) {
+        sqlx::query("INSERT INTO users (username, password_hash) VALUES ('owner', '')")
+            .execute(&pool)
+            .await
+            .expect("パスワードの無いユーザーを作れるはず");
+        for password in ["", "password", "dummy-password-for-timing-safety"] {
+            assert!(
+                authenticate(&pool, "owner", password)
+                    .await
+                    .expect("照合できるはず")
+                    .is_none()
+            );
+        }
     }
 
     #[sqlx::test]

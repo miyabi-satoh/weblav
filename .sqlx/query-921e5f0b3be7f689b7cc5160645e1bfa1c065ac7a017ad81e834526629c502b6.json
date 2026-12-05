@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET password_hash = ?, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
+  "describe": {
+    "columns": [
+      {
+        "name": "session_generation",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "session_generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "921e5f0b3be7f689b7cc5160645e1bfa1c065ac7a017ad81e834526629c502b6"
+}

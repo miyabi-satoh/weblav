@@ -59,7 +59,7 @@ pub struct AlreadyRunning {
     /// 設定の待ち受けのアドレス。動いているほうが実際のアドレスをまだ書いていないときに使う。
     pub configured: SocketAddr,
     /// ログの書き出しを止めずに持つ。2つ目の起動は、動いているほうの画面を開いた先をログに残してから、これを drop して書き出す
-    /// (`tray::open_in_browser` の最後)。
+    /// (`tray::reopen_existing` の最後)。
     /// テストで作るときは `None`。
     _log_guard: Option<WorkerGuard>,
 }
@@ -87,6 +87,8 @@ impl StartupError {
 
 /// 動いているサーバー。`stop` で止める。
 pub struct Running {
+    /// トレイと共有する本人アカウントの設定（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    pub owner: Option<crate::owner::OwnerMode>,
     /// 実際の待ち受けのアドレス。設定のポートが使えずにずらしたときは `configured` と違う。
     pub addr: SocketAddr,
     pub configured: SocketAddr,
@@ -138,6 +140,14 @@ impl ServerExited {
 pub fn start(
     on_port_unavailable: OnPortUnavailable,
     folder_picker: FolderPicker,
+) -> Result<(Running, ServerExited), StartupError> {
+    start_with_owner(on_port_unavailable, folder_picker, None)
+}
+
+pub fn start_with_owner(
+    on_port_unavailable: OnPortUnavailable,
+    folder_picker: FolderPicker,
+    owner: Option<crate::owner::OwnerMode>,
 ) -> Result<(Running, ServerExited), StartupError> {
     // ログはまだ有効化していない (出力先が設定に依存するため)。ここまでの失敗は
     // ログに残せないので、呼び出し元が伝える。
@@ -233,6 +243,7 @@ pub fn start(
         config,
         dirs,
         folder_picker,
+        owner.clone(),
         Lifecycle {
             ready_tx,
             shutdown_rx,
@@ -251,6 +262,7 @@ pub fn start(
             }
             Ok((
                 Running {
+                    owner,
                     addr,
                     configured,
                     open_setup_on_launch,
@@ -404,6 +416,7 @@ fn spawn(
     config: Config,
     dirs: AppDirs,
     folder_picker: FolderPicker,
+    owner: Option<crate::owner::OwnerMode>,
     lifecycle: Lifecycle,
 ) -> std::thread::JoinHandle<()> {
     let Lifecycle {
@@ -454,6 +467,7 @@ fn spawn(
                     lan_port,
                     folder_picker,
                     crate::api::TrashPolicy::System,
+                    owner,
                 )
                 .await
             }
@@ -626,6 +640,7 @@ mod tests {
                 data_dir: blocker,
             },
             FolderPicker::new(|| Ok(None)),
+            None,
             Lifecycle {
                 ready_tx,
                 shutdown_rx,
@@ -734,6 +749,7 @@ mod tests {
                 data_dir: tmp.path().to_path_buf(),
             },
             FolderPicker::new(|| Ok(None)),
+            None,
             Lifecycle {
                 ready_tx,
                 shutdown_rx,

@@ -139,6 +139,7 @@
 					username={page.data.user.username}
 					hiddenCount={page.data.user.hiddenContentCount}
 					isAdmin={isAdmin(page.data.user)}
+					windowSession={page.data.user.windowSession}
 					onlogout={handleLogout}
 				/>
 			{:else}

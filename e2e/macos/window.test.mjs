@@ -16,7 +16,6 @@ import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 // 文言は src/tray/app_window.rs の install_menu と、各ページの title に合わせる。
 const LABELS = {
 	ja: {
-		setup: 'WebLAV のセットアップ - WebLAV',
 		manualTitle: 'マニュアル - WebLAV',
 		menus: {
 			WebLAV: ['WebLAV について', 'WebLAV を隠す', 'ほかを隠す', 'すべてを表示', 'WebLAV を終了'],
@@ -31,7 +30,6 @@ const LABELS = {
 		quit: 'WebLAV を終了'
 	},
 	en: {
-		setup: 'Set up WebLAV - WebLAV',
 		manualTitle: 'Manual - WebLAV',
 		menus: {
 			WebLAV: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
@@ -106,16 +104,16 @@ test.describe('macOS: アプリウィンドウ', () => {
 		await quit(running);
 	});
 
-	test('セットアップ、アプリのメニュー、閉じて開き直す操作と終了', async () => {
+	test('初回のウィンドウ、アプリのメニュー、閉じて開き直す操作と終了', async () => {
 		const tray = labelsFor(await preferredLanguage());
 		const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
 		running = await launch({ openSetupOnLaunch: true });
 		const { pid } = running;
 		await waitFor(
 			() => windowTitles(pid),
-			(titles) => titles.includes(labels.setup),
+			(titles) => titles.length > 0,
 			{
-				label: 'セットアップのウィンドウが出る'
+				label: '初回のウィンドウが出る'
 			}
 		);
 
@@ -146,7 +144,7 @@ test.describe('macOS: アプリウィンドウ', () => {
 		assert.ok((await weblavPids()).includes(pid), 'ウィンドウを閉じてもプロセスは動いている');
 		assert.ok((await readMenu(pid)).some((item) => item.title === tray.appOpen));
 		await pressMenuItem(pid, tray.appOpen);
-		// 開き直すとサイトの先頭を読む。管理者がいなければセットアップへ移るので、題は決めずに窓が出るのを見る
+		// 開き直すとサイトの先頭を読む。
 		await waitFor(
 			() => windowTitles(pid),
 			(titles) => titles.length > 0,

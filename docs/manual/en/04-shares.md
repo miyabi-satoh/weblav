@@ -29,7 +29,12 @@ To show something on the viewer's screen (Home), register a folder or file in a 
    ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
 <!-- /os -->
 
+<!-- os: windows linux -->
 2. Log in as an administrator, select your username at the top right, then choose “Admin”.
+<!-- /os -->
+<!-- os: macos -->
+2. Select your username at the top right, then choose “Admin”.
+<!-- /os -->
 
    ![The username menu at the top right](images/setup-admin-menu.webp)
 

@@ -21,15 +21,42 @@ fn main() {
     // 設定のポートが使えなければずらして起動し、トレイで知らせる (→ docs/distribution.md「常駐 (Windows)」)。
     // フォルダー選択の窓はメインスレッドでしか開けない OS があるので、トレイのイベントループで開く。
     let (folder_picker, pick_requests) = weblav::folder_picker::on_main_thread();
-    match weblav::server::start(weblav::server::OnPortUnavailable::TryNext, folder_picker) {
+    #[cfg(target_os = "macos")]
+    let owner = Some(weblav::owner::OwnerMode {
+        os_name: macos_login_name().unwrap_or_else(|| "owner".to_string()),
+        keys: std::sync::Arc::default(),
+        created_on_startup: std::sync::Arc::default(),
+    });
+    #[cfg(not(target_os = "macos"))]
+    let owner = None;
+    match weblav::server::start_with_owner(
+        weblav::server::OnPortUnavailable::TryNext,
+        folder_picker,
+        owner,
+    ) {
         Ok((server, exited)) => tray::run(server, exited, pick_requests),
         // スタートアップで起動したあとに、スタートメニューから開いたときなど。
         // ウィンドウを持たないので、黙って終えると起動しなかったように見える。代わりに画面を開く。
         Err(weblav::server::StartupError {
             already_running: Some(running),
             ..
-        }) => tray::open_in_browser(*running),
+        }) => tray::reopen_existing(*running),
         Err(err) => fatal_startup_error(&err.message),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_login_name() -> Option<String> {
+    // SAFETY: getpwuid returns a process-owned record; copy the name immediately.
+    unsafe {
+        let entry = libc::getpwuid(libc::getuid());
+        if entry.is_null() || (*entry).pw_name.is_null() {
+            return None;
+        }
+        std::ffi::CStr::from_ptr((*entry).pw_name)
+            .to_str()
+            .ok()
+            .map(str::to_owned)
     }
 }
 

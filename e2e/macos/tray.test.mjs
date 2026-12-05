@@ -35,22 +35,14 @@ test.describe('macOS: メニューバー', () => {
 		running = null;
 	});
 
-	test('管理者がいないうちは「セットアップ」が出て、作ると消える。文言は OS の表示言語で出る', async () => {
+	test('メニューは OS の表示言語で出て、セットアップとブラウザーの項目はない', async () => {
 		running = await launch();
-		// 管理者がいるかは起動の後に問い合わせるので、出るまで待つ
-		const before = await waitFor(
-			() => readMenu(running.pid),
-			(items) => items.some((item) => item.title === labels.setup),
-			{ label: '「セットアップ」が出る' }
-		);
-		// 「ログイン時に起動」の文言は、常用の WebLAV と同じ登録の状態で変わる (システム設定で許可が要るとき)
-		const shown = titles(before).map((title) =>
+		const items = await readMenu(running.pid);
+		const shown = titles(items).map((title) =>
 			title === labels.loginItemNeedsApproval ? labels.loginItem : title
 		);
 		assert.deepEqual(shown, [
 			labels.appOpen,
-			labels.setup,
-			labels.open,
 			labels.manual,
 			'',
 			labels.language,
@@ -58,13 +50,8 @@ test.describe('macOS: メニューバー', () => {
 			'',
 			labels.quit
 		]);
-
-		await running.api.createAdmin();
-		await waitFor(
-			() => readMenu(running.pid),
-			(items) => !titles(items).includes(labels.setup),
-			{ label: '管理者を作ると「セットアップ」が消える' }
-		);
+		assert.ok(!shown.includes(labels.setup));
+		assert.ok(!shown.includes(labels.open));
 	});
 
 	test('設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る', async () => {

@@ -16,6 +16,7 @@ export const MESSAGES: Record<ErrorCode, () => string> = {
 	not_found: m.error_not_found,
 	unauthorized: m.error_unauthorized,
 	forbidden: m.error_forbidden,
+	owner_account_locked: m.error_owner_account_locked,
 	invalid_credentials: m.error_invalid_credentials,
 	incorrect_current_password: m.error_incorrect_current_password,
 	password_confirmation_required: m.error_password_confirmation_required,

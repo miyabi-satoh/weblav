@@ -580,6 +580,7 @@ async fn a_root_may_contain_own_dirs_but_not_be_inside_them(pool: SqlitePool) {
         None,
         FolderPicker::new(|| Ok(None)),
         weblav::api::TrashPolicy::Unavailable,
+        None,
     )
     .await
     .expect("failed to build app");

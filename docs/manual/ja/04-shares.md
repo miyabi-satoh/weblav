@@ -29,7 +29,12 @@
    ![通知領域の WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
 <!-- /os -->
 
+<!-- os: windows linux -->
 2. 管理者でログインし、画面右上のユーザー名を押して「管理ページ」を選ぶ
+<!-- /os -->
+<!-- os: macos -->
+2. 画面右上のユーザー名を押して「管理ページ」を選ぶ
+<!-- /os -->
 
    ![画面右上のユーザー名のメニュー](images/setup-admin-menu.webp)
 

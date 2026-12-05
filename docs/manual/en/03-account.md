@@ -16,6 +16,10 @@ To log out, select your username at the top right, then choose “Log out”.
 
 ## Manage your account
 
+<!-- os: macos -->
+This computer’s account works in the app window without a password. To sign in on another device, set a password under “Sign-in from other devices”. Removing it signs out other devices. Recovery codes and account deletion are unavailable for this account.
+<!-- /os -->
+
 Change your username, password, and recovery code on the account page.
 
 1. Select your username at the top right, then choose “Account”.
@@ -27,7 +31,7 @@ Change your username, password, and recovery code on the account page.
    ![The account page](images/account-page.webp)
 
 If 10 minutes pass after you log in or confirm your password without saving such a change, you are asked for your current password when you save. Enter it and select “Confirm” to save.
-The same applies to actions on the admin pages and to administrators changing content created by other people.
+The same applies to actions on the admin pages and to administrators changing content created by other people. The app window for this computer’s account does not ask for confirmation.
 
 If you forget your password, reset it yourself with your recovery code (→ “Forgot your password” below), or ask an administrator to reset it.
 

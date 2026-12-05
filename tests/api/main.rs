@@ -34,6 +34,7 @@ mod links_file;
 mod login;
 mod minimal_input;
 mod operations;
+mod owner;
 mod password_confirmation;
 mod private;
 mod remote_files;
@@ -189,6 +190,7 @@ async fn app_with_picker(
         folder_picker,
         // 利用者のごみ箱へ送らないよう、アプリごとの置き場へ動かす。
         TrashPolicy::Folder(dir.join("trash")),
+        None,
     )
     .await
     .expect("failed to build app")

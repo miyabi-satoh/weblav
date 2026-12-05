@@ -30,36 +30,23 @@ To start automatically, turn on “Start at login” from the WebLAV icon in the
 To start automatically, turn on “Start at login” from the WebLAV icon at the top right of the screen.
 <!-- /os -->
 
-## 2. Create the first administrator
+## 2. Set up an account
+
+<!-- os: macos -->
+On first launch, WebLAV creates this computer’s account and opens its window. No sign-in is needed. To reopen it, choose “Open WebLAV” from the menu bar. To use this account on another device, set a password on the account page.
+<!-- /os -->
 
 <!-- os: windows -->
-1. If there is no administrator yet, the setup screen opens in your browser when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the system tray.
-<!-- /os -->
-<!-- os: macos -->
-1. If there is no administrator yet, the setup screen opens in the WebLAV window when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the menu bar.
+1. When there is no administrator, the setup screen opens. If you closed it, choose “Setup” from the WebLAV icon in the system tray.
 <!-- /os -->
 <!-- os: linux -->
-1. If there is no administrator yet, the setup screen opens in your browser when WebLAV starts. If you closed it, choose “Setup” from the WebLAV icon in the top right of the screen.
+1. When there is no administrator, the setup screen opens. If you closed it, choose “Setup” from the WebLAV icon at the top right of the screen.
 <!-- /os -->
+<!-- os: windows linux -->
+2. Choose a username and password, then select “Create administrator”.
+3. Save or print the recovery code and select “I've kept it”.
 
-<!-- os: windows -->
-   ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
-<!-- /os -->
-
-2. On the screen that opens, choose a username and password, then select “Create administrator”.
-
-   ![The setup screen](images/quickstart-setup.webp)
-
-3. Save or print the recovery code shown, then select “I've kept it”.
-
-The recovery code lets you reset your password yourself if you forget it (→ [Log in and display](03-account.md)).
-It is shown only this once, so keep it where others can't see it.
-The admin pages open after you select “I've kept it”.
-
-If “This link cannot be used” appears, choose “Setup” again.
-
-<!-- os: macos -->
-To reopen the window, choose “Open WebLAV” from the WebLAV icon in the menu bar. You can also choose “Open in browser” to use a browser.
+The recovery code lets you reset your password. Keep it where others cannot see it. If “This link cannot be used” appears, choose “Setup” again.
 <!-- /os -->
 
 ## 3. Open the admin pages

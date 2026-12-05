@@ -37,6 +37,9 @@ pub enum AppError {
     /// 区別できるようにするため。
     #[error("forbidden")]
     Forbidden,
+    /// このコンピューターのアカウントで許されない操作（docs/access.md「このコンピューターのアカウント (macOS)」）。
+    #[error("this computer's account is protected")]
+    OwnerAccountLocked,
     #[error("invalid credentials")]
     InvalidCredentials,
     /// パスワードの確かめ直しで、入力した今のパスワードが違う場合。ログイン失敗の
@@ -146,6 +149,8 @@ pub enum ErrorCode {
     DatabaseUnavailable,
     Unauthorized,
     Forbidden,
+    /// このコンピューターのアカウントで許されない操作。
+    OwnerAccountLocked,
     InvalidCredentials,
     IncorrectCurrentPassword,
     PasswordConfirmationRequired,
@@ -228,6 +233,7 @@ impl AppError {
             // 区別できるようにする。
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized),
             Self::Forbidden => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
+            Self::OwnerAccountLocked => (StatusCode::CONFLICT, ErrorCode::OwnerAccountLocked),
             Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, ErrorCode::InvalidCredentials),
             Self::IncorrectCurrentPassword => (
                 StatusCode::UNAUTHORIZED,
