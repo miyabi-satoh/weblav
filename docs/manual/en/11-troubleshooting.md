@@ -84,7 +84,7 @@ Send the logs in the `logs` folder at the data location (→ [Maintain WebLAV](1
 ## Forgot the administrator password
 
 <!-- os: macos -->
-For this computer’s account, set a new browser password on the account page in the app window. For other accounts, use a recovery code or reset the password from this computer’s account.
+For this computer’s user, set a new password under “Access from other devices” in the app window. For other accounts, use a recovery code or reset the password on the admin pages in the app window.
 <!-- /os -->
 
 <!-- os: windows linux -->

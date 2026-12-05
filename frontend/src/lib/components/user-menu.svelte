@@ -12,12 +12,15 @@
 		hiddenCount,
 		isAdmin,
 		windowSession,
+		owner,
 		onlogout
 	}: {
 		username: string;
 		/** 管理画面の入口を出すか。管理画面は admin 専用 (→ docs/access.md「ロールと操作」)。 */
 		isAdmin: boolean;
 		windowSession: boolean;
+		/** このコンピューターのユーザーか。ウィンドウでは名乗る場面が無いので、アカウントの語を使わない (→ docs/ui.md「アカウントのページ」)。 */
+		owner: boolean;
 		/** 非表示のコンテンツの一覧に並ぶ件数。0 なら項目を出さない。 */
 		hiddenCount: number;
 		onlogout: () => void;
@@ -38,7 +41,9 @@
 			<!-- ユーザー名・パスワード・リカバリコードは、アカウントのページにまとめる。見出しの名前と結び付くよう、すぐ下に置く (→ docs/ui.md「アカウントのページ」)。 -->
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
-					<a href={resolve('account')} {...props}>{m.account_title()}</a>
+					<a href={resolve('account')} {...props}
+						>{windowSession && owner ? m.account_owner_title() : m.account_title()}</a
+					>
 				{/snippet}
 			</DropdownMenu.Item>
 			{#if isAdmin}

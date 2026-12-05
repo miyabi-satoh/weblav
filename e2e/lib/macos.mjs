@@ -324,7 +324,7 @@ export function readLog() {
 
 /**
  * 確かめ用の管理者 `admin` を DB に直に入れて、ログインする。macOS にはセットアップが無く
- * (docs/access.md「このコンピューターのアカウント (macOS)」)、このコンピューターのアカウントは
+ * (docs/access.md「このコンピューターのユーザー (macOS)」)、このコンピューターのユーザーは
  * アプリのウィンドウからしかログインできないため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
  */
 export async function createAdmin(running) {

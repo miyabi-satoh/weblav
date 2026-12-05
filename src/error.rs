@@ -37,8 +37,8 @@ pub enum AppError {
     /// 区別できるようにするため。
     #[error("forbidden")]
     Forbidden,
-    /// このコンピューターのアカウントで許されない操作（docs/access.md「このコンピューターのアカウント (macOS)」）。
-    #[error("this computer's account is protected")]
+    /// このコンピューターのユーザーで許されない操作（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    #[error("this computer's user is protected")]
     OwnerAccountLocked,
     #[error("invalid credentials")]
     InvalidCredentials,
@@ -149,7 +149,7 @@ pub enum ErrorCode {
     DatabaseUnavailable,
     Unauthorized,
     Forbidden,
-    /// このコンピューターのアカウントで許されない操作。
+    /// このコンピューターのユーザーで許されない操作。
     OwnerAccountLocked,
     InvalidCredentials,
     IncorrectCurrentPassword,
