@@ -177,15 +177,15 @@ impl AppWindow {
     }
 }
 
-/// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
-/// 渡すのは `http`・`https`・`mailto` だけ。ページの中のリンクは利用者が登録したものなので、`file:` やほかのアプリの
-/// スキームを OS に開かせない。
 /// ログインの画面のパスか (クエリ・断片が付いていてもよい)。`/login` で始まるほかのパスは含めない。
 fn is_login_path(path: &str) -> bool {
     path.strip_prefix("/login")
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '#', '/']))
 }
 
+/// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
+/// 渡すのは `http`・`https`・`mailto` だけ。ページの中のリンクは利用者が登録したものなので、`file:` やほかのアプリの
+/// スキームを OS に開かせない。
 fn open_in_browser(url: String) {
     if !is_browser_url(&url) {
         tracing::warn!(%url, "refused to hand a non-web URL to the browser");
