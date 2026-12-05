@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+	createAdmin,
 	cancelDialog,
 	cleanUp,
 	entryNames as names,
@@ -36,7 +37,7 @@ test.describe('macOS: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無い'
 		folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
 		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
 		running = await launch();
-		await running.api.createAdmin();
+		await createAdmin(running);
 	});
 
 	test.after(async () => {

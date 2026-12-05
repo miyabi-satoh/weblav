@@ -6,12 +6,13 @@
 //
 // 確かめ用の WebLAV は、常用のものと別のデータの置き場 (`WEBLAV_HOME`) とポートで並べて動かす。常用のものは止めない。
 import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { Api, waitFor } from './common.mjs';
+import { Api, PASSWORD, waitFor } from './common.mjs';
 
 export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
 
@@ -319,6 +320,24 @@ export function readLog() {
 		)
 		.then((texts) => texts.join(''))
 		.catch(() => '');
+}
+
+/**
+ * 確かめ用の管理者 `admin` を DB に直に入れて、ログインする。macOS にはセットアップが無く
+ * (docs/access.md「このコンピューターのアカウント (macOS)」)、このコンピューターのアカウントは
+ * アプリのウィンドウからしかログインできないため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
+ */
+export async function createAdmin(running) {
+	const salt = crypto.randomBytes(16);
+	const params = { message: PASSWORD, nonce: salt, parallelism: 1, tagLength: 32, memory: 19456, passes: 2 };
+	const hash = crypto.argon2Sync('argon2id', params);
+	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
+	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
+	await execFileAsync('sqlite3', [
+		path.join(HOME, 'weblav.db'),
+		`INSERT INTO users (username, password_hash, role) VALUES ('admin', '${phc}', 'admin')`
+	]);
+	await running.api.login();
 }
 
 /** `open` で確かめ用の WebLAV を起動する (Finder やログイン項目から開くのと同じ LaunchServices を通る) */
