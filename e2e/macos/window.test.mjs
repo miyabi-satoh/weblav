@@ -228,7 +228,8 @@ test.describe('macOS: 開く・終わる経路', () => {
 		const stoppedBefore = await serverStopped();
 		await requestTerminate(running.pid);
 		const { pid } = running;
-		await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終わる', timeout: 15_000 });
+		// サーバーを止めるのに最も長くて16秒かかる (src/server.rs の SHUTDOWN_GRACE など)
+		await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終わる', timeout: 25_000 });
 		running = null;
 		assert.ok((await serverStopped()) > stoppedBefore, 'サーバーを止めきってから終わる');
 	};
@@ -261,8 +262,13 @@ test.describe('macOS: 開く・終わる経路', () => {
 			return;
 		}
 		assert.deepEqual(await windowTitles(running.pid), []);
-		await reopenApp();
-		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
-		assert.deepEqual(await weblavPids(), [running.pid], '新しいプロセスは増えない');
+		try {
+			await reopenApp();
+			await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+			assert.deepEqual(await weblavPids(), [running.pid], '新しいプロセスは増えない');
+		} finally {
+			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める
+			for (const pid of (await weblavPids()).filter((pid) => pid !== running.pid)) await quit({ pid });
+		}
 	});
 });
