@@ -588,7 +588,7 @@ impl AppWindow {
         self.webview.evaluate_script_with_callback("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()", callback)
     }
 
-    /// 離れてよいかを確かめる窓を出す。`window` があればその上に出す。
+    /// 離れてよいかを確かめる窓を出す。`window` があれば、そのウィンドウを戻して前に出し、シートで出す。
     /// `downloading` なら、途中のダウンロードも失われると添える (終了のとき)。
     pub fn confirm_leave(
         window: Option<&Self>,
@@ -626,11 +626,12 @@ impl AppWindow {
             }));
             // シートはウィンドウに付くので、しまったウィンドウや後ろのアプリのウィンドウのままだと見えずに待ち続ける。
             // 戻して前に出してから出す
-            activate();
-            window.window.set_minimized(false);
-            window.window.set_focus();
             // SAFETY: tao のウィンドウはこの呼び出し中 AppWindow が保持する NSWindow を返す。
             let parent = unsafe { &*window.window.ns_window().cast::<NSWindow>() };
+            activate();
+            window.window.set_minimized(false);
+            // FIX: tao の set_focus は、しまったウィンドウが戻りきる前 (isMiniaturized の間) は何もしないので、直に呼ぶ
+            parent.makeKeyAndOrderFront(None);
             let completion = block2::RcBlock::new(move |code| {
                 NSApplication::sharedApplication(mtm).stopModalWithCode(code);
             });

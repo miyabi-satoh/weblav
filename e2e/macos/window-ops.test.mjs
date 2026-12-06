@@ -29,6 +29,7 @@ import {
 	appWindows,
 	choosePath,
 	panelShown,
+	sheetImageCount,
 	click,
 	closeFinderWindow,
 	countElements,
@@ -561,16 +562,16 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 	test('保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる', async () => {
 		const sheetShown = () => panelShown(running.pid);
 		const sheetGone = () => sheetShown().then((shown) => !shown);
-		// 確認は出た後に組み直されない。同じ NSAlert をシートと runModal の両方で出すと、出た後にアイコン付きの配置に変わる
+		// 確認はシートだけで出す。macOS 26 のシートの確認にはアイコンが無く、同じ確認を runModal でも出すと、
+		// 出た後にアイコン付きの配置へ組み直される (AX の上では、見つけた時点でもう組み直されている)
 		const confirmShown = async (label) => {
 			await waitFor(sheetShown, Boolean, { label });
-			const first = await elementFrame(running.pid, { role: 'AXSheet' });
-			await sleep(700);
-			assert.deepEqual(
-				await elementFrame(running.pid, { role: 'AXSheet' }),
-				first,
-				label + ': 出た後に大きさが変わらない'
-			);
+			if (Number(os.release().split('.')[0]) >= 25)
+				assert.equal(
+					await sheetImageCount(running.pid),
+					0,
+					label + ': アイコン付きの配置に組み直されない'
+				);
 		};
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
