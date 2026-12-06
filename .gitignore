@@ -30,3 +30,6 @@
 
 /e2e/screenshots/
 
+
+# cargo llvm-cov の計測の記録 (→ e2e/README.md「通った行を測る」)
+*.profraw

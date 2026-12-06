@@ -23,6 +23,18 @@ just macos-check tray     # macos/tray.test.mjs だけ
 - **ほかのアプリの窓を操作する** (`window-ops`)。Finder の窓を開いてファイルをドラッグし、終わったら閉じる。窓は Dock とメニューバーを除いた範囲 (`lib/macos-web.mjs` の `visibleArea`) に重ならないように置き、押す前に、その点が画面の中にあって狙った要素に当たるかを AX で確かめる (`pointInfo`)。クリップボードを使い、終わったら元に戻す。YouTube の埋め込みを読むので、インターネットにつながっている必要がある。確かめ用の動画と zip を作るのに `ffmpeg` と `zip` を使う (`brew install ffmpeg`)。
 - **残るもの**: ごみ箱に、消したものと上書きしたもの (`weblav-e2e-<時刻>.txt`・`weblav-e2e-overwritten-<時刻>.txt`) が入る。
 
+### 通った行を測る
+
+単体テスト・`frontend/e2e/`・この確認で通った Rust の行を、`cargo llvm-cov` で1つの報告にまとめられる。
+OS とつながる所 (`src/tray/` など) は、この確認でしか通らない。
+
+1. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`just e2e-local`・`cargo build --bins` を流す (計測つきのデバッグビルドになる)。
+2. `target/release/bundle/WebLAV.app` を写し、中の `Contents/MacOS/weblav` を `target/debug/weblav` に差し替え、`installer/macos/weblav.entitlements` を付けて署名し直す。それを `WEBLAV_APP` で指す。
+3. `WEBLAV_E2E_PROFILE_FILE` に、コンテナの中の書き先 (`~/Library/Containers/com.amiiby.weblav/Data/cov/weblav-%p-%8m.profraw`) を書いて回す。サンドボックスの中のアプリはコンテナの外に書けないため。
+4. 書かれた `.profraw` を `target/` に写し (コンテナはフルディスクアクセスのある端末からしか読めない)、`cargo llvm-cov report` で報告を作る。
+
+デバッグビルドは、objc2 がクラスの登録とメッセージの型を確かめるので、リリースビルドで見過ごされる食い違いで落ちる。落ちた理由の文言は標準エラーにだけ出るので、`WEBLAV_E2E_STDERR` に書き先のファイルを書くと残る (`open` で起動する経路だけ)。
+
 ## MSIX 版の確認
 
 ```

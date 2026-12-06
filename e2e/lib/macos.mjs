@@ -364,17 +364,29 @@ export async function createAdmin(running) {
 }
 
 /**
+ * 確かめ用の WebLAV に渡す環境変数。`WEBLAV_E2E_PROFILE_FILE` があれば、計測つきでビルドしたアプリが
+ * 通った行の記録を書く先 (`LLVM_PROFILE_FILE`) として渡す (→ e2e/README.md「通った行を測る」)。
+ * LaunchServices で起動したアプリは、呼び出し元の環境変数を受け継がないため。
+ */
+function appEnv() {
+	const profile = process.env.WEBLAV_E2E_PROFILE_FILE;
+	return { WEBLAV_HOME: HOME, ...(profile ? { LLVM_PROFILE_FILE: profile } : {}) };
+}
+
+/**
  * `open` で確かめ用の WebLAV を起動する (Finder やログイン項目から開くのと同じ LaunchServices を通る)。
  * `reason` (4文字の列挙値) を渡すと、Dock やログイン項目から開いたときと同じく、起動の Apple event の
  * keyAEPropData (`prdt`) に載せて起動する (`open` は載せない)。ログイン項目からの起動は `lgit`
  */
 export async function openApp({ reason, activate = false } = {}) {
+	const env = appEnv();
 	if (reason === undefined)
 		return execFileAsync('open', [
 			'-n',
 			...(activate ? [] : ['-g']),
-			'--env',
-			`WEBLAV_HOME=${HOME}`,
+			...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
+			// 落ちたときのパニックや例外の文言は標準エラーにしか出ないので、指定があれば残す
+			...(process.env.WEBLAV_E2E_STDERR ? ['--stderr', process.env.WEBLAV_E2E_STDERR] : []),
 			APP
 		]);
 	const error = await jxa(
@@ -387,7 +399,7 @@ export async function openApp({ reason, activate = false } = {}) {
 		config.appleEvent = event;
 		config.activates = args.activate;
 		config.createsNewApplicationInstance = true;
-		config.environment = $({ WEBLAV_HOME: args.home });
+		config.environment = $(args.env);
 		let done = false;
 		let failure = null;
 		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
@@ -397,7 +409,7 @@ export async function openApp({ reason, activate = false } = {}) {
 			});
 		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
 		return done ? failure : 'timed out';`,
-		{ reason, activate, home: HOME, app: APP }
+		{ reason, activate, env, app: APP }
 	);
 	if (error) throw new Error(`WebLAV を起動できない: ${error}`);
 }
