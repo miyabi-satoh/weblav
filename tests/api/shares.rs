@@ -1455,10 +1455,10 @@ async fn moving_a_file_into_its_current_folder_does_nothing(pool: SqlitePool) {
         std::fs::read_dir(&share.dir).expect("読めなかった").count(),
         1
     );
-    let logged: (i64, i64) =
+    let logged: Vec<(i64, i64)> =
         sqlx::query_as("SELECT item_count, byte_count FROM operations WHERE root_id IS NOT NULL")
-            .fetch_one(&pool)
+            .fetch_all(&pool)
             .await
             .expect("記録を読めなかった");
-    assert_eq!(logged, (0, 0));
+    assert_eq!(logged, [(0, 0)]);
 }
