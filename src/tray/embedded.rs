@@ -805,26 +805,28 @@ fn reply_terminate(quit: bool) {
     }
 }
 
+/// ログイン項目として起動されたか。起動の Apple event の起動の理由 (keyAEPropData) で見分ける。
+/// Dock やログイン項目から開くと理由が付き、`open` や Finder からでは付かない。
 #[cfg(target_os = "macos")]
 fn launched_as_login_item() -> bool {
-    use objc2::runtime::AnyObject;
-    use objc2::{class, msg_send};
-    // SAFETY: 起動イベントは Init の間だけ読み、返されたオブジェクトを保持しない。
-    unsafe {
-        let manager: *mut AnyObject =
-            msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
-        let event: *mut AnyObject = msg_send![manager, currentAppleEvent];
-        if event.is_null() {
-            return false;
-        }
-        let parameter: *mut AnyObject =
-            msg_send![event, paramDescriptorForKeyword: u32::from_be_bytes(*b"prdt")];
-        if parameter.is_null() {
-            return false;
-        }
-        let code: u32 = msg_send![parameter, enumCode];
-        code == u32::from_be_bytes(*b"lgit")
-    }
+    use objc2_foundation::NSAppleEventManager;
+    // 起動イベントは Init の間だけ読める。
+    let event = NSAppleEventManager::sharedAppleEventManager().currentAppleEvent();
+    is_login_item_launch(event.as_deref())
+}
+
+/// 起動の Apple event が、ログイン項目からの起動 (keyAELaunchedAsLogInItem) を表すか。
+/// 理由が列挙型でなければ列挙型に読み替え、読めなければ 0 になる (`enumCodeValue`)。
+#[cfg(target_os = "macos")]
+fn is_login_item_launch(event: Option<&objc2_foundation::NSAppleEventDescriptor>) -> bool {
+    use objc2_core_services::{keyAELaunchedAsLogInItem, keyAEPropData};
+    let reason = event
+        .and_then(|event| event.paramDescriptorForKeyword(keyAEPropData))
+        .map(|reason| reason.enumCodeValue());
+    // 起動の経路ごとに付く理由は文書に無いので、ログで見られるようにする。
+    let shown = reason.map(|code| String::from_utf8_lossy(&code.to_be_bytes()).into_owned());
+    tracing::info!(reason = ?shown, "launch reason");
+    reason == Some(keyAELaunchedAsLogInItem)
 }
 
 #[cfg(target_os = "macos")]
@@ -1265,5 +1267,49 @@ mod tests {
         let text = std::fs::read_to_string(&path).expect("書かれているはず");
         let config: weblav::config::Config = toml::from_str(&text).expect("設定を読めるはず");
         assert_eq!(config.tray.language, TrayLanguage::Ja);
+    }
+
+    /// 起動の理由が無い起動 (`open`・Finder) と、ほかの理由での起動 (Dock など) を、
+    /// ログイン項目からの起動と取り違えない。理由を読めずに例外を出すと、起動の途中で
+    /// イベントループが止まり、アプリが応えなくなる。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn is_login_item_launch_reads_only_the_login_item_reason() {
+        use objc2_core_services::{
+            kAECoreSuite, kAnyTransactionID, kAutoGenerateReturnID, keyAELaunchedAsLogInItem,
+            keyAELaunchedAsServiceItem, keyAEPropData,
+        };
+        use objc2_foundation::NSAppleEventDescriptor;
+        // kAEOpenApplication (AppleEvents の feature は CoreFoundation の部品まで引き込むので使わない)
+        let open_application = u32::from_be_bytes(*b"oapp");
+
+        let open_event = || {
+            NSAppleEventDescriptor::appleEventWithEventClass_eventID_targetDescriptor_returnID_transactionID(
+                kAECoreSuite,
+                open_application,
+                None,
+                kAutoGenerateReturnID as _,
+                kAnyTransactionID as _,
+            )
+        };
+        let with_reason = |reason: &NSAppleEventDescriptor| {
+            let event = open_event();
+            event.setParamDescriptor_forKeyword(reason, keyAEPropData);
+            event
+        };
+
+        let login_item = with_reason(&NSAppleEventDescriptor::descriptorWithEnumCode(
+            keyAELaunchedAsLogInItem,
+        ));
+        assert!(is_login_item_launch(Some(&login_item)));
+
+        let service_item = with_reason(&NSAppleEventDescriptor::descriptorWithEnumCode(
+            keyAELaunchedAsServiceItem,
+        ));
+        assert!(!is_login_item_launch(Some(&service_item)));
+        let number = with_reason(&NSAppleEventDescriptor::descriptorWithInt32(1));
+        assert!(!is_login_item_launch(Some(&number)));
+        assert!(!is_login_item_launch(Some(&open_event())));
+        assert!(!is_login_item_launch(None));
     }
 }

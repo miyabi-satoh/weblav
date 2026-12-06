@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import {
 	jxa,
 	launch,
+	onScreenWindowCount,
 	preferredLanguage,
 	pressMenuItem,
 	quit,
 	readLog,
 	readMenu,
+	reopenApp,
+	requestTerminate,
+	sleep,
 	waitFor,
 	weblavPids
 } from '../lib/macos.mjs';
@@ -186,4 +190,88 @@ test.describe('macOS: アプリウィンドウ', () => {
 		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
 	});
 
+	// Dock やログイン項目から開くと、起動の Apple event に起動の理由 (prdt) が付く。`open` では付かないので、
+	// 付けて起動し、理由を読む所 (src/tray/embedded.rs の launched_as_login_item) を通す
+	test('起動の理由が付いた起動でも、ウィンドウが開き、終了できる', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		running = await launch({ fresh: false, openSetupOnLaunch: true, reason: 'svit' });
+		const { pid } = running;
+		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await pressMenuItem(pid, tray.quit);
+		await waitFor(
+			() => weblavPids(),
+			(pids) => !pids.includes(pid),
+			{ label: '終了する' }
+		);
+		running = null;
+	});
+
+	test('ログイン項目からの起動ではウィンドウを開かず、メニューバーから開ける', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		running = await launch({ fresh: false, openSetupOnLaunch: true, reason: 'lgit' });
+		const { pid } = running;
+		// 開くならこの間に出る (上の試験では、起動を待つ間に出ている)
+		await sleep(3000);
+		assert.equal(await onScreenWindowCount(pid), 0);
+		await pressMenuItem(pid, tray.appOpen);
+		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+	});
+
+});
+
+// 利用者が開く・閉じるときに通る経路 (src/tray/embedded.rs)。ほかの確かめは、確かめ用の設定を書いてから
+// 前面に出さずに起動し、終わるときもプロセスを止めるので、ここで利用者と同じ経路を通す
+test.describe('macOS: 開く・終わる経路', () => {
+	let running;
+	// 異常停止のログ (the server stopped unexpectedly) と区別するため、行の終わりまでで数える
+	const serverStopped = async () => (await readLog()).match(/: server stopped$/gm)?.length ?? 0;
+	// 終了の要求に応じて、サーバーを止めきってから終わる
+	const terminates = async () => {
+		const stoppedBefore = await serverStopped();
+		await requestTerminate(running.pid);
+		const { pid } = running;
+		// サーバーを止めるのに最も長くて16秒かかる (src/server.rs の SHUTDOWN_GRACE など)
+		await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終わる', timeout: 25_000 });
+		running = null;
+		assert.ok((await serverStopped()) > stoppedBefore, 'サーバーを止めきってから終わる');
+	};
+
+	test.after(async () => {
+		await quit(running);
+	});
+
+	test('初めて開くと (設定ファイルが無く、前面に出す起動)、ウィンドウが開く', async () => {
+		running = await launch({ firstRun: true });
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+	});
+
+	test('ウィンドウを開いているときに、終了の要求 (Dock の「終了」・ログアウト・更新) に応じて終わる', async () => {
+		running = await launch({ fresh: false, openSetupOnLaunch: true });
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await terminates();
+	});
+
+	test('メニューバーにだけいるときに、終了の要求 (ログアウト・更新) に応じて終わる', async () => {
+		running = await launch({ fresh: false });
+		assert.equal(await onScreenWindowCount(running.pid), 0);
+		await terminates();
+	});
+
+	test('動いている間に Finder などから開き直すと、ウィンドウが開く', async (t) => {
+		running = await launch({ fresh: false });
+		if ((await weblavPids()).some((pid) => pid !== running.pid)) {
+			t.skip('ほかの WebLAV が動いていると、開き直しがどちらに届くか決まらない');
+			return;
+		}
+		assert.equal(await onScreenWindowCount(running.pid), 0);
+		const before = await weblavPids();
+		const opened = await reopenApp();
+		if (opened !== running.pid) {
+			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める。
+			// 前から動いていたもの (後から起動した常用の WebLAV) は止めない
+			if (opened && !before.includes(opened)) await quit({ pid: opened });
+			assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
+		}
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+	});
 });
