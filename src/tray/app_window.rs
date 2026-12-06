@@ -610,6 +610,12 @@ impl AppWindow {
             (false, false) => "Unsaved changes and uploads in progress will be lost.",
             (true, false) => "Unsaved changes, uploads and downloads in progress will be lost.",
         };
+        // ADR: 閉じる・再読み込み・終了とも、ページが止めたウインドウにシートで出す。macOS 26 の TextEdit (未保存の書類) と
+        // ターミナル (処理中のウインドウ) は、閉じるときも、対象のウインドウが1つの終了のときも、そのウインドウにシートで出す。
+        // アプリモーダルにするのは、終了で複数のウインドウにまたがるときだけ。WebLAV は止めたウインドウのうち最初の1つに
+        // 1回だけ出すが、文が失われるものをアプリ全体として書いているので、まとめの確認は出さない。Safari は beforeunload を
+        // 「"localhost"から:」と添えたアプリモーダルで出すが、それはページの言葉として出すブラウザーの形で、
+        // アプリの言葉で書くこの確認には当てない
         if let Some(window) = window {
             let mtm =
                 MainThreadMarker::new().expect("leave confirmation must run on the main thread");
