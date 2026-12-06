@@ -28,3 +28,5 @@
 # `just spec` の生成物(ローカルでの確認用、コミットしない)
 /docs/generated
 
+/e2e/screenshots/
+
