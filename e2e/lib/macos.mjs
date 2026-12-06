@@ -346,9 +346,9 @@ export async function createAdmin(running) {
  * `reason` (4文字の列挙値) を渡すと、Dock やログイン項目から開いたときと同じく、起動の Apple event の
  * keyAEPropData (`prdt`) に載せて起動する (`open` は載せない)。ログイン項目からの起動は `lgit`
  */
-export async function openApp({ reason } = {}) {
+export async function openApp({ reason, activate = false } = {}) {
 	if (reason === undefined)
-		return execFileAsync('open', ['-n', '-g', '--env', `WEBLAV_HOME=${HOME}`, APP]);
+		return execFileAsync('open', ['-n', ...(activate ? [] : ['-g']), '--env', `WEBLAV_HOME=${HOME}`, APP]);
 	const error = await jxa(
 		`ObjC.import('AppKit');
 		const code = (s) => [...s].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
@@ -357,7 +357,7 @@ export async function openApp({ reason } = {}) {
 		event.setParamDescriptorForKeyword($.NSAppleEventDescriptor.descriptorWithEnumCode(code(args.reason)), code('prdt'));
 		const config = $.NSWorkspaceOpenConfiguration.configuration;
 		config.appleEvent = event;
-		config.activates = false;
+		config.activates = args.activate;
 		config.createsNewApplicationInstance = true;
 		config.environment = $({ WEBLAV_HOME: args.home });
 		let done = false;
@@ -369,13 +369,15 @@ export async function openApp({ reason } = {}) {
 			});
 		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
 		return done ? failure : 'timed out';`,
-		{ reason, home: HOME, app: APP }
+		{ reason, activate, home: HOME, app: APP }
 	);
 	if (error) throw new Error(`WebLAV を起動できない: ${error}`);
 }
 
 /**
  * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
+ * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに前面に出して起動する
+ * (ポートも表示言語も既定のまま。ほかの起動は、確かめ用のポートとウィンドウを開かない設定を書き、前面に出さない)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
 export async function launch({
@@ -383,19 +385,21 @@ export async function launch({
 	port = PORT,
 	trayLanguage,
 	openSetupOnLaunch = false,
-	reason
+	reason,
+	firstRun = false
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
 	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
-	await fs.writeFile(
-		path.join(HOME, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
-	);
+	if (!firstRun)
+		await fs.writeFile(
+			path.join(HOME, 'config.toml'),
+			`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
+		);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
-	await openApp({ reason });
+	await openApp({ reason, activate: firstRun });
 	try {
 		return await waitReady();
 	} catch (error) {
@@ -455,6 +459,41 @@ export async function relaunch(running) {
 		throw error;
 	}
 	return next;
+}
+
+/**
+ * 動いている WebLAV を、Finder・Spotlight・Launchpad から開き直すのと同じく開く (動いているアプリに `rapp` が届く)。
+ * 同じ束の WebLAV がほかに動いていると、どちらに届くか決まらないので、確かめ用のものだけが動いているときに使う
+ */
+export async function reopenApp() {
+	const error = await jxa(
+		`ObjC.import('AppKit');
+		const config = $.NSWorkspaceOpenConfiguration.configuration;
+		config.activates = true;
+		let done = false;
+		let failure = null;
+		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
+			$.NSURL.fileURLWithPath(args.app), config, (app, error) => {
+				if (error && !error.isNil()) failure = error.localizedDescription.js;
+				done = true;
+			});
+		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
+		return done ? failure : 'timed out';`,
+		{ app: APP }
+	);
+	if (error) throw new Error(`WebLAV を開き直せない: ${error}`);
+}
+
+/**
+ * Dock の「終了」・ログアウト・再起動・App Store の更新と同じく、終了の Apple event を送る (`terminate:` の道)。
+ * osascript の `tell application` と違い、ほかのアプリを操作する許可の窓を出さない
+ */
+export function requestTerminate(pid) {
+	return jxa(
+		`ObjC.import('AppKit');
+	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).terminate;`,
+		{ pid }
+	);
 }
 
 /** 確かめ用の WebLAV を止め、終わるまで待つ */

@@ -8,6 +8,8 @@ import {
 	quit,
 	readLog,
 	readMenu,
+	reopenApp,
+	requestTerminate,
 	sleep,
 	waitFor,
 	weblavPids
@@ -214,4 +216,53 @@ test.describe('macOS: アプリウィンドウ', () => {
 		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
 	});
 
+});
+
+// 利用者が開く・閉じるときに通る経路 (src/tray/embedded.rs)。ほかの確かめは、確かめ用の設定を書いてから
+// 前面に出さずに起動し、終わるときもプロセスを止めるので、ここで利用者と同じ経路を通す
+test.describe('macOS: 開く・終わる経路', () => {
+	let running;
+	const serverStopped = async () => (await readLog()).split('server stopped').length - 1;
+	// 終了の要求に応じて、サーバーを止めきってから終わる
+	const terminates = async () => {
+		const stoppedBefore = await serverStopped();
+		await requestTerminate(running.pid);
+		const { pid } = running;
+		await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終わる', timeout: 15_000 });
+		running = null;
+		assert.ok((await serverStopped()) > stoppedBefore, 'サーバーを止めきってから終わる');
+	};
+
+	test.after(async () => {
+		await quit(running);
+	});
+
+	test('初めて開くと (設定ファイルが無く、前面に出す起動)、ウィンドウが開く', async () => {
+		running = await launch({ firstRun: true });
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+	});
+
+	test('ウィンドウを開いているときに、終了の要求 (Dock の「終了」・ログアウト・更新) に応じて終わる', async () => {
+		running = await launch({ fresh: false, openSetupOnLaunch: true });
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await terminates();
+	});
+
+	test('メニューバーにだけいるときに、終了の要求 (ログアウト・更新) に応じて終わる', async () => {
+		running = await launch({ fresh: false });
+		assert.deepEqual(await windowTitles(running.pid), []);
+		await terminates();
+	});
+
+	test('動いている間に Finder などから開き直すと、ウィンドウが開く', async (t) => {
+		running = await launch({ fresh: false });
+		if ((await weblavPids()).some((pid) => pid !== running.pid)) {
+			t.skip('ほかの WebLAV が動いていると、開き直しがどちらに届くか決まらない');
+			return;
+		}
+		assert.deepEqual(await windowTitles(running.pid), []);
+		await reopenApp();
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		assert.deepEqual(await weblavPids(), [running.pid], '新しいプロセスは増えない');
+	});
 });

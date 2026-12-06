@@ -15,6 +15,7 @@ import {
 	pickAndAddRoot,
 	quit,
 	readLog,
+	requestTerminate,
 	sleep,
 	weblavPids,
 	waitFor,
@@ -340,13 +341,7 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
-		// Dock の「終了」と同じ `terminate:` の道を通す。NSRunningApplication の terminate は終了の Apple Event を送り、
-		// osascript の `tell application` と違って、ほかのアプリを操作する許可の窓を出さない
-		await jxa(
-			`ObjC.import('AppKit');
-		$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).terminate;`,
-			{ pid: running.pid }
-		);
+		await requestTerminate(running.pid);
 		await waitFor(sheetShown, Boolean, { label: 'Dock からの終了でも確認が出る' });
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
