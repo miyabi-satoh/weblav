@@ -548,12 +548,23 @@ export async function quit(running) {
 	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
 	if (!Number.isInteger(running.pid) || running.pid <= 0)
 		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
+	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
+	if (!(await weblavPids()).includes(running.pid)) return;
+	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
+	// まず利用者が終了するときと同じ終了の要求で止める。ふつうに終わるので、通った行の記録
+	// (→ e2e/README.md「通った行を測る」) も書かれる。サーバーを止めるのに最も長くて16秒かかる
+	await requestTerminate(running.pid).catch(() => {});
+	try {
+		await waitFor(gone, Boolean, { label: 'WebLAV が終わる', timeout: 20_000 });
+		return;
+	} catch {
+		// 確かめの窓が出ているなどで終わらなければ、合図で止める
+	}
 	try {
 		process.kill(running.pid, 'SIGTERM');
 	} catch {
 		return;
 	}
-	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
 	try {
 		await waitFor(gone, Boolean, { label: 'WebLAV が終わる' });
 		return;

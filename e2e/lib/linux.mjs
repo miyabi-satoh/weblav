@@ -435,6 +435,8 @@ export async function quit(running) {
 	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
 	if (!Number.isInteger(running.pid) || running.pid <= 0)
 		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
+	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
+	if (!(await weblavPids()).includes(running.pid)) return;
 	try {
 		process.kill(running.pid, 'SIGTERM');
 	} catch {
