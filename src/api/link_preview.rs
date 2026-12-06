@@ -908,6 +908,10 @@ mod tests {
         assert_eq!(row.get::<String, _>("title"), "Old title");
         assert_eq!(row.get::<String, _>("image_source"), source);
         assert_eq!(row.get::<String, _>("image_file"), "old.png");
+        assert!(
+            state.link_previews.dir.join("old.png").exists(),
+            "前の画像のファイルも残るはず"
+        );
         assert_eq!(row.get::<String, _>("etag"), "\"old\"");
         assert_eq!(
             row.get::<String, _>("last_modified"),

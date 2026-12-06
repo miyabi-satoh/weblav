@@ -624,9 +624,17 @@ pub(crate) mod test_server {
                     }
                     let mut head = Vec::new();
                     let mut byte = [0; 1];
+                    // 要求を送らずに閉じる接続 (ほかのテストが空きのポートを確かめるときなど) は飛ばす
+                    let mut complete = true;
                     while !head.ends_with(b"\r\n\r\n") {
-                        stream.read_exact(&mut byte).expect("要求を読めるはず");
+                        if stream.read_exact(&mut byte).is_err() {
+                            complete = false;
+                            break;
+                        }
                         head.push(byte[0]);
+                    }
+                    if !complete {
+                        continue;
                     }
                     thread_requests
                         .lock()
@@ -665,10 +673,11 @@ pub(crate) mod test_server {
             let connected = TcpStream::connect(self.addr);
             let joined = self.thread.take().map(JoinHandle::join);
             if !thread::panicking() {
-                connected.expect("待ち受けを終了できるはず");
+                // サーバーの側で落ちていれば、そちらの理由を先に出す
                 if let Some(joined) = joined {
                     joined.expect("サーバーは正常終了するはず");
                 }
+                connected.expect("待ち受けを終了できるはず");
             }
         }
     }
@@ -1029,6 +1038,26 @@ mod tests {
         assert!(!test_server::allows(&private));
         drop(server);
         assert!(!test_server::allows(&loopback));
+    }
+
+    /// 登録していないループバックの相手は、待ち受けていても断り、つなぎにも行かない。
+    #[test]
+    fn a_live_loopback_server_that_is_not_a_test_server_is_refused() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("待ち受けられるはず");
+        listener
+            .set_nonblocking(true)
+            .expect("待たずに受けられるはず");
+        let url = format!(
+            "http://{}/",
+            listener.local_addr().expect("アドレスを読めるはず")
+        );
+        assert!(matches!(
+            fetch_card_blocking(&url, None, None),
+            CardFetch::Failed
+        ));
+        assert_eq!(fetch_link_metadata_blocking(&url), LinkMetadata::default());
+        assert_eq!(fetch_image_blocking(&url, 10), None);
+        assert!(listener.accept().is_err(), "接続が来ていないはず");
     }
 
     #[test]
