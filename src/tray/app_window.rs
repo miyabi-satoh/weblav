@@ -141,6 +141,13 @@ define_class!(
             unsafe { let _: () = msg_send![super(self), setFrameSize: size]; }
             self.layout_views();
         }
+    }
+
+    unsafe impl NSObjectProtocol for FindBarContainer {}
+
+    // ADR: NSTextFinder が呼ぶメソッドは、プロトコルの impl に置く。objc2 は、クラスを登録するときに
+    // プロトコルの必須のメソッドがそろっているかを、この中だけで数える (デバッグビルドでは、外にあると落ちる)。
+    unsafe impl NSTextFinderBarContainer for FindBarContainer {
         #[unsafe(method(findBarView))]
         fn find_bar_view(&self) -> *const NSView {
             self.ivars().bar.borrow().as_ref().map_or(std::ptr::null(), |bar| &**bar)
@@ -186,9 +193,6 @@ define_class!(
             &*self.ivars().webview
         }
     }
-
-    unsafe impl NSObjectProtocol for FindBarContainer {}
-    unsafe impl NSTextFinderBarContainer for FindBarContainer {}
 );
 
 impl FindBarContainer {
@@ -969,7 +973,18 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_browser_url, is_login_path, is_own_page, opens_in_app_window, zoom_index};
+    use super::{
+        FindBarContainer, is_browser_url, is_login_path, is_own_page, opens_in_app_window,
+        zoom_index,
+    };
+    use objc2::ClassType;
+
+    // objc2 は、クラスを登録するときに、宣言したプロトコルの必須のメソッドと型を確かめる (デバッグビルドだけ)。
+    // 外れていると、ウィンドウを開いた所で落ちるので、登録だけを単体で通す。
+    #[test]
+    fn find_bar_container_class_registers() {
+        let _ = FindBarContainer::class();
+    }
 
     #[test]
     fn embedded_players_opened_as_new_windows_go_to_the_browser() {
