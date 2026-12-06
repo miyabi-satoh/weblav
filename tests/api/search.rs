@@ -477,7 +477,6 @@ async fn search_finds_links_in_a_shortcut_links_file(pool: SqlitePool) {
     )
     .expect("書けなかった");
     let id = insert_shortcut(&pool, "My shortcut", &file, "public", None).await;
-    insert_fresh_preview(&pool, "https://example.com/", None).await;
     let app = test_app(pool).await;
     let found = search(app, "needle").await;
     let links = found["links"].as_array().expect("links は配列");

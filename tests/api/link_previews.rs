@@ -103,7 +103,6 @@ async fn preview_files_are_served_only_by_hash_name_and_only_when_remembered(poo
 #[sqlx::test]
 async fn stored_png_preview_is_served_with_immutable_cache(pool: SqlitePool) {
     let dir = next_app_dir();
-    register_content_root(&pool).await;
     let previews = dir.join("link-previews");
     std::fs::create_dir_all(&previews).expect("ディレクトリを作れなかった");
     let name = format!("{}.png", "a".repeat(64));

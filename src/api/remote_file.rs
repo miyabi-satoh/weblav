@@ -454,13 +454,15 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn relay_response_filters_status_and_sets_safe_headers() {
-        for (status, name, disposition) in [
-            (206, "file.pdf", "inline"),
-            (200, "file.html", "attachment"),
+    async fn relay_response_takes_the_type_from_the_name_and_hides_upstream_errors() {
+        // 上の Content-Type は信じず、名前から決める。HTML と名乗る PDF も PDF として返す
+        for (status, name, kind, disposition) in [
+            (206, "file.pdf", "application/pdf", "inline"),
+            (200, "file.html", "text/html", "attachment"),
         ] {
             let upstream = ureq::http::Response::builder()
                 .status(status)
+                .header(header::CONTENT_TYPE, "text/html")
                 .body(ureq::Body::builder().data(Vec::new()))
                 .expect("応答を作れなかった");
             let permit = RELAY_PERMITS.acquire().await.expect("枠を取れなかった");
@@ -471,6 +473,13 @@ mod tests {
                     .to_str()
                     .expect("ヘッダーを読めなかった")
                     .starts_with(disposition)
+            );
+            assert!(
+                response.headers()[header::CONTENT_TYPE]
+                    .to_str()
+                    .expect("ヘッダーを読めなかった")
+                    .starts_with(kind),
+                "{name}"
             );
             assert_eq!(response.headers()[header::CACHE_CONTROL], "private");
         }

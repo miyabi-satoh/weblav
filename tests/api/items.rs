@@ -822,5 +822,11 @@ async fn manage_archive_pages_and_shuffles_audio(pool: SqlitePool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(parse_json(&body)["total"], 3, "{body}");
+    let shuffled = parse_json(&body);
+    assert_eq!(shuffled["total"], 3, "{body}");
+    assert_eq!(
+        shuffled["items"].as_array().map(Vec::len),
+        Some(1),
+        "{body}"
+    );
 }
