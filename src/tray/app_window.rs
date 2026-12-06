@@ -1057,4 +1057,9 @@ mod tests {
             assert!(!is_own_page(url, origin), "{url}");
         }
     }
+
+    #[test]
+    fn is_own_page_rejects_unparseable_url() {
+        assert!(!is_own_page("not a url", "http://localhost:8370"));
+    }
 }

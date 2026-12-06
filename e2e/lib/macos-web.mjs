@@ -59,6 +59,22 @@ export function hasElement(pid, query) {
 	return jxa(`${WEB} return find(args.query) !== null;`, { pid, query });
 }
 
+/** 前面のウィンドウで `query` に合う要素の数 */
+export function countElements(pid, query) {
+	return jxa(
+		`${WEB}
+	const stack = front() ? [front()] : [];
+	let count = 0;
+	while (stack.length) {
+		const el = stack.shift();
+		if (matches(el, args.query)) count++;
+		stack.push(...kids(el));
+	}
+	return count;`,
+		{ pid, query }
+	);
+}
+
 /** `query` に合う要素が出るまで待つ。出なければ、ウィンドウの中身を添えて落とす */
 export async function waitElement(pid, query, { label, timeout = 15_000 } = {}) {
 	try {
@@ -362,6 +378,19 @@ export function elementCenter(pid, query) {
 	const [x, y] = value('AXPosition', 'x', 'y');
 	const [w, h] = value('AXSize', 'w', 'h');
 	return { x: x + w / 2, y: y + h / 2 };`,
+		{ pid, query }
+	);
+}
+
+/** `query` に合う要素の大きさ。AXValueGetValue は JXA から呼べないので説明から読む */
+export function elementFrame(pid, query) {
+	return jxa(
+		`${WEB}
+	const el = find(args.query);
+	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const match = get(el, 'AXSize').description.js.match(/w:(-?[0-9.]+) h:(-?[0-9.]+)/);
+	if (!match) throw new Error('AXSize を読めない');
+	return { width: Number(match[1]), height: Number(match[2]) };`,
 		{ pid, query }
 	);
 }

@@ -193,6 +193,20 @@ test.describe('macOS: アプリウィンドウ', () => {
 			}
 		);
 		assert.ok((await weblavPids()).includes(pid), 'ウィンドウを閉じてもプロセスは動いている');
+		await pressMenuItem(pid, tray.manual);
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.includes(labels.manualTitle),
+			{
+				label: 'トレイからマニュアルが開く'
+			}
+		);
+		await pressAppMenuItem(pid, labels.window, labels.close);
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length === 0,
+			{ label: 'マニュアルが閉じる' }
+		);
 		assert.ok((await readMenu(pid)).some((item) => item.title === tray.appOpen));
 		await pressMenuItem(pid, tray.appOpen);
 		// 開き直すとサイトの先頭を読む。
@@ -212,6 +226,26 @@ test.describe('macOS: アプリウィンドウ', () => {
 		await waitFor(readLog, (text) => text.includes('quit menu item selected'), {
 			label: '終了のログが出る'
 		});
+		running = null;
+	});
+	test('2つのウィンドウを開いたままアプリのメニューから終了できる', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
+		running = await launch({ openSetupOnLaunch: true });
+		const { pid } = running;
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length === 1,
+			{ label: '初回のウィンドウが出る' }
+		);
+		await pressAppMenuItem(pid, labels.help, labels.manual);
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length === 2 && titles.includes(labels.manualTitle),
+			{ label: '2つのウィンドウが出る' }
+		);
+		await pressAppMenuItem(pid, 'WebLAV', labels.quit);
+		await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了する' });
 		running = null;
 	});
 	test('既存のデータがある起動でもウィンドウが開く', async () => {

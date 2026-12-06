@@ -64,6 +64,21 @@ test.describe('macOS: メニューバー', () => {
 			assert.equal(items[0].title, labels.portMoved(configured, configured + 1));
 			assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 			assert.equal(items[1].title, '', '知らせの下に区切りがある');
+			const other = labels === TRAY_LABELS.ja ? 'en' : 'ja';
+			try {
+				await pressSubmenuItem(running.pid, labels.language, LANGUAGE_NAMES[other]);
+				await waitFor(
+					() => readMenu(running.pid),
+					(menu) => menu[0].title === TRAY_LABELS[other].portMoved(configured, configured + 1),
+					{ label: 'ポートの知らせも選んだ言語で出る' }
+				);
+			} finally {
+				await pressSubmenuItem(
+					running.pid,
+					TRAY_LABELS[other].language,
+					TRAY_LABELS[other].systemLanguage
+				);
+			}
 		} finally {
 			blocker.kill();
 		}
@@ -94,6 +109,13 @@ test.describe('macOS: メニューバー', () => {
 		const sub = await readSubmenu(running.pid, chosen.language);
 		assert.deepEqual(
 			sub.filter((item) => item.checked).map((item) => item.title),
+			[LANGUAGE_NAMES[other]]
+		);
+		await pressSubmenuItem(running.pid, chosen.language, LANGUAGE_NAMES[other]);
+		assert.deepEqual(
+			(await readSubmenu(running.pid, chosen.language))
+				.filter((item) => item.checked)
+				.map((item) => item.title),
 			[LANGUAGE_NAMES[other]]
 		);
 		await waitFor(
