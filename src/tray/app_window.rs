@@ -657,7 +657,7 @@ impl AppWindow {
         unsafe { &*self.window.ns_window().cast::<NSWindow>() }
     }
 
-    /// しまっていれば戻し、キーにして前に出す。
+    /// しまっていれば戻し、キーにして前に出す。一度表示したウィンドウに使う (隠していても出してしまうため)。
     fn bring_to_front(&self) {
         self.window.set_minimized(false);
         // FIX: tao の set_focus は、しまったウィンドウが戻りきる前 (isMiniaturized の間) は何もしないので、直に呼ぶ

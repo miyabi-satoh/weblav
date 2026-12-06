@@ -151,7 +151,8 @@ export function pressAppMenuItem(pid, menu, title) {
 export function sheetImageCount(pid) {
 	return jxa(
 		`${WEB}
-	const sheet = windows().flatMap((w) => [w, ...kids(w)]).find((el) => str(el, 'AXRole') === 'AXSheet');
+	// 前面のウィンドウのシートを先に見る (ほかのウィンドウに別のシートが残っていても取り違えない)
+	const sheet = [front(), ...windows()].filter(Boolean).flatMap((w) => [w, ...kids(w)]).find((el) => str(el, 'AXRole') === 'AXSheet');
 	if (!sheet) return null;
 	let count = 0;
 	const stack = [sheet];
