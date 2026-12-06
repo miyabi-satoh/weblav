@@ -639,7 +639,9 @@ export function watchSystemDialogs(onFound) {
 	const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
 	return list.filter((w) => args.owners.includes(w.kCGWindowOwnerName)).map((w) => ({ owner: w.kCGWindowOwnerName, name: w.kCGWindowName || '', layer: w.kCGWindowLayer }));
 `,
-				{ owners: SYSTEM_DIALOG_OWNERS }
+				{ owners: SYSTEM_DIALOG_OWNERS },
+				// 止まった読みを待ち続けると、テストの後で見張りを止められず、確認の全体が終わらない
+				{ timeout: 10_000 }
 			);
 			if (stopped) return;
 			const current = new Set();
