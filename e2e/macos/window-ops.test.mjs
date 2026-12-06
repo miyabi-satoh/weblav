@@ -656,30 +656,41 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		// 確認はウィンドウに付くので、しまったウィンドウは戻してから出す (しまったままだと見えずに待ち続ける)。
-		// 後ろにいるときも同じ
-		await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
-		await waitFor(
-			() => onScreenWindowCount(running.pid),
-			(n) => n === 0,
-			{ label: 'ウィンドウをしまう' }
-		);
-		await activateFinder();
-		await waitFor(
-			() => frontState(running.pid),
-			(state) => state.frontPid !== running.pid,
-			{ label: 'WebLAV が後ろに回る' }
-		);
-		await requestTerminate(running.pid);
-		await confirmShown('しまったウィンドウでも終了の確認が出る');
-		assert.ok((await onScreenWindowCount(running.pid)) > 0, '確認を出す前にウィンドウが戻る');
-		await waitFor(
-			() => frontState(running.pid),
-			(state) => state.frontPid === running.pid,
-			{ label: '確認を出すときに前に出る' }
-		);
-		await pressKey(running.pid, 'escape');
-		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
-		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
+		// WebLAV が前にいるときも、後ろにいるときも同じ
+		for (const behind of [false, true]) {
+			const label = behind
+				? '後ろにいて、しまったウィンドウでも終了の確認が出る'
+				: 'しまったウィンドウでも終了の確認が出る';
+			await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
+			await waitFor(
+				() => onScreenWindowCount(running.pid),
+				(n) => n === 0,
+				{ label: 'ウィンドウをしまう' }
+			);
+			if (behind) {
+				await activateFinder();
+				await waitFor(
+					() => frontState(running.pid),
+					(state) => state.frontPid !== running.pid,
+					{ label: 'WebLAV が後ろに回る' }
+				);
+			}
+			await requestTerminate(running.pid);
+			await confirmShown(label);
+			await waitFor(
+				() => onScreenWindowCount(running.pid),
+				(n) => n > 0,
+				{ label: '確認を出す前にウィンドウが戻る' }
+			);
+			await waitFor(
+				() => frontState(running.pid),
+				(state) => state.frontPid === running.pid,
+				{ label: '確認を出すときに前に出る' }
+			);
+			await pressKey(running.pid, 'escape');
+			await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+			assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
+		}
 
 		await pressAppMenuItem(running.pid, 'ヘルプ', 'WebLAV マニュアル');
 		await waitFor(windowCount, (n) => n === windows + 1, {
