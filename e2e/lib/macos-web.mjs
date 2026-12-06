@@ -147,11 +147,11 @@ export function pressAppMenuItem(pid, menu, title) {
 	);
 }
 
-/** 前面のウィンドウに出ているシートの中の画像 (AXImage) の数。シートが無ければ null */
+/** ウィンドウに出ているシートの中の画像 (AXImage) の数。シートが無ければ null */
 export function sheetImageCount(pid) {
 	return jxa(
 		`${WEB}
-	const sheet = find({ role: 'AXSheet' });
+	const sheet = windows().flatMap((w) => [w, ...kids(w)]).find((el) => str(el, 'AXRole') === 'AXSheet');
 	if (!sheet) return null;
 	let count = 0;
 	const stack = [sheet];

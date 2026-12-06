@@ -389,7 +389,7 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                                 .chain(extra_windows.iter())
                                 .chain(retired_windows.iter())
                                 .any(|window| window.downloading());
-                        // ダウンロードのためだけに確かめるときは、前に出ているウィンドウがあればその上に出す。
+                        // ADR: ダウンロードのためだけに確かめるときは、前に出ているウィンドウがあればその上に出す。
                         // 無ければどのウィンドウにも付けない (付けたウィンドウは戻して前に出すので、関係の無いウィンドウを出さないため)
                         let parent = window.or_else(|| {
                             app_window

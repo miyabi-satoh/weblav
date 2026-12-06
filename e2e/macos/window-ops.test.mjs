@@ -639,6 +639,11 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 
 		// 後ろにいるときに Dock から終了しても、前に出て確認が見える
 		await activateFinder();
+		await waitFor(
+			() => frontState(running.pid),
+			(state) => state.frontPid !== running.pid,
+			{ label: 'Finder が前に出る' }
+		);
 		await requestTerminate(running.pid);
 		await confirmShown('Dock からの終了でも確認が出る');
 		await waitFor(

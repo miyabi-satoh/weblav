@@ -266,8 +266,7 @@ impl AppWindow {
                 tracing::error!(%error, "failed to load app window URL");
             }
             activate();
-            existing.window.set_minimized(false);
-            existing.window.set_focus();
+            existing.bring_to_front();
             return;
         }
         match Self::create(
@@ -626,12 +625,9 @@ impl AppWindow {
             }));
             // シートはウィンドウに付くので、しまったウィンドウや後ろのアプリのウィンドウのままだと見えずに待ち続ける。
             // 戻して前に出してから出す
-            // SAFETY: tao のウィンドウはこの呼び出し中 AppWindow が保持する NSWindow を返す。
-            let parent = unsafe { &*window.window.ns_window().cast::<NSWindow>() };
             activate();
-            window.window.set_minimized(false);
-            // FIX: tao の set_focus は、しまったウィンドウが戻りきる前 (isMiniaturized の間) は何もしないので、直に呼ぶ
-            parent.makeKeyAndOrderFront(None);
+            window.bring_to_front();
+            let parent = window.ns_window();
             let completion = block2::RcBlock::new(move |code| {
                 NSApplication::sharedApplication(mtm).stopModalWithCode(code);
             });
@@ -654,6 +650,18 @@ impl AppWindow {
         let result = dialog.show();
         result == rfd::MessageDialogResult::Custom(button.into())
             || result == rfd::MessageDialogResult::Ok
+    }
+
+    fn ns_window(&self) -> &NSWindow {
+        // SAFETY: tao のウィンドウは、AppWindow が持っている間 NSWindow を指す。
+        unsafe { &*self.window.ns_window().cast::<NSWindow>() }
+    }
+
+    /// しまっていれば戻し、キーにして前に出す。
+    fn bring_to_front(&self) {
+        self.window.set_minimized(false);
+        // FIX: tao の set_focus は、しまったウィンドウが戻りきる前 (isMiniaturized の間) は何もしないので、直に呼ぶ
+        self.ns_window().makeKeyAndOrderFront(None);
     }
 
     pub fn zoom(&mut self, direction: i8) {
