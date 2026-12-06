@@ -3088,6 +3088,61 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn inline_content_excludes_svg_but_allows_common_media() {
+        for (kind, allowed) in [
+            ("image/svg+xml", false),
+            ("image/png", true),
+            ("application/pdf", true),
+            ("video/mp4", true),
+        ] {
+            let mime = kind.parse().expect("MIME 型を読めるはず");
+            assert_eq!(is_inline_allowed(&mime), allowed, "{kind}");
+        }
+    }
+
+    #[test]
+    fn restore_target_uses_previous_visibility_or_authenticated() {
+        assert_eq!(restore_target(Some(Visibility::Public)), Visibility::Public);
+        assert_eq!(
+            restore_target(Some(Visibility::Hidden)),
+            Visibility::Authenticated
+        );
+        assert_eq!(restore_target(None), Visibility::Authenticated);
+    }
+
+    #[sqlx::test]
+    async fn edit_and_delete_folder_conflict_during_scan(pool: sqlx::SqlitePool) {
+        use axum::response::IntoResponse;
+        let tmp = crate::test_support::project_temp_dir("contents-tests", "scan-conflict");
+        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id").fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        let state = crate::state::test_state(pool, tmp.path());
+        let _guard = state
+            .archive_scans
+            .acquire(id)
+            .expect("走査を始められなかった");
+        let user = || {
+            let mut user = crate::auth::AuthUser::for_test(1, crate::auth::Role::Admin);
+            user.is_owner = true;
+            user.window_session = true;
+            user
+        };
+        let payload: UpdateContentRequest =
+            serde_json::from_str(r#"{"title":"f"}"#).expect("入力を作れなかった");
+        let result = update_content(user(), State(state.clone()), Path(id), AppJson(payload)).await;
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("変更を拒むはず"),
+        };
+        assert_eq!(error.into_response().status(), StatusCode::CONFLICT);
+        let result = delete_content(user(), State(state), Path(id)).await;
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("削除を拒むはず"),
+        };
+        assert_eq!(error.into_response().status(), StatusCode::CONFLICT);
+    }
+
     fn is_validation<T>(result: &Result<T, AppError>) -> bool {
         matches!(result, Err(AppError::Validation(_)))
     }

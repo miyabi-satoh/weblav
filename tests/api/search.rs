@@ -466,3 +466,22 @@ async fn only_share_readable(pool: &SqlitePool, share_id: i64) {
         .await
         .expect("共有の権限を書けなかった");
 }
+
+#[sqlx::test]
+async fn search_finds_links_in_a_shortcut_links_file(pool: SqlitePool) {
+    let dir = temp_test_dir("search-shortcut-links");
+    let file = dir.join("bookmarks.links.toml");
+    std::fs::write(
+        &file,
+        "[[links]]\nurl = \"https://example.com\"\nnote = \"needle\"\n",
+    )
+    .expect("書けなかった");
+    let id = insert_shortcut(&pool, "My shortcut", &file, "public", None).await;
+    insert_fresh_preview(&pool, "https://example.com/", None).await;
+    let app = test_app(pool).await;
+    let found = search(app, "needle").await;
+    let links = found["links"].as_array().expect("links は配列");
+    assert_eq!(links.len(), 1, "{found}");
+    assert_eq!(links[0]["contentId"], id, "{found}");
+    assert_eq!(links[0]["fileTitle"], "My shortcut", "{found}");
+}

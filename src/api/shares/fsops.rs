@@ -1070,6 +1070,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn fixed_extension_matches_image_bytes_and_preserves_non_image_extensions() {
+        let cases: &[(&str, &[u8], Option<&str>)] = &[
+            ("a.jpg", b"\x89PNG\r\n\x1a\n", Some("a.png")),
+            ("a.tiff", b"II*\0", None),
+            ("a", b"GIF89a", Some("a.gif")),
+            ("a.pdf", b"\x89PNG\r\n\x1a\n", None),
+        ];
+        for (name, bytes, expected) in cases {
+            assert_eq!(fixed_extension(name, bytes).as_deref(), *expected, "{name}");
+        }
+    }
+
     /// 画像の拡張子が中身と食い違うか、拡張子が無いときだけ直す。
     #[test]
     fn only_image_or_missing_extensions_are_fixed() {

@@ -291,6 +291,57 @@ impl Drop for ArchiveScanGuard {
     }
 }
 
+/// テストでハンドラや走査を直に呼ぶための状態。置き場は `dir` の下に作る。
+#[cfg(test)]
+pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppState {
+    use std::sync::Arc;
+    let dirs = crate::config::AppDirs {
+        config_dir: dir.join("config"),
+        data_dir: dir.join("data"),
+    };
+    let config = crate::config::Config::default();
+    AppState {
+        pool,
+        login_rate_limiter: Arc::new(crate::auth::LoginRateLimiter::new(
+            5,
+            30,
+            std::time::Duration::from_secs(60),
+        )),
+        recovery_rate_limiter: Arc::new(crate::auth::LoginRateLimiter::new(
+            5,
+            30,
+            std::time::Duration::from_secs(60),
+        )),
+        thumbnails: Arc::new(crate::api::thumbnails::Thumbnails::new(
+            dirs.thumbnails_dir(),
+        )),
+        link_previews: Arc::new(crate::api::link_preview::LinkPreviews::new(
+            dirs.link_previews_dir(),
+        )),
+        own_dirs: dirs.own_dirs(),
+        folder_reach: Arc::default(),
+        config_path: dirs.config_path(),
+        running_server_settings: crate::api::server_settings::ServerSettings::from_config(&config),
+        log: crate::logging::LogControl::current_or_detached(&config, &dirs),
+        config_write_lock: Arc::default(),
+        contents_write_lock: Arc::default(),
+        archive_scans: Arc::default(),
+        share_dir_locks: Arc::default(),
+        share_jobs: Arc::default(),
+        share_trash: crate::api::TrashPolicy::Folder(dir.join("trash")),
+        archive_index: Arc::default(),
+        users_write_lock: Arc::default(),
+        owner: None,
+        setup_tokens: Arc::default(),
+        backup_work_dir: dirs.backup_work_dir(),
+        restore_staging: Arc::default(),
+        max_upload_bytes: None,
+        lan_port: None,
+        folder_picker: crate::folder_picker::FolderPicker::new(|| Ok(None)),
+        root_picks: Arc::default(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

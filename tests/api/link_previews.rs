@@ -99,3 +99,24 @@ async fn preview_files_are_served_only_by_hash_name_and_only_when_remembered(poo
     .await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
+
+#[sqlx::test]
+async fn stored_png_preview_is_served_with_immutable_cache(pool: SqlitePool) {
+    let dir = next_app_dir();
+    register_content_root(&pool).await;
+    let previews = dir.join("link-previews");
+    std::fs::create_dir_all(&previews).expect("ディレクトリを作れなかった");
+    let name = format!("{}.png", "a".repeat(64));
+    std::fs::write(previews.join(&name), b"png").expect("書けなかった");
+    let app = app_in(pool, &Config::default(), &dir).await;
+    let uri = format!("/api/v1/link-previews/files/{name}");
+    let response = send_raw(app, build_request("GET", &uri, None, None)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    assert!(
+        response.headers()[header::CACHE_CONTROL]
+            .to_str()
+            .expect("ヘッダーを読めなかった")
+            .contains("immutable")
+    );
+}

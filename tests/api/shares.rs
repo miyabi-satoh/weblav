@@ -1399,3 +1399,60 @@ async fn a_job_belongs_to_the_user_who_started_it(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(parse_json(&body)[0]["id"], id);
 }
+
+#[sqlx::test]
+async fn overwriting_a_parent_with_its_child_is_rejected(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-overwrite-parent").await;
+    std::fs::create_dir_all(share.dir.join("x/x")).expect("フォルダーを作れなかった");
+    std::fs::write(share.dir.join("x/x/file"), b"content").expect("書けなかった");
+    let json = transfer_json("move", share.id, &["x/x"], share.id, "", Some("overwrite"));
+    let (status, body) =
+        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+    assert_eq!(
+        parse_json(&body)["error"]["detail"]["kind"],
+        "transferIntoItself"
+    );
+    assert_eq!(
+        std::fs::read(share.dir.join("x/x/file")).expect("読めなかった"),
+        b"content"
+    );
+    assert_eq!(
+        std::fs::read_dir(share.dir.join("x"))
+            .expect("読めなかった")
+            .count(),
+        1
+    );
+}
+
+#[sqlx::test]
+async fn moving_a_file_into_its_current_folder_does_nothing(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-move-same").await;
+    std::fs::write(share.dir.join("file.txt"), b"content").expect("書けなかった");
+    let json = transfer_json(
+        "move",
+        share.id,
+        &["file.txt"],
+        share.id,
+        "",
+        Some("overwrite"),
+    );
+    let (status, body) =
+        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let job = wait_job(share.app.clone(), &share.admin, &body).await;
+    assert_eq!(job["state"], "succeeded", "{job}");
+    assert_eq!(
+        std::fs::read(share.dir.join("file.txt")).expect("読めなかった"),
+        b"content"
+    );
+    assert_eq!(
+        std::fs::read_dir(&share.dir).expect("読めなかった").count(),
+        1
+    );
+}

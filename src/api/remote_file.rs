@@ -453,6 +453,38 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn relay_response_filters_status_and_sets_safe_headers() {
+        for (status, name, disposition) in [
+            (206, "file.pdf", "inline"),
+            (200, "file.html", "attachment"),
+        ] {
+            let upstream = ureq::http::Response::builder()
+                .status(status)
+                .body(ureq::Body::builder().data(Vec::new()))
+                .expect("応答を作れなかった");
+            let permit = RELAY_PERMITS.acquire().await.expect("枠を取れなかった");
+            let response = relay_response(upstream, name, permit).expect("中継できなかった");
+            assert_eq!(response.status().as_u16(), status);
+            assert!(
+                response.headers()[header::CONTENT_DISPOSITION]
+                    .to_str()
+                    .expect("ヘッダーを読めなかった")
+                    .starts_with(disposition)
+            );
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "private");
+        }
+        let upstream = ureq::http::Response::builder()
+            .status(500)
+            .body(ureq::Body::builder().data(Vec::new()))
+            .expect("応答を作れなかった");
+        let permit = RELAY_PERMITS.acquire().await.expect("枠を取れなかった");
+        assert!(matches!(
+            relay_response(upstream, "file.pdf", permit),
+            Err(AppError::NotFound)
+        ));
+    }
+
     #[test]
     fn relayed_file_name_takes_the_last_path_segment_of_files_with_a_known_kind() {
         assert_eq!(
