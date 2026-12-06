@@ -6,8 +6,10 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
+	activateFinder,
 	cleanUp,
 	createAdmin,
+	frontState,
 	jxa,
 	launch,
 	onScreenWindowCount,
@@ -635,8 +637,15 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
+		// 後ろにいるときに Dock から終了しても、前に出て確認が見える
+		await activateFinder();
 		await requestTerminate(running.pid);
 		await confirmShown('Dock からの終了でも確認が出る');
+		await waitFor(
+			() => frontState(running.pid),
+			(state) => state.frontPid === running.pid,
+			{ label: '確認を出すときに前に出る' }
+		);
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
