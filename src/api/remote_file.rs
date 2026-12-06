@@ -453,6 +453,32 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     use super::*;
 
+    #[sqlx::test]
+    async fn relay_forwards_range_and_streams_the_partial_response(pool: sqlx::SqlitePool) {
+        let server = link_title::test_server::TestServer::start(vec![b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3\r\nContent-Range: bytes 1-3/5\r\nConnection: close\r\n\r\nbcd".to_vec()]);
+        let dir = crate::test_support::project_temp_dir("remote_file", "relay_range");
+        let state = crate::state::test_state(pool, &dir);
+        let mut headers = HeaderMap::new();
+        headers.insert(header::RANGE, HeaderValue::from_static("bytes=1-3"));
+        let response = relay(&state, server.url("/file.pdf"), &headers)
+            .await
+            .expect("中継できるはず");
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[header::CONTENT_RANGE], "bytes 1-3/5");
+        let body = axum::body::to_bytes(response.into_body(), 100)
+            .await
+            .expect("本文を読めるはず");
+        assert_eq!(&body[..], b"bcd");
+        let requests = server.requests();
+        assert!(
+            requests
+                .first()
+                .expect("要求があるはず")
+                .to_ascii_lowercase()
+                .contains("range: bytes=1-3\r\n")
+        );
+    }
+
     #[tokio::test]
     async fn relay_response_takes_the_type_from_the_name_and_hides_upstream_errors() {
         // 上の Content-Type は信じず、名前から決める。HTML と名乗る PDF も PDF として返す

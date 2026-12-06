@@ -550,7 +550,12 @@ impl Resolver for PublicOnlyResolver {
         // IPv4 を先に試す。ureq は先頭のアドレスに接続の持ち時間の大半を割くので、IPv6 に届かない
         // 回線で IPv6 が先に来ると、時間切れまで待ってから IPv4 を試す余裕が残らない。
         let mut kept = self.empty();
-        let public = resolved.iter().filter(|addr| is_public(addr.ip()));
+        // ADR: テストのビルドだけ、生きている TestServer のポートのループバックへつなぐ。取得の道筋を
+        // 手元で確かめるためで、ほかのループバックや LAN は今までどおり断る (断ることのテストも残る)。
+        // 通常のビルドでは `allows` が常に偽なので、公開アドレスに限る決まりは変わらない。
+        let public = resolved
+            .iter()
+            .filter(|addr| is_public(addr.ip()) || test_server::allows(addr));
         for addr in public.clone().filter(|addr| addr.is_ipv4()) {
             kept.push(*addr);
         }
@@ -561,6 +566,120 @@ impl Resolver for PublicOnlyResolver {
             return Err(ureq::Error::HostNotFound);
         }
         Ok(kept)
+    }
+}
+
+#[cfg(not(test))]
+mod test_server {
+    #[inline]
+    pub(super) fn allows(_: &std::net::SocketAddr) -> bool {
+        false
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_server {
+    use std::collections::HashSet;
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, LazyLock, Mutex};
+    use std::thread::{self, JoinHandle};
+
+    static PORTS: LazyLock<Mutex<HashSet<u16>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+    pub(super) fn allows(addr: &SocketAddr) -> bool {
+        addr.ip().is_loopback()
+            && PORTS
+                .lock()
+                .expect("ポートを読めるはず")
+                .contains(&addr.port())
+    }
+
+    pub(crate) struct TestServer {
+        addr: SocketAddr,
+        requests: Arc<Mutex<Vec<String>>>,
+        stopping: Arc<AtomicBool>,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    impl TestServer {
+        pub(crate) fn start(responses: Vec<Vec<u8>>) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("待ち受けられるはず");
+            let addr = listener.local_addr().expect("アドレスを読めるはず");
+            PORTS
+                .lock()
+                .expect("ポートを登録できるはず")
+                .insert(addr.port());
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let stopping = Arc::new(AtomicBool::new(false));
+            let thread_requests = Arc::clone(&requests);
+            let thread_stopping = Arc::clone(&stopping);
+            let thread = thread::spawn(move || {
+                let mut responses = responses.into_iter();
+                for stream in listener.incoming() {
+                    let mut stream = stream.expect("接続を受けられるはず");
+                    if thread_stopping.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let mut head = Vec::new();
+                    let mut byte = [0; 1];
+                    // 要求を送らずに閉じる接続 (ほかのテストが空きのポートを確かめるときなど) は飛ばす
+                    let mut complete = true;
+                    while !head.ends_with(b"\r\n\r\n") {
+                        if stream.read_exact(&mut byte).is_err() {
+                            complete = false;
+                            break;
+                        }
+                        head.push(byte[0]);
+                    }
+                    if !complete {
+                        continue;
+                    }
+                    thread_requests
+                        .lock()
+                        .expect("要求を記録できるはず")
+                        .push(String::from_utf8(head).expect("要求は UTF-8 のはず"));
+                    let response = responses.next().expect("応答が足りるはず");
+                    stream.write_all(&response).expect("応答を送れるはず");
+                }
+            });
+            Self {
+                addr,
+                requests,
+                stopping,
+                thread: Some(thread),
+            }
+        }
+
+        pub(crate) fn url(&self, path: &str) -> String {
+            format!("http://{}{path}", self.addr)
+        }
+
+        pub(crate) fn requests(&self) -> Vec<String> {
+            self.requests.lock().expect("要求を読めるはず").clone()
+        }
+    }
+
+    impl Drop for TestServer {
+        fn drop(&mut self) {
+            PORTS
+                .lock()
+                .expect("ポートを解除できるはず")
+                .remove(&self.addr.port());
+            self.stopping.store(true, Ordering::SeqCst);
+            // テストが落ちて巻き戻している途中にもう一度 panic すると、プロセスごと止まって
+            // どのテストが落ちたか分からなくなる。そのときはサーバーの後始末の失敗を問わない
+            let connected = TcpStream::connect(self.addr);
+            let joined = self.thread.take().map(JoinHandle::join);
+            if !thread::panicking() {
+                // サーバーの側で落ちていれば、そちらの理由を先に出す
+                if let Some(joined) = joined {
+                    joined.expect("サーバーは正常終了するはず");
+                }
+                connected.expect("待ち受けを終了できるはず");
+            }
+        }
     }
 }
 
@@ -899,6 +1018,153 @@ pub(super) fn host_of(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn response(status: &str, headers: &str, body: &str) -> Vec<u8> {
+        format!(
+            "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn test_server_allows_only_loopback_on_a_registered_port_while_live() {
+        let server = test_server::TestServer::start(Vec::new());
+        let url = url::Url::parse(&server.url("/")).expect("URL を読めるはず");
+        let port = url.port().expect("ポートがあるはず");
+        let loopback = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let private = std::net::SocketAddr::from(([192, 168, 1, 1], port));
+        assert!(test_server::allows(&loopback));
+        assert!(!test_server::allows(&private));
+        drop(server);
+        assert!(!test_server::allows(&loopback));
+    }
+
+    /// 登録していないループバックの相手は、待ち受けていても断り、つなぎにも行かない。
+    #[test]
+    fn a_live_loopback_server_that_is_not_a_test_server_is_refused() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("待ち受けられるはず");
+        listener
+            .set_nonblocking(true)
+            .expect("待たずに受けられるはず");
+        let url = format!(
+            "http://{}/",
+            listener.local_addr().expect("アドレスを読めるはず")
+        );
+        assert!(matches!(
+            fetch_card_blocking(&url, None, None),
+            CardFetch::Failed
+        ));
+        assert_eq!(fetch_link_metadata_blocking(&url), LinkMetadata::default());
+        assert_eq!(fetch_image_blocking(&url, 10), None);
+        assert!(listener.accept().is_err(), "接続が来ていないはず");
+    }
+
+    #[test]
+    fn fetch_card_sends_conditional_headers_and_handles_statuses() {
+        for status in [
+            "304 Not Modified",
+            "404 Not Found",
+            "410 Gone",
+            "500 Internal Server Error",
+        ] {
+            let server = test_server::TestServer::start(vec![response(status, "", "")]);
+            let result = fetch_card_blocking(
+                &server.url("/"),
+                Some("\"old\""),
+                Some("Wed, 21 Oct 2015 07:28:00 GMT"),
+            );
+            match status {
+                "304 Not Modified" => assert!(matches!(result, CardFetch::NotModified(_))),
+                "404 Not Found" | "410 Gone" => assert!(matches!(result, CardFetch::Gone(_))),
+                _ => assert!(matches!(result, CardFetch::Failed)),
+            }
+            let requests = server.requests();
+            let head = requests
+                .first()
+                .expect("要求があるはず")
+                .to_ascii_lowercase();
+            assert!(head.contains("if-none-match: \"old\"\r\n"));
+            assert!(head.contains("if-modified-since: wed, 21 oct 2015 07:28:00 gmt\r\n"));
+        }
+    }
+
+    #[test]
+    fn fetch_card_resolves_relative_urls_against_the_redirect_destination_and_uses_last_modified() {
+        let html = "<title>Example</title><meta property=\"og:image\" content=\"image.png\"><link rel=\"icon\" href=\"icon.png\">";
+        let server = test_server::TestServer::start(vec![
+            response("302 Found", "Location: /final/page\r\n", ""),
+            response(
+                "200 OK",
+                "Content-Type: text/html\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n",
+                html,
+            ),
+        ]);
+        let CardFetch::Fetched { card, .. } =
+            fetch_card_blocking(&server.url("/start"), None, None)
+        else {
+            panic!("カードを取得できるはず")
+        };
+        assert_eq!(card.title.as_deref(), Some("Example"));
+        assert_eq!(
+            card.image_url.as_deref(),
+            Some(server.url("/final/image.png").as_str())
+        );
+        assert_eq!(
+            card.icon_url.as_deref(),
+            Some(server.url("/final/icon.png").as_str())
+        );
+        assert_eq!(card.updated_at.as_deref(), Some("2015-10-21T07:28:00Z"));
+    }
+
+    #[test]
+    fn fetch_card_uses_the_response_filename_and_default_icon_for_a_pdf() {
+        let server = test_server::TestServer::start(vec![response(
+            "200 OK",
+            "Content-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"report.pdf\"\r\n",
+            "pdf",
+        )]);
+        let CardFetch::Fetched { card, .. } =
+            fetch_card_blocking(&server.url("/download"), None, None)
+        else {
+            panic!("カードを取得できるはず")
+        };
+        assert_eq!(card.file_name.as_deref(), Some("report.pdf"));
+        assert_eq!(
+            card.icon_url.as_deref(),
+            Some(server.url("/favicon.ico").as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_link_metadata_reads_the_title_and_description() {
+        let server = test_server::TestServer::start(vec![response(
+            "200 OK",
+            "Content-Type: text/html\r\n",
+            "<title>Example</title><meta name=\"description\" content=\"Details\">",
+        )]);
+        let metadata = fetch_link_metadata(&server.url("/"))
+            .await
+            .expect("取得できるはず");
+        assert_eq!(metadata.title.as_deref(), Some("Example"));
+        assert_eq!(metadata.description.as_deref(), Some("Details"));
+    }
+
+    #[test]
+    fn fetch_image_refuses_text_and_oversized_bodies_and_returns_image_bytes() {
+        for (content_type, limit, expected) in [
+            ("text/plain", 10, None),
+            ("image/png", 2, None),
+            ("image/png", 3, Some(b"abc".to_vec())),
+        ] {
+            let server = test_server::TestServer::start(vec![response(
+                "200 OK",
+                &format!("Content-Type: {content_type}\r\n"),
+                "abc",
+            )]);
+            assert_eq!(fetch_image_blocking(&server.url("/image"), limit), expected);
+        }
+    }
 
     #[test]
     fn one_line_drops_control_characters_without_leaving_double_spaces() {
