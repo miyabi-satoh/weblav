@@ -513,7 +513,8 @@ export async function reopenApp() {
 		{ app: APP }
 	);
 	if (error) throw new Error(`WebLAV を開き直せない: ${error}`);
-	return pid;
+	// 開いたアプリがすぐ落ちると、processIdentifier は -1 を返す
+	return pid > 0 ? pid : null;
 }
 
 /**
@@ -531,6 +532,10 @@ export function requestTerminate(pid) {
 /** 確かめ用の WebLAV を止め、終わるまで待つ */
 export async function quit(running) {
 	if (!running) return;
+	// 0 以下の番号に送ると、プロセスグループや自分のユーザーの全プロセスに届く (kill(2))。起動に失敗した
+	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
+	if (!Number.isInteger(running.pid) || running.pid <= 0)
+		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
 	try {
 		process.kill(running.pid, 'SIGTERM');
 	} catch {
