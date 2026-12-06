@@ -264,10 +264,12 @@ test.describe('macOS: 開く・終わる経路', () => {
 			return;
 		}
 		assert.equal(await onScreenWindowCount(running.pid), 0);
+		const before = await weblavPids();
 		const opened = await reopenApp();
 		if (opened !== running.pid) {
-			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める
-			if (opened) await quit({ pid: opened });
+			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める。
+			// 前から動いていたもの (後から起動した常用の WebLAV) は止めない
+			if (opened && !before.includes(opened)) await quit({ pid: opened });
 			assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
 		}
 		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
