@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	jxa,
 	launch,
+	onScreenWindowCount,
 	preferredLanguage,
 	pressMenuItem,
 	quit,
@@ -211,7 +212,7 @@ test.describe('macOS: アプリウィンドウ', () => {
 		const { pid } = running;
 		// 開くならこの間に出る (上の試験では、起動を待つ間に出ている)
 		await sleep(3000);
-		assert.deepEqual(await windowTitles(pid), []);
+		assert.equal(await onScreenWindowCount(pid), 0);
 		await pressMenuItem(pid, tray.appOpen);
 		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
 	});
@@ -222,7 +223,8 @@ test.describe('macOS: アプリウィンドウ', () => {
 // 前面に出さずに起動し、終わるときもプロセスを止めるので、ここで利用者と同じ経路を通す
 test.describe('macOS: 開く・終わる経路', () => {
 	let running;
-	const serverStopped = async () => (await readLog()).split('server stopped').length - 1;
+	// 異常停止のログ (the server stopped unexpectedly) と区別するため、行の終わりまでで数える
+	const serverStopped = async () => (await readLog()).match(/: server stopped$/gm)?.length ?? 0;
 	// 終了の要求に応じて、サーバーを止めきってから終わる
 	const terminates = async () => {
 		const stoppedBefore = await serverStopped();
@@ -251,7 +253,7 @@ test.describe('macOS: 開く・終わる経路', () => {
 
 	test('メニューバーにだけいるときに、終了の要求 (ログアウト・更新) に応じて終わる', async () => {
 		running = await launch({ fresh: false });
-		assert.deepEqual(await windowTitles(running.pid), []);
+		assert.equal(await onScreenWindowCount(running.pid), 0);
 		await terminates();
 	});
 
@@ -261,14 +263,13 @@ test.describe('macOS: 開く・終わる経路', () => {
 			t.skip('ほかの WebLAV が動いていると、開き直しがどちらに届くか決まらない');
 			return;
 		}
-		assert.deepEqual(await windowTitles(running.pid), []);
-		try {
-			await reopenApp();
-			await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
-			assert.deepEqual(await weblavPids(), [running.pid], '新しいプロセスは増えない');
-		} finally {
+		assert.equal(await onScreenWindowCount(running.pid), 0);
+		const opened = await reopenApp();
+		if (opened !== running.pid) {
 			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める
-			for (const pid of (await weblavPids()).filter((pid) => pid !== running.pid)) await quit({ pid });
+			if (opened) await quit({ pid: opened });
+			assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
 		}
+		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
 	});
 });

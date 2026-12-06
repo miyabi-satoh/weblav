@@ -106,6 +106,21 @@ export function pressIcon(pid) {
 	);
 }
 
+/**
+ * 画面に出ている WebLAV (args.pid) のウィンドウの数。アクセシビリティでなく WindowServer の一覧で数えるので、
+ * アクセシビリティを読めないときに「ウィンドウが無い」と取り違えない
+ */
+export function onScreenWindowCount(pid) {
+	return jxa(
+		`ObjC.import('CoreGraphics');
+	ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
+	const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+	if (!Array.isArray(list)) throw new Error('ウィンドウの一覧を読めない');
+	return list.filter((w) => w.kCGWindowOwnerPID === args.pid && w.kCGWindowLayer === 0).length;`,
+		{ pid }
+	);
+}
+
 /** メニューバーのアイコンの数 */
 export function menuBarIconCount(pid) {
 	return jxa(`${AX} return axKids(axGet(app, 'AXExtrasMenuBar')).length;`, { pid });
@@ -463,25 +478,29 @@ export async function relaunch(running) {
 
 /**
  * 動いている WebLAV を、Finder・Spotlight・Launchpad から開き直すのと同じく開く (動いているアプリに `rapp` が届く)。
- * 同じ束の WebLAV がほかに動いていると、どちらに届くか決まらないので、確かめ用のものだけが動いているときに使う
+ * 同じ束の WebLAV がほかに動いていると、どちらに届くか決まらないので、確かめ用のものだけが動いているときに使う。
+ * 返すのは、開いたプロセスの番号
  */
 export async function reopenApp() {
-	const error = await jxa(
+	const { error, pid } = await jxa(
 		`ObjC.import('AppKit');
 		const config = $.NSWorkspaceOpenConfiguration.configuration;
 		config.activates = true;
 		let done = false;
 		let failure = null;
+		let pid = null;
 		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
 			$.NSURL.fileURLWithPath(args.app), config, (app, error) => {
 				if (error && !error.isNil()) failure = error.localizedDescription.js;
+				else pid = app.processIdentifier;
 				done = true;
 			});
 		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
-		return done ? failure : 'timed out';`,
+		return { error: done ? failure : 'timed out', pid };`,
 		{ app: APP }
 	);
 	if (error) throw new Error(`WebLAV を開き直せない: ${error}`);
+	return pid;
 }
 
 /**
