@@ -10,8 +10,11 @@ import {
 	createAdmin,
 	jxa,
 	launch,
+	onScreenWindowCount,
 	preferredLanguage,
 	pressMenuItem,
+	pressSubmenuItem,
+	readMenu,
 	pickAndAddRoot,
 	quit,
 	readLog,
@@ -21,16 +24,18 @@ import {
 	waitFor,
 	workDir
 } from '../lib/macos.mjs';
-import { labelsFor } from '../lib/tray-labels.mjs';
+import { LANGUAGE_NAMES, TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 import {
 	appWindows,
 	choosePath,
 	panelShown,
 	click,
 	closeFinderWindow,
+	countElements,
 	describeMenus,
 	drag,
 	elementCenter,
+	elementFrame,
 	moveFrontWindow,
 	pointInfo,
 	revealInFinder,
@@ -126,6 +131,86 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		]);
 	});
 
+	test('しまったウィンドウをトレイから開くと入力が残る', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
+		await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
+		try {
+			await typeInto(running.pid, { role: 'AXTextField', name: 'サイト名' }, 'e2e-minimized');
+			await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
+			await waitFor(
+				() => onScreenWindowCount(running.pid),
+				(n) => n === 0,
+				{ label: 'ウィンドウをしまう' }
+			);
+			await pressMenuItem(running.pid, tray.appOpen);
+			await waitFor(
+				() => onScreenWindowCount(running.pid),
+				(n) => n > 0,
+				{ label: 'ウィンドウが戻る' }
+			);
+			await waitElement(
+				running.pid,
+				{ role: 'AXTextField', name: 'e2e-minimized', contains: true },
+				{ label: '入力が残る' }
+			);
+		} finally {
+			// 編集を破棄し、次の試験が使う共有のページに戻す
+			if ((await onScreenWindowCount(running.pid)) === 0)
+				await pressMenuItem(running.pid, tray.appOpen);
+			// 途中で落ちて編集が残っていないときは確かめの窓が出ないので、出なくても先へ進む。
+			// ここで落ちると元の失敗が隠れ、後の試験もみな違うページから始まるため
+			await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
+			const asked = await waitFor(() => panelShown(running.pid), Boolean, {
+				label: '再読み込みの確認が出る',
+				timeout: 3_000
+			}).catch(() => false);
+			if (asked) {
+				await pressKey(running.pid, 'return');
+				await waitFor(
+					() => panelShown(running.pid),
+					(shown) => !shown,
+					{ label: '編集を破棄する' }
+				);
+			}
+			await openShare();
+		}
+	});
+
+	test('表示メニューでページを拡大し、実際のサイズに戻す', async () => {
+		const heading = { role: 'AXHeading', name: shareName };
+		const original = await elementFrame(running.pid, heading);
+		try {
+			await pressAppMenuItem(running.pid, '表示', '拡大');
+			await waitFor(
+				() => elementFrame(running.pid, heading),
+				(size) => size.height > original.height,
+				{ label: '見出しが大きくなる' }
+			);
+			await pressAppMenuItem(running.pid, '表示', '縮小');
+			await waitFor(
+				() => elementFrame(running.pid, heading),
+				(size) => size.height === original.height,
+				{ label: '縮小で元の大きさに戻る' }
+			);
+			await pressAppMenuItem(running.pid, '表示', '拡大');
+			await waitFor(
+				() => elementFrame(running.pid, heading),
+				(size) => size.height > original.height,
+				{ label: '再び拡大する' }
+			);
+			await pressAppMenuItem(running.pid, '表示', '実際のサイズ');
+			await waitFor(
+				() => elementFrame(running.pid, heading),
+				(size) => size.height === original.height,
+				{ label: '実際のサイズに戻る' }
+			);
+		} finally {
+			await pressAppMenuItem(running.pid, '表示', '実際のサイズ');
+		}
+	});
+
 	test('ビューアーの「新しいタブで開く」は、アプリの2つ目のウィンドウで開き、閉じられる', async () => {
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: '新しいタブで開きます' });
@@ -170,6 +255,21 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 	});
 
 	test('行の操作の「ダウンロード」は、保存の窓で選んだ所に保存する', async () => {
+		const before = (await fs.readdir(saveDir)).sort();
+		const windows = await windowCount();
+		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
+		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+		await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(
+			() => panelShown(running.pid),
+			(shown) => !shown,
+			{ label: '保存を取り消す' }
+		);
+		// 取り消した後に遅れて書き出すことも見るため、少し待ってから読む
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		assert.deepEqual((await fs.readdir(saveDir)).sort(), before);
+		assert.equal(await windowCount(), windows);
 		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
 		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 		await choosePath(running.pid, saveDir);
@@ -377,8 +477,14 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 
 	test('編集メニューの「検索...」で検索バーが出て、Esc で閉じる', async () => {
 		const field = { role: 'AXTextField', subrole: 'AXSearchField' };
+		// 選択が無いときも検索に使用する操作で止まらない
+		await pressAppMenuItem(running.pid, '編集', '選択部分を検索に使用');
 		await pressAppMenuItem(running.pid, '編集', '検索...');
 		await waitElement(running.pid, field, { label: '検索バーが出る' });
+		await pressAppMenuItem(running.pid, '編集', '検索...');
+		// メニューの操作はアプリのイベントの順番を待って効くので、2つ目が出るならその間を置いてから数える
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		assert.equal(await countElements(running.pid, field), 1, '検索欄は1つだけ');
 		await typeInto(running.pid, field, 'note', { replace: true });
 		await waitElement(
 			running.pid,
@@ -466,6 +572,39 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 			{ label: '入力が入る' }
 		);
 		const windows = await windowCount();
+		// 言語を戻さないと後の試験で日本語のメニューを押せない
+		const tray = labelsFor(await preferredLanguage());
+		try {
+			await pressSubmenuItem(running.pid, tray.language, LANGUAGE_NAMES.en);
+			await waitFor(
+				() => readMenu(running.pid),
+				(items) => items.some((item) => item.title === TRAY_LABELS.en.quit),
+				{ label: '英語のメニューが出る' }
+			);
+			for (const [menu, item, title] of [
+				['View', 'Reload Page', 'Reload this page?'],
+				['Window', 'Close Window', 'Close this window?']
+			]) {
+				await pressAppMenuItem(running.pid, menu, item);
+				await waitFor(sheetShown, Boolean, { label: title });
+				await waitElement(running.pid, { role: 'AXStaticText', name: title });
+				await pressKey(running.pid, 'escape');
+				await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+			}
+		} finally {
+			if (await sheetShown()) await pressKey(running.pid, 'escape');
+			// 英語に切り替わらずに落ちたときは、戻すものが無い。英語の項目を探して落ちると、元の失敗が隠れる
+			const english = (await readMenu(running.pid)).some(
+				(item) => item.title === TRAY_LABELS.en.language
+			);
+			if (english)
+				await pressSubmenuItem(running.pid, TRAY_LABELS.en.language, TRAY_LABELS.en.systemLanguage);
+			await waitFor(
+				() => readMenu(running.pid),
+				(items) => items.some((item) => item.title === tray.quit),
+				{ label: 'システムの言語に戻る' }
+			);
+		}
 
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 		await waitFor(sheetShown, Boolean, { label: '再読み込みの確認が出る' });
