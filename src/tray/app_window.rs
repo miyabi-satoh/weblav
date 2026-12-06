@@ -9,8 +9,9 @@ use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSEvent, NSMenu,
-    NSTextFinder, NSTextFinderAction, NSTextFinderBarContainer, NSView,
+    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSApplicationActivationPolicy,
+    NSAutoresizingMaskOptions, NSEvent, NSMenu, NSTextFinder, NSTextFinderAction,
+    NSTextFinderBarContainer, NSView, NSWindow,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use std::rc::Rc;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
 use tao::event_loop::EventLoopWindowTarget;
+use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder, WindowId};
 use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
 use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
@@ -609,7 +611,33 @@ impl AppWindow {
             (false, false) => "Unsaved changes and uploads in progress will be lost.",
             (true, false) => "Unsaved changes, uploads and downloads in progress will be lost.",
         };
-        let mut dialog = rfd::MessageDialog::new()
+        if let Some(window) = window {
+            let mtm =
+                MainThreadMarker::new().expect("leave confirmation must run on the main thread");
+            let alert = NSAlert::new(mtm);
+            alert.setAlertStyle(NSAlertStyle::Warning);
+            alert.setMessageText(&NSString::from_str(title));
+            alert.setInformativeText(&NSString::from_str(description));
+            alert.addButtonWithTitle(&NSString::from_str(button));
+            alert.addButtonWithTitle(&NSString::from_str(if ja {
+                "キャンセル"
+            } else {
+                "Cancel"
+            }));
+            // SAFETY: tao のウィンドウはこの呼び出し中 AppWindow が保持する NSWindow を返す。
+            let parent = unsafe { &*window.window.ns_window().cast::<NSWindow>() };
+            let completion = block2::RcBlock::new(move |code| {
+                NSApplication::sharedApplication(mtm).stopModalWithCode(code);
+            });
+            // FIX: rfd 0.18 は同じ NSAlert をシートと runModal の両方で出すため、アイコンの無い
+            // シートからアイコン付きのアプリモーダルへ表示後に組み直される。シートだけで出す。
+            alert.beginSheetModalForWindow_completionHandler(parent, Some(&completion));
+            // ADR: 呼び出し元は同期的な答えを期待するため、従来どおり確認中はイベントループを止める。
+            return NSApplication::sharedApplication(mtm).runModalForWindow(&alert.window())
+                == NSAlertFirstButtonReturn;
+        }
+        // 親が無ければ、rfd はシステムの通知の窓 (CFUserNotification) で出す。アプリが後ろにいても前面に出る
+        let dialog = rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title(title)
             .set_description(description)
@@ -617,10 +645,6 @@ impl AppWindow {
                 button.into(),
                 if ja { "キャンセル" } else { "Cancel" }.into(),
             ));
-        // 親が無ければ、rfd はシステムの通知の窓 (CFUserNotification) で出す。アプリが後ろにいても前面に出る
-        if let Some(window) = window {
-            dialog = dialog.set_parent(window.window.as_ref());
-        }
         let result = dialog.show();
         result == rfd::MessageDialogResult::Custom(button.into())
             || result == rfd::MessageDialogResult::Ok

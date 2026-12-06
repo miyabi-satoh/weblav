@@ -561,6 +561,17 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 	test('保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる', async () => {
 		const sheetShown = () => panelShown(running.pid);
 		const sheetGone = () => sheetShown().then((shown) => !shown);
+		// 確認は出た後に組み直されない。同じ NSAlert をシートと runModal の両方で出すと、出た後にアイコン付きの配置に変わる
+		const confirmShown = async (label) => {
+			await waitFor(sheetShown, Boolean, { label });
+			const first = await elementFrame(running.pid, { role: 'AXSheet' });
+			await sleep(700);
+			assert.deepEqual(
+				await elementFrame(running.pid, { role: 'AXSheet' }),
+				first,
+				label + ': 出た後に大きさが変わらない'
+			);
+		};
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
 		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
@@ -586,7 +597,7 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 				['Window', 'Close Window', 'Close this window?']
 			]) {
 				await pressAppMenuItem(running.pid, menu, item);
-				await waitFor(sheetShown, Boolean, { label: title });
+				await confirmShown(title);
 				await waitElement(running.pid, { role: 'AXStaticText', name: title });
 				await pressKey(running.pid, 'escape');
 				await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
@@ -607,24 +618,24 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		}
 
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
-		await waitFor(sheetShown, Boolean, { label: '再読み込みの確認が出る' });
+		await confirmShown('再読み込みの確認が出る');
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 
 		await closeFront();
-		await waitFor(sheetShown, Boolean, { label: '閉じる確認が出る' });
+		await confirmShown('閉じる確認が出る');
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.equal(await windowCount(), windows, '取り消すとウィンドウは残る');
 
 		await pressAppMenuItem(running.pid, 'WebLAV', 'WebLAV を終了');
-		await waitFor(sheetShown, Boolean, { label: '終了の確認が出る' });
+		await confirmShown('終了の確認が出る');
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		await requestTerminate(running.pid);
-		await waitFor(sheetShown, Boolean, { label: 'Dock からの終了でも確認が出る' });
+		await confirmShown('Dock からの終了でも確認が出る');
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
@@ -641,7 +652,7 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 			{ label: '入力が残る' }
 		);
 		await closeFront();
-		await waitFor(sheetShown, Boolean, { label: '閉じる確認がまた出る' });
+		await confirmShown('閉じる確認がまた出る');
 		await pressKey(running.pid, 'return');
 		await waitFor(windowCount, (n) => n === windows - 1, {
 			label: '閉じるを選ぶとウィンドウが閉じる'

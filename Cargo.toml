@@ -149,8 +149,11 @@ libc = "0.2.189"
 objc2 = "0.6.4"
 # フォルダー選択の窓を前面に出す (→ src/folder_picker.rs)。
 # VoiceOver などから押したメニューバーのアイコンでメニューを開く (→ src/tray/press.rs)。
+# 離れる確認をシートで出す (→ src/tray/app_window.rs の confirm_leave)。
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",
+    "block2",
+    "NSAlert",
     "NSApplication",
     "NSButton",
     "NSControl",
