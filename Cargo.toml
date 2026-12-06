@@ -149,8 +149,11 @@ libc = "0.2.189"
 objc2 = "0.6.4"
 # フォルダー選択の窓を前面に出す (→ src/folder_picker.rs)。
 # VoiceOver などから押したメニューバーのアイコンでメニューを開く (→ src/tray/press.rs)。
+# 離れる確認をシートで出す (→ src/tray/app_window.rs の confirm_leave)。
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",
+    "block2",
+    "NSAlert",
     "NSApplication",
     "NSButton",
     "NSControl",
@@ -208,6 +211,7 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
     "SMAppService",
 ] }
 # OS が作る縮小画像 (→ src/os_thumbnail)。Quick Look に PNG で書かせる。
+# block2 は、離れる確認のシートの完了ハンドラにも使う (→ src/tray/app_window.rs の confirm_leave)。
 block2 = "0.6.2"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-quick-look-thumbnailing = { version = "0.3.2", default-features = false, features = [

@@ -147,6 +147,25 @@ export function pressAppMenuItem(pid, menu, title) {
 	);
 }
 
+/** ウィンドウに出ているシートの中の画像 (AXImage) の数。シートが無ければ null */
+export function sheetImageCount(pid) {
+	return jxa(
+		`${WEB}
+	// 前面のウィンドウのシートを先に見る (ほかのウィンドウに別のシートが残っていても取り違えない)
+	const sheet = [front(), ...windows()].filter(Boolean).flatMap((w) => [w, ...kids(w)]).find((el) => str(el, 'AXRole') === 'AXSheet');
+	if (!sheet) return null;
+	let count = 0;
+	const stack = [sheet];
+	while (stack.length > 0) {
+		const el = stack.shift();
+		if (str(el, 'AXRole') === 'AXImage') count++;
+		stack.push(...kids(el));
+	}
+	return count;`,
+		{ pid }
+	);
+}
+
 /** 保存・ファイル選択の窓 (シートか、独立した窓) が出ているか */
 export async function panelShown(pid) {
 	const windows = await appWindows(pid);

@@ -9,8 +9,9 @@ use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSEvent, NSMenu,
-    NSTextFinder, NSTextFinderAction, NSTextFinderBarContainer, NSView,
+    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSApplicationActivationPolicy,
+    NSAutoresizingMaskOptions, NSEvent, NSMenu, NSTextFinder, NSTextFinderAction,
+    NSTextFinderBarContainer, NSView, NSWindow,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use std::rc::Rc;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::WindowEvent;
 use tao::event_loop::EventLoopWindowTarget;
+use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder, WindowId};
 use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
 use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
@@ -264,8 +266,7 @@ impl AppWindow {
                 tracing::error!(%error, "failed to load app window URL");
             }
             activate();
-            existing.window.set_minimized(false);
-            existing.window.set_focus();
+            existing.bring_to_front();
             return;
         }
         match Self::create(
@@ -586,7 +587,7 @@ impl AppWindow {
         self.webview.evaluate_script_with_callback("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()", callback)
     }
 
-    /// 離れてよいかを確かめる窓を出す。`window` があればその上に出す。
+    /// 離れてよいかを確かめる窓を出す。`window` があれば、そのウィンドウを戻して前に出し、シートで出す。
     /// `downloading` なら、途中のダウンロードも失われると添える (終了のとき)。
     pub fn confirm_leave(
         window: Option<&Self>,
@@ -609,7 +610,36 @@ impl AppWindow {
             (false, false) => "Unsaved changes and uploads in progress will be lost.",
             (true, false) => "Unsaved changes, uploads and downloads in progress will be lost.",
         };
-        let mut dialog = rfd::MessageDialog::new()
+        if let Some(window) = window {
+            let mtm =
+                MainThreadMarker::new().expect("leave confirmation must run on the main thread");
+            let alert = NSAlert::new(mtm);
+            alert.setAlertStyle(NSAlertStyle::Warning);
+            alert.setMessageText(&NSString::from_str(title));
+            alert.setInformativeText(&NSString::from_str(description));
+            alert.addButtonWithTitle(&NSString::from_str(button));
+            alert.addButtonWithTitle(&NSString::from_str(if ja {
+                "キャンセル"
+            } else {
+                "Cancel"
+            }));
+            // シートはウィンドウに付くので、しまったウィンドウや後ろのアプリのウィンドウのままだと見えずに待ち続ける。
+            // 戻して前に出してから出す
+            activate();
+            window.bring_to_front();
+            let parent = window.ns_window();
+            let completion = block2::RcBlock::new(move |code| {
+                NSApplication::sharedApplication(mtm).stopModalWithCode(code);
+            });
+            // FIX: rfd 0.18 は同じ NSAlert をシートと runModal の両方で出すため、アイコンの無い
+            // シートからアイコン付きのアプリモーダルへ表示後に組み直される。シートだけで出す。
+            alert.beginSheetModalForWindow_completionHandler(parent, Some(&completion));
+            // ADR: 呼び出し元は同期的な答えを期待するため、従来どおり確認中はイベントループを止める。
+            return NSApplication::sharedApplication(mtm).runModalForWindow(&alert.window())
+                == NSAlertFirstButtonReturn;
+        }
+        // 親が無ければ、rfd はシステムの通知の窓 (CFUserNotification) で出す。アプリが後ろにいても前面に出る
+        let dialog = rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title(title)
             .set_description(description)
@@ -617,13 +647,21 @@ impl AppWindow {
                 button.into(),
                 if ja { "キャンセル" } else { "Cancel" }.into(),
             ));
-        // 親が無ければ、rfd はシステムの通知の窓 (CFUserNotification) で出す。アプリが後ろにいても前面に出る
-        if let Some(window) = window {
-            dialog = dialog.set_parent(window.window.as_ref());
-        }
         let result = dialog.show();
         result == rfd::MessageDialogResult::Custom(button.into())
             || result == rfd::MessageDialogResult::Ok
+    }
+
+    fn ns_window(&self) -> &NSWindow {
+        // SAFETY: tao のウィンドウは、AppWindow が持っている間 NSWindow を指す。
+        unsafe { &*self.window.ns_window().cast::<NSWindow>() }
+    }
+
+    /// しまっていれば戻し、キーにして前に出す。一度表示したウィンドウに使う (隠していても出してしまうため)。
+    fn bring_to_front(&self) {
+        self.window.set_minimized(false);
+        // FIX: tao の set_focus は、しまったウィンドウが戻りきる前 (isMiniaturized の間) は何もしないので、直に呼ぶ
+        self.ns_window().makeKeyAndOrderFront(None);
     }
 
     pub fn zoom(&mut self, direction: i8) {
