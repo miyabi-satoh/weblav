@@ -565,6 +565,8 @@ export async function quit(running, { request = true } = {}) {
 			// 確かめの窓が出ているなどで終わらなければ、合図で止める
 		}
 	}
+	// 待つ間に終わって番号が使い回されていれば、送らない (下の SIGKILL の前も同じ)
+	if (await gone()) return;
 	try {
 		process.kill(running.pid, 'SIGTERM');
 	} catch {
@@ -576,6 +578,7 @@ export async function quit(running, { request = true } = {}) {
 	} catch {
 		// 止まらなければ (メニューや窓が開いたままなど)、強制終了する。鍵とポートを持ったままだと、次の起動が通らない
 	}
+	if (await gone()) return;
 	try {
 		process.kill(running.pid, 'SIGKILL');
 	} catch {

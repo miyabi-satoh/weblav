@@ -449,6 +449,7 @@ export async function quit(running) {
 	} catch {
 		// 止まらなければ (窓が開いたままなど)、強制終了する。鍵とポートを持ったままだと、次の起動が通らない
 	}
+	if (await gone()) return;
 	try {
 		process.kill(running.pid, 'SIGKILL');
 	} catch {
