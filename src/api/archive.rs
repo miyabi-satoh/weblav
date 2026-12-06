@@ -2001,6 +2001,96 @@ pub(super) fn derive_item<'a>(
 mod tests {
     use super::*;
 
+    #[sqlx::test]
+    async fn a_scan_cancelled_at_the_start_keeps_the_existing_rows(pool: sqlx::SqlitePool) {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "scan-cancelled");
+        let root = tmp.path().join("root");
+        std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
+        let root = std::fs::canonicalize(root).expect("パスを読めなかった");
+        let path = root.to_str().expect("パスを読めなかった");
+        sqlx::query("INSERT INTO roots (name, path) VALUES ('root', ?)")
+            .bind(path)
+            .execute(&pool)
+            .await
+            .expect("共有を作れなかった");
+        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', ?, 'public', 1) RETURNING id").bind(path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'old.txt')")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .expect("行を作れなかった");
+        std::fs::write(root.join("new.txt"), b"new").expect("書けなかった");
+        let state = crate::state::test_state(pool.clone(), tmp.path());
+        let guard = state
+            .archive_scans
+            .acquire(id)
+            .expect("走査を始められなかった");
+        let progress = guard.progress();
+        progress.start_listing();
+        state.archive_scans.cancel(id);
+        let archive = load_archive(&pool, id)
+            .await
+            .expect("フォルダーを読めなかった");
+        let result = scan_and_sync(&state, id, archive, progress, None)
+            .await
+            .expect("走査に失敗した")
+            .0;
+        assert!(result.cancelled);
+        assert_eq!(result.total, 1);
+        let rows: Vec<String> =
+            sqlx::query_scalar("SELECT rel_path FROM archive_items WHERE archive_id = ?")
+                .bind(id)
+                .fetch_all(&pool)
+                .await
+                .expect("行を読めなかった");
+        assert_eq!(rows, ["old.txt"]);
+    }
+
+    #[sqlx::test]
+    async fn due_rescan_skips_locked_archive_then_indexes_new_file(pool: sqlx::SqlitePool) {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "due-rescan");
+        let root = tmp.path().join("root");
+        std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
+        let root = std::fs::canonicalize(root).expect("パスを読めなかった");
+        let path = root.to_str().expect("パスを読めなかった");
+        sqlx::query("INSERT INTO roots (name, path) VALUES ('root', ?)")
+            .bind(path)
+            .execute(&pool)
+            .await
+            .expect("共有を作れなかった");
+        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view, auto_rescan_mode, auto_rescan_hours, last_scanned_at) VALUES ('folder', 'f', ?, 'public', 1, 'interval', 1, 0) RETURNING id").bind(path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        std::fs::write(root.join("new.txt"), b"new").expect("書けなかった");
+        let state = crate::state::test_state(pool.clone(), tmp.path());
+        let guard = state
+            .archive_scans
+            .acquire(id)
+            .expect("走査を始められなかった");
+        let mut tried = HashMap::new();
+        let mut failed = HashMap::new();
+        run_due_rescans(&state, &mut tried, &mut failed)
+            .await
+            .expect("見回れなかった");
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM archive_items WHERE archive_id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .expect("行を読めなかった");
+        assert_eq!(count, 0);
+        assert!(!tried.contains_key(&id));
+        drop(guard);
+        run_due_rescans(&state, &mut tried, &mut failed)
+            .await
+            .expect("見回れなかった");
+        let rows: Vec<String> =
+            sqlx::query_scalar("SELECT rel_path FROM archive_items WHERE archive_id = ?")
+                .bind(id)
+                .fetch_all(&pool)
+                .await
+                .expect("行を読めなかった");
+        assert_eq!(rows, ["new.txt"]);
+    }
+
     /// Mac で付けた名前 (濁点を分けた NFD) にも、画面で打った照合語が当たる。
     #[test]
     fn filename_words_match_names_written_on_a_mac() {
@@ -2036,6 +2126,70 @@ mod tests {
                 ValueKey::Unset,
             ]
         );
+    }
+
+    #[sqlx::test]
+    async fn changed_dirs_remove_only_the_deleted_tree_and_index_new_tree(pool: sqlx::SqlitePool) {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "changed-dirs");
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("a/b")).expect("フォルダーを作れなかった");
+        std::fs::create_dir_all(root.join("ab")).expect("フォルダーを作れなかった");
+        for path in ["a/x", "a/b/y", "a.txt", "ab/z"] {
+            std::fs::write(root.join(path), b"").expect("書けなかった");
+        }
+        let path = root.to_str().expect("パスを読めなかった");
+        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', ?, 'public', 1) RETURNING id").bind(path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        for rel in ["a/x", "a/b/y", "a.txt", "ab/z"] {
+            sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
+                .bind(id)
+                .bind(rel)
+                .execute(&pool)
+                .await
+                .expect("行を作れなかった");
+        }
+        for rel in ["", "a", "a/b", "ab"] {
+            sqlx::query(
+                "INSERT INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, 0)",
+            )
+            .bind(id)
+            .bind(rel)
+            .execute(&pool)
+            .await
+            .expect("行を作れなかった");
+        }
+        std::fs::remove_dir_all(root.join("a")).expect("消せなかった");
+        std::fs::create_dir_all(root.join("n/m")).expect("フォルダーを作れなかった");
+        std::fs::write(root.join("n/m/f"), b"").expect("書けなかった");
+        let known = ["", "a", "a/b", "ab"]
+            .into_iter()
+            .map(|rel| (rel.to_string(), Some(0)))
+            .collect();
+        let hidden = super::super::hidden::Hidden::for_test(&[], &[]);
+        let changes = find_dir_changes(
+            root,
+            &known,
+            &super::super::file_filter::FileFilter::default(),
+            &hidden,
+        );
+        write_dir_changes(&pool, id, path, changes)
+            .await
+            .expect("変更を書けなかった");
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT rel_path FROM archive_items WHERE archive_id = ? ORDER BY rel_path",
+        )
+        .bind(id)
+        .fetch_all(&pool)
+        .await
+        .expect("行を読めなかった");
+        assert_eq!(rows, ["a.txt", "ab/z", "n/m/f"]);
+        let dirs: Vec<String> = sqlx::query_scalar(
+            "SELECT rel_path FROM archive_dirs WHERE archive_id = ? ORDER BY rel_path",
+        )
+        .bind(id)
+        .fetch_all(&pool)
+        .await
+        .expect("行を読めなかった");
+        assert_eq!(dirs, ["", "ab", "n", "n/m"]);
     }
 
     fn read_file() -> Option<ScannedFile> {

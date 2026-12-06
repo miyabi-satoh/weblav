@@ -1083,6 +1083,12 @@ mod tests {
         assert_eq!(fixed_extension("資料.pdf", &jpeg), None);
         assert_eq!(fixed_extension("メモ.txt", b"plain text"), None);
         assert_eq!(fixed_extension("IMG.heif", b"\0\0\0\x18ftypheic"), None);
+        assert_eq!(
+            fixed_extension("a.jpg", b"\x89PNG\r\n\x1a\n").as_deref(),
+            Some("a.png")
+        );
+        assert_eq!(fixed_extension("a", b"GIF89a").as_deref(), Some("a.gif"));
+        assert_eq!(fixed_extension("a.tiff", b"II*\0"), None);
     }
 
     #[test]

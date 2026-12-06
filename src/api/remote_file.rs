@@ -453,6 +453,47 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn relay_response_takes_the_type_from_the_name_and_hides_upstream_errors() {
+        // 上の Content-Type は信じず、名前から決める。HTML と名乗る PDF も PDF として返す
+        for (status, name, kind, disposition) in [
+            (206, "file.pdf", "application/pdf", "inline"),
+            (200, "file.html", "text/html", "attachment"),
+        ] {
+            let upstream = ureq::http::Response::builder()
+                .status(status)
+                .header(header::CONTENT_TYPE, "text/html")
+                .body(ureq::Body::builder().data(Vec::new()))
+                .expect("応答を作れなかった");
+            let permit = RELAY_PERMITS.acquire().await.expect("枠を取れなかった");
+            let response = relay_response(upstream, name, permit).expect("中継できなかった");
+            assert_eq!(response.status().as_u16(), status);
+            assert!(
+                response.headers()[header::CONTENT_DISPOSITION]
+                    .to_str()
+                    .expect("ヘッダーを読めなかった")
+                    .starts_with(disposition)
+            );
+            assert!(
+                response.headers()[header::CONTENT_TYPE]
+                    .to_str()
+                    .expect("ヘッダーを読めなかった")
+                    .starts_with(kind),
+                "{name}"
+            );
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "private");
+        }
+        let upstream = ureq::http::Response::builder()
+            .status(500)
+            .body(ureq::Body::builder().data(Vec::new()))
+            .expect("応答を作れなかった");
+        let permit = RELAY_PERMITS.acquire().await.expect("枠を取れなかった");
+        assert!(matches!(
+            relay_response(upstream, "file.pdf", permit),
+            Err(AppError::NotFound)
+        ));
+    }
+
     #[test]
     fn relayed_file_name_takes_the_last_path_segment_of_files_with_a_known_kind() {
         assert_eq!(

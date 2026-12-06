@@ -787,3 +787,46 @@ async fn archive_item_endpoints_404_for_item_belonging_to_another_archive(pool: 
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn manage_archive_pages_and_shuffles_audio(pool: SqlitePool) {
+    let dir = temp_test_dir("manage-page-shuffle");
+    for name in ["a.mp3", "b.mp3", "c.mp3"] {
+        std::fs::write(dir.join(name), b"").expect("書けなかった");
+    }
+    let (app, cookie, id) = setup_archive(&pool, &dir, None).await;
+    let (status, body) = send_empty(
+        app.clone(),
+        "GET",
+        &format!("/api/v1/contents/{id}/manage-archive?limit=1"),
+        &cookie,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let first = parse_json(&body);
+    let snapshot = first["snapshot"].as_str().expect("snapshot が無い");
+    let (status, body) = send_empty(
+        app.clone(),
+        "GET",
+        &format!("/api/v1/contents/{id}/manage-archive/page?snapshot={snapshot}&offset=1&limit=1"),
+        &cookie,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["items"][0]["fileName"], "b.mp3", "{body}");
+    let (status, body) = send_empty(
+        app,
+        "GET",
+        &format!("/api/v1/contents/{id}/manage-archive/shuffle?snapshot={snapshot}&limit=1"),
+        &cookie,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let shuffled = parse_json(&body);
+    assert_eq!(shuffled["total"], 3, "{body}");
+    assert_eq!(
+        shuffled["items"].as_array().map(Vec::len),
+        Some(1),
+        "{body}"
+    );
+}
