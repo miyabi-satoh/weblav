@@ -2002,7 +2002,7 @@ mod tests {
     use super::*;
 
     #[sqlx::test]
-    async fn scan_cancelled_before_reading_preserves_rows(pool: sqlx::SqlitePool) {
+    async fn a_scan_cancelled_at_the_start_keeps_the_existing_rows(pool: sqlx::SqlitePool) {
         let tmp = crate::test_support::project_temp_dir("archive-tests", "scan-cancelled");
         let root = tmp.path().join("root");
         std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
