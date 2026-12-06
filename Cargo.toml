@@ -174,9 +174,13 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
     "WKWebViewConfiguration",
 ] }
 # トレイの表示言語 (→ src/tray/mod.rs の tray_locale)。
+# ログイン項目からの起動の見分け (→ src/tray/embedded.rs の launched_as_login_item)。
 # 共有の security-scoped bookmark (→ src/folder_access.rs)。
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
+    "NSAppleEventDescriptor",
+    "NSAppleEventManager",
+    "objc2-core-services",
     "NSArray",
     "NSData",
     "NSDate",
@@ -187,6 +191,13 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSRunLoop",
     "NSString",
     "NSURL",
+] }
+# ログイン項目からの起動の見分けで読む、起動の Apple event のキーと値 (→ src/tray/embedded.rs の launched_as_login_item)。
+objc2-core-services = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "AE",
+    "AEDataModel",
+    "AERegistry",
 ] }
 # トレイの「ログイン時に起動」(→ src/tray/login_item.rs)。既定の feature は
 # 使わない login item 以外の API と依存 (objc2-security) まで引き込むので外す。

@@ -8,6 +8,7 @@ import {
 	quit,
 	readLog,
 	readMenu,
+	sleep,
 	waitFor,
 	weblavPids
 } from '../lib/macos.mjs';
@@ -184,6 +185,33 @@ test.describe('macOS: アプリウィンドウ', () => {
 	test('既存のデータがある起動でもウィンドウが開く', async () => {
 		running = await launch({ fresh: false, openSetupOnLaunch: true });
 		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+	});
+
+	// Dock やログイン項目から開くと、起動の Apple event に起動の理由 (prdt) が付く。`open` では付かないので、
+	// 付けて起動し、理由を読む所 (src/tray/embedded.rs の launched_as_login_item) を通す
+	test('起動の理由が付いた起動でも、ウィンドウが開き、終了できる', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		running = await launch({ fresh: false, openSetupOnLaunch: true, reason: 'svit' });
+		const { pid } = running;
+		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await pressMenuItem(pid, tray.quit);
+		await waitFor(
+			() => weblavPids(),
+			(pids) => !pids.includes(pid),
+			{ label: '終了する' }
+		);
+		running = null;
+	});
+
+	test('ログイン項目からの起動ではウィンドウを開かず、メニューバーから開ける', async () => {
+		const tray = labelsFor(await preferredLanguage());
+		running = await launch({ fresh: false, openSetupOnLaunch: true, reason: 'lgit' });
+		const { pid } = running;
+		// 開くならこの間に出る (上の試験では、起動を待つ間に出ている)
+		await sleep(3000);
+		assert.deepEqual(await windowTitles(pid), []);
+		await pressMenuItem(pid, tray.appOpen);
+		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
 	});
 
 });

@@ -341,16 +341,50 @@ export async function createAdmin(running) {
 	await running.api.login();
 }
 
-/** `open` で確かめ用の WebLAV を起動する (Finder やログイン項目から開くのと同じ LaunchServices を通る) */
-export function openApp() {
-	return execFileAsync('open', ['-n', '-g', '--env', `WEBLAV_HOME=${HOME}`, APP]);
+/**
+ * `open` で確かめ用の WebLAV を起動する (Finder やログイン項目から開くのと同じ LaunchServices を通る)。
+ * `reason` (4文字の列挙値) を渡すと、Dock やログイン項目から開いたときと同じく、起動の Apple event の
+ * keyAEPropData (`prdt`) に載せて起動する (`open` は載せない)。ログイン項目からの起動は `lgit`
+ */
+export async function openApp({ reason } = {}) {
+	if (reason === undefined)
+		return execFileAsync('open', ['-n', '-g', '--env', `WEBLAV_HOME=${HOME}`, APP]);
+	const error = await jxa(
+		`ObjC.import('AppKit');
+		const code = (s) => [...s].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
+		const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
+			code('aevt'), code('oapp'), $.NSAppleEventDescriptor.nullDescriptor, -1, 0);
+		event.setParamDescriptorForKeyword($.NSAppleEventDescriptor.descriptorWithEnumCode(code(args.reason)), code('prdt'));
+		const config = $.NSWorkspaceOpenConfiguration.configuration;
+		config.appleEvent = event;
+		config.activates = false;
+		config.createsNewApplicationInstance = true;
+		config.environment = $({ WEBLAV_HOME: args.home });
+		let done = false;
+		let failure = null;
+		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
+			$.NSURL.fileURLWithPath(args.app), config, (app, error) => {
+				if (error && !error.isNil()) failure = error.localizedDescription.js;
+				done = true;
+			});
+		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
+		return done ? failure : 'timed out';`,
+		{ reason, home: HOME, app: APP }
+	);
+	if (error) throw new Error(`WebLAV を起動できない: ${error}`);
 }
 
 /**
  * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
-export async function launch({ fresh = true, port = PORT, trayLanguage, openSetupOnLaunch = false } = {}) {
+export async function launch({
+	fresh = true,
+	port = PORT,
+	trayLanguage,
+	openSetupOnLaunch = false,
+	reason
+} = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
@@ -361,7 +395,7 @@ export async function launch({ fresh = true, port = PORT, trayLanguage, openSetu
 		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
 	);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
-	await openApp();
+	await openApp({ reason });
 	try {
 		return await waitReady();
 	} catch (error) {
