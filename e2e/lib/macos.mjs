@@ -34,13 +34,14 @@ export async function workDir(name) {
 }
 
 /** JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める */
-export async function jxa(body, args = {}) {
+export async function jxa(body, args = {}, { timeout } = {}) {
 	const script = `function run(argv) { const args = JSON.parse(argv[0]); const result = (() => { ${body} })(); return JSON.stringify(result === undefined ? null : result); }`;
 	const { stdout } = await execFileAsync(
 		'osascript',
 		['-l', 'JavaScript', '-e', script, JSON.stringify(args)],
 		{
-			maxBuffer: 16 * 1024 * 1024
+			maxBuffer: 16 * 1024 * 1024,
+			timeout
 		}
 	);
 	return JSON.parse(stdout.trim() || 'null');
@@ -552,11 +553,118 @@ export async function assertScreenUnlocked() {
 		throw new Error('画面がロックされています。ロックを解いてから回してください');
 }
 
-/** 回す端末にアクセシビリティの許可があるか。無いと要素の読み取りが黙って失敗し、原因の分からない時間切れになる */
+/** 必要な許可を確かめる。フルディスクアクセスはコンテナとネットワークボリュームの読み書きに要る */
 export async function assertPermissions() {
-	const trusted = await jxa(`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`);
-	if (!trusted)
-		throw new Error(
-			'アクセシビリティの許可がありません。システム設定の「プライバシーとセキュリティ」の「アクセシビリティ」で、この確認を流している端末をオンにしてください'
+	const accessibility = await jxa(`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`);
+	let fullDiskAccess = true;
+	try {
+		const handle = await fs.open(
+			path.join(os.homedir(), 'Library/Application Support/com.apple.TCC/TCC.db'),
+			'r'
 		);
+		await handle.close();
+	} catch (error) {
+		if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+		fullDiskAccess = false;
+	}
+	const missing = [
+		...(accessibility ? [] : ['「アクセシビリティ」']),
+		...(fullDiskAccess ? [] : ['「フルディスクアクセス」'])
+	];
+	for (const { name, bundleId } of [
+		{ name: 'System Events', bundleId: 'com.apple.systemevents' },
+		{ name: 'Finder', bundleId: 'com.apple.finder' }
+	]) {
+		await execFileAsync('open', ['-g', '-j', '-b', bundleId]).catch(() => {});
+		const automationPermission = (ask) =>
+			jxa(
+				`
+	ObjC.import('CoreServices');
+	ObjC.bindFunction('AEDeterminePermissionToAutomateTarget', ['int', ['void *', 'unsigned int', 'unsigned int', 'bool']]);
+	const desc = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier(args.bundleId).aeDesc;
+	return $.AEDeterminePermissionToAutomateTarget(desc, 0x2a2a2a2a, 0x2a2a2a2a, args.ask);
+`,
+				{ ask, bundleId },
+				// 尋ねるときは、利用者が答えるまで返らない
+				{ timeout: ask ? 300_000 : undefined }
+			);
+		let automation = await automationPermission(false);
+		if (automation === -600) {
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			automation = await automationPermission(false);
+		}
+		// まだ一度も尋ねていないと、システム設定の「オートメーション」に項目が無く、オンにできない。ここで一度だけ尋ねる
+		if (automation === -1744) {
+			console.error(
+				`[macos-check] ${name} を操作してよいかの確認が出ます。「許可」を押してください (初回だけ)`
+			);
+			automation = await automationPermission(true).catch((error) => {
+				if (error.killed)
+					throw new Error(`${name} を操作してよいかの確認に、5分のうちに答えがありませんでした`);
+				throw error;
+			});
+		}
+		if (![0, -1744, -1743].includes(automation))
+			throw new Error(`${name} のオートメーションの許可を確認できません (コード: ${automation})`);
+		if (automation !== 0) missing.push(`「オートメーション」の「${name}」`);
+	}
+	if (missing.length > 0)
+		throw new Error(
+			`許可がありません: ${missing.join('、')}。システム設定 >「プライバシーとセキュリティ」で、この確認を流している端末の許可をオンにしてください (e2e/README.md「macOS の確認」)`
+		);
+}
+
+// macOS の許可・同意の確認を出すプロセス。人の返事を待つため、見逃すとテストが時間切れまで止まる。
+// この一覧は実際に見たもので Apple は公開していないので、失敗の記録に新しいものが出たら加える。
+const SYSTEM_DIALOG_OWNERS = [
+	'UserNotificationCenter',
+	'SecurityAgent',
+	'universalAccessAuthWarn',
+	'CoreServicesUIAgent',
+	'AutomationModeUI',
+	'coreautha'
+];
+
+export function watchSystemDialogs(onFound) {
+	let seen = new Set();
+	let stopped = false;
+	let pending = null;
+	const poll = async () => {
+		if (stopped) return;
+		try {
+			const windows = await jxa(
+				`
+	ObjC.import('CoreGraphics');
+	ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
+	const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+	return list.filter((w) => args.owners.includes(w.kCGWindowOwnerName)).map((w) => ({ owner: w.kCGWindowOwnerName, name: w.kCGWindowName || '', layer: w.kCGWindowLayer }));
+`,
+				{ owners: SYSTEM_DIALOG_OWNERS }
+			);
+			if (stopped) return;
+			const current = new Set();
+			const found = windows.filter((window) => {
+				const key = JSON.stringify([window.owner, window.name]);
+				const isNew = !seen.has(key) && !current.has(key);
+				current.add(key);
+				return isNew;
+			});
+			seen = current;
+			if (found.length) onFound(found);
+		} catch {
+			// 一時的に一覧を読めなくても次の回で再び確かめる。
+		}
+	};
+	// 前の回が終わっていなければ、その回は飛ばす (osascript が遅いときに、読みが溜まらないように)
+	const timer = setInterval(() => {
+		if (pending) return;
+		pending = poll().finally(() => {
+			pending = null;
+		});
+	}, 1500);
+	return async () => {
+		stopped = true;
+		clearInterval(timer);
+		await pending;
+	};
 }
