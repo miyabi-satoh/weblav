@@ -884,6 +884,61 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     use super::*;
     use image::{ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
+    use sqlx::Row;
+
+    #[sqlx::test]
+    async fn refresh_one_keeps_the_card_image_and_validators_after_a_304(pool: SqlitePool) {
+        let server = link_title::test_server::TestServer::start(vec![
+            b"HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n".to_vec(),
+        ]);
+        let dir = crate::test_support::project_temp_dir("link_preview", "refresh_304");
+        let state = crate::state::test_state(pool.clone(), &dir);
+        std::fs::create_dir_all(&state.link_previews.dir).expect("画像の置き場を作れるはず");
+        std::fs::write(state.link_previews.dir.join("old.png"), b"image")
+            .expect("画像を置けるはず");
+        let url = server.url("/page");
+        let source = server.url("/image.png");
+        sqlx::query("INSERT INTO link_previews (url, title, image_source, image_file, etag, last_modified, fresh_until, checked_at) VALUES (?, 'Old title', ?, 'old.png', '\"old\"', 'Wed, 21 Oct 2015 07:28:00 GMT', 0, 0)")
+            .bind(&url).bind(&source).execute(&pool).await.expect("行を作れるはず");
+        refresh_one(&state, &url, NOW)
+            .await
+            .expect("更新できるはず");
+        let row = sqlx::query("SELECT title, image_source, image_file, etag, last_modified, gone FROM link_previews WHERE url = ?")
+            .bind(&url).fetch_one(&pool).await.expect("行を読めるはず");
+        assert_eq!(row.get::<String, _>("title"), "Old title");
+        assert_eq!(row.get::<String, _>("image_source"), source);
+        assert_eq!(row.get::<String, _>("image_file"), "old.png");
+        assert_eq!(row.get::<String, _>("etag"), "\"old\"");
+        assert_eq!(
+            row.get::<String, _>("last_modified"),
+            "Wed, 21 Oct 2015 07:28:00 GMT"
+        );
+        assert_eq!(row.get::<i64, _>("gone"), 0);
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[sqlx::test]
+    async fn refresh_one_marks_a_404_gone_and_keeps_the_card(pool: SqlitePool) {
+        let server = link_title::test_server::TestServer::start(vec![
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+        ]);
+        let dir = crate::test_support::project_temp_dir("link_preview", "refresh_404");
+        let state = crate::state::test_state(pool.clone(), &dir);
+        let url = server.url("/page");
+        sqlx::query("INSERT INTO link_previews (url, title, etag, last_modified, fresh_until, checked_at) VALUES (?, 'Old title', '\"old\"', 'Wed, 21 Oct 2015 07:28:00 GMT', 0, 0)")
+            .bind(&url).execute(&pool).await.expect("行を作れるはず");
+        refresh_one(&state, &url, NOW)
+            .await
+            .expect("更新できるはず");
+        let row = sqlx::query("SELECT title, gone FROM link_previews WHERE url = ?")
+            .bind(&url)
+            .fetch_one(&pool)
+            .await
+            .expect("行を読めるはず");
+        assert_eq!(row.get::<String, _>("title"), "Old title");
+        assert_eq!(row.get::<i64, _>("gone"), 1);
+        assert_eq!(server.requests().len(), 1);
+    }
 
     const NOW: i64 = 1_800_000_000;
 
