@@ -541,8 +541,11 @@ export function requestTerminate(pid) {
 	);
 }
 
-/** 確かめ用の WebLAV を止め、終わるまで待つ */
-export async function quit(running) {
+/**
+ * 確かめ用の WebLAV を止め、終わるまで待つ。`request: false` なら終了の要求を送らずに合図で止める
+ * (要求で確かめの窓が出る状態のまま、後片付けで止めるとき)
+ */
+export async function quit(running, { request = true } = {}) {
 	if (!running) return;
 	// 0 以下の番号に送ると、プロセスグループや自分のユーザーの全プロセスに届く (kill(2))。起動に失敗した
 	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
@@ -553,12 +556,14 @@ export async function quit(running) {
 	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
 	// まず利用者が終了するときと同じ終了の要求で止める。ふつうに終わるので、通った行の記録
 	// (→ e2e/README.md「通った行を測る」) も書かれる。サーバーを止めるのに最も長くて16秒かかる
-	await requestTerminate(running.pid).catch(() => {});
-	try {
-		await waitFor(gone, Boolean, { label: 'WebLAV が終わる', timeout: 20_000 });
-		return;
-	} catch {
-		// 確かめの窓が出ているなどで終わらなければ、合図で止める
+	if (request) {
+		await requestTerminate(running.pid).catch(() => {});
+		try {
+			await waitFor(gone, Boolean, { label: 'WebLAV が終わる', timeout: 20_000 });
+			return;
+		} catch {
+			// 確かめの窓が出ているなどで終わらなければ、合図で止める
+		}
 	}
 	try {
 		process.kill(running.pid, 'SIGTERM');

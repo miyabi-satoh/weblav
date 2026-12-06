@@ -593,7 +593,8 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 			// 落ちたときに確かめの窓を残すと、システムの窓が前面を取り続ける (WebLAV を止めても消えない)
 			if (await alertShown().catch(() => false))
 				await press(await notifier(), { role: 'AXButton', name: 'キャンセル' }).catch(() => {});
-			await quit(running);
+			// 終了の要求を送ると、続けているダウンロードの確かめの窓がまた出るので、合図で止める
+			await quit(running, { request: false });
 			await fs.rm(downloadDir, { recursive: true, force: true });
 			await fs.rm(big, { force: true });
 		}

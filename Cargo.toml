@@ -244,6 +244,11 @@ windows = { version = "0.62.2", features = [
     "Win32_System_CorrelationVector",
 ] }
 
+[features]
+# デバッグビルドでも画面とマニュアルを実行ファイルに埋め込む。既定のデバッグビルドはソースの置き場から読むので、
+# サンドボックスに入れたアプリでは読めない (→ e2e/README.md「通った行を測る」)。
+debug-embed = ["rust-embed/debug-embed"]
+
 [dev-dependencies]
 
 # tower はテストの oneshot(tower::ServiceExt) にも使うが、[dependencies] に昇格済み
@@ -253,10 +258,5 @@ windows = { version = "0.62.2", features = [
 # 開発機のディスクを 20GB 規模で占めていた。パニックのバックトレースには行番号が
 # 残るので、普段の開発で困る場面は無い。
 # 変数を覗くデバッガを使うときだけ、一時的に `debug = true` に戻すこと。
-[features]
-# デバッグビルドでも画面とマニュアルを実行ファイルに埋め込む。既定のデバッグビルドはソースの置き場から読むので、
-# サンドボックスに入れたアプリでは読めない (→ e2e/README.md「通った行を測る」)。
-debug-embed = ["rust-embed/debug-embed"]
-
 [profile.dev]
 debug = "line-tables-only"

@@ -29,7 +29,7 @@ just macos-check tray     # macos/tray.test.mjs だけ
 OS とつながる所 (`src/tray/` など) は、この確認でしか通らない。
 
 1. `just bundle-mac` で `target/release/bundle/WebLAV.app` を作っておく。
-2. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`just e2e-local`・`cargo build --bins --features debug-embed` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。
+2. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`just ensure-frontend-build`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
 3. `target/release/bundle/WebLAV.app` を写し、中の `Contents/MacOS/weblav` を `target/debug/weblav` に差し替え、`installer/macos/weblav.entitlements` を付けて署名し直す。それを `WEBLAV_APP` で指す。
 4. `WEBLAV_E2E_PROFILE_FILE` に、コンテナの中の書き先を絶対パスで書いて回す (`/Users/<ユーザー>/Library/Containers/com.amiiby.weblav/Data/cov/weblav-%p-%8m.profraw`。`~` は展開されない)。サンドボックスの中のアプリはコンテナの外に書けないため。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
 5. 書かれた `.profraw` を `target/` に写し (コンテナはフルディスクアクセスのある端末からしか読めない)、`cargo llvm-cov report` で報告を作る。
