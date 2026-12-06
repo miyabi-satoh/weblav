@@ -624,6 +624,11 @@ impl AppWindow {
             } else {
                 "Cancel"
             }));
+            // シートはウィンドウに付くので、しまったウィンドウや後ろのアプリのウィンドウのままだと見えずに待ち続ける。
+            // 戻して前に出してから出す
+            activate();
+            window.window.set_minimized(false);
+            window.window.set_focus();
             // SAFETY: tao のウィンドウはこの呼び出し中 AppWindow が保持する NSWindow を返す。
             let parent = unsafe { &*window.window.ns_window().cast::<NSWindow>() };
             let completion = block2::RcBlock::new(move |code| {

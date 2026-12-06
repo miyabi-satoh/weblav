@@ -640,6 +640,20 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
+		// 確認はウィンドウに付くので、しまったウィンドウは戻してから出す (しまったままだと見えずに待ち続ける)
+		await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
+		await waitFor(
+			() => onScreenWindowCount(running.pid),
+			(n) => n === 0,
+			{ label: 'ウィンドウをしまう' }
+		);
+		await requestTerminate(running.pid);
+		await confirmShown('しまったウィンドウでも終了の確認が出る');
+		assert.ok((await onScreenWindowCount(running.pid)) > 0, '確認を出す前にウィンドウが戻る');
+		await pressKey(running.pid, 'escape');
+		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
+
 		await pressAppMenuItem(running.pid, 'ヘルプ', 'WebLAV マニュアル');
 		await waitFor(windowCount, (n) => n === windows + 1, {
 			label: 'マニュアルが別のウィンドウに出る'
