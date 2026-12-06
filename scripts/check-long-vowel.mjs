@@ -9,58 +9,56 @@ import path from 'node:path';
 const root = path.join(import.meta.dirname, '..');
 
 // 利用者が読む文言の置き場。テスト・コメント・開発の文書は対象外。
-const targets = [
-  'frontend/messages/ja.json',
-  'docs/manual/ja',
-  'src/tray'
-];
+const targets = ['frontend/messages/ja.json', 'docs/manual/ja', 'src/tray'];
 const extensions = /\.(json|md|ts|svelte|rs)$/;
 
 const words = [
-  'フォルダ',
-  'ブラウザ',
-  'ビューア',
-  'サーバ',
-  'ユーザ',
-  'フィルタ',
-  'ヘッダ',
-  'フッタ',
-  'コンピュータ',
-  'エディタ',
-  'プリンタ',
-  'スキャナ',
-  'モニタ',
-  'プレイヤ',
-  'パラメータ',
-  'メンバ',
-  'カレンダ',
-  'マネージャ',
-  'コントローラ'
+	'フォルダ',
+	'ブラウザ',
+	'ビューア',
+	'サーバ',
+	'ユーザ',
+	'フィルタ',
+	'ヘッダ',
+	'フッタ',
+	'コンピュータ',
+	'エディタ',
+	'プリンタ',
+	'スキャナ',
+	'モニタ',
+	'プレイヤ',
+	'パラメータ',
+	'メンバ',
+	'カレンダ',
+	'マネージャ',
+	'コントローラ'
 ];
 // 上の語で始まる別の語。後ろのカタカナで一律に除くと「サーバレス」のような複合語の抜けを見逃すので、1語ずつ並べる。
 const exceptions = ['ユーザビリティ', 'フィルタリング', 'モニタリング'];
 const pattern = new RegExp(`(?!${exceptions.join('|')})(?:${words.join('|')})(?!ー)`, 'g');
 
 function files(relative) {
-  const absolute = path.join(root, relative);
-  if (!statSync(absolute).isDirectory()) return [relative];
-  return readdirSync(absolute, { recursive: true })
-    .map((entry) => `${relative}/${entry.split(path.sep).join('/')}`)
-    .filter((entry) => extensions.test(entry));
+	const absolute = path.join(root, relative);
+	if (!statSync(absolute).isDirectory()) return [relative];
+	return readdirSync(absolute, { recursive: true })
+		.map((entry) => `${relative}/${entry.split(path.sep).join('/')}`)
+		.filter((entry) => extensions.test(entry));
 }
 
 const violations = [];
 for (const file of targets.flatMap(files)) {
-  const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
-  lines.forEach((line, index) => {
-    for (const match of line.matchAll(pattern)) {
-      violations.push(`${file}:${index + 1}: ${match[0]}`);
-    }
-  });
+	const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
+	lines.forEach((line, index) => {
+		for (const match of line.matchAll(pattern)) {
+			violations.push(`${file}:${index + 1}: ${match[0]}`);
+		}
+	});
 }
 
 if (violations.length > 0) {
-  console.error('外来語の語末の長音を付けてください (→ docs/ui.md「UI 全般」。長音の無い別の語なら scripts/check-long-vowel.mjs の exceptions に足す):');
-  for (const violation of violations) console.error(`  ${violation}`);
-  process.exit(1);
+	console.error(
+		'外来語の語末の長音を付けてください (→ docs/ui.md「UI 全般」。長音の無い別の語なら scripts/check-long-vowel.mjs の exceptions に足す):'
+	);
+	for (const violation of violations) console.error(`  ${violation}`);
+	process.exit(1);
 }

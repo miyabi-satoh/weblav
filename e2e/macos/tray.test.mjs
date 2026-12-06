@@ -72,7 +72,10 @@ test.describe('macOS: メニューバー', () => {
 	test('「表示言語」で選んだ言語にメニューが変わり、config.toml に残る', async () => {
 		running = await launch();
 		assert.deepEqual(
-			(await readSubmenu(running.pid, labels.language)).map(({ title, checked }) => ({ title, checked })),
+			(await readSubmenu(running.pid, labels.language)).map(({ title, checked }) => ({
+				title,
+				checked
+			})),
 			[
 				{ title: labels.systemLanguage, checked: true },
 				{ title: LANGUAGE_NAMES.ja, checked: false },
@@ -95,7 +98,8 @@ test.describe('macOS: メニューバー', () => {
 		);
 		await waitFor(
 			() => fs.readFile(path.join(HOME, 'config.toml'), 'utf8'),
-			(text) => text.includes(`language = "${other}"`) && text.includes('open_setup_on_launch = false'),
+			(text) =>
+				text.includes(`language = "${other}"`) && text.includes('open_setup_on_launch = false'),
 			{ label: 'config.toml に選んだ言語が書かれる' }
 		);
 	});

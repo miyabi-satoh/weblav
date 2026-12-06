@@ -22,7 +22,7 @@ const TRAY_SIZE = 64;
 const MSIX_LOGOS = [
 	['StoreLogo', 50],
 	['Square44x44Logo', 44],
-	['Square150x150Logo', 150],
+	['Square150x150Logo', 150]
 ];
 // ホーム画面のアイコン。iOS は 180px の apple-touch-icon を使い、Android (Chrome) は manifest の
 // 192px と 512px を使う (それぞれの既定の大きさ)。
@@ -77,10 +77,10 @@ async function main() {
 
 	await writeFile(
 		`${STATIC_DIR}/apple-touch-icon.png`,
-		await renderPng(svg, APPLE_TOUCH_ICON_SIZE, { background: ICON_BACKGROUND }),
+		await renderPng(svg, APPLE_TOUCH_ICON_SIZE, { background: ICON_BACKGROUND })
 	);
 	console.log(
-		`wrote ${STATIC_DIR}/apple-touch-icon.png (${APPLE_TOUCH_ICON_SIZE}x${APPLE_TOUCH_ICON_SIZE})`,
+		`wrote ${STATIC_DIR}/apple-touch-icon.png (${APPLE_TOUCH_ICON_SIZE}x${APPLE_TOUCH_ICON_SIZE})`
 	);
 	for (const size of MANIFEST_ICON_SIZES) {
 		const path = `${STATIC_DIR}/icon-${size}.png`;

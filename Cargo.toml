@@ -244,6 +244,11 @@ windows = { version = "0.62.2", features = [
     "Win32_System_CorrelationVector",
 ] }
 
+[features]
+# デバッグビルドでも画面とマニュアルを実行ファイルに埋め込む。既定のデバッグビルドはソースの置き場から読むので、
+# サンドボックスに入れたアプリでは読めない (→ e2e/README.md「通った行を測る」)。
+debug-embed = ["rust-embed/debug-embed"]
+
 [dev-dependencies]
 
 # tower はテストの oneshot(tower::ServiceExt) にも使うが、[dependencies] に昇格済み

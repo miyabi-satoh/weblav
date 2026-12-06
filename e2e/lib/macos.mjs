@@ -345,7 +345,14 @@ export function readLog() {
  */
 export async function createAdmin(running) {
 	const salt = crypto.randomBytes(16);
-	const params = { message: PASSWORD, nonce: salt, parallelism: 1, tagLength: 32, memory: 19456, passes: 2 };
+	const params = {
+		message: PASSWORD,
+		nonce: salt,
+		parallelism: 1,
+		tagLength: 32,
+		memory: 19456,
+		passes: 2
+	};
 	const hash = crypto.argon2Sync('argon2id', params);
 	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
 	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
@@ -357,13 +364,31 @@ export async function createAdmin(running) {
 }
 
 /**
+ * 確かめ用の WebLAV に渡す環境変数。`WEBLAV_E2E_PROFILE_FILE` があれば、計測つきでビルドしたアプリが
+ * 通った行の記録を書く先 (`LLVM_PROFILE_FILE`) として渡す (→ e2e/README.md「通った行を測る」)。
+ * LaunchServices で起動したアプリは、呼び出し元の環境変数を受け継がないため。
+ */
+function appEnv() {
+	const profile = process.env.WEBLAV_E2E_PROFILE_FILE;
+	return { WEBLAV_HOME: HOME, ...(profile ? { LLVM_PROFILE_FILE: profile } : {}) };
+}
+
+/**
  * `open` で確かめ用の WebLAV を起動する (Finder やログイン項目から開くのと同じ LaunchServices を通る)。
  * `reason` (4文字の列挙値) を渡すと、Dock やログイン項目から開いたときと同じく、起動の Apple event の
  * keyAEPropData (`prdt`) に載せて起動する (`open` は載せない)。ログイン項目からの起動は `lgit`
  */
 export async function openApp({ reason, activate = false } = {}) {
+	const env = appEnv();
 	if (reason === undefined)
-		return execFileAsync('open', ['-n', ...(activate ? [] : ['-g']), '--env', `WEBLAV_HOME=${HOME}`, APP]);
+		return execFileAsync('open', [
+			'-n',
+			...(activate ? [] : ['-g']),
+			...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
+			// 落ちたときのパニックや例外の文言は標準エラーにしか出ないので、指定があれば残す
+			...(process.env.WEBLAV_E2E_STDERR ? ['--stderr', process.env.WEBLAV_E2E_STDERR] : []),
+			APP
+		]);
 	const error = await jxa(
 		`ObjC.import('AppKit');
 		const code = (s) => [...s].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
@@ -374,7 +399,7 @@ export async function openApp({ reason, activate = false } = {}) {
 		config.appleEvent = event;
 		config.activates = args.activate;
 		config.createsNewApplicationInstance = true;
-		config.environment = $({ WEBLAV_HOME: args.home });
+		config.environment = $(args.env);
 		let done = false;
 		let failure = null;
 		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
@@ -384,7 +409,7 @@ export async function openApp({ reason, activate = false } = {}) {
 			});
 		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
 		return done ? failure : 'timed out';`,
-		{ reason, activate, home: HOME, app: APP }
+		{ reason, activate, env, app: APP }
 	);
 	if (error) throw new Error(`WebLAV を起動できない: ${error}`);
 }
@@ -500,7 +525,8 @@ export async function reopenApp() {
 		{ app: APP }
 	);
 	if (error) throw new Error(`WebLAV を開き直せない: ${error}`);
-	return pid;
+	// 開いたアプリがすぐ落ちると、processIdentifier は -1 を返す
+	return pid > 0 ? pid : null;
 }
 
 /**
@@ -515,21 +541,44 @@ export function requestTerminate(pid) {
 	);
 }
 
-/** 確かめ用の WebLAV を止め、終わるまで待つ */
-export async function quit(running) {
+/**
+ * 確かめ用の WebLAV を止め、終わるまで待つ。`request: false` なら終了の要求を送らずに合図で止める
+ * (要求で確かめの窓が出る状態のまま、後片付けで止めるとき)
+ */
+export async function quit(running, { request = true } = {}) {
 	if (!running) return;
+	// 0 以下の番号に送ると、プロセスグループや自分のユーザーの全プロセスに届く (kill(2))。起動に失敗した
+	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
+	if (!Number.isInteger(running.pid) || running.pid <= 0)
+		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
+	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
+	if (!(await weblavPids()).includes(running.pid)) return;
+	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
+	// まず利用者が終了するときと同じ終了の要求で止める。ふつうに終わるので、通った行の記録
+	// (→ e2e/README.md「通った行を測る」) も書かれる。サーバーを止めるのに最も長くて16秒かかる
+	if (request) {
+		await requestTerminate(running.pid).catch(() => {});
+		try {
+			await waitFor(gone, Boolean, { label: 'WebLAV が終わる', timeout: 20_000 });
+			return;
+		} catch {
+			// 確かめの窓が出ているなどで終わらなければ、合図で止める
+		}
+	}
+	// 待つ間に終わって番号が使い回されていれば、送らない (下の SIGKILL の前も同じ)
+	if (await gone()) return;
 	try {
 		process.kill(running.pid, 'SIGTERM');
 	} catch {
 		return;
 	}
-	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
 	try {
 		await waitFor(gone, Boolean, { label: 'WebLAV が終わる' });
 		return;
 	} catch {
 		// 止まらなければ (メニューや窓が開いたままなど)、強制終了する。鍵とポートを持ったままだと、次の起動が通らない
 	}
+	if (await gone()) return;
 	try {
 		process.kill(running.pid, 'SIGKILL');
 	} catch {
@@ -647,7 +696,9 @@ export async function assertScreenUnlocked() {
 
 /** 必要な許可を確かめる。フルディスクアクセスはコンテナとネットワークボリュームの読み書きに要る */
 export async function assertPermissions() {
-	const accessibility = await jxa(`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`);
+	const accessibility = await jxa(
+		`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`
+	);
 	let fullDiskAccess = true;
 	try {
 		const handle = await fs.open(

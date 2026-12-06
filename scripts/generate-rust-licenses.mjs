@@ -26,17 +26,17 @@ const ABOUT_CONFIG = 'about.toml';
 // 版まで書くのは、新しい版で上流が条文を同梱したり著作権者を変えたりしても、古い条文を黙って当てないため。
 // 表に無い版が現れたら生成を止めるので、その版の条文を確かめてから版を足す。
 const OVERRIDES = {
-  'block2@0.6.2': { id: 'MIT', file: 'objc2.txt' },
-  'objc2@0.6.5': { id: 'MIT', file: 'objc2.txt' },
-  'objc2-encode@4.1.0': { id: 'MIT', file: 'objc2.txt' },
-  'objc2-foundation@0.3.2': { id: 'MIT', file: 'objc2.txt' },
-  'dlopen2@0.8.2': { id: 'MIT', file: 'dlopen2.txt' },
-  'kamadak-exif@0.6.2': { id: 'BSD-2-Clause', file: 'kamadak-exif.txt' },
-  'tower-sessions-core@0.15.0': { id: 'MIT', file: 'tower-sessions.txt' },
-  'tower-sessions-sqlx-store@0.16.0': {
-    id: 'MIT',
-    file: 'tower-sessions-stores.txt'
-  }
+	'block2@0.6.2': { id: 'MIT', file: 'objc2.txt' },
+	'objc2@0.6.5': { id: 'MIT', file: 'objc2.txt' },
+	'objc2-encode@4.1.0': { id: 'MIT', file: 'objc2.txt' },
+	'objc2-foundation@0.3.2': { id: 'MIT', file: 'objc2.txt' },
+	'dlopen2@0.8.2': { id: 'MIT', file: 'dlopen2.txt' },
+	'kamadak-exif@0.6.2': { id: 'BSD-2-Clause', file: 'kamadak-exif.txt' },
+	'tower-sessions-core@0.15.0': { id: 'MIT', file: 'tower-sessions.txt' },
+	'tower-sessions-sqlx-store@0.16.0': {
+		id: 'MIT',
+		file: 'tower-sessions-stores.txt'
+	}
 };
 const OVERRIDDEN_NAMES = new Set(Object.keys(OVERRIDES).map((key) => key.replace(/@[^@]+$/, '')));
 
@@ -54,57 +54,57 @@ execFileSync('cargo', ['fetch', '--locked'], { stdio: 'inherit' });
 const workDir = mkdtempSync(join(tmpdir(), 'weblav-licenses-'));
 let about;
 try {
-  const aboutJson = join(workDir, 'about.json');
-  const args = ['about', 'generate', '--format', 'json', '--frozen', '-o', aboutJson];
-  execFileSync('cargo', args, { stdio: 'inherit' });
-  about = JSON.parse(readFileSync(aboutJson, 'utf8'));
+	const aboutJson = join(workDir, 'about.json');
+	const args = ['about', 'generate', '--format', 'json', '--frozen', '-o', aboutJson];
+	execFileSync('cargo', args, { stdio: 'inherit' });
+	about = JSON.parse(readFileSync(aboutJson, 'utf8'));
 } finally {
-  // 後始末の失敗で、本来のエラーを覆い隠さない。Windows では子プロセスが書いた直後の削除が
-  // EPERM・EBUSY で落ちることがある (ウイルス対策の走査やハンドルの解放待ち) ので、少し待って繰り返す。
-  try {
-    rmSync(workDir, {
-      recursive: true,
-      force: true,
-      maxRetries: 3,
-      retryDelay: 100
-    });
-  } catch {
-    // 消せなくても OS の一時領域なので放っておく。
-  }
+	// 後始末の失敗で、本来のエラーを覆い隠さない。Windows では子プロセスが書いた直後の削除が
+	// EPERM・EBUSY で落ちることがある (ウイルス対策の走査やハンドルの解放待ち) ので、少し待って繰り返す。
+	try {
+		rmSync(workDir, {
+			recursive: true,
+			force: true,
+			maxRetries: 3,
+			retryDelay: 100
+		});
+	} catch {
+		// 消せなくても OS の一時領域なので放っておく。
+	}
 }
 
 /** @type {Map<string, import('./license-display.mjs').ExtractedPackage>} */
 const extracted = new Map();
 for (const { package: crate } of about.crates) {
-  extracted.set(`${crate.name}@${crate.version}`, {
-    name: crate.name,
-    version: crate.version,
-    license: crate.license ?? '',
-    repository: httpOrNull(crate.repository),
-    texts: []
-  });
+	extracted.set(`${crate.name}@${crate.version}`, {
+		name: crate.name,
+		version: crate.version,
+		license: crate.license ?? '',
+		repository: httpOrNull(crate.repository),
+		texts: []
+	});
 }
 for (const license of about.licenses) {
-  for (const { crate } of license.used_by) {
-    const pkg = extracted.get(`${crate.name}@${crate.version}`);
-    if (!pkg) throw new Error(`${crate.name}@${crate.version} が crates に無い`);
-    pkg.texts.push({ id: license.id, name: license.name, text: license.text });
-  }
+	for (const { crate } of license.used_by) {
+		const pkg = extracted.get(`${crate.name}@${crate.version}`);
+		if (!pkg) throw new Error(`${crate.name}@${crate.version} が crates に無い`);
+		pkg.texts.push({ id: license.id, name: license.name, text: license.text });
+	}
 }
 
 const licenseNames = new Map(about.licenses.map((license) => [license.id, license.name]));
 for (const [key, { id, file }] of Object.entries(OVERRIDES)) {
-  const pkg = extracted.get(key);
-  // 差し替え先が一覧から消えていたら、表を古いまま残さない。
-  if (!pkg) throw new Error(`OVERRIDES の ${key} が一覧に無い`);
-  // Windows の checkout で CRLF になっても、生成物が OS で変わらないよう LF に揃える。
-  const text = readFileSync(join(TEXTS_DIR, file), 'utf8').replace(/\r\n/g, '\n');
-  pkg.texts = [{ id, name: licenseNames.get(id) ?? id, text }];
+	const pkg = extracted.get(key);
+	// 差し替え先が一覧から消えていたら、表を古いまま残さない。
+	if (!pkg) throw new Error(`OVERRIDES の ${key} が一覧に無い`);
+	// Windows の checkout で CRLF になっても、生成物が OS で変わらないよう LF に揃える。
+	const text = readFileSync(join(TEXTS_DIR, file), 'utf8').replace(/\r\n/g, '\n');
+	pkg.texts = [{ id, name: licenseNames.get(id) ?? id, text }];
 }
 for (const [key, pkg] of extracted) {
-  if (OVERRIDDEN_NAMES.has(pkg.name) && !(key in OVERRIDES)) {
-    throw new Error(`${key} の条文を確かめて OVERRIDES に足す (表にあるのは別の版)`);
-  }
+	if (OVERRIDDEN_NAMES.has(pkg.name) && !(key in OVERRIDES)) {
+		throw new Error(`${key} の条文を確かめて OVERRIDES に足す (表にあるのは別の版)`);
+	}
 }
 
 // 表示するのは、配る実行ファイルに実際にリンクされるクレートだけ。cargo-about はビルドのときにだけ動く
@@ -113,10 +113,10 @@ for (const [key, pkg] of extracted) {
 const linked = linkedCrates();
 const missing = [...linked].filter((key) => !extracted.has(key));
 if (missing.length > 0) {
-  throw new Error(`リンクされるのに一覧に無いクレートがある: ${missing.join(', ')}`);
+	throw new Error(`リンクされるのに一覧に無いクレートがある: ${missing.join(', ')}`);
 }
 const display = buildLicenseDisplay(
-  [...extracted.values()].filter((pkg) => linked.has(`${pkg.name}@${pkg.version}`))
+	[...extracted.values()].filter((pkg) => linked.has(`${pkg.name}@${pkg.version}`))
 );
 
 mkdirSync(dirname(OUTPUT), { recursive: true });
@@ -127,29 +127,29 @@ writeFileSync(OUTPUT, JSON.stringify(display, null, '\t') + '\n');
  * `cargo tree` で、通常の依存だけを、proc-macro を除いて辿る。手元のレジストリだけを見る。
  */
 function linkedCrates() {
-  const config = readFileSync(ABOUT_CONFIG, 'utf8');
-  const targets = [
-    ...(config.match(/^targets\s*=\s*\[([^\]]*)\]/m)?.[1] ?? '').matchAll(/"([^"]+)"/g)
-  ].map((m) => m[1]);
-  if (targets.length === 0) throw new Error(`${ABOUT_CONFIG} の targets を読めない`);
-  const keys = new Set();
-  for (const target of targets) {
-    const args = ['tree', '--locked', '--offline', '--target', target];
-    args.push('-e', 'normal,no-proc-macro', '--prefix', 'none', '--format', '{p}');
-    const out = execFileSync('cargo', args, { encoding: 'utf8' });
-    for (const line of out.split(/\r?\n/)) {
-      const m = line.match(/^(\S+) v(\S+)(.*)$/);
-      // weblav 自身のようにパスで参照するパッケージ (`(/…)`・`(C:\…)`・UNC の `(\\server\…)`・`(\\?\C:\…)`) は除く。
-      if (!m || /\((?:[A-Za-z]:\\|\\\\|\/)/.test(m[3])) continue;
-      keys.add(`${m[1]}@${m[2]}`);
-    }
-  }
-  return keys;
+	const config = readFileSync(ABOUT_CONFIG, 'utf8');
+	const targets = [
+		...(config.match(/^targets\s*=\s*\[([^\]]*)\]/m)?.[1] ?? '').matchAll(/"([^"]+)"/g)
+	].map((m) => m[1]);
+	if (targets.length === 0) throw new Error(`${ABOUT_CONFIG} の targets を読めない`);
+	const keys = new Set();
+	for (const target of targets) {
+		const args = ['tree', '--locked', '--offline', '--target', target];
+		args.push('-e', 'normal,no-proc-macro', '--prefix', 'none', '--format', '{p}');
+		const out = execFileSync('cargo', args, { encoding: 'utf8' });
+		for (const line of out.split(/\r?\n/)) {
+			const m = line.match(/^(\S+) v(\S+)(.*)$/);
+			// weblav 自身のようにパスで参照するパッケージ (`(/…)`・`(C:\…)`・UNC の `(\\server\…)`・`(\\?\C:\…)`) は除く。
+			if (!m || /\((?:[A-Za-z]:\\|\\\\|\/)/.test(m[3])) continue;
+			keys.add(`${m[1]}@${m[2]}`);
+		}
+	}
+	return keys;
 }
 
 /** @param {unknown} url */
 function httpOrNull(url) {
-  // 画面はリンクにするので、URL でないものは出さない (npm 側の `repositoryUrl` と同じ扱い)。
-  // 末尾の `.git` はリポジトリの取得用の書き方なので、ブラウザーで開くページの URL にする。
-  return typeof url === 'string' && /^https?:\/\//.test(url) ? url.replace(/\.git$/, '') : null;
+	// 画面はリンクにするので、URL でないものは出さない (npm 側の `repositoryUrl` と同じ扱い)。
+	// 末尾の `.git` はリポジトリの取得用の書き方なので、ブラウザーで開くページの URL にする。
+	return typeof url === 'string' && /^https?:\/\//.test(url) ? url.replace(/\.git$/, '') : null;
 }

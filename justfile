@@ -234,11 +234,13 @@ spec: spec-dir frontend-build
 fmt:
     cargo fmt
     cd {{ frontend_dir }} && pnpm run format
+    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --write ../e2e ../scripts
 
 # フォーマット崩れがないか確認する (pre-push hook から呼ばれる。書き換えない)
 fmt-check:
     cargo fmt --check
     cd {{ frontend_dir }} && pnpm run format:check
+    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --check ../e2e ../scripts
 
 # Lint を実行する (clippy + eslint + 表記の検査)
 lint: ensure-frontend-build

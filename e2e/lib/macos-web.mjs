@@ -62,11 +62,10 @@ export function hasElement(pid, query) {
 /** `query` に合う要素が出るまで待つ。出なければ、ウィンドウの中身を添えて落とす */
 export async function waitElement(pid, query, { label, timeout = 15_000 } = {}) {
 	try {
-		await waitFor(
-			() => hasElement(pid, query),
-			Boolean,
-			{ label: label ?? JSON.stringify(query), timeout }
-		);
+		await waitFor(() => hasElement(pid, query), Boolean, {
+			label: label ?? JSON.stringify(query),
+			timeout
+		});
 	} catch (error) {
 		const tree = await describeWindow(pid).catch(() => []);
 		throw new Error(`${error.message}\n--- 前面のウィンドウ ---\n${tree.join('\n')}`);
@@ -261,9 +260,13 @@ export function describeMenus(pid) {
 
 /** 出ているメニュー (右クリックのメニューなど) の `title` の項目を押す */
 export async function pressMenu(pid, title) {
-	await waitFor(() => describeMenus(pid), (lines) => lines.some((line) => line.endsWith(`AXMenuItem ${title}`)), {
-		label: `メニューに「${title}」が出る`
-	});
+	await waitFor(
+		() => describeMenus(pid),
+		(lines) => lines.some((line) => line.endsWith(`AXMenuItem ${title}`)),
+		{
+			label: `メニューに「${title}」が出る`
+		}
+	);
 	return jxa(
 		`${WEB}
 	const stack = [app];
