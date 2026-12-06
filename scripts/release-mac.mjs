@@ -92,7 +92,9 @@ function checkSource({ requireMain }) {
 		fail('コミットしていない変更があります。配る版はコミットした状態から作ります');
 	}
 	if (read('git', ['rev-parse', '--is-shallow-repository']) === 'true') {
-		fail('履歴が浅い clone です。ビルド番号を数えられないので、git fetch --unshallow してから流してください');
+		fail(
+			'履歴が浅い clone です。ビルド番号を数えられないので、git fetch --unshallow してから流してください'
+		);
 	}
 	if (!requireMain) {
 		return;
@@ -158,7 +160,9 @@ function checkProfile(profile) {
 	const value = (keyPath) => plistValue(plist, keyPath);
 	const platform = value('Platform.0');
 	if (platform !== 'OSX') {
-		fail(`プロビジョニングプロファイルが ${platform} 用です (Mac App Store Connect のものが要ります)`);
+		fail(
+			`プロビジョニングプロファイルが ${platform} 用です (Mac App Store Connect のものが要ります)`
+		);
 	}
 	// 期限が切れたプロファイルは上げた後に断られる。作り直し方は docs/distribution.md「Mac 版の配る版」
 	const expires = new Date(value('ExpirationDate'));
@@ -295,7 +299,17 @@ async function buildDeveloperId() {
 	run('ditto', [app, join(staging, 'WebLAV.app')]);
 	symlinkSync('/Applications', join(staging, 'Applications'));
 	const dmg = join(outDir, `WebLAV_${version}_universal.dmg`);
-	run('hdiutil', ['create', '-volname', 'WebLAV', '-srcfolder', staging, '-ov', '-format', 'UDZO', dmg]);
+	run('hdiutil', [
+		'create',
+		'-volname',
+		'WebLAV',
+		'-srcfolder',
+		staging,
+		'-ov',
+		'-format',
+		'UDZO',
+		dmg
+	]);
 	run('codesign', ['--force', '--timestamp', '--sign', signing, dmg]);
 	run(
 		'xcrun',
@@ -316,7 +330,15 @@ async function buildDeveloperId() {
 	run('xcrun', ['stapler', 'staple', dmg]);
 	// 公証の結果が綴じてあり、Gatekeeper が通すことを確かめる
 	run('xcrun', ['stapler', 'validate', dmg]);
-	run('spctl', ['--assess', '--type', 'open', '--context', 'context:primary-signature', '--verbose=2', dmg]);
+	run('spctl', [
+		'--assess',
+		'--type',
+		'open',
+		'--context',
+		'context:primary-signature',
+		'--verbose=2',
+		dmg
+	]);
 	for (const path of [app, staging, join(outDir, EXECUTABLE)]) {
 		rmSync(path, { recursive: true, force: true });
 	}

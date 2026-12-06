@@ -345,7 +345,14 @@ export function readLog() {
  */
 export async function createAdmin(running) {
 	const salt = crypto.randomBytes(16);
-	const params = { message: PASSWORD, nonce: salt, parallelism: 1, tagLength: 32, memory: 19456, passes: 2 };
+	const params = {
+		message: PASSWORD,
+		nonce: salt,
+		parallelism: 1,
+		tagLength: 32,
+		memory: 19456,
+		passes: 2
+	};
 	const hash = crypto.argon2Sync('argon2id', params);
 	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
 	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
@@ -363,7 +370,13 @@ export async function createAdmin(running) {
  */
 export async function openApp({ reason, activate = false } = {}) {
 	if (reason === undefined)
-		return execFileAsync('open', ['-n', ...(activate ? [] : ['-g']), '--env', `WEBLAV_HOME=${HOME}`, APP]);
+		return execFileAsync('open', [
+			'-n',
+			...(activate ? [] : ['-g']),
+			'--env',
+			`WEBLAV_HOME=${HOME}`,
+			APP
+		]);
 	const error = await jxa(
 		`ObjC.import('AppKit');
 		const code = (s) => [...s].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
@@ -647,7 +660,9 @@ export async function assertScreenUnlocked() {
 
 /** 必要な許可を確かめる。フルディスクアクセスはコンテナとネットワークボリュームの読み書きに要る */
 export async function assertPermissions() {
-	const accessibility = await jxa(`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`);
+	const accessibility = await jxa(
+		`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`
+	);
 	let fullDiskAccess = true;
 	try {
 		const handle = await fs.open(

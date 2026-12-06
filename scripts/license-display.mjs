@@ -45,7 +45,7 @@ const PLACEHOLDER = /<year>|<owner>|<copyright holders>/;
 // 本文に紛れ込んだソースコードの印。ライセンスの注釈を頭に持つソースファイルを、抽出の道具が
 // 丸ごと本文として拾うことがある (encoding_rs など)。条文の文章に出てこない、コードに特有の形だけを見る。
 const CODE_LINE =
-  /^\s*(#include\b|#define\b|#ifndef\b|#!\[|\/\/!|\/\/\/|use [a-z_]+(::|;)|pub(\([a-z]+\))? (fn|mod|struct|enum|use|const|static) |static [A-Z_]+:|fn [a-z_]+\(|typedef |extern crate )/m;
+	/^\s*(#include\b|#define\b|#ifndef\b|#!\[|\/\/!|\/\/\/|use [a-z_]+(::|;)|pub(\([a-z]+\))? (fn|mod|struct|enum|use|const|static) |static [A-Z_]+:|fn [a-z_]+\(|typedef |extern crate )/m;
 
 /**
  * 抽出した版の一覧を、画面に出す形に整える。見せられない本文があれば、まとめて挙げて止める。
@@ -54,57 +54,57 @@ const CODE_LINE =
  * @returns {LicenseDisplay}
  */
 export function buildLicenseDisplay(extracted) {
-  const problems = [];
-  for (const pkg of extracted) {
-    const key = `${pkg.name}@${pkg.version}`;
-    // 式が空だと、画面の行のライセンスの欄が黙って空になる (`license-file` だけを宣言したクレートなど)。
-    if (pkg.license.trim() === '') problems.push(`${key}: ライセンスの式が無い`);
-    if (pkg.texts.length === 0 || pkg.texts.some((t) => t.text.trim() === '')) {
-      problems.push(`${key}: 本文が無い`);
-    }
-    for (const t of pkg.texts) {
-      if (PLACEHOLDER.test(t.text)) problems.push(`${key}: 著作権者が空欄のひな形 (${t.id})`);
-      const code = t.text.match(CODE_LINE);
-      if (code) problems.push(`${key}: 本文にコードが混ざっている (${t.id}: ${code[0].trim()})`);
-    }
-  }
-  if (problems.length > 0) {
-    throw new Error(`見せられない本文がある。条文を確かめて直す:\n${problems.join('\n')}`);
-  }
+	const problems = [];
+	for (const pkg of extracted) {
+		const key = `${pkg.name}@${pkg.version}`;
+		// 式が空だと、画面の行のライセンスの欄が黙って空になる (`license-file` だけを宣言したクレートなど)。
+		if (pkg.license.trim() === '') problems.push(`${key}: ライセンスの式が無い`);
+		if (pkg.texts.length === 0 || pkg.texts.some((t) => t.text.trim() === '')) {
+			problems.push(`${key}: 本文が無い`);
+		}
+		for (const t of pkg.texts) {
+			if (PLACEHOLDER.test(t.text)) problems.push(`${key}: 著作権者が空欄のひな形 (${t.id})`);
+			const code = t.text.match(CODE_LINE);
+			if (code) problems.push(`${key}: 本文にコードが混ざっている (${t.id}: ${code[0].trim()})`);
+		}
+	}
+	if (problems.length > 0) {
+		throw new Error(`見せられない本文がある。条文を確かめて直す:\n${problems.join('\n')}`);
+	}
 
-  /** @type {LicenseText[]} */
-  const texts = [];
-  /** @type {Map<string, number>} */
-  const textIndex = new Map();
-  /** @param {LicenseText} t */
-  const indexOf = (t) => {
-    const key = `${t.id}\0${t.text}`;
-    let index = textIndex.get(key);
-    if (index === undefined) {
-      index = texts.length;
-      textIndex.set(key, index);
-      texts.push(t);
-    }
-    return index;
-  };
+	/** @type {LicenseText[]} */
+	const texts = [];
+	/** @type {Map<string, number>} */
+	const textIndex = new Map();
+	/** @param {LicenseText} t */
+	const indexOf = (t) => {
+		const key = `${t.id}\0${t.text}`;
+		let index = textIndex.get(key);
+		if (index === undefined) {
+			index = texts.length;
+			textIndex.set(key, index);
+			texts.push(t);
+		}
+		return index;
+	};
 
-  /** @type {Map<string, ExtractedPackage[]>} */
-  const byName = new Map();
-  for (const pkg of extracted) byName.set(pkg.name, [...(byName.get(pkg.name) ?? []), pkg]);
+	/** @type {Map<string, ExtractedPackage[]>} */
+	const byName = new Map();
+	for (const pkg of extracted) byName.set(pkg.name, [...(byName.get(pkg.name) ?? []), pkg]);
 
-  const packages = [...byName.entries()]
-    .sort(([a], [b]) => compare(a.toLowerCase(), b.toLowerCase()) || compare(a, b))
-    .map(([name, versions]) => {
-      versions.sort((a, b) => compareVersions(a.version, b.version));
-      return {
-        name,
-        versions: versions.map((v) => v.version),
-        license: unique(versions.map((v) => v.license)).join(' / '),
-        repository: versions.find((v) => v.repository !== null)?.repository ?? null,
-        texts: unique(versions.flatMap((v) => v.texts.map(indexOf)))
-      };
-    });
-  return { texts, packages };
+	const packages = [...byName.entries()]
+		.sort(([a], [b]) => compare(a.toLowerCase(), b.toLowerCase()) || compare(a, b))
+		.map(([name, versions]) => {
+			versions.sort((a, b) => compareVersions(a.version, b.version));
+			return {
+				name,
+				versions: versions.map((v) => v.version),
+				license: unique(versions.map((v) => v.license)).join(' / '),
+				repository: versions.find((v) => v.repository !== null)?.repository ?? null,
+				texts: unique(versions.flatMap((v) => v.texts.map(indexOf)))
+			};
+		});
+	return { texts, packages };
 }
 
 /**
@@ -113,7 +113,7 @@ export function buildLicenseDisplay(extracted) {
  * @returns {T[]}
  */
 function unique(items) {
-  return [...new Set(items)];
+	return [...new Set(items)];
 }
 
 /**
@@ -123,7 +123,7 @@ function unique(items) {
  * @param {string} b
  */
 function compare(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
+	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
@@ -133,14 +133,14 @@ function compare(a, b) {
  * @param {string} b
  */
 function compareVersions(a, b) {
-  const pa = a.split(/[.+-]/);
-  const pb = b.split(/[.+-]/);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const [x, y] = [pa[i] ?? '', pb[i] ?? ''];
-    const [nx, ny] = [Number(x), Number(y)];
-    const diff =
-      x !== '' && y !== '' && !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : compare(x, y);
-    if (diff !== 0) return diff;
-  }
-  return 0;
+	const pa = a.split(/[.+-]/);
+	const pb = b.split(/[.+-]/);
+	for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+		const [x, y] = [pa[i] ?? '', pb[i] ?? ''];
+		const [nx, ny] = [Number(x), Number(y)];
+		const diff =
+			x !== '' && y !== '' && !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : compare(x, y);
+		if (diff !== 0) return diff;
+	}
+	return 0;
 }

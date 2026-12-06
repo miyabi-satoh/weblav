@@ -5,7 +5,15 @@
 // `--e2e --revision=<n>` は、MSIX 版の確認 (`just msix-check`) が入れる版を target/msix-e2e/ に作る。
 // 常用の版と並べて入れられるよう、パッケージの名前と表示名だけを替える (→ e2e/README.md「MSIX 版の確認」)。
 // 中身と宣言は installer/msix/AppxManifest.xml に書いてある。
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { readVersion } from './cargo-version.mjs';
@@ -30,9 +38,7 @@ function msixVersion(version, store, revisionOverride) {
 	if (!match) {
 		throw new Error(`MSIX にできないバージョンです (${version})。x.y.z の形にしてください`);
 	}
-	const revision =
-		revisionOverride ??
-		(store ? '0' : String(commitCount()));
+	const revision = revisionOverride ?? (store ? '0' : String(commitCount()));
 	return `${match[1]}.${match[2]}.${match[3]}.${revision}`;
 }
 
@@ -59,7 +65,7 @@ function findSdkTool(name, envName) {
 		}
 	}
 	throw new Error(
-		`${name} が見つかりません。Windows SDK を入れるか、環境変数 ${envName} にパスを指定してください`,
+		`${name} が見つかりません。Windows SDK を入れるか、環境変数 ${envName} にパスを指定してください`
 	);
 }
 
@@ -86,7 +92,10 @@ function layout(version, store, { e2e = false, revision } = {}) {
 		manifest = manifest
 			.replace(`Name="${DAILY_PACKAGE_NAME}"`, `Name="${E2E_NAME}"`)
 			.replaceAll('DisplayName="WebLAV"', `DisplayName="${E2E_DISPLAY_NAME}"`)
-			.replace('<DisplayName>WebLAV</DisplayName>', `<DisplayName>${E2E_DISPLAY_NAME}</DisplayName>`);
+			.replace(
+				'<DisplayName>WebLAV</DisplayName>',
+				`<DisplayName>${E2E_DISPLAY_NAME}</DisplayName>`
+			);
 	}
 	writeFileSync(join(LAYOUT_DIR, 'AppxManifest.xml'), manifest);
 }
@@ -94,7 +103,9 @@ function layout(version, store, { e2e = false, revision } = {}) {
 function main() {
 	const store = process.argv.includes('--store');
 	const e2e = process.argv.includes('--e2e');
-	const revision = process.argv.find((arg) => arg.startsWith('--revision='))?.slice('--revision='.length);
+	const revision = process.argv
+		.find((arg) => arg.startsWith('--revision='))
+		?.slice('--revision='.length);
 	if (e2e && (store || !/^\d+$/.test(revision ?? ''))) {
 		throw new Error('--e2e には --revision=<数字> を付け、--store とは一緒に使わないでください');
 	}
@@ -106,11 +117,12 @@ function main() {
 
 	layout(version, store, {
 		e2e,
-		revision: revision ?? (!store && process.argv.includes('--install') ? installRevision() : undefined),
+		revision:
+			revision ?? (!store && process.argv.includes('--install') ? installRevision() : undefined)
 	});
 	mkdirSync(dirname(output), { recursive: true });
 	execFileSync(makeappx, ['pack', '/o', '/h', 'SHA256', '/d', LAYOUT_DIR, '/p', output], {
-		stdio: 'inherit',
+		stdio: 'inherit'
 	});
 	if (store) {
 		console.log(`wrote ${output} (unsigned)`);
@@ -120,7 +132,7 @@ function main() {
 	// 証明書は、今の人の証明書ストア (CurrentUser\My) から Subject で選ぶ。
 	const subject = TEST_PUBLISHER.replace(/^CN=/, '');
 	execFileSync(signtool, ['sign', '/fd', 'SHA256', '/s', 'My', '/n', subject, output], {
-		stdio: 'inherit',
+		stdio: 'inherit'
 	});
 	console.log(`wrote ${output}`);
 	if (process.argv.includes('--install')) {
@@ -137,9 +149,9 @@ function installRevision() {
 		[
 			'-NoProfile',
 			'-Command',
-			`(Get-AppxPackage -Name ${DAILY_PACKAGE_NAME} | Where-Object Publisher -eq '${TEST_PUBLISHER}').Version`,
+			`(Get-AppxPackage -Name ${DAILY_PACKAGE_NAME} | Where-Object Publisher -eq '${TEST_PUBLISHER}').Version`
 		],
-		{ encoding: 'utf8' },
+		{ encoding: 'utf8' }
 	).trim();
 	const installedRevision = installed ? Number(installed.split('.')[3]) : undefined;
 	return String(commits === installedRevision ? commits + 1 : commits);
@@ -156,7 +168,7 @@ function install(output) {
 		`$p = Get-AppxPackage -Name ${DAILY_PACKAGE_NAME} | Where-Object Publisher -eq '${TEST_PUBLISHER}'`,
 		'$id = ($p | Get-AppxPackageManifest).Package.Applications.Application.Id',
 		'Start-Process "shell:AppsFolder\\$($p.PackageFamilyName)!$id"',
-		'Write-Output "installed $($p.Version)"',
+		'Write-Output "installed $($p.Version)"'
 	].join('; ');
 	execFileSync('pwsh', ['-NoProfile', '-Command', script], { stdio: 'inherit' });
 }

@@ -45,7 +45,8 @@ import {
 } from '../lib/macos-web.mjs';
 
 const execFileAsync = promisify(execFile);
-const jxaEscape = () => execFileAsync('osascript', ['-e', 'tell application "System Events" to key code 53']);
+const jxaEscape = () =>
+	execFileAsync('osascript', ['-e', 'tell application "System Events" to key code 53']);
 
 test.describe('macOS: ウィンドウの中の操作', () => {
 	let running;
@@ -67,11 +68,50 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		saveDir = await workDir('ops-save');
 		shareName = path.basename(folder);
 		await fs.writeFile(path.join(folder, 'note.txt'), 'hello from weblav e2e');
-		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-frames:v', '1', path.join(folder, 'photo.png')]);
-		await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '30', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', path.join(folder, 'clip.mp4')]);
-		await execFileAsync('zip', ['-q', '-j', path.join(folder, 'archive.zip'), path.join(folder, 'note.txt')]);
+		await execFileAsync('ffmpeg', [
+			'-v',
+			'error',
+			'-f',
+			'lavfi',
+			'-i',
+			'testsrc=size=320x240:rate=10',
+			'-frames:v',
+			'1',
+			path.join(folder, 'photo.png')
+		]);
+		await execFileAsync('ffmpeg', [
+			'-v',
+			'error',
+			'-f',
+			'lavfi',
+			'-i',
+			'testsrc=size=320x240:rate=10',
+			'-f',
+			'lavfi',
+			'-i',
+			'sine=frequency=440',
+			'-t',
+			'30',
+			'-pix_fmt',
+			'yuv420p',
+			'-c:v',
+			'libx264',
+			'-c:a',
+			'aac',
+			path.join(folder, 'clip.mp4')
+		]);
+		await execFileAsync('zip', [
+			'-q',
+			'-j',
+			path.join(folder, 'archive.zip'),
+			path.join(folder, 'note.txt')
+		]);
 		running = await launch({ openSetupOnLaunch: true });
-		await waitFor(() => windowCount(), (n) => n > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowCount(),
+			(n) => n > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 		await createAdmin(running);
 		await pickAndAddRoot(running, folder);
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
@@ -90,7 +130,11 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: '新しいタブで開きます' });
 		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
-		await waitElement(running.pid, { role: 'AXStaticText', name: 'hello from weblav e2e', contains: true });
+		await waitElement(running.pid, {
+			role: 'AXStaticText',
+			name: 'hello from weblav e2e',
+			contains: true
+		});
 		await closeFront();
 		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
@@ -99,17 +143,26 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 	test('⌘クリックと中ボタンのクリックは、今のページを残して2つ目のウィンドウで開く', async () => {
 		for (const options of [{ command: true }, { button: 'middle' }]) {
 			await click(running.pid, { role: 'AXLink', name: 'note.txt', contains: true }, options);
-			await waitFor(windowCount, (n) => n === 2, { label: `2つ目のウィンドウが出る ${JSON.stringify(options)}` });
+			await waitFor(windowCount, (n) => n === 2, {
+				label: `2つ目のウィンドウが出る ${JSON.stringify(options)}`
+			});
 			await closeFront();
 			await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
-			assert.ok(await hasElement(running.pid, { role: 'AXHeading', name: shareName }), '元のウィンドウは共有のページのまま');
+			assert.ok(
+				await hasElement(running.pid, { role: 'AXHeading', name: shareName }),
+				'元のウィンドウは共有のページのまま'
+			);
 		}
 	});
 
 	test('新しいタブで開く先がダウンロードなら、保存の窓だけが出て、空のウィンドウは残らない', async () => {
 		await press(running.pid, { role: 'AXLink', name: 'archive.zip', contains: true });
 		await choosePath(running.pid, saveDir);
-		await waitFor(() => fs.readdir(saveDir), (names) => names.includes('archive.zip'), { label: '保存される' });
+		await waitFor(
+			() => fs.readdir(saveDir),
+			(names) => names.includes('archive.zip'),
+			{ label: '保存される' }
+		);
 		const saved = await fs.readFile(path.join(saveDir, 'archive.zip'));
 		assert.deepEqual(saved, await fs.readFile(path.join(folder, 'archive.zip')));
 		await sleep(1000);
@@ -120,8 +173,15 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
 		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 		await choosePath(running.pid, saveDir);
-		await waitFor(() => fs.readdir(saveDir), (names) => names.includes('note.txt'), { label: '保存される' });
-		assert.equal(await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
+		await waitFor(
+			() => fs.readdir(saveDir),
+			(names) => names.includes('note.txt'),
+			{ label: '保存される' }
+		);
+		assert.equal(
+			await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'),
+			'hello from weblav e2e'
+		);
 	});
 
 	test('ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する', async () => {
@@ -130,13 +190,21 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
 		await choosePath(running.pid, dir);
-		await waitFor(() => fs.readdir(dir), (names) => names.includes('note.txt'), { label: '保存される' });
+		await waitFor(
+			() => fs.readdir(dir),
+			(names) => names.includes('note.txt'),
+			{ label: '保存される' }
+		);
 		assert.equal(await fs.readFile(path.join(dir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await press(running.pid, { role: 'AXLink', name: 'photo.png', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
 		await choosePath(running.pid, dir);
-		await waitFor(() => fs.readdir(dir), (names) => names.includes('photo.png'), { label: '画像も保存される' });
+		await waitFor(
+			() => fs.readdir(dir),
+			(names) => names.includes('photo.png'),
+			{ label: '画像も保存される' }
+		);
 		await pressKey(running.pid, 'escape');
 	});
 
@@ -192,7 +260,11 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXMenuItem', name: 'ほかのアプリで共有...' });
 		await waitElement(running.pid, { role: 'AXPopover' });
 		await jxaEscape();
-		await waitFor(() => hasElement(running.pid, { role: 'AXPopover' }), (shown) => !shown, { label: '共有の窓が閉じる' });
+		await waitFor(
+			() => hasElement(running.pid, { role: 'AXPopover' }),
+			(shown) => !shown,
+			{ label: '共有の窓が閉じる' }
+		);
 	});
 
 	test('動画は再生でき、全画面表示に入って戻れる', async () => {
@@ -200,10 +272,18 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXButton', name: '再生' });
 		await waitElement(running.pid, { role: 'AXStaticText', name: '0:01' }, { label: '再生が進む' });
 		await press(running.pid, { role: 'AXButton', name: '全画面表示' });
-		await waitElement(running.pid, { role: 'AXButton', name: '全画面表示を終了' }, { label: '全画面表示に入る' });
+		await waitElement(
+			running.pid,
+			{ role: 'AXButton', name: '全画面表示を終了' },
+			{ label: '全画面表示に入る' }
+		);
 		await sleep(1500);
 		await press(running.pid, { role: 'AXButton', name: '全画面表示を終了' });
-		await waitElement(running.pid, { role: 'AXButton', name: '全画面表示' }, { label: '全画面表示から戻る' });
+		await waitElement(
+			running.pid,
+			{ role: 'AXButton', name: '全画面表示' },
+			{ label: '全画面表示から戻る' }
+		);
 		await sleep(1500);
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await waitElement(running.pid, { role: 'AXHeading', name: shareName });
@@ -220,7 +300,11 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		process.windows[0].attributes['AXMinimized'].value = false;`,
 			{ pid: running.pid }
 		);
-		await waitElement(running.pid, { role: 'AXStaticText', pattern: '^0:(0[6-9]|[1-2][0-9])$' }, { label: 'しまっていた間も再生が進んでいる', timeout: 5000 });
+		await waitElement(
+			running.pid,
+			{ role: 'AXStaticText', pattern: '^0:(0[6-9]|[1-2][0-9])$' },
+			{ label: 'しまっていた間も再生が進んでいる', timeout: 5000 }
+		);
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await waitElement(running.pid, { role: 'AXHeading', name: shareName });
 	});
@@ -241,16 +325,37 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		try {
 			// 掴む点と落とす点が画面の中にあり、それぞれ Finder の dropped.txt の行のアイコン (フォルダーには dropped.txt だけ) と、
 			// WebLAV のアップロードの窓に当たるかを先に見る
-			const finderPid = Number((await execFileAsync('pgrep', ['-x', 'Finder'])).stdout.trim().split('\n')[0]);
+			const finderPid = Number(
+				(await execFileAsync('pgrep', ['-x', 'Finder'])).stdout.trim().split('\n')[0]
+			);
 			const from = await pointInfo(item);
 			const to = await pointInfo(target);
 			const at = JSON.stringify({ item, from, target, to });
-			assert.ok(from.onScreen && from.pid === finderPid && from.chain[0].startsWith('AXImage') && from.chain.some((line) => line.startsWith('AXRow')) && from.chain.at(-1) === `AXWindow ${item.window}`, `掴む点: ${at}`);
-			assert.ok(to.onScreen && to.pid === running.pid && to.chain.some((line) => line.includes('ファイルを選ぶか、ここにドロップ') || line.includes('ファイル未選択')), `落とす点: ${at}`);
+			assert.ok(
+				from.onScreen &&
+					from.pid === finderPid &&
+					from.chain[0].startsWith('AXImage') &&
+					from.chain.some((line) => line.startsWith('AXRow')) &&
+					from.chain.at(-1) === `AXWindow ${item.window}`,
+				`掴む点: ${at}`
+			);
+			assert.ok(
+				to.onScreen &&
+					to.pid === running.pid &&
+					to.chain.some(
+						(line) =>
+							line.includes('ファイルを選ぶか、ここにドロップ') || line.includes('ファイル未選択')
+					),
+				`落とす点: ${at}`
+			);
 			// 合成のドラッグは続けて送ると始まらないことがあるので、届かなければ1回だけ送り直す (haruka と同じ)
 			const dropped = { role: 'AXStaticText', name: 'dropped.txt' };
 			await drag(item, target);
-			if (!(await waitFor(() => hasElement(running.pid, dropped), Boolean, { timeout: 5000 }).catch(() => false))) {
+			if (
+				!(await waitFor(() => hasElement(running.pid, dropped), Boolean, { timeout: 5000 }).catch(
+					() => false
+				))
+			) {
 				await drag(item, target);
 				await waitElement(running.pid, dropped, { label: '落としたファイルが並ぶ' });
 			}
@@ -262,7 +367,9 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 			);
 			await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		} finally {
-			await press(running.pid, { role: 'AXButton', name: 'キャンセル' }, { timeout: 2000 }).catch(() => {});
+			await press(running.pid, { role: 'AXButton', name: 'キャンセル' }, { timeout: 2000 }).catch(
+				() => {}
+			);
 			await closeFinderWindow(item.window).catch(() => {});
 			await fs.rm(dropDir, { recursive: true, force: true });
 		}
@@ -273,15 +380,30 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await pressAppMenuItem(running.pid, '編集', '検索...');
 		await waitElement(running.pid, field, { label: '検索バーが出る' });
 		await typeInto(running.pid, field, 'note', { replace: true });
-		await waitElement(running.pid, { role: 'AXTextField', subrole: 'AXSearchField', name: 'note' }, { label: '検索の語が入る' });
+		await waitElement(
+			running.pid,
+			{ role: 'AXTextField', subrole: 'AXSearchField', name: 'note' },
+			{ label: '検索の語が入る' }
+		);
 		await sleep(1000);
-		assert.ok(!(await hasElement(running.pid, { role: 'AXStaticText', name: '0' })), 'ページの中に見つかる (0 件でない)');
+		assert.ok(
+			!(await hasElement(running.pid, { role: 'AXStaticText', name: '0' })),
+			'ページの中に見つかる (0 件でない)'
+		);
 		await pressKey(running.pid, 'escape');
-		await waitFor(() => hasElement(running.pid, field), (shown) => !shown, { label: '検索バーが閉じる' });
+		await waitFor(
+			() => hasElement(running.pid, field),
+			(shown) => !shown,
+			{ label: '検索バーが閉じる' }
+		);
 	});
 
 	test('右クリックの「リンクを新規ウインドウで開く」は、アプリの2つ目のウィンドウで開く', async () => {
-		await click(running.pid, { role: 'AXLink', name: 'note.txt', contains: true }, { button: 'right' });
+		await click(
+			running.pid,
+			{ role: 'AXLink', name: 'note.txt', contains: true },
+			{ button: 'right' }
+		);
 		await pressMenu(running.pid, 'リンクを新規ウインドウで開く');
 		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
 		await closeFront();
@@ -289,24 +411,41 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 	});
 
 	test('右クリックのメニューに、動かない「ダウンロード」の項目が無い', async () => {
-		await click(running.pid, { role: 'AXLink', name: 'photo.png', contains: true }, { button: 'right' });
-		const items = await waitFor(() => describeMenus(running.pid), (lines) => lines.some((line) => line.includes('リンクをコピー')), {
-			label: '右クリックのメニューが出る'
-		});
+		await click(
+			running.pid,
+			{ role: 'AXLink', name: 'photo.png', contains: true },
+			{ button: 'right' }
+		);
+		const items = await waitFor(
+			() => describeMenus(running.pid),
+			(lines) => lines.some((line) => line.includes('リンクをコピー')),
+			{
+				label: '右クリックのメニューが出る'
+			}
+		);
 		await jxaEscape();
-		assert.ok(!items.some((line) => line.includes('ダウンロード')), `メニュー: ${items.join(' / ')}`);
+		assert.ok(
+			!items.some((line) => line.includes('ダウンロード')),
+			`メニュー: ${items.join(' / ')}`
+		);
 	});
 
 	test('埋め込みの動画 (YouTube) は、ウィンドウの中で読み込んで再生し、既定のブラウザーを開かない', async () => {
 		const opened = async () =>
-			(await readLog()).split('\n').filter((line) => line.includes('opening in the default browser'));
+			(await readLog())
+				.split('\n')
+				.filter((line) => line.includes('opening in the default browser'));
 		const before = (await opened()).length;
 		await running.api.json('POST', '/contents', {
 			json: { type: 'link', title: 'e2e-video', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }
 		});
 		await press(running.pid, { role: 'AXLink', name: 'WebLAV' });
 		await press(running.pid, { role: 'AXLink', name: 'e2e-video' });
-		await press(running.pid, { role: 'AXButton', name: '動画を再生' }, { label: '埋め込みのプレイヤーが出る', timeout: 30_000 });
+		await press(
+			running.pid,
+			{ role: 'AXButton', name: '動画を再生' },
+			{ label: '埋め込みのプレイヤーが出る', timeout: 30_000 }
+		);
 		await sleep(8000);
 		assert.deepEqual((await opened()).slice(before), [], '既定のブラウザーに渡したものが無い');
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
@@ -321,7 +460,11 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
 		await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
 		await typeInto(running.pid, { role: 'AXTextField', name: 'サイト名' }, 'e2e');
-		await waitElement(running.pid, { role: 'AXTextField', name: 'e2e', contains: true }, { label: '入力が入る' });
+		await waitElement(
+			running.pid,
+			{ role: 'AXTextField', name: 'e2e', contains: true },
+			{ label: '入力が入る' }
+		);
 		const windows = await windowCount();
 
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
@@ -348,14 +491,22 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		await pressAppMenuItem(running.pid, 'ヘルプ', 'WebLAV マニュアル');
-		await waitFor(windowCount, (n) => n === windows + 1, { label: 'マニュアルが別のウィンドウに出る' });
+		await waitFor(windowCount, (n) => n === windows + 1, {
+			label: 'マニュアルが別のウィンドウに出る'
+		});
 		await closeFront();
 		await waitFor(windowCount, (n) => n === windows, { label: 'マニュアルを閉じる' });
-		await waitElement(running.pid, { role: 'AXTextField', name: 'e2e', contains: true }, { label: '入力が残る' });
+		await waitElement(
+			running.pid,
+			{ role: 'AXTextField', name: 'e2e', contains: true },
+			{ label: '入力が残る' }
+		);
 		await closeFront();
 		await waitFor(sheetShown, Boolean, { label: '閉じる確認がまた出る' });
 		await pressKey(running.pid, 'return');
-		await waitFor(windowCount, (n) => n === windows - 1, { label: '閉じるを選ぶとウィンドウが閉じる' });
+		await waitFor(windowCount, (n) => n === windows - 1, {
+			label: '閉じるを選ぶとウィンドウが閉じる'
+		});
 	});
 
 	test('動画の再生中も終了は5秒以内に終わる', async () => {
@@ -368,7 +519,10 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitElement(running.pid, { role: 'AXStaticText', name: '0:01' }, { label: '再生が進む' });
 		const started = Date.now();
 		await pressMenuItem(running.pid, tray.quit);
-		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), { label: '5秒以内に終了する', timeout: 5000 });
+		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
+			label: '5秒以内に終了する',
+			timeout: 5000
+		});
 		assert.ok(Date.now() - started < 5000);
 		running = await launch({ fresh: false, openSetupOnLaunch: true });
 		await waitFor(windowCount, (n) => n > 0, { label: 'ウィンドウが開く' });
@@ -384,7 +538,15 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		const downloadDir = await workDir('ops-big');
 		// 親の無い確かめの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)。その窓を AX で見て押す
 		const notifier = async () =>
-			Number((await execFileAsync('pgrep', ['-x', 'UserNotificationCenter']).catch(() => ({ stdout: '0' }))).stdout.trim().split('\n')[0]);
+			Number(
+				(
+					await execFileAsync('pgrep', ['-x', 'UserNotificationCenter']).catch(() => ({
+						stdout: '0'
+					}))
+				).stdout
+					.trim()
+					.split('\n')[0]
+			);
 		const quitButton = { role: 'AXButton', name: '終了' };
 		const alertShown = async () => {
 			const pid = await notifier();
@@ -397,14 +559,22 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 			await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
 			await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 			await choosePath(running.pid, downloadDir);
-			await waitFor(() => fs.readdir(downloadDir), (names) => names.length > 0, { label: 'ダウンロードが始まる' });
+			await waitFor(
+				() => fs.readdir(downloadDir),
+				(names) => names.length > 0,
+				{ label: 'ダウンロードが始まる' }
+			);
 			await closeFront();
 			await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
 			await pressMenuItem(running.pid, tray.quit);
 			await waitFor(alertShown, Boolean, { label: '終了の確認が出る' });
 			assert.ok(
-				await hasElement(await notifier(), { role: 'AXStaticText', name: 'ダウンロード', contains: true }),
+				await hasElement(await notifier(), {
+					role: 'AXStaticText',
+					name: 'ダウンロード',
+					contains: true
+				}),
 				'途中のダウンロードも失われると出る'
 			);
 			await press(await notifier(), { role: 'AXButton', name: 'キャンセル' });
@@ -415,10 +585,14 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 			await waitFor(alertShown, Boolean, { label: '終了の確認がまた出る' });
 			await press(await notifier(), quitButton);
 			// 送っている途中のダウンロードは、サーバーが止まるときに SHUTDOWN_GRACE (10秒) 待ってから打ち切られる (src/server.rs)
-			await waitFor(weblavPids, (pids) => !pids.includes(running.pid), { label: '終了を選ぶと終わる', timeout: 30_000 });
+			await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
+				label: '終了を選ぶと終わる',
+				timeout: 30_000
+			});
 		} finally {
 			// 落ちたときに確かめの窓を残すと、システムの窓が前面を取り続ける (WebLAV を止めても消えない)
-			if (await alertShown().catch(() => false)) await press(await notifier(), { role: 'AXButton', name: 'キャンセル' }).catch(() => {});
+			if (await alertShown().catch(() => false))
+				await press(await notifier(), { role: 'AXButton', name: 'キャンセル' }).catch(() => {});
 			await quit(running);
 			await fs.rm(downloadDir, { recursive: true, force: true });
 			await fs.rm(big, { force: true });

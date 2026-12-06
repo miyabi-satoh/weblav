@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 // (workspace継承等、TOMLの書き方が変わってもcargoの方が追随するため)。
 export function readVersion() {
 	const output = execFileSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], {
-		encoding: 'utf8',
+		encoding: 'utf8'
 	});
 	const { packages } = JSON.parse(output);
 	const pkg = packages.find((p) => p.name === 'weblav');

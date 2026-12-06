@@ -23,7 +23,18 @@ const LABELS = {
 		manualTitle: 'マニュアル - WebLAV',
 		menus: {
 			WebLAV: ['WebLAV について', 'WebLAV を隠す', 'ほかを隠す', 'すべてを表示', 'WebLAV を終了'],
-			編集: ['取り消す', 'やり直す', 'カット', 'コピー', 'ペースト', 'すべてを選択', '検索...', '次を検索', '前を検索', '選択部分を検索に使用'],
+			編集: [
+				'取り消す',
+				'やり直す',
+				'カット',
+				'コピー',
+				'ペースト',
+				'すべてを選択',
+				'検索...',
+				'次を検索',
+				'前を検索',
+				'選択部分を検索に使用'
+			],
 			表示: ['戻る', '進む', 'ページを再読み込み', '実際のサイズ', '拡大', '縮小'],
 			ウインドウ: ['しまう', '拡大/縮小', 'ウインドウを閉じる'],
 			ヘルプ: ['WebLAV マニュアル']
@@ -38,7 +49,18 @@ const LABELS = {
 		manualTitle: 'Manual - WebLAV',
 		menus: {
 			WebLAV: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
-			Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select All', 'Find...', 'Find Next', 'Find Previous', 'Use Selection for Find'],
+			Edit: [
+				'Undo',
+				'Redo',
+				'Cut',
+				'Copy',
+				'Paste',
+				'Select All',
+				'Find...',
+				'Find Next',
+				'Find Previous',
+				'Use Selection for Find'
+			],
 			View: ['Back', 'Forward', 'Reload Page', 'Actual Size', 'Zoom In', 'Zoom Out'],
 			Window: ['Minimize', 'Zoom', 'Close Window'],
 			Help: ['WebLAV Manual']
@@ -134,7 +156,10 @@ test.describe('macOS: アプリウィンドウ', () => {
 		// ウィンドウが出た直後は、メニューを読めないことがある
 		const menus = (
 			await waitFor(
-				() => readAppMenu(pid).catch((error) => ({ error: String(error.stderr || error.message).slice(-300) })),
+				() =>
+					readAppMenu(pid).catch((error) => ({
+						error: String(error.stderr || error.message).slice(-300)
+					})),
 				(read) => Array.isArray(read),
 				{ label: 'アプリのメニューを読める' }
 			)
@@ -154,7 +179,11 @@ test.describe('macOS: アプリウィンドウ', () => {
 			}
 		);
 		await pressAppMenuItem(pid, labels.window, labels.close);
-		await waitFor(() => windowTitles(pid), (titles) => titles.length === 1, { label: 'マニュアルが閉じる' });
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length === 1,
+			{ label: 'マニュアルが閉じる' }
+		);
 		await pressAppMenuItem(pid, labels.window, labels.close);
 		await waitFor(
 			() => windowTitles(pid),
@@ -187,7 +216,11 @@ test.describe('macOS: アプリウィンドウ', () => {
 	});
 	test('既存のデータがある起動でもウィンドウが開く', async () => {
 		running = await launch({ fresh: false, openSetupOnLaunch: true });
-		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowTitles(running.pid),
+			(titles) => titles.length > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 	});
 
 	// Dock やログイン項目から開くと、起動の Apple event に起動の理由 (prdt) が付く。`open` では付かないので、
@@ -196,7 +229,11 @@ test.describe('macOS: アプリウィンドウ', () => {
 		const tray = labelsFor(await preferredLanguage());
 		running = await launch({ fresh: false, openSetupOnLaunch: true, reason: 'svit' });
 		const { pid } = running;
-		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 		await pressMenuItem(pid, tray.quit);
 		await waitFor(
 			() => weblavPids(),
@@ -214,9 +251,12 @@ test.describe('macOS: アプリウィンドウ', () => {
 		await sleep(3000);
 		assert.equal(await onScreenWindowCount(pid), 0);
 		await pressMenuItem(pid, tray.appOpen);
-		await waitFor(() => windowTitles(pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowTitles(pid),
+			(titles) => titles.length > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 	});
-
 });
 
 // 利用者が開く・閉じるときに通る経路 (src/tray/embedded.rs)。ほかの確かめは、確かめ用の設定を書いてから
@@ -242,12 +282,20 @@ test.describe('macOS: 開く・終わる経路', () => {
 
 	test('初めて開くと (設定ファイルが無く、前面に出す起動)、ウィンドウが開く', async () => {
 		running = await launch({ firstRun: true });
-		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowTitles(running.pid),
+			(titles) => titles.length > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 	});
 
 	test('ウィンドウを開いているときに、終了の要求 (Dock の「終了」・ログアウト・更新) に応じて終わる', async () => {
 		running = await launch({ fresh: false, openSetupOnLaunch: true });
-		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowTitles(running.pid),
+			(titles) => titles.length > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 		await terminates();
 	});
 
@@ -272,6 +320,10 @@ test.describe('macOS: 開く・終わる経路', () => {
 			if (opened && !before.includes(opened)) await quit({ pid: opened });
 			assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
 		}
-		await waitFor(() => windowTitles(running.pid), (titles) => titles.length > 0, { label: 'ウィンドウが出る' });
+		await waitFor(
+			() => windowTitles(running.pid),
+			(titles) => titles.length > 0,
+			{ label: 'ウィンドウが出る' }
+		);
 	});
 });
