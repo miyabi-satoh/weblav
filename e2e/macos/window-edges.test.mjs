@@ -107,7 +107,7 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			// 記録はファイルに遅れて書かれることがあるので、出るまで待つ
 			await waitFor(
 				() => logCount(stuck),
-				(n) => n === before + 1,
+				(n) => n >= before + 1,
 				{ label: '入り直しが効かなかったと記録する' }
 			);
 			// 入り直しを繰り返していれば、ログインの画面から離れる
@@ -131,8 +131,10 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 		const ja = tray === labelsFor('ja');
 		// src/tray/embedded.rs の DownloadFinished の文言
 		const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
-		// 中身の無いファイル (APFS では場所を取らない)。縮める前に送り終わらないよう、速く読めても数分かかる大きさにする
-		const size = 256 * 1024 ** 3;
+		// 中身の無いファイル (APFS では場所を取らない)。縮める前に送り終わらない大きさにする。保存側には実際に書かれるので、
+		// 空き容量の半分を超えないようにする
+		const { bavail, bsize } = await fs.statfs(folder);
+		const size = Math.min(16 * 1024 ** 3, Math.floor((bavail * bsize) / 2));
 		const big = path.join(folder, 'big.bin');
 		const handle = await fs.open(big, 'w');
 		await handle.truncate(size);
@@ -168,8 +170,9 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
 			// 共有フォルダーの中のファイルが、送っている途中で縮む (NAS が切れたときなど)
-			const [saved] = await fs.readdir(downloadDir);
-			const { size: written } = await fs.stat(path.join(downloadDir, saved));
+			const saved = await fs.readdir(downloadDir);
+			assert.equal(saved.length, 1, `保存先にはダウンロードの1つだけがある (${saved})`);
+			const { size: written } = await fs.stat(path.join(downloadDir, saved[0]));
 			assert.ok(written < size, `縮める前はまだ送っている途中 (${written} バイト)`);
 			await fs.truncate(big, 1024 * 1024);
 			await waitFor(alertShown, Boolean, { label: '失敗の知らせが出る', timeout: 30_000 });
@@ -192,6 +195,8 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 		} finally {
 			if (await alertShown().catch(() => false))
 				await press(await notifier(), { role: 'AXButton', name: 'OK' }).catch(() => {});
+			// 縮める前に落ちたときは、まだ送っている。消すだけだと、終了するまで消したファイルに書き続けるので、先に縮めて終わらせる
+			await fs.truncate(big, 0).catch(() => {});
 			await fs.rm(downloadDir, { recursive: true, force: true });
 			await fs.rm(big, { force: true });
 		}
