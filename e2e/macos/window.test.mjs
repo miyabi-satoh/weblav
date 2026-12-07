@@ -339,18 +339,13 @@ test.describe('macOS: 開く・終わる経路', () => {
 		await terminates();
 	});
 
-	test('動いている間に Finder などから開き直すと、ウィンドウが開く', async (t) => {
+	test('動いている間に Finder などから開き直すと、ウィンドウが開く', async () => {
 		running = await launch({ fresh: false });
-		if ((await weblavPids()).some((pid) => pid !== running.pid)) {
-			t.skip('ほかの WebLAV が動いていると、開き直しがどちらに届くか決まらない');
-			return;
-		}
 		assert.equal(await onScreenWindowCount(running.pid), 0);
 		const before = await weblavPids();
 		const opened = await reopenApp();
 		if (opened !== running.pid) {
-			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める。
-			// 前から動いていたもの (後から起動した常用の WebLAV) は止めない
+			// 開き直しで新しい確かめ用の WebLAV が起動したら止める。前から動いていたものは止めない
 			if (opened && !before.includes(opened)) await quit({ pid: opened });
 			assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
 		}

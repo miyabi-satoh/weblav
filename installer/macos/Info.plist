@@ -2,12 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- scripts/mac-app.mjs が名前と識別子を入れる。確かめ用の束は別の識別子を使う。 -->
 	<key>CFBundleName</key>
-	<string>WebLAV</string>
+	<string>{{NAME}}</string>
 	<key>CFBundleDisplayName</key>
-	<string>WebLAV</string>
+	<string>{{NAME}}</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.amiiby.weblav</string>
+	<string>{{IDENTIFIER}}</string>
 	<key>CFBundleExecutable</key>
 	<string>weblav</string>
 	<key>CFBundleIconFile</key>

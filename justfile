@@ -91,11 +91,12 @@ install-mac: bundle-mac stop-weblav
     cp -R target/release/bundle/WebLAV.app /Applications/
     open /Applications/WebLAV.app
 
-# OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・ごみ箱・mDNS) を、/Applications/WebLAV.app で見る。
-# ログインした画面のセッションの端末で流す。引数でテストファイルを選べる (例: just macos-check tray)。詳細は e2e/README.md の「macOS の確認」
+# 確かめ用の WebLAV Check をビルドし、OS とつながる所を動かして見る。
+# --prepare はビルドとダイアログを出さない事前確認だけを行う (入力の鍵を取る前に流す)。--no-build はビルドを省く。
+# Terminal.app から流す。エージェントは bash scripts/in-terminal.sh just macos-check ... を使う (→ e2e/README.md「macOS の確認」)。
 [macos]
-macos-check *tests:
-    cd e2e && node macos-run.mjs {{ tests }}
+macos-check *args:
+    cd e2e && node macos-run.mjs {{ args }}
 
 # MSIX 版で、OS とつながる所 (トレイ・サインイン時に起動・ファイアウォール・フォルダー選択の窓・ごみ箱・NAS・mDNS・更新とアンインストール・WACK) を見る。
 # 確かめ用の別のパッケージを入れて動かし、回している間は常用の WebLAV を止める。WACK で UAC の確かめの窓が出る。
