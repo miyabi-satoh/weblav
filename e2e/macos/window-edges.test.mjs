@@ -37,6 +37,10 @@ const sql = (statement) => execFileAsync('sqlite3', [path.join(HOME, 'weblav.db'
 const logCount = async (...texts) =>
 	(await readLog()).split('\n').filter((line) => texts.every((text) => line.includes(text))).length;
 
+/** フォルダーの中の、名前が `.` で始まらないもの (保存の窓や Finder が置く `.DS_Store` を数えない) */
+const visibleEntries = async (dir) =>
+	(await fs.readdir(dir)).filter((name) => !name.startsWith('.'));
+
 /** 鍵でのログインが効かなかったとみなす間 (src/tray/app_window.rs の LOGIN_RETRY_INTERVAL) */
 const LOGIN_RETRY_INTERVAL = 10_000;
 
@@ -110,7 +114,7 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 				(n) => n >= before + 1,
 				{ label: '入り直しが効かなかったと記録する' }
 			);
-			// 入り直しを繰り返していれば、ログインの画面から離れる
+			// 繰り返したかは、ここで見る。入り直しを繰り返していれば、ログインの画面から離れ、記録も増える
 			await sleep(3000);
 			assert.ok(await hasElement(running.pid, loginButton), 'ログインの画面のまま');
 			assert.equal(await logCount(stuck), before + 1, '入り直しを繰り返さない');
@@ -126,15 +130,21 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 		}
 	});
 
-	test('閉じた後も続けているダウンロードが失敗すると、知らせる', async () => {
+	test('閉じた後も続けているダウンロードが失敗すると、知らせる', async (t) => {
 		const tray = labelsFor(await preferredLanguage());
 		const ja = tray === labelsFor('ja');
 		// src/tray/embedded.rs の DownloadFinished の文言
 		const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
-		// 中身の無いファイル (APFS では場所を取らない)。縮める前に送り終わらない大きさにする。保存側には実際に書かれるので、
-		// 空き容量の半分を超えないようにする
+		// 中身の無いファイル (APFS では場所を取らない)。縮める前に送り終わらない大きさにする。
+		// 保存側には実際に書かれるので、空き容量の半分を超えないようにし、それで足りなければ飛ばす
 		const { bavail, bsize } = await fs.statfs(folder);
 		const size = Math.min(16 * 1024 ** 3, Math.floor((bavail * bsize) / 2));
+		if (size < 8 * 1024 ** 3) {
+			t.skip(
+				`空き容量が足りない (16GB 以上要る。空きは ${Math.floor((bavail * bsize) / 1024 ** 3)}GB)`
+			);
+			return;
+		}
 		const big = path.join(folder, 'big.bin');
 		const handle = await fs.open(big, 'w');
 		await handle.truncate(size);
@@ -162,7 +172,7 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 			await choosePath(running.pid, downloadDir);
 			await waitFor(
-				() => fs.readdir(downloadDir),
+				() => visibleEntries(downloadDir),
 				(names) => names.length > 0,
 				{ label: 'ダウンロードが始まる' }
 			);
@@ -170,7 +180,7 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
 			// 共有フォルダーの中のファイルが、送っている途中で縮む (NAS が切れたときなど)
-			const saved = await fs.readdir(downloadDir);
+			const saved = await visibleEntries(downloadDir);
 			assert.equal(saved.length, 1, `保存先にはダウンロードの1つだけがある (${saved})`);
 			const { size: written } = await fs.stat(path.join(downloadDir, saved[0]));
 			assert.ok(written < size, `縮める前はまだ送っている途中 (${written} バイト)`);
@@ -193,10 +203,11 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			await running.api.login();
 			await waitFor(windowCount, (n) => n > 0, { label: 'ウィンドウが開く' });
 		} finally {
-			if (await alertShown().catch(() => false))
-				await press(await notifier(), { role: 'AXButton', name: 'OK' }).catch(() => {});
-			// 縮める前に落ちたときは、まだ送っている。消すだけだと、終了するまで消したファイルに書き続けるので、先に縮めて終わらせる
+			// 縮める前に落ちたときは、まだ送っている。消すだけだと、終了するまで消したファイルに書き続けるので、先に縮めて終わらせる。
+			// 縮めると失敗の知らせが出るので、それも閉じる
 			await fs.truncate(big, 0).catch(() => {});
+			if (await waitFor(alertShown, Boolean, { timeout: 5000 }).catch(() => false))
+				await press(await notifier(), { role: 'AXButton', name: 'OK' }).catch(() => {});
 			await fs.rm(downloadDir, { recursive: true, force: true });
 			await fs.rm(big, { force: true });
 		}
