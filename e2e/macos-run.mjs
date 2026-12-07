@@ -1,33 +1,73 @@
 // `just macos-check` の入口。macOS の自動の確認 (`macos/*.test.mjs`) を1ファイルずつ順に回す。
 //
-// ビルドはしない。/Applications/WebLAV.app で回す (別のものは環境変数 WEBLAV_APP で指す)。
+// 既定ではビルドして確かめ用の束を作る。--no-build で省き、--prepare ではダイアログを出さず事前確認だけ行う。
+// Terminal.app から流す。エージェントは bash scripts/in-terminal.sh just macos-check ... を使う。
 // 引数でテストファイルを選べる。`tray` のように名前だけなら `macos/tray.test.mjs`
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+let prepare = false;
+let noBuild = false;
+const names = [];
+for (const arg of process.argv.slice(2)) {
+	if (arg === '--prepare') prepare = true;
+	else if (arg === '--no-build') noBuild = true;
+	else if (arg.startsWith('--')) {
+		console.error('使い方: just macos-check [--prepare] [--no-build] [テスト名...]');
+		process.exit(2);
+	} else names.push(arg);
+}
 if (process.platform !== 'darwin') {
 	console.error('[macos-check] macOS で回してください');
 	process.exit(1);
 }
 
 const e2eDir = path.dirname(fileURLToPath(import.meta.url));
+const repoDir = path.dirname(e2eDir);
+if (!noBuild) {
+	for (const [command, args] of [
+		['just', ['build']],
+		[process.execPath, ['scripts/bundle-mac.mjs', '--check']]
+	]) {
+		const result = spawnSync(command, args, { cwd: repoDir, stdio: 'inherit' });
+		if (result.error || result.status !== 0) {
+			if (result.error) console.error(`[macos-check] ${result.error.message}`);
+			process.exit(1);
+		}
+	}
+}
 const { APP, HOME, assertGuiSession, assertPermissions, assertScreenUnlocked, watchSystemDialogs } =
 	await import('./lib/macos.mjs');
-try {
-	await assertGuiSession();
-	await assertScreenUnlocked();
-	await assertPermissions();
-	if (!fs.existsSync(APP))
-		throw new Error(`${APP} がありません。先に just install-mac で入れてください`);
-} catch (error) {
-	console.error(`[macos-check] ${error.message}`);
+const problems = [];
+for (const check of [
+	assertGuiSession,
+	assertScreenUnlocked,
+	() => assertPermissions({ ask: !prepare }),
+	() => {
+		if (!fs.existsSync(APP))
+			throw new Error(
+				`${APP} がありません。just macos-check を --no-build なしで流して作ってください`
+			);
+	}
+]) {
+	try {
+		await check();
+	} catch (error) {
+		problems.push(error.message);
+	}
+}
+if (problems.length) {
+	for (const problem of problems) console.error(`[macos-check] ${problem}`);
 	process.exit(1);
+}
+if (prepare) {
+	console.log('[macos-check] 事前確認 OK');
+	process.exit(0);
 }
 
 const macosDir = path.join(e2eDir, 'macos');
-const names = process.argv.slice(2);
 const files = (
 	names.length > 0
 		? names.map((name) => (name.endsWith('.mjs') ? name : `${name}.test.mjs`))

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	APP_NAME,
 	jxa,
 	launch,
 	onScreenWindowCount,
@@ -18,11 +19,18 @@ import {
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 
 // 文言は src/tray/app_window.rs の install_menu と、各ページの title に合わせる。
+// アプリのメニューの題は束の名前 (CFBundleName) で出るので、確かめ用の束の名前 (APP_NAME) にする。
 const LABELS = {
 	ja: {
 		manualTitle: 'マニュアル - WebLAV',
 		menus: {
-			WebLAV: ['WebLAV について', 'WebLAV を隠す', 'ほかを隠す', 'すべてを表示', 'WebLAV を終了'],
+			[APP_NAME]: [
+				'WebLAV について',
+				'WebLAV を隠す',
+				'ほかを隠す',
+				'すべてを表示',
+				'WebLAV を終了'
+			],
 			編集: [
 				'取り消す',
 				'やり直す',
@@ -48,7 +56,7 @@ const LABELS = {
 	en: {
 		manualTitle: 'Manual - WebLAV',
 		menus: {
-			WebLAV: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
+			[APP_NAME]: ['About WebLAV', 'Hide WebLAV', 'Hide Others', 'Show All', 'Quit WebLAV'],
 			Edit: [
 				'Undo',
 				'Redo',
@@ -217,7 +225,7 @@ test.describe('macOS: アプリウィンドウ', () => {
 				label: 'トレイからウィンドウを開き直す'
 			}
 		);
-		await pressAppMenuItem(pid, 'WebLAV', labels.quit);
+		await pressAppMenuItem(pid, APP_NAME, labels.quit);
 		await waitFor(
 			() => weblavPids(),
 			(pids) => !pids.includes(pid),
@@ -244,7 +252,7 @@ test.describe('macOS: アプリウィンドウ', () => {
 			(titles) => titles.length === 2 && titles.includes(labels.manualTitle),
 			{ label: '2つのウィンドウが出る' }
 		);
-		await pressAppMenuItem(pid, 'WebLAV', labels.quit);
+		await pressAppMenuItem(pid, APP_NAME, labels.quit);
 		await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了する' });
 		running = null;
 	});
@@ -339,18 +347,13 @@ test.describe('macOS: 開く・終わる経路', () => {
 		await terminates();
 	});
 
-	test('動いている間に Finder などから開き直すと、ウィンドウが開く', async (t) => {
+	test('動いている間に Finder などから開き直すと、ウィンドウが開く', async () => {
 		running = await launch({ fresh: false });
-		if ((await weblavPids()).some((pid) => pid !== running.pid)) {
-			t.skip('ほかの WebLAV が動いていると、開き直しがどちらに届くか決まらない');
-			return;
-		}
 		assert.equal(await onScreenWindowCount(running.pid), 0);
 		const before = await weblavPids();
 		const opened = await reopenApp();
 		if (opened !== running.pid) {
-			// 開き直しが新しいプロセスを起こすと、それは確かめ用の置き場でなく本物のデータで動くので止める。
-			// 前から動いていたもの (後から起動した常用の WebLAV) は止めない
+			// 開き直しで新しい確かめ用の WebLAV が起動したら止める。前から動いていたものは止めない
 			if (opened && !before.includes(opened)) await quit({ pid: opened });
 			assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
 		}

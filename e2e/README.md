@@ -7,18 +7,19 @@
 ```
 just macos-check          # macos/*.test.mjs を全部
 just macos-check tray     # macos/tray.test.mjs だけ
+just macos-check --prepare  # ビルドと事前確認だけ (ダイアログなし)
+just macos-check --no-build # 作り直さずに回す
 ```
 
 見るもの: メニューバーのメニュー (`tray`)、アプリウィンドウとメニュー (`window`)、ウィンドウの中の操作 (新しいウィンドウ・ダウンロード・アップロード・Finder からのドロップ・検索・右クリックのメニュー・動画・離れるときの確かめなど。`window-ops`)、ウィンドウの中のログインし直し・閉じた後のダウンロードの失敗の知らせ・外へのリンク (`window-edges`)、多重起動 (`launch`)、フォルダー選択の窓・選んだフォルダーのブックマーク・ごみ箱 (消す・上書き)・別のボリュームへの移動 (`folders`)、NAS の共有 (`nas`)、mDNS の名前 (`mdns`)、ログイン時に起動とシステム設定の一覧から外したとき (`login-item`)。
 
-- **ビルドしない**。`/Applications/WebLAV.app` を動かす (ほかのものは環境変数 `WEBLAV_APP` で指す)。ブランチの変更を見るときは `just bundle-mac` で作り、`WEBLAV_APP` に `target/release/bundle/WebLAV.app` を指定する。
-- **常用の WebLAV とは別に動かす**。データの置き場 (`WEBLAV_HOME`) をコンテナの中の `weblav-e2e/` に、ポートを 18370 にして並べて動かし、常用のものは止めない。終わったらデータの置き場を消す。
-  ただし、動いている間に Finder などから開き直す経路は、常用の WebLAV が動いていると開き直しがどちらに届くか決まらないので飛ばす。この経路まで見るときは、常用の WebLAV を終了してから回す。飛ばした確かめは、結果の一覧に「﹣」と理由で出る。
-- **ログインした画面のセッションの端末で、画面のロックを解いて流す**。回している間は `caffeinate` で画面を眠らせない。launchd から直に立った処理の下 (Herdr のタブなど) では、アクセシビリティの許可が効かず、始める前に止まる。
-- **許可**: 回す端末に、システム設定の「プライバシーとセキュリティ」で、アクセシビリティ・フルディスクアクセス・オートメーション (System Events と Finder) を許可する。始める前に確かめ、足りなければ止まる。オートメーションは初めて回したときに確認が出るので、「許可」を押す。実行中にシステムの確認のダイアログが出ると、音とメッセージで知らせる。
+- **確かめ用の束をビルドする**。既定ではブランチから `target/release/bundle-check/WebLAV Check.app` を作る。別の識別子でコンテナ・ログイン項目・LaunchServices の識別を分けるので、macOS がコンテナを保護する TestFlight 版を含め、常用の WebLAV には触れない。
+- **常用の WebLAV とは別に動かす**。データの置き場 (`WEBLAV_HOME`) は `~/Library/Containers/com.amiiby.weblav.macos-check/Data/weblav-e2e/`、ポートは 18370 にする。常用のものは止めず、終わったら確かめ用のデータを消す。
+- **Terminal.app のウィンドウから、画面のロックを解いて流す**。許可は起動元のアプリに付き、Apple 署名の Terminal.app なら更新で許可が消えない。hc・Herdr のタブは画面のセッションの外で動くことがある。エージェントは `bash scripts/in-terminal.sh just macos-check <tests>` を使い、キーボードとマウスの鍵を取る前に `--prepare` を流してから、`--no-build` で回す。回している間は `caffeinate` で画面を眠らせない。
+- **許可**: Terminal.app に、システム設定の「プライバシーとセキュリティ」で、アクセシビリティ・フルディスクアクセス・オートメーション (System Events と Finder) を許可する。始める前に確かめ、足りなければ止まる。オートメーションは初めて回したときに確認が出るので、「許可」を押す。`--prepare` はまだ尋ねていない許可を知らせるが、確認は出さない。実行中にシステムの確認のダイアログが出ると、音とメッセージで知らせる。
 - **キーボードとフォーカスを使う** (フォルダー選択の窓に場所を打つ)。回している間はキーボードとマウスに触らない。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落ちる。打つ間だけ英字の入力ソースにし、落ちても戻す (日本語のままだと変換に入るため)。
 - **メニューは開いたままにしない**。項目はアクセシビリティから読んで押す (`lib/macos.mjs` の `readMenu`)。メニューバーのアイコンが多いと、確かめ用のアイコンが画面に入りきらず、開いても出ないため。
-- **ログイン時に起動**は、登録がアプリの束ごとなので、常用の WebLAV の登録を切り替えて元に戻す。`/Applications/WebLAV.app` 以外の束では回さない (戻したときに、登録がその束を指してしまう)。システム設定の「ログイン項目」を開いて一覧から外し、閉じる。
+- **ログイン時に起動**は、確かめ用の束の登録を切り替えて元に戻す。システム設定の「ログイン項目」を開いて一覧から外し、閉じる。
 - **NAS の共有** (`nas`) は、環境変数 `WEBLAV_E2E_SMB` に手元の SMB の共有 (`smb://<ユーザー>@<ホスト>/<共有>`) を書いたときだけ回す。共有の直下に確かめ用のフォルダー (`weblav-e2e-<ランダムな6文字>`) を作って消し、途中で共有を一度取り出す (ほかで使っている最中には回さない)。パスワードはキーチェーンから読む。回す前に載っていなければ、終わったら取り出す。
 - **ほかのアプリの窓を操作する** (`window-ops`)。Finder の窓を開いてファイルをドラッグし、終わったら閉じる。窓は Dock とメニューバーを除いた範囲 (`lib/macos-web.mjs` の `visibleArea`) に重ならないように置き、押す前に、その点が画面の中にあって狙った要素に当たるかを AX で確かめる (`pointInfo`)。クリップボードを使い、終わったら元に戻す。YouTube の埋め込みを読むので、インターネットにつながっている必要がある。確かめ用の動画と zip を作るのに `ffmpeg` と `zip` を使う (`brew install ffmpeg`)。
 - **既定のブラウザーを開く** (`window-edges`)。外へのリンクの先は、確認が手元に立てる仮のサーバー (`127.0.0.1`) にし、要求が届くのを見る。開いたタブは、そのページのスクリプトが自分で閉じる (外から開いたタブは履歴が1つなので、HTML の決まりでスクリプトから閉じられる)。ブラウザーが動いていなければ起動し、そのまま残る。
@@ -30,11 +31,10 @@ just macos-check tray     # macos/tray.test.mjs だけ
 単体テスト・`frontend/e2e/`・この確認で通った Rust の行を、`cargo llvm-cov` で1つの報告にまとめられる。
 OS とつながる所 (`src/tray/` など) は、この確認でしか通らない。
 
-1. `just bundle-mac` で `target/release/bundle/WebLAV.app` を作っておく。
-2. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
-3. `target/release/bundle/WebLAV.app` を写し、中の `Contents/MacOS/weblav` を `target/debug/weblav` に差し替え、`installer/macos/weblav.entitlements` を付けて署名し直す。それを `WEBLAV_APP` で指す。
-4. `WEBLAV_E2E_PROFILE_FILE` に、コンテナの中の書き先を絶対パスで書いて回す (`/Users/<ユーザー>/Library/Containers/com.amiiby.weblav/Data/cov/weblav-%p-%8m.profraw`。`~` は展開されない)。サンドボックスの中のアプリはコンテナの外に書けないため。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
-5. 書かれた `.profraw` を `target/` に写し (コンテナはフルディスクアクセスのある端末からしか読めない)、`cargo llvm-cov report` で報告を作る。
+1. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
+2. `node scripts/bundle-mac.mjs --check --binary target/debug/weblav` で確かめ用の束を作る。
+3. `WEBLAV_E2E_PROFILE_FILE` に、コンテナの中の書き先を絶対パスで書いて、`just macos-check --no-build` で回す (`/Users/<ユーザー>/Library/Containers/com.amiiby.weblav.macos-check/Data/cov/weblav-%p-%8m.profraw`。`~` は展開されない)。サンドボックスの中のアプリはコンテナの外に書けないため。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
+4. 書かれた `.profraw` を `target/` に写し (コンテナはフルディスクアクセスのある端末からしか読めない)、`cargo llvm-cov report` で報告を作る。
 
 デバッグビルドは、objc2 がクラスの登録とメッセージの型を確かめるので、リリースビルドで見過ごされる食い違いで落ちる。落ちた理由の文言は標準エラーにだけ出るので、`WEBLAV_E2E_STDERR` に書き先のファイルを書くと残る (`open` で起動する経路だけ)。
 

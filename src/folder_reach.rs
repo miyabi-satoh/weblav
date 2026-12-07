@@ -253,7 +253,8 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
+// Linux の /etc/fstab を読む。テストは道の扱いが Linux と同じ Unix でだけ組み込む (Windows の Path では、この比べ方が Linux と同じにならない)
+#[cfg(any(target_os = "linux", all(test, unix)))]
 fn unescape_mount_field(field: &str) -> String {
     let mut result = String::new();
     let mut chars = field.chars().peekable();
@@ -276,7 +277,7 @@ fn unescape_mount_field(field: &str) -> String {
     result
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(test, unix)))]
 fn fstab_mount_missing(path: &Path, fstab: &str, mounts: &str) -> bool {
     let point = fstab
         .lines()
@@ -426,6 +427,7 @@ fn gio_mount(url: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn fstab_mounts_use_longest_matching_path_and_decode_spaces() {
         let fstab = "# comment\n/dev/root / ext4 defaults 0 1\nserver /mnt/nas nfs defaults 0 0\nserver /mnt/nas/My\\040Share nfs defaults 0 0\nnone none swap sw 0 0\n";

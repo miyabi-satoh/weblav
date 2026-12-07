@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {
 	APP,
-	REGULAR_APP,
 	launch,
 	preferredLanguage,
 	pressIcon,
@@ -14,10 +14,7 @@ import {
 } from '../lib/macos.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
 
-// 「ログイン時に起動」(src/tray/login_item.rs)。登録はアプリの束 (.app) ごとなので、常用の WebLAV の登録を
-// 切り替えて元に戻す。/Applications 以外の束で回すと、戻したときに登録がその束を指してしまうので回さない
-
-const skip = APP !== REGULAR_APP && `${REGULAR_APP} 以外の束 (${APP}) では回さない`;
+// 「ログイン時に起動」(src/tray/login_item.rs)。確かめ用の WebLAV の登録を切り替え、元に戻す。
 
 test.describe('macOS: ログイン時に起動', () => {
 	let running;
@@ -29,7 +26,7 @@ test.describe('macOS: ログイン時に起動', () => {
 		waitFor(item, (m) => m?.enabled && ok(m), { label: '押せるようになる' });
 
 	/**
-	 * 起動して今の登録を読み、`body` を流してから、途中で落ちても常用の WebLAV の登録を元に戻して確かめる。
+	 * 起動して今の登録を読み、`body` を流してから、途中で落ちても確かめ用の WebLAV の登録を元に戻して確かめる。
 	 * 戻らなければ、登録が変わったままだと分かるよう、元の失敗と一緒に伝える
 	 */
 	const keepingRegistration = async (t, body) => {
@@ -69,7 +66,7 @@ test.describe('macOS: ログイン時に起動', () => {
 		} catch (error) {
 			throw new AggregateError(
 				[failure, restoreError, error].filter(Boolean),
-				'常用の WebLAV の「ログイン時に起動」の登録が、元に戻ったと確かめられない。メニューで確かめて戻す'
+				'確かめ用の WebLAV の「ログイン時に起動」の登録が、元に戻ったと確かめられない。メニューで確かめて戻す'
 			);
 		}
 		if (failure) throw failure;
@@ -80,34 +77,29 @@ test.describe('macOS: ログイン時に起動', () => {
 		await quit(running);
 	});
 
-	test('押すと OS の登録が切り替わり、もう一度押すと元に戻る', { skip }, (t) =>
+	test('押すと OS の登録が切り替わり、もう一度押すと元に戻る', (t) =>
 		keepingRegistration(t, async (original) => {
 			await pressMenuItem(running.pid, labels.loginItem);
 			await settled((m) => m.checked === !original.checked);
 			await pressMenuItem(running.pid, labels.loginItem);
 			await settled((m) => m.checked === original.checked);
-		})
-	);
+		}));
 
 	// この macOS では、利用者が止められるのは「ログイン時に開く」の一覧から外すことだけで、外すとオフになる
 	// (許可が要る状態にはならない)
-	test(
-		'システム設定の一覧から外すと、次にメニューを開いたときはオフで出て、押すと登録し直す',
-		{ skip },
-		(t) =>
-			keepingRegistration(t, async (original) => {
-				if (!original.checked) {
-					await pressMenuItem(running.pid, labels.loginItem);
-					await settled((m) => m.checked);
-				}
-				await removeFromLoginItems('WebLAV.app');
-				// 動いている間は、メニューを開く前に OS の状態を読み直す。VoiceOver で開くのと同じく、アクセシビリティから押す
-				await pressIcon(running.pid);
-				const off = await settled();
-				assert.equal(off.checked, false);
-				assert.equal(off.title, labels.loginItem);
+	test('システム設定の一覧から外すと、次にメニューを開いたときはオフで出て、押すと登録し直す', (t) =>
+		keepingRegistration(t, async (original) => {
+			if (!original.checked) {
 				await pressMenuItem(running.pid, labels.loginItem);
 				await settled((m) => m.checked);
-			})
-	);
+			}
+			await removeFromLoginItems(path.basename(APP));
+			// 動いている間は、メニューを開く前に OS の状態を読み直す。VoiceOver で開くのと同じく、アクセシビリティから押す
+			await pressIcon(running.pid);
+			const off = await settled();
+			assert.equal(off.checked, false);
+			assert.equal(off.title, labels.loginItem);
+			await pressMenuItem(running.pid, labels.loginItem);
+			await settled((m) => m.checked);
+		}));
 });

@@ -33,7 +33,8 @@
 		{ "regex": "^(pnpm|npm|yarn)( run)? (check|lint|test:unit|test:e2e|dev)\\b" },
 		{ "regex": "^(npx|pnpx|pnpm (exec|dlx)) (vitest|svelte-check|vite|playwright|knip)\\b" },
 		{ "regex": "^node( -\\S+)* (\\S*[/\\\\])?(run-e2e|generate-spec|shots|setup-content-data)\\.ts\\b" },
-		{ "regex": "^node( -\\S+)* --test\\b" }
+		{ "regex": "^node( -\\S+)* --test\\b" },
+		{ "regex": "^((bash )?\\S*scripts/in-terminal\\.sh )?just macos-check\\b(?!.*--no-build)" }
 	],
 	"light": []
 }

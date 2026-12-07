@@ -5,6 +5,8 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path';
 import sharp from 'sharp';
 
+export const BUNDLE_ID = 'com.amiiby.weblav';
+export const APP_NAME = 'WebLAV';
 export const INFO_PLIST = 'installer/macos/Info.plist';
 const SVG_PATH = 'assets/icon.svg';
 // iconutil が求める名前とサイズ (icon_<size>x<size>[@2x].png)。
@@ -45,7 +47,14 @@ async function writeIcns(path, workDir) {
 }
 
 /** `binary` を実行ファイルにした `appDir` (…/WebLAV.app) を作り直す。 */
-export async function assembleApp({ binary, appDir, version, build }) {
+export async function assembleApp({
+	binary,
+	appDir,
+	version,
+	build,
+	identifier = BUNDLE_ID,
+	name = APP_NAME
+}) {
 	rmSync(appDir, { recursive: true, force: true });
 	const macos = join(appDir, 'Contents/MacOS');
 	const resources = join(appDir, 'Contents/Resources');
@@ -54,6 +63,8 @@ export async function assembleApp({ binary, appDir, version, build }) {
 
 	cpSync(binary, join(macos, EXECUTABLE));
 	const plist = readFileSync(INFO_PLIST, 'utf8')
+		.replaceAll('{{IDENTIFIER}}', identifier)
+		.replaceAll('{{NAME}}', name)
 		.replaceAll('{{VERSION}}', version)
 		.replaceAll('{{BUILD}}', build);
 	writeFileSync(join(appDir, 'Contents/Info.plist'), plist);

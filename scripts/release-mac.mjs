@@ -7,11 +7,17 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync 
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readVersion } from './cargo-version.mjs';
-import { ENTITLEMENTS, EXECUTABLE, INFO_PLIST, assembleApp, readBuildNumber } from './mac-app.mjs';
+import {
+	BUNDLE_ID,
+	ENTITLEMENTS,
+	EXECUTABLE,
+	INFO_PLIST,
+	assembleApp,
+	readBuildNumber
+} from './mac-app.mjs';
 
 // 証明書とプロファイルの Team ID (developer.apple.com/account の Membership details)
 const TEAM_ID = 'V6W6CVP93A';
-const BUNDLE_ID = 'com.amiiby.weblav';
 const RUST_TARGETS = ['aarch64-apple-darwin', 'x86_64-apple-darwin'];
 // Store の版と Store の外の版を、同じ版でも互いに消さないよう分けて置く
 const APP_STORE_OUT_ROOT = 'target/release-mas';

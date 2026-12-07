@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
+	APP_NAME,
 	activateFinder,
 	cleanUp,
 	createAdmin,
@@ -631,7 +632,7 @@ test.describe('macOS: ウィンドウの中の操作', () => {
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
 		assert.equal(await windowCount(), windows, '取り消すとウィンドウは残る');
 
-		await pressAppMenuItem(running.pid, 'WebLAV', 'WebLAV を終了');
+		await pressAppMenuItem(running.pid, APP_NAME, 'WebLAV を終了');
 		await confirmShown('終了の確認が出る');
 		await pressKey(running.pid, 'escape');
 		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });

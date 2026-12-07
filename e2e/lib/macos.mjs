@@ -1,16 +1,17 @@
 // macOS の自動の確認 (`just macos-check`) の土台。OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・
-// ごみ箱・mDNS の名前) を、配る形の WebLAV.app で動かして読む (→ e2e/README.md「macOS の確認」)。
+// ごみ箱・mDNS の名前) を、確かめ用の WebLAV Check.app で動かして読む (→ e2e/README.md「macOS の確認」)。
 //
 // メニューバーと窓はアクセシビリティの API (AXUIElement) を `osascript` の JXA から直に呼んで扱う。System Events からは
 // WebLAV の窓が見えない (アイコンを押しても届かない)。キーは System Events で送る。回す端末にアクセシビリティの許可が要る。
 //
-// 確かめ用の WebLAV は、常用のものと別のデータの置き場 (`WEBLAV_HOME`) とポートで並べて動かす。常用のものは止めない。
+// 別の束・コンテナ・登録・ポートで動かす。常用の WebLAV は止めず、そのデータや登録にも触れない。
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 
 import { Api, PASSWORD, waitFor } from './common.mjs';
 
@@ -18,12 +19,20 @@ export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } fro
 
 const execFileAsync = promisify(execFile);
 
-/** 常用の WebLAV の束。ほかの束で回すときは環境変数 `WEBLAV_APP` で指す */
-export const REGULAR_APP = '/Applications/WebLAV.app';
-export const APP = process.env.WEBLAV_APP ?? REGULAR_APP;
+// パス・名前・識別子は scripts/bundle-mac.mjs と揃える。
+export const APP_NAME = 'WebLAV Check';
+export const APP = fileURLToPath(
+	new URL('../../target/release/bundle-check/WebLAV%20Check.app', import.meta.url)
+);
 const EXECUTABLE = path.join(APP, 'Contents', 'MacOS', 'weblav');
-// サンドボックスで動くので、書ける場所はコンテナの中に限られる。コンテナは署名の識別子で決まり、常用のものと同じ
-const CONTAINER = path.join(os.homedir(), 'Library', 'Containers', 'com.amiiby.weblav', 'Data');
+// サンドボックスのコンテナは識別子で分かれるので、常用の WebLAV のデータには触れない
+const CONTAINER = path.join(
+	os.homedir(),
+	'Library',
+	'Containers',
+	'com.amiiby.weblav.macos-check',
+	'Data'
+);
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
 // 常用のもの (既定 8370) とぶつからない番号
 export const PORT = 18370;
@@ -680,7 +689,7 @@ export async function assertGuiSession() {
 	const { stdout } = await execFileAsync('launchctl', ['managername']);
 	if (stdout.trim() !== 'Aqua')
 		throw new Error(
-			`ログインした画面のセッションで動いていません (${stdout.trim()})。Terminal などの端末の新しいウィンドウから回してください`
+			`ログインした画面のセッションで動いていません (${stdout.trim()})。Terminal.app のウィンドウから回してください。許可は起動元のアプリに付き、hc・Herdr のタブは画面のセッションの外や許可のないアプリの下で動きます`
 		);
 }
 
@@ -695,7 +704,7 @@ export async function assertScreenUnlocked() {
 }
 
 /** 必要な許可を確かめる。フルディスクアクセスはコンテナとネットワークボリュームの読み書きに要る */
-export async function assertPermissions() {
+export async function assertPermissions({ ask = true } = {}) {
 	const accessibility = await jxa(
 		`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`
 	);
@@ -737,7 +746,7 @@ export async function assertPermissions() {
 			automation = await automationPermission(false);
 		}
 		// まだ一度も尋ねていないと、システム設定の「オートメーション」に項目が無く、オンにできない。ここで一度だけ尋ねる
-		if (automation === -1744) {
+		if (automation === -1744 && ask) {
 			console.error(
 				`[macos-check] ${name} を操作してよいかの確認が出ます。「許可」を押してください (初回だけ)`
 			);
@@ -749,11 +758,14 @@ export async function assertPermissions() {
 		}
 		if (![0, -1744, -1743].includes(automation))
 			throw new Error(`${name} のオートメーションの許可を確認できません (コード: ${automation})`);
-		if (automation !== 0) missing.push(`「オートメーション」の「${name}」`);
+		if (automation !== 0)
+			missing.push(
+				`「オートメーション」の「${name}」${automation === -1744 ? '(まだ一度も尋ねていない。Terminal.app で just macos-check を一度流し、出た確認で「許可」を押す)' : ''}`
+			);
 	}
 	if (missing.length > 0)
 		throw new Error(
-			`許可がありません: ${missing.join('、')}。システム設定 >「プライバシーとセキュリティ」で、この確認を流している端末の許可をオンにしてください (e2e/README.md「macOS の確認」)`
+			`許可がありません: ${missing.join('、')}。システム設定 >「プライバシーとセキュリティ」で、Terminal.app の許可をオンにし、Terminal.app から回してください。許可は起動元のアプリに付き、Apple 署名の Terminal.app なら更新で消えません (e2e/README.md「macOS の確認」)`
 		);
 }
 
