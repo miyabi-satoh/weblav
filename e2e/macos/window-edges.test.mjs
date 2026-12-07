@@ -166,6 +166,7 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			const pid = await notifier();
 			return pid > 0 && (await hasElement(pid, failedText));
 		};
+		let finished = false;
 		try {
 			await openShare();
 			await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
@@ -202,12 +203,15 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			running = await launch({ fresh: false, openSetupOnLaunch: true });
 			await running.api.login();
 			await waitFor(windowCount, (n) => n > 0, { label: 'ウィンドウが開く' });
+			finished = true;
 		} finally {
-			// 縮める前に落ちたときは、まだ送っている。消すだけだと、終了するまで消したファイルに書き続けるので、先に縮めて終わらせる。
+			// 途中で落ちたときは、まだ送っていることがある。消すだけだと、終了するまで消したファイルに書き続けるので、先に縮めて終わらせる。
 			// 縮めると失敗の知らせが出るので、それも閉じる
-			await fs.truncate(big, 0).catch(() => {});
-			if (await waitFor(alertShown, Boolean, { timeout: 5000 }).catch(() => false))
-				await press(await notifier(), { role: 'AXButton', name: 'OK' }).catch(() => {});
+			if (!finished) {
+				await fs.truncate(big, 0).catch(() => {});
+				if (await waitFor(alertShown, Boolean, { timeout: 30_000 }).catch(() => false))
+					await press(await notifier(), { role: 'AXButton', name: 'OK' }).catch(() => {});
+			}
 			await fs.rm(downloadDir, { recursive: true, force: true });
 			await fs.rm(big, { force: true });
 		}
