@@ -55,11 +55,15 @@ function run(command, commandArgs, options = {}) {
 	});
 }
 
-/** ロックの間は前面が LogonUI になり、窓やメニューが前に出ないので、始める前に落とす */
+/**
+ * ロックの間は前面が LogonUI になり、窓やメニューが前に出ないので、始める前に落とす。
+ * 見るのは確認を回すセッションの LogonUI だけにする。RDP でつないでいる間は、コンソールのセッションが
+ * ロック画面のまま LogonUI を持つが、確認を回す RDP のセッションはロックされていないため。
+ */
 async function assertUnlocked() {
 	const locked = (
 		await runPowerShell(
-			"if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue) { 'locked' } else { 'unlocked' }"
+			"$session = (Get-Process -Id $PID).SessionId; if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) { 'locked' } else { 'unlocked' }"
 		)
 	).trim();
 	if (locked === 'locked')
