@@ -159,7 +159,7 @@ fn test_app_run_dir() -> &'static std::path::Path {
         std::fs::create_dir_all(&dir).expect("この実行の置き場所を作れなかった");
         // 実体のパスにしておく。共有は実体のパスで登録され、画面も一覧で受け取った実体のパスを送るので、
         // テストが送るパスもそれに揃える。junction を通った作業フォルダーから流すと、`CARGO_TARGET_TMPDIR` が
-        // junction の綴りになり、共有の外として断られるため (→ `weblav::api::roots::lexically_contains`)。
+        // junction の綴りになり、共有の外として断られるため (→ `api::roots::lexically_contains`)。
         std::path::PathBuf::from(canonical_path_as_api_returns_it(
             &std::fs::canonicalize(&dir).expect("この実行の置き場所を canonicalize できなかった"),
         ))
