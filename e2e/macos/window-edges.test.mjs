@@ -104,7 +104,12 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			await reload();
 			await waitElement(running.pid, loginButton, { label: 'ログインの画面が出る' });
 			const shownAt = Date.now();
-			assert.equal(await logCount(stuck), before + 1, '入り直しが効かなかったと記録する');
+			// 記録はファイルに遅れて書かれることがあるので、出るまで待つ
+			await waitFor(
+				() => logCount(stuck),
+				(n) => n === before + 1,
+				{ label: '入り直しが効かなかったと記録する' }
+			);
 			// 入り直しを繰り返していれば、ログインの画面から離れる
 			await sleep(3000);
 			assert.ok(await hasElement(running.pid, loginButton), 'ログインの画面のまま');
@@ -126,10 +131,11 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 		const ja = tray === labelsFor('ja');
 		// src/tray/embedded.rs の DownloadFinished の文言
 		const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
-		// 中身の無い 16GB のファイル (APFS では場所を取らない)。送り終わる前に縮める
+		// 中身の無いファイル (APFS では場所を取らない)。縮める前に送り終わらないよう、速く読めても数分かかる大きさにする
+		const size = 256 * 1024 ** 3;
 		const big = path.join(folder, 'big.bin');
 		const handle = await fs.open(big, 'w');
-		await handle.truncate(16 * 1024 ** 3);
+		await handle.truncate(size);
 		await handle.close();
 		const downloadDir = await workDir('edges-big');
 		// 親の無い知らせの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)
@@ -162,6 +168,9 @@ test.describe('macOS: ウィンドウの中の入り直し・外へのリンク�
 			await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
 			// 共有フォルダーの中のファイルが、送っている途中で縮む (NAS が切れたときなど)
+			const [saved] = await fs.readdir(downloadDir);
+			const { size: written } = await fs.stat(path.join(downloadDir, saved));
+			assert.ok(written < size, `縮める前はまだ送っている途中 (${written} バイト)`);
 			await fs.truncate(big, 1024 * 1024);
 			await waitFor(alertShown, Boolean, { label: '失敗の知らせが出る', timeout: 30_000 });
 			assert.ok(

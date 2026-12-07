@@ -403,13 +403,14 @@ impl AppWindow {
                     }, true);
                 }
                 // FIX: SvelteKit は立ち上がるときに今の URL で replaceState を呼ぶ。ログインの画面 (入り直しが効かずに
-                // 出したもの) の中でも読み込み直すと、立ち上がるたびに読み込み直しが続くので、移る前が `/login` なら任せる。
+                // 出したもの) でそれも読み込み直すと、立ち上がるたびに読み込み直しが続くので、今の URL と同じなら任せる。
                 for (const name of ['pushState', 'replaceState']) {
                     const original = history[name];
                     history[name] = function(state, title, url) {
-                        if (url != null && location.pathname !== '/login') {
+                        if (url != null) {
                             const target = new URL(url, location.href);
-                            if (target.origin === location.origin && target.pathname === '/login') {
+                            if (target.origin === location.origin && target.pathname === '/login' &&
+                                target.href !== location.href) {
                                 location.assign(target.href);
                                 return;
                             }
