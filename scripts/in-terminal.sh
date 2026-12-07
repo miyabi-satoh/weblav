@@ -13,7 +13,8 @@ trap 'rm -rf "$dir"' EXIT
 # Terminal.app のシェルは、呼んだ側の PATH (cargo・just など) を持たないので、渡す
 {
     echo '#!/bin/bash'
-    printf 'export PATH=%q\n' "$PATH"
+    # 呼んだ側の PATH には OS の道具の場所 (/usr/sbin の ioreg・lsof など) が無いことがあるので、OS の既定の場所も後ろに足す
+    printf 'export PATH=%q:/usr/bin:/bin:/usr/sbin:/sbin\n' "$PATH"
     printf 'cd %q\n' "$repo"
     printf 'dir=%q\n' "$dir"
     printf 'command=('
