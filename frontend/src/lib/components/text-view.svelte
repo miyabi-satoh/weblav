@@ -155,10 +155,11 @@
 		<!-- 無害化した HTML (→ #lib/markdown-preview.ts)。 -->
 		<!-- eslint-disable svelte/no-at-html-tags -->
 		{#key preview}
+			<!-- FIX: 本文の板と、下のソースの板は overflow-auto にする。WebKit (Safari・Mac のウィンドウ) は、段落の間や行末の選択を一番近い選択の根の端まで塗り、overflow が visible の箱は根にならないため。外の div まで塗られ、板の外が窓の端まで選択の色になる。 -->
 			<!-- 押されるのは中の相対パスのリンクで、この要素はそのクリックを受けるだけ。リンクは Enter でもクリックを起こすので、キーの操作は別に要らない。 -->
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<article
-				class="markdown-body markdown-preview code-view mx-auto max-w-4xl rounded-md bg-background p-4 text-base leading-relaxed break-words text-foreground sm:p-6"
+				class="markdown-body markdown-preview code-view mx-auto max-w-4xl overflow-auto rounded-md bg-background p-4 text-base leading-relaxed break-words text-foreground sm:p-6"
 				{@attach highlightCodeBlocks}
 				{@attach replaceBrokenImages}
 				onclick={handlePreviewClick}
@@ -172,7 +173,7 @@
 		<!-- eslint-disable svelte/no-at-html-tags -->
 		<pre
 			class={[
-				'mx-auto max-w-4xl rounded-md bg-background p-4 break-words whitespace-pre-wrap text-foreground sm:p-6',
+				'mx-auto max-w-4xl overflow-auto rounded-md bg-background p-4 break-words whitespace-pre-wrap text-foreground sm:p-6',
 				isCode
 					? 'code-view font-mono text-sm leading-6'
 					: 'font-sans text-sm leading-6 sm:text-base'
