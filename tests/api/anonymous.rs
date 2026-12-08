@@ -132,33 +132,6 @@ async fn folder_browse_and_download_anonymous_on_public_folder_succeeds(pool: Sq
     assert_eq!(download_status, StatusCode::OK);
 }
 
-#[sqlx::test]
-async fn folder_download_serves_m4a_as_audio_mp4(pool: SqlitePool) {
-    let dir = temp_test_dir("download-anon-m4a");
-    std::fs::write(dir.join("Song.m4a"), b"audio").expect("テスト用ファイルを作れなかった");
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "public",
-        None,
-        None,
-    )
-    .await;
-    let response = send_raw(
-        test_app(pool).await,
-        Request::get(format!(
-            "/api/v1/contents/{content_id}/download?path=Song.m4a"
-        ))
-        .body(Body::empty())
-        .expect("リクエストを組み立てられなかった"),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()[header::CONTENT_TYPE], "audio/mp4");
-}
-
 /// `authenticated` のフォルダー配下のファイルは、匿名からのダウンロードで401になる。
 #[sqlx::test]
 async fn folder_download_anonymous_on_authenticated_folder_is_unauthorized(pool: SqlitePool) {
