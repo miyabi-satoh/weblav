@@ -18,7 +18,7 @@ const SNIFF_BYTES: usize = 8000;
 /// 画面が拡張子で振り分ける (音声・PDF・動画・ビューアーの画像・Office) ので、中身を見ない拡張子。
 /// 画面の `file-kind.ts` と揃える。一覧のたびに開くファイルを減らし、短い音声が NUL を含まずに
 /// テキストと判定されることも避ける。プレビューする画像の拡張子は `thumbnails` が持つ。
-const KIND_BY_EXTENSION: [&str; 22] = [
+pub(super) const KIND_BY_EXTENSION: [&str; 22] = [
     "mp3", "m4a", "wav", "ogg", "oga", "flac", "aac", "wma", "opus", "pdf", "mp4", "m4v", "webm",
     "mov", "heic", "heif", "avif", "tif", "tiff", "docx", "xlsx", "pptx",
 ];
