@@ -405,7 +405,7 @@ fn relay_response(
     // 相手が HTML を返したときに、このアプリのオリジンでスクリプトの動くページとして出さないため。
     // 名前は、URL の拡張子か、対象の種類だけから決めたもの (→ `file_name_from_response`)。
     // インラインで出すかの判定も、ファイルの配信と同じものを使う。
-    let mime = mime_guess::from_path(file_name).first_or_octet_stream();
+    let mime = contents::mime_for(file_name);
     let disposition = if contents::is_inline_allowed(&mime) {
         "inline"
     } else {

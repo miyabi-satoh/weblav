@@ -2730,6 +2730,21 @@ pub(super) async fn search_contents(
     })
 }
 
+/// FIX: mime_guess は未登録の `audio/m4a`・`audio/m4b` を返す。ダウンロード URL のパスに
+/// 拡張子がないため WebKit は MIME 型だけで判定し、再生できない。登録済みの `audio/mp4` を返す。
+pub(super) fn mime_for(file_name: &str) -> mime_guess::Mime {
+    let extension = std::path::Path::new(file_name)
+        .extension()
+        .and_then(|ext| ext.to_str());
+    if extension
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("m4a") || ext.eq_ignore_ascii_case("m4b"))
+    {
+        "audio/mp4".parse().expect("有効な MIME 型")
+    } else {
+        mime_guess::from_path(file_name).first_or_octet_stream()
+    }
+}
+
 /// 同一オリジンでのインライン表示(ブラウザー内蔵ビューアー)を許可するMIMEタイプかどうか。
 /// `text/html`・`image/svg+xml` はスクリプト実行が可能なため、インライン表示は
 /// セッションCookieを持つこのアプリのオリジン上でXSSの経路になり得る。ホワイトリストに
@@ -2820,7 +2835,7 @@ impl ServedFile {
     }
 
     pub(super) async fn download(self, request: Request) -> Response {
-        let mime = mime_guess::from_path(&self.file_name).first_or_octet_stream();
+        let mime = mime_for(&self.file_name);
         serve_file_response(&self.path, &self.file_name, mime, request).await
     }
 
@@ -3087,6 +3102,19 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mime_for_serves_m4a_and_m4b_as_audio_mp4() {
+        for (file_name, expected) in [
+            ("Song.m4a", "audio/mp4"),
+            ("Book.M4B", "audio/mp4"),
+            ("a.mp3", "audio/mpeg"),
+            ("clip.mp4", "video/mp4"),
+            ("noext", "application/octet-stream"),
+        ] {
+            assert_eq!(mime_for(file_name).essence_str(), expected, "{file_name}");
+        }
+    }
 
     #[test]
     fn inline_content_excludes_svg_but_allows_common_media() {
