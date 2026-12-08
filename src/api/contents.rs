@@ -3103,13 +3103,48 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     use super::*;
 
+    /// 画面が拡張子でビューアーやプレイヤーに振り分ける形式は、WebKit が再生・表示できる型で返す。
+    /// ダウンロードの URL のパスに拡張子がないため、WebKit は型だけで判断する。
+    /// 表の型は、macOS 26.7 の Safari 27.2 とアプリのウィンドウ (WKWebView) で、拡張子のない URL から
+    /// 再生・表示できたもの。wma は型によらず WebKit が再生できない。
+    /// 一覧に拡張子を足したら、その型が WebKit で再生・表示できるかを確かめて、ここに足す。
     #[test]
-    fn mime_for_serves_m4a_and_m4b_as_audio_mp4() {
+    fn mime_for_serves_viewer_formats_with_types_webkit_plays() {
+        let expected = [
+            ("mp3", "audio/mpeg"),
+            ("m4a", "audio/mp4"),
+            ("wav", "audio/wav"),
+            ("ogg", "audio/ogg"),
+            ("oga", "audio/ogg"),
+            ("flac", "audio/flac"),
+            ("aac", "audio/aac"),
+            ("wma", "audio/x-ms-wma"),
+            ("opus", "audio/ogg"),
+            ("pdf", "application/pdf"),
+            ("mp4", "video/mp4"),
+            ("m4v", "video/x-m4v"),
+            ("webm", "video/webm"),
+            ("mov", "video/quicktime"),
+            ("heic", "image/heic"),
+            ("heif", "image/heif"),
+            ("avif", "image/avif"),
+            ("tif", "image/tiff"),
+            ("tiff", "image/tiff"),
+        ];
+        let office = ["docx", "xlsx", "pptx"];
+        for extension in super::super::text_files::KIND_BY_EXTENSION {
+            if office.contains(&extension) {
+                continue;
+            }
+            let (_, mime) = expected
+                .iter()
+                .find(|(listed, _)| *listed == extension)
+                .unwrap_or_else(|| panic!("{extension} の型が表に無い"));
+            let file_name = format!("file.{extension}");
+            assert_eq!(mime_for(&file_name).essence_str(), *mime, "{file_name}");
+        }
         for (file_name, expected) in [
-            ("Song.m4a", "audio/mp4"),
             ("Book.M4B", "audio/mp4"),
-            ("a.mp3", "audio/mpeg"),
-            ("clip.mp4", "video/mp4"),
             ("noext", "application/octet-stream"),
         ] {
             assert_eq!(mime_for(file_name).essence_str(), expected, "{file_name}");
