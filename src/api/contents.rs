@@ -3132,7 +3132,11 @@ mod tests {
             ("tiff", "image/tiff"),
         ];
         let office = ["docx", "xlsx", "pptx"];
-        for extension in super::super::text_files::KIND_BY_EXTENSION {
+        let listed = super::super::text_files::KIND_BY_EXTENSION;
+        for (extension, _) in expected {
+            assert!(listed.contains(&extension), "{extension} は一覧に無い");
+        }
+        for extension in listed {
             if office.contains(&extension) {
                 continue;
             }
