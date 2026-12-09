@@ -2,7 +2,7 @@
 
 ## プロジェクトルール
 
-- shadcn component の改変はコードにコメントを残す。
+- shadcn-svelte の部品 (`frontend/src/lib/components/ui/`) を直すときは、取得し直し (`shadcn-svelte add`) で上書きされて消えることを考えに入れ、直した所に理由をコメントで残す。
 - このリポジトリは公開する。
   要件・画面ごとの仕様・運用の決まりは、このリポジトリに置いていない。
   技術の説明は `docs/<テーマ>.md` に、テーマごとに短く書く。
@@ -56,6 +56,13 @@
   翻訳を持つのはフロントエンドだけで、利用者に見せる文言は画面側が組み立てる (→ docs/architecture.md「エラーの契約と表示言語」)。
   例外はタスクトレイのメニュー・ツールチップ (`src/tray/`) で、OS の表示言語を直接判定して日本語/英語を出し分ける (→ docs/architecture.md「タスクトレイの表示言語」)。
 
+### OS で分けるコード
+
+- OS ごとの作りは `#[cfg(target_os = "macos")]`・`#[cfg(windows)]`・`#[cfg(target_os = "linux")]` で分け、Linux と macOS で同じものは `#[cfg(unix)]` にまとめる。
+  ある OS でしか使わない変数や import にも同じ `cfg` を付ける (付けないと、ほかの OS の clippy で落ちる)。
+- clippy は流した OS の分しか見ない。
+  GitHub の CI は Linux だけで流すので、macOS か Windows だけのコードを変えたら、その OS で `just lint` を流す。
+
 ### Frontend (Svelte)
 
 - **複数の画面で共有する Tailwind の class は `#lib/*.ts` に定数として置く** (`list-row.ts`・`dialog-form.ts` など)。
@@ -83,7 +90,8 @@
 - **`placeholder` を使わない**。
   ラベル代わりにも入力例の提示にも使わない。入力を始めると消えるので、何を入れる欄か・どう書くかが見えなくなる。
   入力例は補助テキストとして要素の外に出す。
-- ボタンラベルの表記規約 (体言止め/「...」/「〜する」) は `docs/ui.md`「UI 全般」を参照。
+- 画面の文言の書き方 (長音・括弧・操作の名前の書き分け・英語の大文字・単数と複数・名前の引用) は `ui-preferences` skill に従う。
+  このアプリの差 (「〜する」を付ける範囲・名前を「」で囲まない所) と、`just lint` が見る長音・括弧の検査は `docs/ui.md`「UI 全般」にある。
 
 ### i18n (Paraglide)
 
@@ -114,8 +122,7 @@
   `kind` で場合分けし、サーバーが渡した値を差し込む。呼び出し側は今までどおり `errorMessage(error)` を呼ぶだけでよい。
   キーは `error_detail_<kind の snake_case>`。
   ただし同じ文言がフォームの入力チェックにも要る場合は、そちらのキーを使い回す (公開範囲の制約は `contents_form_visibility_*`)。同じ文言を2つ持つ方が害が大きいため。
-- **英語で件数を差し込む文言は、1件のときに崩れるなら単数と複数を出し分ける** (「1 items」にしない)。
-  paraglide の `plural` (`local countPlural = count: plural` を宣言し、`countPlural=one` と `countPlural=other` で分ける) を使う。`frontend/messages/en.json` の `archive_view_count` が例。
+- 英語の単数と複数の出し分け (`ui-preferences` skill) は、paraglide の `plural` で書く (`local countPlural = count: plural` を宣言し、`countPlural=one` と `countPlural=other` で分ける)。`frontend/messages/en.json` の `archive_view_count` が例。
   日本語は区分が1つなので文字列のままにする。上限で打ち切ったときの文言 (`_truncated`) のように件数が1にならないものは分けない。
 - 日本語と英語の両方を同時に足す。
   片方だけ足してもう片方を後回しにしない。
@@ -126,3 +133,14 @@
 - **画面の表示言語を足すときは、マニュアルの訳も同時に足す**。
   マニュアルは画面の表示言語に従って出すので、訳の無い言語があると、その言語の利用者だけが日本語のマニュアルに落ちる。画面側だけ先に増やさない。
 - 他のページへのリンクは原典のファイル名で書く (`[設置する](02-setup.md)`。→ `docs/help.md`)。
+
+## Codex レビューの依頼
+
+依頼文で対象から外す生成物は次のとおり。
+
+- `openapi.json`・`frontend/src/lib/api/schema.d.ts` (`just api-types` が作る)
+- `.sqlx/**` (`just sqlx-prepare` が作る)
+- `frontend/src/lib/components/ui/**` (shadcn-svelte から取得したもの)
+- `frontend/static/third-party-licenses/rust.json` (`just licenses` が作る)
+- ロックファイル (`Cargo.lock`・`pnpm-lock.yaml`・`frontend/pnpm-lock.yaml`)
+- `just generate-icon` が作るアイコン (`assets/icon.ico`・`assets/*.rgba`・`assets/msix/*.png`・`frontend/src/lib/assets/favicon.svg`・`frontend/static/` の `apple-touch-icon.png` と `icon-*.png`)

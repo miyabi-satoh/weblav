@@ -56,7 +56,7 @@ Only content registered in the admin pages appears for viewers.
 <!-- /os -->
 
 <!-- os: windows linux -->
-3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you open it from “Open in browser” in the WebLAV icon menu on the computer running WebLAV (→ [Add shares](04-shares.md)).
+3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you open it from “Open in Browser” in the WebLAV icon menu on the computer running WebLAV (→ [Add shares](04-shares.md)).
 <!-- /os -->
 <!-- os: macos -->
 3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only when you choose “Open WebLAV” from the menu bar on the computer running WebLAV (→ [Add shares](04-shares.md)).

@@ -68,7 +68,7 @@ impl TrayLocale {
     fn open_label(self) -> &'static str {
         match self {
             TrayLocale::Ja => "ブラウザーで開く",
-            TrayLocale::En => "Open in browser",
+            TrayLocale::En => "Open in Browser",
         }
     }
 
@@ -112,13 +112,13 @@ impl TrayLocale {
             (TrayLocale::Ja, _, true) => "サインイン時に起動",
             (TrayLocale::Ja, _, false) => "ログイン時に起動",
             (TrayLocale::En, State::OffLocked, _) => {
-                "Start at sign-in (turned off in Windows Settings)"
+                "Start at Sign-In (turned off in Windows Settings)"
             }
             (TrayLocale::En, State::NeedsApproval, _) => {
-                "Start at login (allow it in System Settings)"
+                "Start at Login (allow it in System Settings)"
             }
-            (TrayLocale::En, _, true) => "Start at sign-in",
-            (TrayLocale::En, _, false) => "Start at login",
+            (TrayLocale::En, _, true) => "Start at Sign-In",
+            (TrayLocale::En, _, false) => "Start at Login",
         }
     }
 
