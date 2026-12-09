@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAxesPrompt, parseAxesAnswer, spread } from './index';
+import { buildAxesPrompt, parseAxesAnswer, PROMPT_CHAR_LIMIT, spread } from './index';
 
 describe('spread', () => {
 	it('keeps every item when there are few', () => {
@@ -29,6 +29,30 @@ describe('buildAxesPrompt', () => {
 			prompt.indexOf('- 2024/listening.mp3')
 		);
 		expect(prompt).not.toMatch(/\{\{\w+\}\}/);
+	});
+
+	it('puts the answer format before the paths so a cut-off paste loses only paths', () => {
+		const prompt = buildAxesPrompt({
+			itemCount: 1,
+			levels: [],
+			words: [],
+			relPaths: ['2024/listening.mp3']
+		});
+		expect(prompt.indexOf('"titleTemplate"')).toBeLessThan(prompt.indexOf('- 2024/listening.mp3'));
+	});
+
+	it('drops paths to keep the prompt within the character limit', () => {
+		const relPaths = Array.from(
+			{ length: 150 },
+			(_, i) => `${String(i).padStart(3, '0')}/${'long-folder-name/'.repeat(4)}file.mp3`
+		);
+		const prompt = buildAxesPrompt({ itemCount: 150, levels: [], words: [], relPaths });
+		const listed = relPaths.filter((path) => prompt.includes(`- ${path}`));
+		expect(prompt.length).toBeLessThanOrEqual(PROMPT_CHAR_LIMIT);
+		expect(listed.length).toBeGreaterThan(0);
+		expect(listed.length).toBeLessThan(relPaths.length);
+		// 残すパスは先頭に偏らず、全体から選ぶ。
+		expect(listed.at(-1)! > '100').toBe(true);
 	});
 });
 

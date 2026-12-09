@@ -19,6 +19,12 @@ const TEMPLATES: Record<string, string> = { ja, en };
 const WORD_LIMIT = 40;
 /** プロンプトに載せるパスの数。フォルダーの構造とファイル名の付け方が分かれば足りる。 */
 const PATH_LIMIT = 150;
+/**
+ * プロンプト全体の文字数の上限。パスが長くて超えるときは、パスの数を減らして収める。
+ * ADR: 貼り付けを黙って切る AI のサービスがあり (Google 検索の AI モードは 8,192 文字で切れた)、
+ * 切れても届かないのはパスの末尾だけになるよう答え方をパスより前に置いたうえで、切れること自体も避ける。
+ */
+export const PROMPT_CHAR_LIMIT = 8000;
 
 /** 全体から間を空けて `limit` 件を選ぶ。並びの先頭だけだと、最初のフォルダーのファイルに偏るため。 */
 export function spread<T>(items: T[], limit: number): T[] {
@@ -54,9 +60,17 @@ export function buildAxesPrompt({
 				.slice(0, WORD_LIMIT)
 				.map((word) => `- ${word.word}: ${word.count}`)
 		),
-		PATHS: lines(spread([...relPaths].sort(), PATH_LIMIT).map((path) => `- ${path}`))
+		PATHS: ''
 	};
-	return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => replacements[key] ?? match);
+	const fill = () =>
+		template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => replacements[key] ?? match);
+	const sorted = [...relPaths].sort();
+	// 上限に収まるいちばん多い件数を探す。パスは多くても PATH_LIMIT 件なので、1件ずつ減らせば足りる。
+	for (let limit = Math.min(sorted.length, PATH_LIMIT); ; limit--) {
+		replacements.PATHS = lines(spread(sorted, limit).map((path) => `- ${path}`));
+		const prompt = fill();
+		if (limit === 0 || prompt.length <= PROMPT_CHAR_LIMIT) return prompt;
+	}
 }
 
 /** AI の答えを読めなかった理由。 */
