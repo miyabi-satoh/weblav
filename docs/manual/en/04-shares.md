@@ -16,13 +16,13 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 ## Open it
 
 <!-- os: windows -->
-1. On the computer running WebLAV, choose “Open in browser” from the WebLAV icon in the system tray. This opens `http://localhost:8370`.
+1. On the computer running WebLAV, choose “Open in Browser” from the WebLAV icon in the system tray. This opens `http://localhost:8370`.
 <!-- /os -->
 <!-- os: macos -->
 1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the menu bar. This opens `http://localhost:8370`.
 <!-- /os -->
 <!-- os: linux -->
-1. On the computer running WebLAV, choose “Open in browser” from the WebLAV icon in the top right of the screen. This opens `http://localhost:8370`.
+1. On the computer running WebLAV, choose “Open in Browser” from the WebLAV icon in the top right of the screen. This opens `http://localhost:8370`.
 <!-- /os -->
 
 <!-- os: windows -->

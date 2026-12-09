@@ -96,7 +96,7 @@ The version appears under “About WebLAV” at the bottom of the “Site settin
 - **Windows**: Uninstall WebLAV from Settings > Apps.
 <!-- /os -->
 <!-- os: macos -->
-- **macOS**: Turn off “Start at login” (on macOS 12 or earlier, remove WebLAV from Login Items), quit WebLAV, then move `WebLAV.app` to the Trash.
+- **macOS**: Turn off “Start at Login” (on macOS 12 or earlier, remove WebLAV from Login Items), quit WebLAV, then move `WebLAV.app` to the Trash.
 <!-- /os -->
 
 Files inside shares are not deleted.
