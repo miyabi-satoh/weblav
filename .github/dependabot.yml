@@ -24,12 +24,11 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # crates.io にある最新の tower-sessions-sqlx-store 0.15.0 が sqlx ^0.8・
-      # tower-sessions ^0.14 を要求するため、sqlx は 0.8系、tower-sessions は 0.14系に
-      # 留めている (2026-09 時点。上流の main は sqlx 0.9・tower-sessions 0.15 に
-      # 移っているが未リリース)。0.x系は minor の繰り上がりも破壊的変更を意味しうる
-      # ため、semver-minor も合わせて無視し patch 更新のみ自動PR化する
-      # (固定バージョンを上げる場合は手動で Cargo.toml を更新すること)。
+      # tower-sessions-sqlx-store は sqlx と tower-sessions (の core) の 0.x の minor を1つに固定して
+      # 要求する (0.16 は sqlx ^0.9・tower-sessions-core ^0.15)。sqlx や tower-sessions の minor だけを
+      # 先に上げると、store と組み合わせられない。0.x系は minor の繰り上がりも破壊的変更を意味しうるので、
+      # 3つとも semver-minor も無視して patch 更新だけを自動PR化し、minor は store の対応を見て
+      # 手で Cargo.toml を揃えて上げる。
       - dependency-name: "sqlx"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "tower-sessions"
@@ -45,8 +44,9 @@ updates:
       github-actions:
         patterns: ["*"]
 
+  # root (lefthook・アイコンの生成) と frontend は、それぞれ別の package.json と lockfile を持つ。
   - package-ecosystem: "npm"
-    directory: "/frontend"
+    directories: ["/", "/frontend"]
     schedule:
       interval: "monthly"
     groups:

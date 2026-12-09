@@ -17,22 +17,6 @@ You are an assistant who helps organize files. For the files in a "library" of a
 - Category names must be unique. They cannot contain `{` or `}`, and cannot be `fileName` or `sort`.
 - Keep only categories that help filtering, about five at most.
 
-## Files in this library
-
-There are {{ITEM_COUNT}} files in total.
-
-Values per folder level (level: number of distinct values, examples):
-
-{{LEVELS}}
-
-Words that often appear in file names (word: count):
-
-{{WORDS}}
-
-Examples of relative file paths:
-
-{{PATHS}}
-
 ## How to answer
 
 Answer with JSON in the following form only. No explanation is needed.
@@ -58,3 +42,19 @@ Answer with JSON in the following form only. No explanation is needed.
 	"titleTemplate": "{Year} {Type}"
 }
 ```
+
+## Files in this library
+
+There are {{ITEM_COUNT}} files in total.
+
+Values per folder level (level: number of distinct values, examples):
+
+{{LEVELS}}
+
+Words that often appear in file names (word: count):
+
+{{WORDS}}
+
+Examples of relative file paths:
+
+{{PATHS}}

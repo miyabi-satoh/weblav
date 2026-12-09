@@ -30,7 +30,7 @@ just install   # frontend の依存関係と lefthook の hook をインスト�
 後者は `just ci` から呼ばれる)。
 
 ```sh
-cargo install --locked cargo-about@0.9.2 --features cli   # `--features cli` が無いとコマンドが入らない
+cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が無いとコマンドが入らない
 ```
 
 `just install` で lefthook の hook が有効になる。
