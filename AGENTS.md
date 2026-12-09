@@ -34,7 +34,7 @@
   リクエスト/レスポンスの型を変更したら `just api-types` を実行し、生成される `openapi.json`・`frontend/src/lib/api/schema.d.ts` の差分もコミットする (frontend の型が API の実装と静かに乖離しないようにするため)。
 - **DB 操作**: `sqlx::query!` / `query_scalar!` 等のコンパイル時検査マクロを使う。
   SQL を変更したら `just sqlx-prepare` を実行し `.sqlx/` の差分もコミットする。
-  手元の `just ci` は開発用の DB を見るので、流し忘れに気づかない。検知するのは lefthook と、`.sqlx/` だけで検査する GitHub の CI (`SQLX_OFFLINE`)。
+  開発用の DB がある手元では、`just ci` はその DB を見るので、流し忘れに気づかない。検知するのは lefthook と、`.sqlx/` だけで検査する GitHub の CI (`SQLX_OFFLINE`)。
   `INSERT`・`UPDATE` の `RETURNING` で、NULL になりうる列を返すときは `col as "col?"` と明示する。sqlx 0.9 はその文で代入する列を NULL にならないと見立て、NULL を 0 や空として黙って読むため。
 - **マイグレーション**: `migrations/` に1変更1ファイル。
   ファイル冒頭に、その変更をなぜ行うか・型ごとの必須カラムをどこで検証するか等をコメントで残す。
