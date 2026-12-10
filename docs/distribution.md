@@ -222,7 +222,7 @@ Mac App Store に出す版を `just release-mas` で作って上げる。審査�
 - 要るもの:
   - キーチェーンの証明書。Store の版は Apple Distribution と Mac Installer Distribution (キーチェーンでは 3rd Party Mac Developer Installer と出ることがある。Xcode の「Manage Certificates…」で作れる)。Store の外の版は Developer ID Application (作れるのは Apple Developer の Account Holder だけ。[Create Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/))。
   - `APPLE_PROVISIONING_PROFILE` (Store の版だけ): Mac App Store Connect のプロビジョニングプロファイル (App ID `com.amiiby.weblav`、Apple Distribution の証明書と結ぶ) のパス。期限 (1年) が来たら developer.apple.com の Profiles で作り直す。
-  - キーチェーンの認証情報: 公証とアップロードに使う Apple Account のメールアドレスとアプリ用パスワード (`just release-mas --no-upload` では要らない)。アプリ用パスワードは https://account.apple.com の「サインインとセキュリティ」で作り、`just mac-credentials` で、ログインのキーチェーンの汎用パスワードの項目 `com.amiiby.apple-app-password` (アカウントはメールアドレス) に登録する。登録し直すと前の項目と置き換わる。項目が無いか複数あると、ビルドの前に止まる。公証では `notarytool` の引数で渡すので、公証を待つ間は同じ Mac のほかのプロセスから見える。アップロードでは環境変数で渡す。
+  - キーチェーンの認証情報: 公証とアップロードに使う Apple Account のメールアドレスとアプリ用パスワード (`just release-mas --no-upload` では要らない)。アプリ用パスワードは https://account.apple.com の「サインインとセキュリティ」で作り、`just mac-credentials` で、ログインのキーチェーンの汎用パスワードの項目 `com.amiiby.apple-app-password` (アカウントはメールアドレス) に登録する。メールアドレスを聞いた後に、`security` がパスワードを2回聞く。登録し直すと前の項目と置き換わる。項目が無いか複数あると、ビルドの前に止まる。公証では `notarytool` の引数で渡すので、公証を待つ間は同じ Mac のほかのプロセスから見える。アップロードでは環境変数で渡す。
 
 ## Linux の配る版
 

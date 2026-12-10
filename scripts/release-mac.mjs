@@ -100,7 +100,9 @@ function readCredentials() {
 		return { appleId, password };
 	} catch (error) {
 		// キーチェーンがロックされている・読むのを断ったときも、理由が分かるよう security の出力を添える
-		fail(`アプリ用パスワードをキーチェーンから読めません: ${String(error.stderr ?? error).trim()}`);
+		fail(
+			`アプリ用パスワードをキーチェーンから読めません: ${String(error.stderr ?? '').trim() || 'security が失敗しました'}`
+		);
 	}
 }
 
