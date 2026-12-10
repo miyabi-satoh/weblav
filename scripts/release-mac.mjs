@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { readVersion } from './cargo-version.mjs';
 import {
@@ -18,6 +19,8 @@ import {
 
 // 証明書とプロファイルの Team ID (developer.apple.com/account の Membership details)
 const TEAM_ID = 'V6W6CVP93A';
+// アプリ用パスワードはどのアプリでも使えるので、項目をアプリ間で共有する
+const APPLE_PASSWORD_SERVICE = 'com.amiiby.apple-app-password';
 const RUST_TARGETS = ['aarch64-apple-darwin', 'x86_64-apple-darwin'];
 // Store の版と Store の外の版を、同じ版でも互いに消さないよう分けて置く
 const APP_STORE_OUT_ROOT = 'target/release-mas';
@@ -36,37 +39,63 @@ function fail(message) {
 	process.exit(1);
 }
 
-// 端末に出さずにパスワードを読む。貼り付けは1回の data でまとめて届く
-function askSecret(label) {
-	const { stdin, stdout } = process;
-	if (!stdin.isTTY) {
-		fail(`${label}を読めません。端末から実行してください`);
+function findAppleAccount() {
+	try {
+		const item = read('security', ['find-generic-password', '-s', APPLE_PASSWORD_SERVICE], {
+			stdio: ['ignore', 'pipe', 'pipe']
+		});
+		const match = /^\s*"acct"<blob>="([^"]*)"/m.exec(item);
+		if (!match || !match[1]) throw new Error('Apple Account を読めません');
+		return match[1];
+	} catch (error) {
+		if (error.status === 44) return undefined;
+		throw error;
 	}
-	stdout.write(`${label}: `);
-	stdin.setRawMode(true);
-	stdin.setEncoding('utf8');
-	stdin.resume();
-	return new Promise((resolve) => {
-		let value = '';
-		const onData = (chunk) => {
-			for (const char of chunk) {
-				if (char === '\r' || char === '\n') {
-					stdin.setRawMode(false);
-					stdin.pause();
-					stdin.off('data', onData);
-					stdout.write('\n');
-					resolve(value);
-					return;
-				}
-				if (char === '\u0003') {
-					stdout.write('\n');
-					process.exit(130);
-				}
-				value = char === '\u007f' ? value.slice(0, -1) : value + char;
+}
+
+async function storeCredentials() {
+	if (!process.stdin.isTTY) fail('認証情報の登録は端末から実行してください');
+	const prompt = createInterface({ input: process.stdin, output: process.stdout });
+	let appleId;
+	try {
+		appleId = (await prompt.question('Apple Account のメールアドレス: ')).trim();
+	} finally {
+		prompt.close();
+	}
+	if (!appleId) fail('Apple Account のメールアドレスを入力してください');
+	const existing = findAppleAccount();
+	if (existing && existing !== appleId) {
+		run('security', ['delete-generic-password', '-s', APPLE_PASSWORD_SERVICE]);
+	}
+	run('security', [
+		'add-generic-password',
+		'-U',
+		'-s',
+		APPLE_PASSWORD_SERVICE,
+		'-a',
+		appleId,
+		'-w'
+	]);
+}
+
+function readCredentials() {
+	try {
+		const appleId = findAppleAccount();
+		if (!appleId) throw new Error('Apple Account がありません');
+		const password = read(
+			'security',
+			['find-generic-password', '-s', APPLE_PASSWORD_SERVICE, '-w'],
+			{
+				stdio: ['ignore', 'pipe', 'pipe']
 			}
-		};
-		stdin.on('data', onData);
-	});
+		);
+		if (!password) throw new Error('パスワードがありません');
+		return { appleId, password };
+	} catch {
+		fail(
+			'Apple Account の認証情報をキーチェーンから読めません。just mac-credentials を実行してください'
+		);
+	}
 }
 
 // キーチェーンにある証明書の名前。インストーラーの証明書はコード署名の用途に出ないので、policy で分ける
@@ -81,14 +110,6 @@ function identity(prefixes, policy) {
 	fail(
 		`キーチェーンに ${prefixes[0]} の証明書がありません。要るものと作り方は docs/distribution.md「Mac 版の配る版」にあります`
 	);
-}
-
-function requireAppleId(purpose) {
-	const appleId = process.env.APPLE_ID;
-	if (!appleId) {
-		fail(`APPLE_ID に、${purpose}に使う Apple Account のメールアドレスを入れてください`);
-	}
-	return appleId;
 }
 
 // ビルド番号はコミットの数なので、手元の変更が入っていたり履歴が浅かったりすると、どのコミットの版か分からなくなる。
@@ -185,6 +206,7 @@ function checkProfile(profile) {
 
 // upload: false は上げずに pkg までを作る (作り方を変えたときに、ビルド番号を使わずに試す)
 async function buildAppStore({ upload }) {
+	const credentials = upload ? readCredentials() : undefined;
 	const version = readVersion();
 	const build = readBuildNumber();
 	const signing = identity(['Apple Distribution'], 'codesigning');
@@ -198,13 +220,6 @@ async function buildAppStore({ upload }) {
 	}
 	checkProfile(profile);
 	checkSource({ requireMain: upload });
-	// ビルドの後でなく前に聞く。端末が無いと分かるのが、数分のビルドの後にならないため
-	const credentials = upload
-		? {
-				appleId: requireAppleId('アップロード'),
-				password: await askSecret('アップロードのアプリ用パスワード')
-			}
-		: undefined;
 	const outDir = freshOutDir(APP_STORE_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
 	await assembleApp({ binary: buildUniversalBinary(outDir), appDir: app, version, build });
@@ -249,7 +264,8 @@ async function buildAppStore({ upload }) {
 
 	const pkg = join(outDir, `WebLAV_${version}_${build}_universal.pkg`);
 	run('xcrun', ['productbuild', '--sign', installer, '--component', app, '/Applications', pkg]);
-	run('pkgutil', ['--check-signature', pkg]);
+	// FIX: /usr/sbin が PATH に無い端末でも実行できるようにする
+	run('/usr/sbin/pkgutil', ['--check-signature', pkg]);
 	if (!credentials) {
 		console.log(`\n${pkg} に置きました (上げていません)。`);
 		return;
@@ -277,12 +293,11 @@ async function buildAppStore({ upload }) {
 }
 
 async function buildDeveloperId() {
+	const { appleId, password } = readCredentials();
 	const version = readVersion();
 	const build = readBuildNumber();
 	const signing = identity(['Developer ID Application'], 'codesigning');
-	const appleId = requireAppleId('公証');
 	checkSource({ requireMain: true });
-	const password = await askSecret('公証のアプリ用パスワード');
 	const outDir = freshOutDir(DEVELOPER_ID_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
 	await assembleApp({ binary: buildUniversalBinary(outDir), appDir: app, version, build });
@@ -336,7 +351,8 @@ async function buildDeveloperId() {
 	run('xcrun', ['stapler', 'staple', dmg]);
 	// 公証の結果が綴じてあり、Gatekeeper が通すことを確かめる
 	run('xcrun', ['stapler', 'validate', dmg]);
-	run('spctl', [
+	// FIX: pkgutil と同じく /usr/sbin が PATH に無い端末でも実行できるようにする
+	run('/usr/sbin/spctl', [
 		'--assess',
 		'--type',
 		'open',
@@ -355,16 +371,25 @@ async function buildDeveloperId() {
 let options;
 try {
 	({ values: options } = parseArgs({
-		options: { 'app-store': { type: 'boolean' }, 'no-upload': { type: 'boolean' } },
+		options: {
+			'app-store': { type: 'boolean' },
+			'no-upload': { type: 'boolean' },
+			'store-credentials': { type: 'boolean' }
+		},
 		strict: true
 	}));
 } catch (error) {
 	fail(error.message);
 }
+if (options['store-credentials'] && (options['app-store'] || options['no-upload'])) {
+	fail('--store-credentials はほかのオプションと一緒に使えません');
+}
 if (options['no-upload'] && !options['app-store']) {
 	fail('--no-upload は --app-store と一緒に使います');
 }
-if (options['app-store']) {
+if (options['store-credentials']) {
+	await storeCredentials();
+} else if (options['app-store']) {
 	await buildAppStore({ upload: !options['no-upload'] });
 } else {
 	await buildDeveloperId();

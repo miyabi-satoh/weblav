@@ -65,13 +65,18 @@ install-windows: (msix "--install")
 bundle-mac: build
     node scripts/bundle-mac.mjs
 
-# 要: Apple Distribution と Mac Installer Distribution の証明書、環境変数 APPLE_PROVISIONING_PROFILE と (上げるとき) APPLE_ID (→ docs/distribution.md「Mac 版の配る版」)
+# 公証とアップロードに使う Apple Account とアプリ用パスワードをキーチェーンに登録する
+[macos]
+mac-credentials:
+    node scripts/release-mac.mjs --store-credentials
+
+# 要: Apple Distribution と Mac Installer Distribution の証明書、環境変数 APPLE_PROVISIONING_PROFILE と (上げるとき) キーチェーンの認証情報 (→ docs/distribution.md「Mac 版の配る版」)
 # ユニバーサル版を Mac App Store 向けに署名して pkg にし、App Store Connect に上げる。--no-upload で上げずに pkg までにする
 [macos]
 release-mas *args:
     node scripts/release-mac.mjs --app-store {{ args }}
 
-# 要: Developer ID Application の証明書と環境変数 APPLE_ID (→ docs/distribution.md「Mac 版の配る版」)
+# 要: Developer ID Application の証明書とキーチェーンの認証情報 (→ docs/distribution.md「Mac 版の配る版」)
 # ユニバーサル版を Developer ID で署名・公証し、DMG を target/release-mac/<版>/ に置く。Mac App Store の審査が通らないときだけ使う
 [macos]
 release-mac:
