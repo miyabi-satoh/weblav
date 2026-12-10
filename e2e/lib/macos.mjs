@@ -677,7 +677,12 @@ export async function unmount(mount) {
 		} catch (error) {
 			const holders = await execFileAsync('lsof', ['-n', mount], { timeout: 5000 }).then(
 				({ stdout }) => stdout.trim() || '(開いているプロセスは見つからない)',
-				(e) => e.stdout?.trim() || `(lsof で調べられない: ${e.message})`
+				// 開いているプロセスが無いと、lsof は何も出さずに 1 で終わる
+				(e) =>
+					e.stdout?.trim() ||
+					(e.code === 1
+						? '(開いているプロセスは見つからない)'
+						: `(lsof で調べられない: ${e.message})`)
 			);
 			console.log(
 				`[unmount] ${mount} の取り出しが断られた (${attempt} 回目): ${error.stderr?.trim()}\n${holders}`

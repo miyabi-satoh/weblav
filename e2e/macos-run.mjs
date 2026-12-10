@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 let prepare = false;
 let noBuild = false;
@@ -129,6 +130,13 @@ try {
 	awake.kill();
 	if (process.exitCode === 0) fs.rmSync(outputLog, { force: true });
 	else {
+		// spec の reporter は色を出し先ごとでなく一度に決めるので、Terminal.app から流すとファイルにも色の符号が入る
+		try {
+			fs.writeFileSync(outputLog, stripVTControlCharacters(fs.readFileSync(outputLog, 'utf8')));
+		} catch (error) {
+			if (error.code !== 'ENOENT')
+				console.error(`[macos-check] テストの出力を整えられません: ${error.message}`);
+		}
 		try {
 			fs.cpSync(path.join(HOME, 'logs'), appLogs, { recursive: true });
 		} catch (error) {
