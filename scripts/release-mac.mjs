@@ -39,23 +39,26 @@ function fail(message) {
 	process.exit(1);
 }
 
-function findAppleAccount() {
-	try {
-		const item = read('security', ['find-generic-password', '-s', APPLE_PASSWORD_SERVICE], {
-			stdio: ['ignore', 'pipe', 'pipe']
-		});
-		const match = /^\s*"acct"<blob>="([^"]*)"/m.exec(item);
-		if (!match || !match[1]) throw new Error('Apple Account を読めません');
-		return match[1];
-	} catch (error) {
-		if (error.status === 44) return undefined;
-		throw error;
-	}
+// 登録してある Apple Account (同じ service の項目のアカウント)。dump-keychain は値を出さず、属性だけを読む
+function appleAccounts() {
+	return read('security', ['dump-keychain'], {
+		stdio: ['ignore', 'pipe', 'pipe']
+	})
+		.split(/^keychain: /m)
+		.filter(
+			(block) =>
+				/^class: "genp"/m.test(block) && block.includes(`"svce"<blob>="${APPLE_PASSWORD_SERVICE}"`)
+		)
+		.map((block) => /^\s*"acct"<blob>="([^"]*)"/m.exec(block)?.[1])
+		.filter(Boolean);
 }
 
 async function storeCredentials() {
 	if (!process.stdin.isTTY) fail('認証情報の登録は端末から実行してください');
-	const prompt = createInterface({ input: process.stdin, output: process.stdout });
+	const prompt = createInterface({
+		input: process.stdin,
+		output: process.stdout
+	});
 	let appleId;
 	try {
 		appleId = (await prompt.question('Apple Account のメールアドレス: ')).trim();
@@ -63,10 +66,7 @@ async function storeCredentials() {
 		prompt.close();
 	}
 	if (!appleId) fail('Apple Account のメールアドレスを入力してください');
-	const existing = findAppleAccount();
-	if (existing && existing !== appleId) {
-		run('security', ['delete-generic-password', '-s', APPLE_PASSWORD_SERVICE]);
-	}
+	// 新しい項目を入れてから古い項目を消す。パスワードの入力を取りやめても、前の登録が残るように
 	run('security', [
 		'add-generic-password',
 		'-U',
@@ -76,25 +76,31 @@ async function storeCredentials() {
 		appleId,
 		'-w'
 	]);
+	for (const account of appleAccounts().filter((account) => account !== appleId)) {
+		run('security', ['delete-generic-password', '-s', APPLE_PASSWORD_SERVICE, '-a', account]);
+	}
 }
 
 function readCredentials() {
+	const accounts = appleAccounts();
+	if (accounts.length !== 1) {
+		fail(
+			accounts.length === 0
+				? 'Apple Account の認証情報がキーチェーンにありません。just mac-credentials を実行してください'
+				: 'Apple Account の認証情報がキーチェーンに複数あります。just mac-credentials で登録し直してください'
+		);
+	}
+	const [appleId] = accounts;
 	try {
-		const appleId = findAppleAccount();
-		if (!appleId) throw new Error('Apple Account がありません');
 		const password = read(
 			'security',
-			['find-generic-password', '-s', APPLE_PASSWORD_SERVICE, '-w'],
-			{
-				stdio: ['ignore', 'pipe', 'pipe']
-			}
+			['find-generic-password', '-s', APPLE_PASSWORD_SERVICE, '-a', appleId, '-w'],
+			{ stdio: ['ignore', 'pipe', 'pipe'] }
 		);
-		if (!password) throw new Error('パスワードがありません');
 		return { appleId, password };
-	} catch {
-		fail(
-			'Apple Account の認証情報をキーチェーンから読めません。just mac-credentials を実行してください'
-		);
+	} catch (error) {
+		// キーチェーンがロックされている・読むのを断ったときも、理由が分かるよう security の出力を添える
+		fail(`アプリ用パスワードをキーチェーンから読めません: ${String(error.stderr ?? error).trim()}`);
 	}
 }
 
@@ -141,7 +147,9 @@ function checkSource({ requireMain }) {
 
 // plist の1つの値を読む。-extract は鍵の名前の「.」を階層の区切りと読むので、名前の中の「.」は `\.` と逃がす
 function plistValue(xml, keyPath) {
-	return read('plutil', ['-extract', keyPath, 'raw', '-o', '-', '-'], { input: xml });
+	return read('plutil', ['-extract', keyPath, 'raw', '-o', '-', '-'], {
+		input: xml
+	});
 }
 
 function freshOutDir(root, version) {
@@ -222,7 +230,12 @@ async function buildAppStore({ upload }) {
 	checkSource({ requireMain: upload });
 	const outDir = freshOutDir(APP_STORE_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
-	await assembleApp({ binary: buildUniversalBinary(outDir), appDir: app, version, build });
+	await assembleApp({
+		binary: buildUniversalBinary(outDir),
+		appDir: app,
+		version,
+		build
+	});
 
 	// プロファイルと結ぶ権限は、プロファイルを埋め込まない版 (just bundle-mac・Developer ID) に付けると起動できないので、
 	// Store の版のときだけ、ほかの版と同じ権限に足して使う
@@ -300,7 +313,12 @@ async function buildDeveloperId() {
 	checkSource({ requireMain: true });
 	const outDir = freshOutDir(DEVELOPER_ID_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
-	await assembleApp({ binary: buildUniversalBinary(outDir), appDir: app, version, build });
+	await assembleApp({
+		binary: buildUniversalBinary(outDir),
+		appDir: app,
+		version,
+		build
+	});
 
 	// 公証は hardened runtime と時刻の印を求める
 	run('codesign', [
