@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { readVersion } from './cargo-version.mjs';
 import {
@@ -18,6 +19,8 @@ import {
 
 // 証明書とプロファイルの Team ID (developer.apple.com/account の Membership details)
 const TEAM_ID = 'V6W6CVP93A';
+// アプリ用パスワードはどのアプリでも使えるので、項目をアプリ間で共有する
+const APPLE_PASSWORD_SERVICE = 'com.amiiby.apple-app-password';
 const RUST_TARGETS = ['aarch64-apple-darwin', 'x86_64-apple-darwin'];
 // Store の版と Store の外の版を、同じ版でも互いに消さないよう分けて置く
 const APP_STORE_OUT_ROOT = 'target/release-mas';
@@ -36,37 +39,79 @@ function fail(message) {
 	process.exit(1);
 }
 
-// 端末に出さずにパスワードを読む。貼り付けは1回の data でまとめて届く
-function askSecret(label) {
-	const { stdin, stdout } = process;
-	if (!stdin.isTTY) {
-		fail(`${label}を読めません。端末から実行してください`);
+// 登録してある Apple Account (同じ service の項目のアカウント)。dump-keychain は値を出さず、属性だけを読む
+function appleAccounts() {
+	let dump;
+	try {
+		// 項目の多いキーチェーンでは、出力が既定の上限 (1 MB) を超える
+		dump = read('security', ['dump-keychain'], {
+			stdio: ['ignore', 'pipe', 'pipe'],
+			maxBuffer: 64 * 1024 * 1024
+		});
+	} catch (error) {
+		fail(`キーチェーンを読めません: ${String(error.stderr ?? '').trim() || error.message}`);
 	}
-	stdout.write(`${label}: `);
-	stdin.setRawMode(true);
-	stdin.setEncoding('utf8');
-	stdin.resume();
-	return new Promise((resolve) => {
-		let value = '';
-		const onData = (chunk) => {
-			for (const char of chunk) {
-				if (char === '\r' || char === '\n') {
-					stdin.setRawMode(false);
-					stdin.pause();
-					stdin.off('data', onData);
-					stdout.write('\n');
-					resolve(value);
-					return;
-				}
-				if (char === '\u0003') {
-					stdout.write('\n');
-					process.exit(130);
-				}
-				value = char === '\u007f' ? value.slice(0, -1) : value + char;
-			}
-		};
-		stdin.on('data', onData);
+	return dump
+		.split(/^keychain: /m)
+		.filter(
+			(block) =>
+				/^class: "genp"/m.test(block) && block.includes(`"svce"<blob>="${APPLE_PASSWORD_SERVICE}"`)
+		)
+		.map((block) => /^\s*"acct"<blob>="([^"]*)"/m.exec(block)?.[1])
+		.filter(Boolean);
+}
+
+async function storeCredentials() {
+	if (!process.stdin.isTTY) fail('認証情報の登録は端末から実行してください');
+	const prompt = createInterface({
+		input: process.stdin,
+		output: process.stdout
 	});
+	let appleId;
+	try {
+		appleId = (await prompt.question('Apple Account のメールアドレス: ')).trim();
+	} finally {
+		prompt.close();
+	}
+	if (!appleId) fail('Apple Account のメールアドレスを入力してください');
+	// 新しい項目を入れてから古い項目を消す。パスワードの入力を取りやめても、前の登録が残るように
+	run('security', [
+		'add-generic-password',
+		'-U',
+		'-s',
+		APPLE_PASSWORD_SERVICE,
+		'-a',
+		appleId,
+		'-w'
+	]);
+	for (const account of appleAccounts().filter((account) => account !== appleId)) {
+		run('security', ['delete-generic-password', '-s', APPLE_PASSWORD_SERVICE, '-a', account]);
+	}
+}
+
+function readCredentials() {
+	const accounts = appleAccounts();
+	if (accounts.length !== 1) {
+		fail(
+			accounts.length === 0
+				? 'Apple Account の認証情報がキーチェーンにありません。just mac-credentials を実行してください'
+				: 'Apple Account の認証情報がキーチェーンに複数あります。just mac-credentials で登録し直してください'
+		);
+	}
+	const [appleId] = accounts;
+	try {
+		const password = read(
+			'security',
+			['find-generic-password', '-s', APPLE_PASSWORD_SERVICE, '-a', appleId, '-w'],
+			{ stdio: ['ignore', 'pipe', 'pipe'] }
+		);
+		return { appleId, password };
+	} catch (error) {
+		// キーチェーンがロックされている・読むのを断ったときも、理由が分かるよう security の出力を添える
+		fail(
+			`アプリ用パスワードをキーチェーンから読めません: ${String(error.stderr ?? '').trim() || 'security が失敗しました'}`
+		);
+	}
 }
 
 // キーチェーンにある証明書の名前。インストーラーの証明書はコード署名の用途に出ないので、policy で分ける
@@ -81,14 +126,6 @@ function identity(prefixes, policy) {
 	fail(
 		`キーチェーンに ${prefixes[0]} の証明書がありません。要るものと作り方は docs/distribution.md「Mac 版の配る版」にあります`
 	);
-}
-
-function requireAppleId(purpose) {
-	const appleId = process.env.APPLE_ID;
-	if (!appleId) {
-		fail(`APPLE_ID に、${purpose}に使う Apple Account のメールアドレスを入れてください`);
-	}
-	return appleId;
 }
 
 // ビルド番号はコミットの数なので、手元の変更が入っていたり履歴が浅かったりすると、どのコミットの版か分からなくなる。
@@ -120,7 +157,9 @@ function checkSource({ requireMain }) {
 
 // plist の1つの値を読む。-extract は鍵の名前の「.」を階層の区切りと読むので、名前の中の「.」は `\.` と逃がす
 function plistValue(xml, keyPath) {
-	return read('plutil', ['-extract', keyPath, 'raw', '-o', '-', '-'], { input: xml });
+	return read('plutil', ['-extract', keyPath, 'raw', '-o', '-', '-'], {
+		input: xml
+	});
 }
 
 function freshOutDir(root, version) {
@@ -185,6 +224,7 @@ function checkProfile(profile) {
 
 // upload: false は上げずに pkg までを作る (作り方を変えたときに、ビルド番号を使わずに試す)
 async function buildAppStore({ upload }) {
+	const credentials = upload ? readCredentials() : undefined;
 	const version = readVersion();
 	const build = readBuildNumber();
 	const signing = identity(['Apple Distribution'], 'codesigning');
@@ -198,16 +238,14 @@ async function buildAppStore({ upload }) {
 	}
 	checkProfile(profile);
 	checkSource({ requireMain: upload });
-	// ビルドの後でなく前に聞く。端末が無いと分かるのが、数分のビルドの後にならないため
-	const credentials = upload
-		? {
-				appleId: requireAppleId('アップロード'),
-				password: await askSecret('アップロードのアプリ用パスワード')
-			}
-		: undefined;
 	const outDir = freshOutDir(APP_STORE_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
-	await assembleApp({ binary: buildUniversalBinary(outDir), appDir: app, version, build });
+	await assembleApp({
+		binary: buildUniversalBinary(outDir),
+		appDir: app,
+		version,
+		build
+	});
 
 	// プロファイルと結ぶ権限は、プロファイルを埋め込まない版 (just bundle-mac・Developer ID) に付けると起動できないので、
 	// Store の版のときだけ、ほかの版と同じ権限に足して使う
@@ -249,7 +287,8 @@ async function buildAppStore({ upload }) {
 
 	const pkg = join(outDir, `WebLAV_${version}_${build}_universal.pkg`);
 	run('xcrun', ['productbuild', '--sign', installer, '--component', app, '/Applications', pkg]);
-	run('pkgutil', ['--check-signature', pkg]);
+	// FIX: /usr/sbin が PATH に無い端末でも実行できるようにする
+	run('/usr/sbin/pkgutil', ['--check-signature', pkg]);
 	if (!credentials) {
 		console.log(`\n${pkg} に置きました (上げていません)。`);
 		return;
@@ -277,15 +316,19 @@ async function buildAppStore({ upload }) {
 }
 
 async function buildDeveloperId() {
+	const { appleId, password } = readCredentials();
 	const version = readVersion();
 	const build = readBuildNumber();
 	const signing = identity(['Developer ID Application'], 'codesigning');
-	const appleId = requireAppleId('公証');
 	checkSource({ requireMain: true });
-	const password = await askSecret('公証のアプリ用パスワード');
 	const outDir = freshOutDir(DEVELOPER_ID_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
-	await assembleApp({ binary: buildUniversalBinary(outDir), appDir: app, version, build });
+	await assembleApp({
+		binary: buildUniversalBinary(outDir),
+		appDir: app,
+		version,
+		build
+	});
 
 	// 公証は hardened runtime と時刻の印を求める
 	run('codesign', [
@@ -336,7 +379,8 @@ async function buildDeveloperId() {
 	run('xcrun', ['stapler', 'staple', dmg]);
 	// 公証の結果が綴じてあり、Gatekeeper が通すことを確かめる
 	run('xcrun', ['stapler', 'validate', dmg]);
-	run('spctl', [
+	// FIX: pkgutil と同じく /usr/sbin が PATH に無い端末でも実行できるようにする
+	run('/usr/sbin/spctl', [
 		'--assess',
 		'--type',
 		'open',
@@ -355,16 +399,25 @@ async function buildDeveloperId() {
 let options;
 try {
 	({ values: options } = parseArgs({
-		options: { 'app-store': { type: 'boolean' }, 'no-upload': { type: 'boolean' } },
+		options: {
+			'app-store': { type: 'boolean' },
+			'no-upload': { type: 'boolean' },
+			'store-credentials': { type: 'boolean' }
+		},
 		strict: true
 	}));
 } catch (error) {
 	fail(error.message);
 }
+if (options['store-credentials'] && (options['app-store'] || options['no-upload'])) {
+	fail('--store-credentials はほかのオプションと一緒に使えません');
+}
 if (options['no-upload'] && !options['app-store']) {
 	fail('--no-upload は --app-store と一緒に使います');
 }
-if (options['app-store']) {
+if (options['store-credentials']) {
+	await storeCredentials();
+} else if (options['app-store']) {
 	await buildAppStore({ upload: !options['no-upload'] });
 } else {
 	await buildDeveloperId();
