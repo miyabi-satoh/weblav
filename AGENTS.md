@@ -67,7 +67,7 @@
 
 - **複数の画面で共有する Tailwind の class は `#lib/*.ts` に定数として置く** (`list-row.ts`・`dialog-form.ts` など)。
   同じ長い class 文字列を画面ごとに書かない。
-- **Tailwind の任意値クラス (`text-[13px]`・`h-(--x)`・`[mask-type:luminance]` など) は使わない**。
+- **Tailwind の任意値クラス (`text-[13px]`・`h-(--x)`・`[mask-type:luminance]`・不透明度などの修飾の `bg-black/[0.5]` など) は使わない**。
   近い標準の段階に丸める (→ docs/ui.md「UI 全般」)。
   標準のユーティリティが無いプロパティは、`routes/layout.css` に `@utility` で名前を付けて使う (`touch-callout-none` が例)。
   `just lint` で `scripts/check-tailwind-arbitrary.mjs` が検出する。
