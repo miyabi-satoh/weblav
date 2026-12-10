@@ -41,9 +41,17 @@ function fail(message) {
 
 // 登録してある Apple Account (同じ service の項目のアカウント)。dump-keychain は値を出さず、属性だけを読む
 function appleAccounts() {
-	return read('security', ['dump-keychain'], {
-		stdio: ['ignore', 'pipe', 'pipe']
-	})
+	let dump;
+	try {
+		// 項目の多いキーチェーンでは、出力が既定の上限 (1 MB) を超える
+		dump = read('security', ['dump-keychain'], {
+			stdio: ['ignore', 'pipe', 'pipe'],
+			maxBuffer: 64 * 1024 * 1024
+		});
+	} catch (error) {
+		fail(`キーチェーンを読めません: ${String(error.stderr ?? '').trim() || error.message}`);
+	}
+	return dump
 		.split(/^keychain: /m)
 		.filter(
 			(block) =>
