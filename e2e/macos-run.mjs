@@ -83,8 +83,12 @@ const awake = spawn('caffeinate', ['-d', '-i', '-u', '-w', String(process.pid)],
 
 const failureDir = path.join(e2eDir, 'screenshots', 'macos-failures');
 const dialogLog = path.join(failureDir, 'system-dialogs.txt');
+// 落ちた回の記録。テストの出力 (どの段で何が返ったか) と、確かめ用の WebLAV のログ (終わるとデータの置き場ごと消える) を残す
+const outputLog = path.join(failureDir, 'test-output.log');
+const appLogs = path.join(failureDir, 'app-logs');
 fs.mkdirSync(failureDir, { recursive: true });
-fs.rmSync(dialogLog, { force: true });
+for (const file of [dialogLog, outputLog, appLogs])
+	fs.rmSync(file, { recursive: true, force: true });
 let dialogSeen = false;
 const stopWatching = watchSystemDialogs((windows) => {
 	dialogSeen = true;
@@ -103,16 +107,38 @@ const stopWatching = watchSystemDialogs((windows) => {
 try {
 	// 確かめ用の WebLAV は同じデータの置き場を使うので、ファイルを並べて回さない
 	process.exitCode = await new Promise((resolve) => {
-		const child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...files], {
-			cwd: e2eDir,
-			stdio: 'inherit'
-		});
+		const child = spawn(
+			process.execPath,
+			[
+				'--test',
+				'--test-concurrency=1',
+				// 画面に出すものと同じ形で、ファイルにも書く
+				'--test-reporter=spec',
+				'--test-reporter-destination=stdout',
+				'--test-reporter=spec',
+				`--test-reporter-destination=${outputLog}`,
+				...files
+			],
+			{ cwd: e2eDir, stdio: 'inherit' }
+		);
 		child.once('error', () => resolve(1));
 		child.once('close', (code) => resolve(code ?? 1));
 	});
 } finally {
 	await stopWatching();
 	awake.kill();
+	if (process.exitCode === 0) fs.rmSync(outputLog, { force: true });
+	else {
+		try {
+			fs.cpSync(path.join(HOME, 'logs'), appLogs, { recursive: true });
+		} catch (error) {
+			if (error.code !== 'ENOENT')
+				console.error(`[macos-check] WebLAV のログを残せません: ${error.message}`);
+		}
+		console.error(
+			'[macos-check] 落ちた回の記録: e2e/screenshots/macos-failures/test-output.log (テストの出力)・app-logs/ (WebLAV のログ。最後に回したファイルの分)'
+		);
+	}
 	fs.rmSync(HOME, { recursive: true, force: true });
 	if (dialogSeen) {
 		console.error(
