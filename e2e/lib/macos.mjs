@@ -666,7 +666,7 @@ export async function mountSmb(url) {
 
 /**
  * 載せた共有を取り出す (Finder の「取り出す」と同じ)。共有を使っていたアプリを終えた直後や載せ直した直後は、
- * OS のほかのプロセスがまだ使っていて `diskutil unmount` が断られることがあるので、1秒おきに15秒まで取り出し直す。
+ * OS のほかのプロセスがまだ使っていて `diskutil unmount` が断られることがあるので、1秒おきに15回まで取り出し直す。
  * 断られたら、そのとき共有を開いているプロセス (`lsof`) を出力に残す (誰が使っていたかを後から見るため)
  */
 export async function unmount(mount) {
