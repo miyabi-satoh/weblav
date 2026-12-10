@@ -13,7 +13,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
-import { Api, PASSWORD, waitFor } from './common.mjs';
+import { Api, PASSWORD, sleep, waitFor } from './common.mjs';
 
 export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
 
@@ -664,9 +664,33 @@ export async function mountSmb(url) {
 	return waitFor(() => smbMountPoint(url), Boolean, { label: 'SMB の共有が載る', timeout: 30_000 });
 }
 
-/** 載せた共有を取り出す (Finder の「取り出す」と同じ) */
+/**
+ * 載せた共有を取り出す (Finder の「取り出す」と同じ)。共有を使っていたアプリを終えた直後や載せ直した直後は、
+ * OS のほかのプロセスがまだ使っていて `diskutil unmount` が断られることがあるので、1秒おきに15回まで取り出し直す。
+ * 断られたら、そのとき共有を開いているプロセス (`lsof`) を出力に残す (誰が使っていたかを後から見るため)
+ */
 export async function unmount(mount) {
-	await execFileAsync('diskutil', ['unmount', mount]);
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await execFileAsync('diskutil', ['unmount', mount]);
+			return;
+		} catch (error) {
+			const holders = await execFileAsync('lsof', ['-n', mount], { timeout: 5000 }).then(
+				({ stdout }) => stdout.trim() || '(開いているプロセスは見つからない)',
+				// 開いているプロセスが無いと、lsof は何も出さずに 1 で終わる
+				(e) =>
+					e.stdout?.trim() ||
+					(e.code === 1
+						? '(開いているプロセスは見つからない)'
+						: `(lsof で調べられない: ${e.message})`)
+			);
+			console.log(
+				`[unmount] ${mount} の取り出しが断られた (${attempt} 回目): ${error.stderr?.trim()}\n${holders}`
+			);
+			if (attempt >= 15) throw error;
+			await sleep(1000);
+		}
+	}
 }
 
 /** 待ち受けているだけのサーバーで、ポートを先に取る */
