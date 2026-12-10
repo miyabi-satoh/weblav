@@ -123,7 +123,7 @@
 	"admin_users_nav_title": "Users",
 	"admin_settings_nav_title": "Site settings",
 	"admin_roots_nav_title": "Shares",
-	"admin_roots_add_local_only": "To add a share, open the admin pages from “Open in Browser” in the WebLAV icon menu on the computer running WebLAV.",
+	"admin_roots_add_local_only": "To add a share, open WebLAV from the WebLAV icon menu on the computer running WebLAV.",
 	"admin_roots_empty": "No shares yet.",
 	"admin_roots_add_button": "Add share...",
 	"admin_roots_content_count": [
@@ -156,7 +156,7 @@
 	"admin_roots_picker_already_open": "A window for choosing a folder is already open. Check whether it is hidden behind other windows.",
 	"admin_roots_edit_location_title": "Location",
 	"admin_roots_edit_repick_button": "Choose folder again...",
-	"admin_roots_edit_location_local_only": "To choose the location again, open the admin pages from “Open in Browser” in the WebLAV icon menu on the computer running WebLAV.",
+	"admin_roots_edit_location_local_only": "To choose the location again, open WebLAV from the WebLAV icon menu on the computer running WebLAV.",
 	"admin_roots_edit_move_confirm_title": "Change the location of this share?",
 	"admin_roots_edit_move_confirm_description": "The location of “{name}” changes to the following folder.",
 	"admin_roots_edit_move_confirm_contents_note": [
@@ -375,7 +375,7 @@
 	"admin_settings_hidden_patterns_help": "One per line (for example, .* or @eaDir/). Patterns match names, so / can only go at the end.",
 	"admin_settings_hidden_macos_label": "Files hidden in Finder",
 	"admin_settings_hidden_windows_label": "Windows hidden files",
-	"not_shown_local_only": "To change these, open the admin pages from “Open in Browser” in the WebLAV icon menu on the computer running WebLAV.",
+	"not_shown_local_only": "To change these, open WebLAV from the WebLAV icon menu on the computer running WebLAV.",
 	"admin_settings_hidden_fetch_failed": "Failed to load the hidden item settings. Please try again later.",
 	"admin_settings_about_heading": "About WebLAV",
 	"admin_settings_about_version": "Version {version}",
