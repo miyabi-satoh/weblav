@@ -1,7 +1,7 @@
 // LAN からのプレーン HTTP (セキュアコンテキストでない) で、ダイアログからコピーできるか。
 // e2e は 127.0.0.1 に当てていてセキュアコンテキストになるので、`navigator.clipboard` を隠して
 // execCommand の道を通す。写った中身は、隠す前に取っておいた本物で読む。
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { ADMIN_STORAGE_STATE } from './auth';
 import { send } from './api-helpers';
 import {
@@ -31,6 +31,16 @@ async function insecurePage(browser: Browser, baseURL: string | undefined): Prom
 	return context.newPage();
 }
 
+/**
+ * コピーのボタンを押し、execCommand のために一時的に移したフォーカスが、ボタンに戻ることを見る。
+ * Safari (WebKit) はボタンを押してもフォーカスを移さないので、押す前にボタンへ当てておく。
+ */
+async function clickKeepsFocus(button: Locator): Promise<void> {
+	await button.focus();
+	await button.click();
+	await expect(button).toBeFocused();
+}
+
 function readClipboard(page: Page): Promise<string | undefined> {
 	return page.evaluate(() => (window as WindowWithClipboard).__realClipboard?.readText());
 }
@@ -57,8 +67,7 @@ test('アカウントのページで作ったリカバリコードをコピー�
 		await expect(dialog.getByText(fakeCode)).toBeVisible();
 
 		const copyButton = dialog.getByRole('button', { name: COPY_BUTTON_NAME });
-		await copyButton.click();
-		await expect(copyButton).toBeFocused();
+		await clickKeepsFocus(copyButton);
 		await expect(
 			dialog.getByRole('button', { name: RECOVERY_CODE_KEPT_BUTTON_NAME })
 		).toBeEnabled();
@@ -80,8 +89,7 @@ test('共有の QR コードの画面から、ページのアドレスをコピ�
 		await page.getByRole('menuitem', { name: SHARE_QR_MENU_ITEM_NAME }).click();
 		const dialog = page.getByRole('dialog');
 		const copyButton = dialog.getByRole('button', { name: COPY_BUTTON_NAME });
-		await copyButton.click();
-		await expect(copyButton).toBeFocused();
+		await clickKeepsFocus(copyButton);
 		expect(await readClipboard(page)).toBe(`${new URL(baseURL!).protocol}//e2e-host.local:8370/`);
 	} finally {
 		await page.context().close();

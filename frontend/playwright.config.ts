@@ -35,6 +35,17 @@ export default defineConfig({
 			testMatch: '**/*.e2e.{ts,js}',
 			use: { ...devices['Desktop Chrome'], storageState: ADMIN_STORAGE_STATE },
 			dependencies: ['setup']
+		},
+		// 見る側の iPhone・iPad の Safari と同じ WebKit で、タッチのある端末として通す。
+		// ADR: iPhone の幅にしないのは、管理画面の多くのテストがデスクトップの幅の列やボタンを前提にしていて、
+		// 幅の違いは WebKit によらないため。
+		// 最初の管理者を作る・バックアップから戻すテストは backend のデータを丸ごと変えるので、1回だけ (上の e2e で) 流す。
+		{
+			name: 'webkit',
+			testMatch: '**/*.e2e.{ts,js}',
+			testIgnore: ['**/setup.e2e.ts', '**/backup.e2e.ts'],
+			use: { ...devices['iPad Pro 11'], storageState: ADMIN_STORAGE_STATE },
+			dependencies: ['setup']
 		}
 	]
 });
