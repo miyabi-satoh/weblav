@@ -1409,12 +1409,14 @@ mod tests {
     }
 
     /// `;` の無い `&#` が並んでも、`&#` ごとに残り全部を探さない。探すと 2MB のページで数十秒かかる。
+    /// 上限は、ほかのテストと並べて流して遅くなっても超えず、二乗の時間 (数十秒) とは見分けられる長さにする。
     #[test]
     fn many_unterminated_numeric_references_are_decoded_in_linear_time() {
         let text = "&#1".repeat(500_000);
         let started = std::time::Instant::now();
         assert_eq!(decode_numeric_references(&text), text);
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        let elapsed = started.elapsed();
+        assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
     }
 
     #[test]
