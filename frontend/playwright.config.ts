@@ -40,12 +40,13 @@ export default defineConfig({
 		// ADR: iPhone の幅にしないのは、管理画面の多くのテストがデスクトップの幅の列やボタンを前提にしていて、
 		// 幅の違いは WebKit によらないため。
 		// 最初の管理者を作る・バックアップから戻すテストは backend のデータを丸ごと変えるので、1回だけ (上の e2e で) 流す。
+		// 上の e2e が終わってから流す。同じ backend のサイト設定などを書き換えるテストが、2つのブラウザーで同時に走ると取り合うため。
 		{
 			name: 'webkit',
 			testMatch: '**/*.e2e.{ts,js}',
 			testIgnore: ['**/setup.e2e.ts', '**/backup.e2e.ts'],
 			use: { ...devices['iPad Pro 11'], storageState: ADMIN_STORAGE_STATE },
-			dependencies: ['setup']
+			dependencies: ['setup', 'e2e']
 		}
 	]
 });
