@@ -20,10 +20,10 @@ export class CopiedState {
 		this.#timeout = setTimeout(() => (this.copied = false), COPIED_DURATION_MS);
 	}
 
-	/** `text` をコピーし、成否をボタンのアイコンかトーストで知らせる。コピーできたかを返す。 */
-	async copy(text: string): Promise<boolean> {
+	/** `text` をコピーし、成否をボタンのアイコンかトーストで知らせる。コピーできたかを返す。`trigger` は押したボタン。 */
+	async copy(text: string, trigger: HTMLElement): Promise<boolean> {
 		try {
-			await copyText(text);
+			await copyText(text, trigger);
 		} catch {
 			toast.error(m.common_copy_failed_toast());
 			return false;

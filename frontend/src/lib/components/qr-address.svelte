@@ -31,8 +31,8 @@
 			});
 	});
 
-	async function copyUrl() {
-		await copyFeedback.copy(url);
+	async function copyUrl(event: MouseEvent & { currentTarget: HTMLElement }) {
+		await copyFeedback.copy(url, event.currentTarget);
 	}
 </script>
 

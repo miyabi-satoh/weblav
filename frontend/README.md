@@ -14,7 +14,7 @@ WebLAV の画面。SvelteKit (Svelte 5) を静的な SPA として `build/` に�
 
 | コマンド              | すること                                                                          |
 | --------------------- | --------------------------------------------------------------------------------- |
-| `just install`        | 依存・git の hook・e2e 用の Chromium を入れる                                     |
+| `just install`        | 依存・git の hook・e2e 用の Chromium と WebKit を入れる                           |
 | `just dev`            | 開発用のサーバーと画面をまとめて起動する (`/api` はサーバーへ渡す)                |
 | `just frontend-build` | `build/` に書き出す                                                               |
 | `just lint`           | eslint と表記の検査 (Tailwind の任意値・長音・括弧) を流す。Rust の clippy も流す |
