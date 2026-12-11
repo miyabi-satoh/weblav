@@ -18,7 +18,7 @@
 ## 要るもの
 
 - 動かすパソコン: Windows 10 (1809) 以降の 64 ビット・macOS 13 以降・Linux (Ubuntu 24.04 以降のデスクトップ・Arch Linux)。macOS 11・12 でも入れて使えるが、動作は確かめていない。
-- 見る側: 同じ LAN にいる端末のブラウザー (iPhone・iPad の Safari、Android やパソコンの Chrome・Edge)
+- 見る側: 同じ LAN にいるスマホ・タブレット・パソコンの Safari・Chrome・Edge (最新バージョン)
 - LAN の外からは使えない。インターネットに公開するしくみは持たない。
 
 ## 入れ方・使い方
