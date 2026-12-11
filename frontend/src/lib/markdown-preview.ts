@@ -107,6 +107,9 @@ export async function renderMarkdownPreview(
 		ALLOW_DATA_ATTR: false,
 		RETURN_DOM_FRAGMENT: true
 	});
+	// FIX: DOMPurify は入力から文書を組めないとき null を返す (3.5.1 で型に出た)。
+	// 消毒できなかった中身は出さない。
+	if (fragment === null) return '';
 	for (const element of fragment.querySelectorAll('[class]')) {
 		if (!ALLOWED_CLASS.test(element.getAttribute('class') ?? '')) element.removeAttribute('class');
 	}
