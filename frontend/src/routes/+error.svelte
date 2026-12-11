@@ -28,6 +28,7 @@
 	<a
 		href={resolve('/')}
 		class="mt-4 inline-flex h-11 items-center text-sm text-primary underline underline-offset-4"
-		>{m.app_error_home_link()}</a
 	>
+		{m.app_error_home_link()}
+	</a>
 </div>

@@ -95,9 +95,9 @@
 		<form onsubmit={handleSubmit} class={dialogFormClass}>
 			<Dialog.Body>
 				<Field.Field>
-					<Field.FieldLabel for="share-entry-name" required
-						>{m.shares_name_label()}</Field.FieldLabel
-					>
+					<Field.FieldLabel for="share-entry-name" required>
+						{m.shares_name_label()}
+					</Field.FieldLabel>
 					<Input
 						id="share-entry-name"
 						autocomplete="off"

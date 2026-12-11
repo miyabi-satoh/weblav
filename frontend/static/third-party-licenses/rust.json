@@ -1305,7 +1305,7 @@
 		{
 			"name": "form_urlencoded",
 			"versions": [
-				"1.2.2"
+				"1.2.3"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/servo/rust-url",
@@ -1327,7 +1327,7 @@
 		{
 			"name": "fs4",
 			"versions": [
-				"1.1.0"
+				"1.1.1"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/al8n/fs4",
@@ -1593,7 +1593,7 @@
 		{
 			"name": "globset",
 			"versions": [
-				"0.4.21"
+				"0.4.22"
 			],
 			"license": "Unlicense OR MIT",
 			"repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/globset",
@@ -1952,6 +1952,28 @@
 			"repository": "https://github.com/dtolnay/itoa",
 			"texts": [
 				2
+			]
+		},
+		{
+			"name": "jiff",
+			"versions": [
+				"1.1.1"
+			],
+			"license": "Unlicense OR MIT",
+			"repository": "https://github.com/BurntSushi/jiff",
+			"texts": [
+				1
+			]
+		},
+		{
+			"name": "jiff-core",
+			"versions": [
+				"1.1.1"
+			],
+			"license": "Unlicense OR MIT",
+			"repository": "https://github.com/BurntSushi/jiff",
+			"texts": [
+				1
 			]
 		},
 		{
@@ -3002,7 +3024,7 @@
 			"name": "sha2",
 			"versions": [
 				"0.10.9",
-				"0.11.1"
+				"0.11.3"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/RustCrypto/hashes",
@@ -3101,7 +3123,7 @@
 		{
 			"name": "sqlx",
 			"versions": [
-				"0.9.0"
+				"0.9.1"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/launchbadge/sqlx",
@@ -3112,23 +3134,23 @@
 		{
 			"name": "sqlx-core",
 			"versions": [
-				"0.9.0"
+				"0.9.1"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/launchbadge/sqlx",
 			"texts": [
-				2
+				79
 			]
 		},
 		{
 			"name": "sqlx-sqlite",
 			"versions": [
-				"0.9.0"
+				"0.9.1"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/launchbadge/sqlx",
 			"texts": [
-				2
+				79
 			]
 		},
 		{
@@ -3178,7 +3200,7 @@
 		{
 			"name": "tao",
 			"versions": [
-				"0.37.2"
+				"0.37.3"
 			],
 			"license": "Apache-2.0",
 			"repository": "https://github.com/tauri-apps/tao",
@@ -3289,7 +3311,7 @@
 		{
 			"name": "toml",
 			"versions": [
-				"1.2.1+spec-1.1.0"
+				"1.2.3+spec-1.1.0"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/toml-rs/toml",
@@ -3311,7 +3333,7 @@
 		{
 			"name": "toml_edit",
 			"versions": [
-				"0.25.19+spec-1.1.0"
+				"0.25.21+spec-1.1.0"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/toml-rs/toml",
@@ -3322,7 +3344,7 @@
 		{
 			"name": "toml_parser",
 			"versions": [
-				"1.1.5+spec-1.1.0"
+				"1.1.7+spec-1.1.0"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/toml-rs/toml",
@@ -3488,7 +3510,7 @@
 		{
 			"name": "trash",
 			"versions": [
-				"5.3.0"
+				"5.4.0"
 			],
 			"license": "MIT",
 			"repository": "https://github.com/ArturKovacs/trash",
@@ -3554,7 +3576,7 @@
 		{
 			"name": "ureq",
 			"versions": [
-				"3.5.2"
+				"3.6.0"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/algesten/ureq",
@@ -3565,7 +3587,7 @@
 		{
 			"name": "ureq-proto",
 			"versions": [
-				"0.7.1"
+				"0.7.2"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/algesten/ureq-proto",
@@ -3576,7 +3598,7 @@
 		{
 			"name": "url",
 			"versions": [
-				"2.5.8"
+				"2.5.9"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/servo/rust-url",
@@ -3653,7 +3675,7 @@
 		{
 			"name": "walkdir",
 			"versions": [
-				"2.5.0"
+				"2.5.1"
 			],
 			"license": "Unlicense OR MIT",
 			"repository": "https://github.com/BurntSushi/walkdir",
@@ -3786,7 +3808,8 @@
 		{
 			"name": "windows-link",
 			"versions": [
-				"0.2.1"
+				"0.2.1",
+				"0.101.0"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/microsoft/windows-rs",
@@ -3830,7 +3853,8 @@
 		{
 			"name": "windows-sys",
 			"versions": [
-				"0.61.2"
+				"0.61.2",
+				"0.101.0"
 			],
 			"license": "MIT OR Apache-2.0",
 			"repository": "https://github.com/microsoft/windows-rs",
@@ -3984,7 +4008,7 @@
 		{
 			"name": "zip",
 			"versions": [
-				"9.5.1"
+				"9.9.0"
 			],
 			"license": "MIT",
 			"repository": "https://github.com/zip-rs/zip2",

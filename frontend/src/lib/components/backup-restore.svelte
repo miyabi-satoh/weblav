@@ -98,9 +98,9 @@
 </script>
 
 <div class={className}>
-	<LoadingButton variant="outline" loading={staging} onclick={() => fileInput?.click()}
-		>{m.backup_restore()}</LoadingButton
-	>
+	<LoadingButton variant="outline" loading={staging} onclick={() => fileInput?.click()}>
+		{m.backup_restore()}
+	</LoadingButton>
 	<!-- ボタンから開く。見せないので読み上げからも外す。 -->
 	<input
 		bind:this={fileInput}

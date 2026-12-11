@@ -73,9 +73,9 @@
 	<div class={adminPageHeaderClass}>
 		<h1 class={pageHeadingTextClass}>{m.admin_roots_nav_title()}</h1>
 		{#if canAdd}
-			<LoadingButton loading={adding} onclick={handleAdd}
-				>{m.admin_roots_add_button()}</LoadingButton
-			>
+			<LoadingButton loading={adding} onclick={handleAdd}>
+				{m.admin_roots_add_button()}
+			</LoadingButton>
 		{/if}
 	</div>
 	{#if !canAdd}
@@ -97,15 +97,15 @@
 				<Table.Header>
 					<Table.Row>
 						<Table.Head>{m.admin_roots_name_label()}</Table.Head>
-						<Table.Head class={[columnFromSmClass, fitColumnClass]}
-							>{m.admin_roots_table_access()}</Table.Head
-						>
-						<Table.Head class={[columnFromSmClass, fitColumnClass]}
-							>{m.admin_roots_table_exceptions()}</Table.Head
-						>
-						<Table.Head class={[columnFromSmClass, fitColumnClass]}
-							>{m.admin_roots_table_contents()}</Table.Head
-						>
+						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
+							{m.admin_roots_table_access()}
+						</Table.Head>
+						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
+							{m.admin_roots_table_exceptions()}
+						</Table.Head>
+						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
+							{m.admin_roots_table_contents()}
+						</Table.Head>
 						<!-- 見出しは読み上げにだけ残す (コンテンツ管理と同じ。→ docs/ui.md「UI 全般」)。 -->
 						<Table.Head class={actionColumnClass}>
 							<span class="sr-only">{m.common_table_actions()}</span>
@@ -128,12 +128,14 @@
 								<a
 									href={resolve('/admin/roots/[id]', { id: String(root.id) })}
 									class={[rowLinkStretchClass, 'block wrap-anywhere after:left-0']}
-									data-testid="root-name">{root.name}</a
+									data-testid="root-name"
 								>
+									{root.name}
+								</a>
 								<!-- 名前と併せてフルパスも出す (→ docs/folders.md「共有」)。 -->
-								<span class="mt-0.5 block text-xs wrap-anywhere text-muted-foreground"
-									>{root.path}</span
-								>
+								<span class="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
+									{root.path}
+								</span>
 								<!-- スマートフォン幅では権限・例外・件数の列を隠し、名前の下に出す (→ docs/ui.md「UI 全般」)。 -->
 								<span class="mt-0.5 block text-xs text-muted-foreground sm:hidden">
 									{access}
@@ -161,9 +163,9 @@
 									<!-- 名前の変更・権限・場所の選び直しは、どれも編集ページで行う。 -->
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
-											<a href={resolve('/admin/roots/[id]', { id: String(root.id) })} {...props}
-												>{m.action_edit_page()}</a
-											>
+											<a href={resolve('/admin/roots/[id]', { id: String(root.id) })} {...props}>
+												{m.action_edit_page()}
+											</a>
 										{/snippet}
 									</DropdownMenu.Item>
 									<DropdownMenu.Item variant="destructive" onSelect={() => (deletingRoot = root)}>

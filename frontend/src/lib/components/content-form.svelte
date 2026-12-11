@@ -112,9 +112,9 @@
 	{/if}
 	{#if showsTitle}
 		<Field.Field>
-			<Field.FieldLabel for="content-title" required
-				>{m.contents_form_title_label()}</Field.FieldLabel
-			>
+			<Field.FieldLabel for="content-title" required>
+				{m.contents_form_title_label()}
+			</Field.FieldLabel>
 			<Input id="content-title" bind:value={form.title} required />
 			<!-- 説明の「再取得」と同じく、入力欄の下に置く。 -->
 			{#if editing && form.type === 'link'}
@@ -155,9 +155,9 @@
 	{/if}
 	{#if showsVisibility}
 		<Field.Field data-invalid={visibilityError !== null}>
-			<Field.FieldLabel for="content-visibility"
-				>{m.contents_form_visibility_label()}</Field.FieldLabel
-			>
+			<Field.FieldLabel for="content-visibility">
+				{m.contents_form_visibility_label()}
+			</Field.FieldLabel>
 			<Select.Root type="single" bind:value={form.visibility}>
 				<Select.Trigger
 					id="content-visibility"
@@ -182,9 +182,9 @@
 	{/if}
 	{#if showsEditOnlyCommon}
 		<Field.Field>
-			<Field.FieldLabel for="content-description"
-				>{m.contents_form_description_label()}</Field.FieldLabel
-			>
+			<Field.FieldLabel for="content-description">
+				{m.contents_form_description_label()}
+			</Field.FieldLabel>
 			<Textarea id="content-description" bind:value={form.description} />
 			{#if form.type === 'link'}
 				<div>
@@ -221,9 +221,9 @@
 		/>
 		<Field.Field orientation="horizontal">
 			<Field.FieldContent>
-				<Field.FieldLabel for="content-list-view"
-					>{m.contents_form_list_view_label()}</Field.FieldLabel
-				>
+				<Field.FieldLabel for="content-list-view">
+					{m.contents_form_list_view_label()}
+				</Field.FieldLabel>
 				<Field.FieldDescription>{m.contents_form_list_view_description()}</Field.FieldDescription>
 			</Field.FieldContent>
 			<Switch id="content-list-view" bind:checked={form.listView} />

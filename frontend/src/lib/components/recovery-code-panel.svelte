@@ -88,8 +88,9 @@
 		<div class="@container">
 			<output
 				class="block rounded border bg-muted px-3 py-2 text-center text-xs font-bold whitespace-nowrap select-all @[17rem]:text-sm @[19rem]:text-base @[21rem]:text-lg"
-				>{code}</output
 			>
+				{code}
+			</output>
 		</div>
 	</div>
 	<div class="flex flex-wrap gap-2">

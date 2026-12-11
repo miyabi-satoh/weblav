@@ -120,8 +120,9 @@
 		<a
 			href={resolve('/')}
 			class="relative shrink-0 text-lg leading-6 font-bold after:absolute after:inset-x-0 after:-inset-y-2.5"
-			>WebLAV</a
 		>
+			WebLAV
+		</a>
 		<!-- 押せる範囲が横で重なるのを許し、間隔は 2px にする (→ docs/ui.md「UI 全般」)。 -->
 		<div class="flex min-w-0 items-center gap-0.5">
 			<!-- どの画面からでも探せるよう、ヘッダーに置く (→ docs/search.md)。 -->

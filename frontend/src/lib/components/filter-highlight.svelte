@@ -11,5 +11,7 @@
 </script>
 
 {#if hits.length === 0}{text}{:else}{#each highlightSegments(text, hits) as segment, index (index)}{#if segment.hit}<mark
-				class="bg-transparent font-bold text-primary">{segment.text}</mark
-			>{:else}{segment.text}{/if}{/each}{/if}
+				class="bg-transparent font-bold text-primary"
+			>
+				{segment.text}
+			</mark>{:else}{segment.text}{/if}{/each}{/if}

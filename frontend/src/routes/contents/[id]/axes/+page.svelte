@@ -971,8 +971,10 @@
 								{...props}
 								href={archiveItemManageDownloadHref(data.contentId, item.id)}
 								target="_blank"
-								rel="external noopener noreferrer">{item.relPath}</a
+								rel="external noopener noreferrer"
 							>
+								{item.relPath}
+							</a>
 						{/snippet}
 					</DropdownMenu.Item>
 				{/each}
@@ -995,11 +997,11 @@
 			{#if previewStatus === 'incomplete'}
 				<span class="text-muted-foreground">{m.archive_axes_preview_incomplete()}</span>
 			{:else if previewStatus === 'tooMany'}
-				<span class="text-muted-foreground"
-					>{m.archive_axes_preview_too_many({
+				<span class="text-muted-foreground">
+					{m.archive_axes_preview_too_many({
 						limit: formatNumber(FILENAME_WORD_VALUES_LIMIT)
-					})}</span
-				>
+					})}
+				</span>
 			{:else if previewStatus === 'failed'}
 				<span class="text-muted-foreground">{m.archive_axes_preview_failed()}</span>
 			{:else if preview !== null}
@@ -1244,9 +1246,9 @@
 											{#if axis.source === 'filenameWord'}
 												<!-- 選んだ位置で幅が変わらないよう、いちばん長い選択肢に合わせて固定する。
 											     狭い幅では列ごと隠し、元の値の欄の下に回す。 -->
-												<Table.Head class={['sm:w-44', columnFromSmClass]}
-													>{m.archive_axes_values_column_match_position()}</Table.Head
-												>
+												<Table.Head class={['sm:w-44', columnFromSmClass]}>
+													{m.archive_axes_values_column_match_position()}
+												</Table.Head>
 											{/if}
 											<Table.Head>{m.archive_axes_values_column_display()}</Table.Head>
 											<Table.Head class={actionColumnClass}></Table.Head>
@@ -1276,9 +1278,9 @@
 													{#if axis.source !== 'filenameWord'}
 														<!-- 長いフォルダー名でも表を横にはみ出させず、表示名と⋮を画面に残すよう折り返す。 -->
 														<div class="flex min-h-11 items-center">
-															<span class="text-sm wrap-anywhere whitespace-normal"
-																>{row.rawValue}</span
-															>
+															<span class="text-sm wrap-anywhere whitespace-normal">
+																{row.rawValue}
+															</span>
 														</div>
 													{:else}
 														<!-- 件数はどの幅でも入力欄の下に回し、入力欄に列の幅を全部渡す。横に並べると入力欄が潰れるため。
@@ -1414,9 +1416,9 @@
 						aria-describedby="title-template-help"
 					/>
 					<!-- 入力欄についての注意なので、入力欄のすぐ下に置く。 -->
-					<Field.FieldDescription id="title-template-help"
-						>{m.archive_axes_template_help()}</Field.FieldDescription
-					>
+					<Field.FieldDescription id="title-template-help">
+						{m.archive_axes_template_help()}
+					</Field.FieldDescription>
 				</Field.Field>
 				<div class="flex flex-col gap-2">
 					<Field.FieldDescription id="title-template-tokens-label">
@@ -1432,8 +1434,9 @@
 						<!-- 軸ではないが同じようにテンプレートで使える (→ docs/archive.md「表示タイトル」)。 -->
 						{@render tokenButton(FILE_NAME_PLACEHOLDER)}
 					</ul>
-					<Field.FieldDescription>{m.archive_axes_template_file_name_help()}</Field.FieldDescription
-					>
+					<Field.FieldDescription>
+						{m.archive_axes_template_file_name_help()}
+					</Field.FieldDescription>
 				</div>
 				<div>
 					<LoadingButton

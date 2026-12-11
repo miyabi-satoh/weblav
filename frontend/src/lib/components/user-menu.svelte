@@ -41,9 +41,9 @@
 			<!-- ユーザー名・パスワード・リカバリコードは、アカウントのページにまとめる。見出しの名前と結び付くよう、すぐ下に置く (→ docs/ui.md「アカウントのページ」)。 -->
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
-					<a href={resolve('account')} {...props}
-						>{windowSession && owner ? m.account_owner_title() : m.account_title()}</a
-					>
+					<a href={resolve('account')} {...props}>
+						{windowSession && owner ? m.account_owner_title() : m.account_title()}
+					</a>
 				{/snippet}
 			</DropdownMenu.Item>
 			{#if isAdmin}
@@ -57,9 +57,9 @@
 				<!-- 非表示のものは閲覧の場のどこにも並ばないので、戻す入口をここに置く。 -->
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
-						<a href={resolve('hidden')} {...props}
-							>{m.hidden_menu_item({ count: formatNumber(hiddenCount) })}</a
-						>
+						<a href={resolve('hidden')} {...props}>
+							{m.hidden_menu_item({ count: formatNumber(hiddenCount) })}
+						</a>
 					{/snippet}
 				</DropdownMenu.Item>
 			{/if}

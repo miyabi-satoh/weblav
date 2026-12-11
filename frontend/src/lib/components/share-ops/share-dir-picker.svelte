@@ -108,16 +108,16 @@
 		<span class="text-xs text-muted-foreground">{m.shares_heading()}</span>
 	{:else}
 		{@const share = listing.share}
-		<button type="button" class={pickerCrumbButtonClass} onclick={showShares}
-			>{m.shares_heading()}</button
-		>
+		<button type="button" class={pickerCrumbButtonClass} onclick={showShares}>
+			{m.shares_heading()}
+		</button>
 		<span aria-hidden="true" class="text-muted-foreground">›</span>
 		{#if crumbs.length === 0}
 			<span class="text-xs text-muted-foreground">{share.name}</span>
 		{:else}
-			<button type="button" class={pickerCrumbButtonClass} onclick={() => load(share.id, '')}
-				>{share.name}</button
-			>
+			<button type="button" class={pickerCrumbButtonClass} onclick={() => load(share.id, '')}>
+				{share.name}
+			</button>
 		{/if}
 		{#each crumbs as crumb, index (crumb.path)}
 			<span aria-hidden="true" class="text-muted-foreground">›</span>
@@ -127,8 +127,10 @@
 				<button
 					type="button"
 					class={pickerCrumbButtonClass}
-					onclick={() => load(share.id, crumb.path)}>{crumb.name}</button
+					onclick={() => load(share.id, crumb.path)}
 				>
+					{crumb.name}
+				</button>
 			{/if}
 		{/each}
 	{/if}

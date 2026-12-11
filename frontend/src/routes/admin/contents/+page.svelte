@@ -221,17 +221,17 @@
 								</div>
 							{/if}
 						</Table.Head>
-						<Table.Head class={[columnFromSmClass, fitColumnClass]}
-							>{m.contents_table_type()}</Table.Head
-						>
+						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
+							{m.contents_table_type()}
+						</Table.Head>
 						<Table.Head class={columnFromMdClass}>{m.contents_table_parent()}</Table.Head>
 						<Table.Head class={columnFromLgClass}>{m.contents_table_url_or_path()}</Table.Head>
-						<Table.Head class={[columnFromSmClass, fitColumnClass]}
-							>{m.contents_table_visibility()}</Table.Head
-						>
-						<Table.Head class={[columnFromSmClass, fitColumnClass]}
-							>{m.contents_table_creator()}</Table.Head
-						>
+						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
+							{m.contents_table_visibility()}
+						</Table.Head>
+						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
+							{m.contents_table_creator()}
+						</Table.Head>
 						<!-- 見出しは読み上げにだけ残す。⋮ の列は幅を取らせず、残りをタイトルに渡す。 -->
 						<Table.Head class={actionColumnClass}>
 							<span class="sr-only">{m.common_table_actions()}</span>
@@ -275,13 +275,15 @@
 												'before:absolute before:inset-y-0 before:left-0 before:row-link-before-handle after:row-link-after-handle'
 											]}
 											draggable="false"
-											data-testid="content-title">{content.title}</a
+											data-testid="content-title"
 										>
+											{content.title}
+										</a>
 										<!-- アーカイブは、公開し忘れ・公開しすぎに気づけるよう、アイテムの数をタイトルの下に出す (→ docs/ui.md「UI 全般」)。 -->
 										{#if content.archiveItems}
-											<span class="truncate text-xs text-muted-foreground"
-												>{archiveItemsSummary(content.archiveItems)}</span
-											>
+											<span class="truncate text-xs text-muted-foreground">
+												{archiveItemsSummary(content.archiveItems)}
+											</span>
 										{/if}
 										<!-- スマートフォン幅では公開範囲と作成者の列を隠し、タイトルの下の2段目に出す (→ docs/ui.md「UI 全般」)。 -->
 										<span
@@ -317,9 +319,9 @@
 								<span class={cappedValueClass}>{parentBreadcrumb(content)}</span>
 							</Table.Cell>
 							<Table.Cell class={[columnFromLgClass, cappedColumnClass, 'text-muted-foreground']}>
-								<span class={cappedValueClass}
-									>{content.url ?? contentPathLabel(content, true) ?? content.fileName}</span
-								>
+								<span class={cappedValueClass}>
+									{content.url ?? contentPathLabel(content, true) ?? content.fileName}
+								</span>
 							</Table.Cell>
 							<Table.Cell class={[columnFromSmClass, fitColumnClass]}>
 								<!-- 親グループで絞られていても、各行の設定を出す。親の公開範囲は木の上の行で分かる。
@@ -338,9 +340,9 @@
 									{/if}
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
-											<a href={resolve('/contents/[id]', { id: String(content.id) })} {...props}
-												>{m.action_edit_page()}</a
-											>
+											<a href={resolve('/contents/[id]', { id: String(content.id) })} {...props}>
+												{m.action_edit_page()}
+											</a>
 										{/snippet}
 									</DropdownMenu.Item>
 									<DropdownMenu.Item>
@@ -351,8 +353,10 @@
 												href={view.href}
 												target={view.external ? '_blank' : undefined}
 												rel={view.external ? 'external noopener noreferrer' : undefined}
-												{...props}>{m.contents_menu_view()}</a
+												{...props}
 											>
+												{m.contents_menu_view()}
+											</a>
 											<!-- eslint-enable svelte/no-navigation-without-resolve -->
 										{/snippet}
 									</DropdownMenu.Item>

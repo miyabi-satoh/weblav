@@ -49,8 +49,10 @@
 					href={shareDownloadHref(dir.shareId, target.path)}
 					download={target.name}
 					rel="external"
-					{...props}>{m.shares_download_menu()}</a
+					{...props}
 				>
+					{m.shares_download_menu()}
+				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 	{:else if action === 'listOnHome'}

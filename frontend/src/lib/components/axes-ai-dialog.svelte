@@ -243,9 +243,9 @@
 
 				<section class="flex min-w-0 flex-col gap-2">
 					<Field.Field>
-						<Field.FieldLabel for="axes-ai-answer"
-							>{m.archive_axes_ai_step_paste()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="axes-ai-answer">
+							{m.archive_axes_ai_step_paste()}
+						</Field.FieldLabel>
 						<Textarea
 							id="axes-ai-answer"
 							bind:value={answer}

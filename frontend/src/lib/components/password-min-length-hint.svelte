@@ -25,7 +25,7 @@
 </script>
 
 {#if shown !== null}
-	<Field.FieldDescription
-		>{m.common_password_min_length_description({ count: shown })}</Field.FieldDescription
-	>
+	<Field.FieldDescription>
+		{m.common_password_min_length_description({ count: shown })}
+	</Field.FieldDescription>
 {/if}

@@ -155,9 +155,9 @@
 		interactOutsideBehavior={saving ? 'ignore' : 'close'}
 	>
 		<Dialog.Header class="text-left">
-			<Dialog.Title
-				>{editing ? m.confirm_register_save_title() : m.confirm_register_title()}</Dialog.Title
-			>
+			<Dialog.Title>
+				{editing ? m.confirm_register_save_title() : m.confirm_register_title()}
+			</Dialog.Title>
 		</Dialog.Header>
 		<Dialog.Body>
 			<dl class="min-w-0 text-sm">
@@ -210,15 +210,17 @@
 		</Dialog.Body>
 
 		<Dialog.Footer>
-			<Button type="button" variant="outline" disabled={saving} onclick={() => (open = false)}
-				>{m.confirm_register_back()}</Button
-			>
+			<Button type="button" variant="outline" disabled={saving} onclick={() => (open = false)}>
+				{m.confirm_register_back()}
+			</Button>
 			<LoadingButton
 				type="button"
 				loading={saving}
 				disabled={loadError !== '' || loading}
-				onclick={onconfirm}>{editing ? m.action_save() : m.confirm_register_action()}</LoadingButton
+				onclick={onconfirm}
 			>
+				{editing ? m.action_save() : m.confirm_register_action()}
+			</LoadingButton>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

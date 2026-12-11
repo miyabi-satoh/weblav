@@ -236,13 +236,15 @@
 										class={[
 											'text-xs wrap-anywhere',
 											item.state === 'done' ? 'text-muted-foreground' : 'text-destructive'
-										]}>{note}</span
+										]}
 									>
+										{note}
+									</span>
 								{/if}
 							</div>
-							<span class="shrink-0 text-xs text-muted-foreground"
-								>{formatByteSize(item.file.size)}</span
-							>
+							<span class="shrink-0 text-xs text-muted-foreground">
+								{formatByteSize(item.file.size)}
+							</span>
 						</li>
 					{/each}
 				</ul>

@@ -188,21 +188,22 @@
 				</Dialog.Body>
 				<Dialog.Footer>
 					{#if typeChosenBeforeOpen}
-						<Button type="button" variant="outline" onclick={() => (open = false)}
-							>{m.action_cancel()}</Button
-						>
+						<Button type="button" variant="outline" onclick={() => (open = false)}>
+							{m.action_cancel()}
+						</Button>
 					{:else}
-						<Button type="button" variant="outline" onclick={backToTypes}
-							>{m.contents_create_back_button()}</Button
-						>
+						<Button type="button" variant="outline" onclick={backToTypes}>
+							{m.contents_create_back_button()}
+						</Button>
 					{/if}
 					<!-- パスはテキスト入力ではないため、required では未選択を防げない。 -->
 					<LoadingButton
 						type="submit"
 						loading={saving}
 						disabled={isPathContentType(form.type) && form.path === ''}
-						>{m.action_add()}</LoadingButton
 					>
+						{m.action_add()}
+					</LoadingButton>
 				</Dialog.Footer>
 			</form>
 		{/if}

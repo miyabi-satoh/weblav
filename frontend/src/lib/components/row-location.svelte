@@ -38,9 +38,9 @@
 					<span class="min-w-0 truncate">{text.front}</span>
 				{/if}
 				<!-- 頭の空白 (` / 親`) が flex の項目の端で詰められないよう、空白をそのまま残す。 -->
-				<span class="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre"
-					>{text.tail}</span
-				>
+				<span class="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre">
+					{text.tail}
+				</span>
 			</span>
 		{:else}
 			<span class="min-w-0 wrap-anywhere">{text.front}{text.tail}</span>

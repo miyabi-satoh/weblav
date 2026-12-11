@@ -44,9 +44,9 @@
 		<!-- 数の欄を文の途中に置く。押せる範囲を丸だけでなく文の言葉にも広げる。 -->
 		<Field.Field orientation="horizontal" class={sentenceRowClass}>
 			<RadioGroup.Item value="interval" id="{id}-interval" />
-			<Field.FieldLabel for="{id}-interval" class="font-normal"
-				>{m.schedule_interval_before()}</Field.FieldLabel
-			>
+			<Field.FieldLabel for="{id}-interval" class="font-normal">
+				{m.schedule_interval_before()}
+			</Field.FieldLabel>
 			<IntegerInput
 				id="{id}-hours"
 				class="w-44"
@@ -61,9 +61,9 @@
 		</Field.Field>
 		<Field.Field orientation="horizontal" class={sentenceRowClass}>
 			<RadioGroup.Item value="daily" id="{id}-daily" />
-			<Field.FieldLabel for="{id}-daily" class="font-normal"
-				>{m.schedule_daily_before()}</Field.FieldLabel
-			>
+			<Field.FieldLabel for="{id}-daily" class="font-normal">
+				{m.schedule_daily_before()}
+			</Field.FieldLabel>
 			<Input
 				id="{id}-time"
 				type="time"
@@ -73,9 +73,9 @@
 				required={mode === 'daily'}
 			/>
 			{#if m.schedule_daily_after() !== ''}
-				<Field.FieldLabel for="{id}-daily" class="font-normal"
-					>{m.schedule_daily_after()}</Field.FieldLabel
-				>
+				<Field.FieldLabel for="{id}-daily" class="font-normal">
+					{m.schedule_daily_after()}
+				</Field.FieldLabel>
 			{/if}
 		</Field.Field>
 	</RadioGroup.Root>

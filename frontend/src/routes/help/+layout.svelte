@@ -42,9 +42,9 @@
 		{/if}
 		<div id="help-toc" class={[tocCollapsed && 'max-md:hidden']}>
 			<!-- 個別ページでは本文の先頭の題がそのページの h1 なので、こちらは見出しにしない。 -->
-			<svelte:element this={page.params.slug ? 'p' : 'h1'} class={docPageHeadingClass}
-				>{m.help_title()}</svelte:element
-			>
+			<svelte:element this={page.params.slug ? 'p' : 'h1'} class={docPageHeadingClass}>
+				{m.help_title()}
+			</svelte:element>
 			<p class={docPageLeadClass}>{m.help_lead()}</p>
 
 			<!-- 目次の見出しは Markdown 由来なので、訳が無いページは原典 (日本語) の見出しが

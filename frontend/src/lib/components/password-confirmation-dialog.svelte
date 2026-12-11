@@ -71,9 +71,9 @@
 		<form onsubmit={handleSubmit} class={dialogFormClass}>
 			<Dialog.Body>
 				<Field.Field data-invalid={error !== null}>
-					<Field.FieldLabel for="password-confirmation-password"
-						>{m.account_current_password_label()}</Field.FieldLabel
-					>
+					<Field.FieldLabel for="password-confirmation-password">
+						{m.account_current_password_label()}
+					</Field.FieldLabel>
 					<PasswordInput
 						id="password-confirmation-password"
 						autocomplete="current-password"
@@ -88,9 +88,9 @@
 			</Dialog.Body>
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={cancel}>{m.action_cancel()}</Button>
-				<LoadingButton type="submit" loading={confirming}
-					>{m.password_confirmation_submit()}</LoadingButton
-				>
+				<LoadingButton type="submit" loading={confirming}>
+					{m.password_confirmation_submit()}
+				</LoadingButton>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

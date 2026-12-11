@@ -114,9 +114,9 @@
 				<Table.Row>
 					<Table.Head>{m.admin_users_table_username()}</Table.Head>
 					<Table.Head class={fitColumnClass}>{m.admin_users_role_label()}</Table.Head>
-					<Table.Head class={[columnFromMdClass, fitColumnClass]}
-						>{m.admin_users_table_created_at()}</Table.Head
-					>
+					<Table.Head class={[columnFromMdClass, fitColumnClass]}>
+						{m.admin_users_table_created_at()}
+					</Table.Head>
 					<!-- 見出しは読み上げにだけ残す (コンテンツ管理と同じ。→ docs/ui.md「UI 全般」)。 -->
 					<Table.Head class={actionColumnClass}>
 						<span class="sr-only">{m.common_table_actions()}</span>
@@ -135,21 +135,23 @@
 					<Table.Row class={['relative transform-gpu', locked && 'hover:bg-transparent']}>
 						<Table.Cell class={truncatingColumnClass}>
 							{#if locked}
-								<span class="block truncate" data-testid="user-username"
-									>{isSelf
+								<span class="block truncate" data-testid="user-username">
+									{isSelf
 										? m.admin_users_self_name({ username: target.username })
-										: target.username}</span
-								>
+										: target.username}
+								</span>
 							{:else}
 								<a
 									href={resolve('/admin/users/[id]', { id: String(target.id) })}
 									class={[rowLinkClass, 'block after:left-0']}
-									data-testid="user-username">{target.username}</a
+									data-testid="user-username"
 								>
+									{target.username}
+								</a>
 							{/if}
-							{#if target.isOwner}<span class="text-sm text-muted-foreground"
-									>{m.admin_users_owner_label()}</span
-								>{/if}
+							{#if target.isOwner}<span class="text-sm text-muted-foreground">
+									{m.admin_users_owner_label()}
+								</span>{/if}
 						</Table.Cell>
 						<!-- 権限は編集ページで変える。 -->
 						<Table.Cell class={fitColumnClass}>{roleLabel(target.role)}</Table.Cell>
@@ -162,9 +164,9 @@
 									<!-- ユーザー名・権限・パスワードの再設定は、どれも編集ページで行う。 -->
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
-											<a href={resolve('/admin/users/[id]', { id: String(target.id) })} {...props}
-												>{m.action_edit_page()}</a
-											>
+											<a href={resolve('/admin/users/[id]', { id: String(target.id) })} {...props}>
+												{m.action_edit_page()}
+											</a>
 										{/snippet}
 									</DropdownMenu.Item>
 									<DropdownMenu.Item variant="destructive" onSelect={() => (deletingUser = target)}>
@@ -192,18 +194,18 @@
 			<Dialog.Body>
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="user-username" required
-							>{m.common_username_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="user-username" required>
+							{m.common_username_label()}
+						</Field.FieldLabel>
 						<!-- ブラウザーのパスワードマネージャーが管理者自身の資格情報を入れてしまう
 					     (入れたまま保存すると、新しいユーザーに管理者と同じパスワードが付く)。
 					     ログインフォームと判定させないため、自動入力を切る。 -->
 						<Input id="user-username" autocomplete="off" bind:value={createUsername} required />
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="user-password" required
-							>{m.common_password_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="user-password" required>
+							{m.common_password_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="user-password"
 							autocomplete="new-password"
@@ -213,9 +215,9 @@
 						<PasswordMinLengthHint />
 					</Field.Field>
 					<Field.Field data-invalid={createPasswordMismatch}>
-						<Field.FieldLabel for="user-password-confirm" required
-							>{m.common_password_confirm_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="user-password-confirm" required>
+							{m.common_password_confirm_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="user-password-confirm"
 							autocomplete="new-password"
@@ -230,9 +232,9 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (createOpen = false)}
-					>{m.action_cancel()}</Button
-				>
+				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>
+					{m.action_cancel()}
+				</Button>
 				<LoadingButton type="submit" loading={creating}>{m.action_add()}</LoadingButton>
 			</Dialog.Footer>
 		</form>

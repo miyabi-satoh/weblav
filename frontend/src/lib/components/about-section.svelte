@@ -13,25 +13,25 @@
 
 <div class="flex flex-col">
 	<p class="text-sm">
-		WebLAV <span class="text-muted-foreground"
-			>{m.admin_settings_about_version({ version: versionText })}</span
-		>
+		WebLAV <span class="text-muted-foreground">
+			{m.admin_settings_about_version({ version: versionText })}
+		</span>
 	</p>
 	<ul class="flex flex-wrap gap-x-5">
 		<li>
-			<a href={TERMS_URL} target="_blank" rel="external noopener noreferrer" class={linkClass}
-				>{m.admin_settings_about_terms()}</a
-			>
+			<a href={TERMS_URL} target="_blank" rel="external noopener noreferrer" class={linkClass}>
+				{m.admin_settings_about_terms()}
+			</a>
 		</li>
 		<li>
-			<a href={PRIVACY_URL} target="_blank" rel="external noopener noreferrer" class={linkClass}
-				>{m.admin_settings_about_privacy()}</a
-			>
+			<a href={PRIVACY_URL} target="_blank" rel="external noopener noreferrer" class={linkClass}>
+				{m.admin_settings_about_privacy()}
+			</a>
 		</li>
 		<li>
-			<a href={CONTACT_URL} target="_blank" rel="external noopener noreferrer" class={linkClass}
-				>{m.admin_settings_about_contact()}</a
-			>
+			<a href={CONTACT_URL} target="_blank" rel="external noopener noreferrer" class={linkClass}>
+				{m.admin_settings_about_contact()}
+			</a>
 		</li>
 	</ul>
 	<ul class="flex flex-wrap gap-x-5">

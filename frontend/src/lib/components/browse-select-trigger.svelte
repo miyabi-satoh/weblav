@@ -33,7 +33,8 @@
 		<span class={['max-w-full truncate', fieldLabelClass(highlighted)]}>{label}</span>
 		<span
 			class="max-w-full truncate text-base {highlighted ? 'text-primary' : 'text-sub-foreground'}"
-			>{value}</span
 		>
+			{value}
+		</span>
 	</span>
 </Select.Trigger>

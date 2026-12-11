@@ -222,15 +222,19 @@
 					variant="outline"
 					loading={busy === 'skip'}
 					disabled={busy !== null}
-					onclick={() => begin('skip')}>{m.shares_conflict_skip()}</LoadingButton
+					onclick={() => begin('skip')}
 				>
+					{m.shares_conflict_skip()}
+				</LoadingButton>
 				<LoadingButton
 					type="button"
 					variant="outline"
 					loading={busy === 'rename'}
 					disabled={busy !== null}
-					onclick={() => begin('rename')}>{m.shares_conflict_rename()}</LoadingButton
+					onclick={() => begin('rename')}
 				>
+					{m.shares_conflict_rename()}
+				</LoadingButton>
 				<!-- 上書きは置き先で「フルアクセス」の人にだけ出す (サーバーも同じ判定で断る)。 -->
 				{#if picked !== null && accessAtLeast(picked.access, 'all')}
 					<LoadingButton
@@ -238,8 +242,10 @@
 						variant="destructive"
 						loading={busy === 'overwrite'}
 						disabled={busy !== null}
-						onclick={() => begin('overwrite')}>{m.shares_conflict_overwrite()}</LoadingButton
+						onclick={() => begin('overwrite')}
 					>
+						{m.shares_conflict_overwrite()}
+					</LoadingButton>
 				{/if}
 			</Dialog.Footer>
 		{/if}
