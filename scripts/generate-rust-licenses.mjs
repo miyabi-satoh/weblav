@@ -1,16 +1,48 @@
 // 配布物に入る Rust の依存のライセンス表示を、画面が読む JSON にする (→ docs/third-party-licenses.md)。
 // cargo-about で抽出し、実際にリンクされるクレートに絞って差し替えを当ててから、
 // 画面に出す形に整える (scripts/license-display.mjs。npm の分と共通)。
+// 結果はリポジトリに入れず、フロントエンドのビルド (frontend の `pnpm run build`) のたびにこれを流す。
 
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildLicenseDisplay } from './license-display.mjs';
+
+// frontend の `pnpm run build` からも呼ぶので、パスはリポジトリの直下から数える。
+process.chdir(join(dirname(fileURLToPath(import.meta.url)), '..'));
 
 const OUTPUT = 'frontend/static/third-party-licenses/rust.json';
 const TEXTS_DIR = 'license-texts';
 const ABOUT_CONFIG = 'about.toml';
+// 前に作ったときの入力と結果の印 (git 管理外)。
+const STAMP = 'target/rust-licenses.stamp';
+/** 結果を左右するファイル。依存とその版、数え方と差し替えの設定、整える手順。 */
+const INPUTS = [
+	'Cargo.toml',
+	'Cargo.lock',
+	ABOUT_CONFIG,
+	'scripts/generate-rust-licenses.mjs',
+	'scripts/license-display.mjs'
+];
+
+// 入力も結果も前に作ったときのままなら、作り直しても同じものになるので飛ばす。
+// 作り直しには30秒ほどかかり、フロントエンドのビルドのたびに流すため。
+const aboutVersion = execFileSync('cargo', ['about', '--version'], { encoding: 'utf8' });
+if (existsSync(OUTPUT) && readStamp() === computeStamp(aboutVersion)) {
+	console.log(`${OUTPUT} is up to date`);
+	process.exit(0);
+}
 
 // 条文のファイルを同梱していないので、cargo-about が SPDX のひな形 (著作権者が空欄) で埋めるクレートの版と、
 // 代わりに出す条文 (TEXTS_DIR に置いたもの)。条文は各クレートの .cargo_vcs_info.json が指す公開時のコミットから取った。
@@ -121,6 +153,39 @@ const display = buildLicenseDisplay(
 
 mkdirSync(dirname(OUTPUT), { recursive: true });
 writeFileSync(OUTPUT, JSON.stringify(display, null, '\t') + '\n');
+mkdirSync(dirname(STAMP), { recursive: true });
+writeFileSync(STAMP, computeStamp(aboutVersion) + '\n');
+
+/**
+ * 今の入力と結果から取った印。cargo-about の版も入れる (版が変わると抽出の結果が変わりうるため)。
+ * @param {string} aboutVersion
+ */
+function computeStamp(aboutVersion) {
+	const hash = createHash('sha256');
+	hash.update(aboutVersion.trim());
+	hash.update('\0');
+	// 差し替えの本文は .txt だけ。.DS_Store のような手元にだけあるファイルで、印が変わらないようにする。
+	const texts = readdirSync(TEXTS_DIR)
+		.filter((name) => name.endsWith('.txt'))
+		.sort()
+		.map((name) => join(TEXTS_DIR, name));
+	for (const file of [...INPUTS, ...texts, OUTPUT]) {
+		// checkout の設定で改行が CRLF になっていても、同じ印になるようにする。
+		hash.update(readFileSync(file, 'utf8').replaceAll('\r\n', '\n'));
+		hash.update('\0');
+	}
+	return hash.digest('hex');
+}
+
+/** 前に作ったときの印。無ければ `null`。 */
+function readStamp() {
+	try {
+		return readFileSync(STAMP, 'utf8').trim();
+	} catch (err) {
+		if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') return null;
+		throw err;
+	}
+}
 
 /**
  * about.toml の `targets` のどれかで、実際にリンクされるクレート (`名前@版`)。
