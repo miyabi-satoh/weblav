@@ -24,7 +24,7 @@
     どのプラットフォーム向けの依存も手元に要求し、Windows でビルドしただけのレジストリには
     Linux 向けの `gtk` などが無いため。lockfile が指すものだけを取るので、結果は変わらない。
     出力は標準出力ではなく `-o` で一時ファイルに受ける。cargo-about は先祖に PowerShell がいると
-    標準出力への書き出しを拒むので、Windows では `just licenses` がそのままでは通らない。
+    標準出力への書き出しを拒むので、標準出力で受けると Windows では `just licenses` が通らないため。
     `about.toml` の `accepted` に無いライセンスの依存が入ると生成が止まるので、そこで気づける。
   - **画面 (npm) は Vite プラグイン** (`frontend/scripts/third-party-licenses.ts`) が、ビルドのたびに `build/third-party-licenses/npm.json` を出す。
     `package.json` の依存ではなく、実際に chunk とアセットに入ったパッケージだけを数える。lint やテストの道具を表示に混ぜないため。
