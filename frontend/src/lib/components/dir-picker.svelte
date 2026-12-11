@@ -142,9 +142,9 @@
 				? 'text-sub-foreground'
 				: 'text-muted-foreground/50'}"
 		/>
-		<span class="flex-1 truncate text-sm {entry.selectable ? '' : 'text-muted-foreground'}"
-			>{entry.name}</span
-		>
+		<span class="flex-1 truncate text-sm {entry.selectable ? '' : 'text-muted-foreground'}">
+			{entry.name}
+		</span>
 		{#if !entry.selectable}
 			<span class="shrink-0 text-xs text-muted-foreground">{m.dir_picker_not_selectable()}</span>
 		{/if}
@@ -198,9 +198,9 @@
 					{#if index === trail.length - 1}
 						<span class="text-xs text-muted-foreground">{crumb.label}</span>
 					{:else}
-						<button type="button" class={pickerCrumbButtonClass} onclick={() => load(crumb.path)}
-							>{crumb.label}</button
-						>
+						<button type="button" class={pickerCrumbButtonClass} onclick={() => load(crumb.path)}>
+							{crumb.label}
+						</button>
 					{/if}
 				{/each}
 			</nav>
@@ -237,9 +237,9 @@
 		</div>
 
 		<div class="flex items-start gap-3 border-t bg-muted/40 px-4 pt-4 pb-3">
-			<span class="shrink-0 pt-0.5 text-xs text-muted-foreground"
-				>{m.dir_picker_selected_label()}</span
-			>
+			<span class="shrink-0 pt-0.5 text-xs text-muted-foreground">
+				{m.dir_picker_selected_label()}
+			</span>
 			<!-- 省略すると末尾 (選んだフォルダー名) が隠れる。折り返して全部見せる。 -->
 			<span class="min-w-0 flex-1 text-sm wrap-anywhere">
 				{#if selectedLabel !== ''}
@@ -262,9 +262,9 @@
 		{/if}
 		<!-- 中身に余白 (p-0) を持たせていないので、Dialog.Footer の負の余白を打ち消し、ほかのダイアログと同じく端まで届かせる。 -->
 		<Dialog.Footer class="mx-0 mb-0 border-t-0 bg-muted/40 pt-0">
-			<Button type="button" variant="outline" onclick={() => (open = false)}
-				>{m.action_cancel()}</Button
-			>
+			<Button type="button" variant="outline" onclick={() => (open = false)}>
+				{m.action_cancel()}
+			</Button>
 			<Button type="button" disabled={!canConfirm} onclick={confirmSelection}>
 				{selectedFile !== null || mode === 'file'
 					? m.dir_picker_confirm_file()

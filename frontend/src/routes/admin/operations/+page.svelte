@@ -107,18 +107,18 @@
 {#snippet resultMark(operation: Operation)}
 	{@const result = opResultLabel(operation)}
 	{#if result}
-		<span class={operation.result === 'failed' ? 'text-destructive' : 'text-muted-foreground'}
-			>{result}</span
-		>
+		<span class={operation.result === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
+			{result}
+		</span>
 	{/if}
 {/snippet}
 
 {#snippet targetLines(operation: Operation)}
 	{@const places = opPlaces(operation)}
 	{#if places}
-		<span class="text-xs wrap-anywhere md:text-sm"
-			>{places.to === undefined ? places.from : `${places.from} → ${places.to}`}</span
-		>
+		<span class="text-xs wrap-anywhere md:text-sm">
+			{places.to === undefined ? places.from : `${places.from} → ${places.to}`}
+		</span>
 	{/if}
 	{#each opFieldLines(operation.fields ?? []) as line, index (index)}
 		<span class="text-xs wrap-anywhere text-muted-foreground">{line}</span>

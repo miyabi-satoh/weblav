@@ -89,9 +89,9 @@
 				<Button type="button" variant="outline" onclick={() => (target = null)}>
 					{m.action_cancel()}
 				</Button>
-				<LoadingButton type="submit" loading={saving}
-					>{m.shares_list_on_home_submit()}</LoadingButton
-				>
+				<LoadingButton type="submit" loading={saving}>
+					{m.shares_list_on_home_submit()}
+				</LoadingButton>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

@@ -69,18 +69,21 @@
 									<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
 										<!-- 下線の後ろでも折れるようにする。ハイフンと違い下線では折れないので、
 										     windows_x86_64_msvc のような名前が狭い幅で枠を越える。 -->
-										<span class="font-bold"
-											>{#each pkg.name.split(/(?<=_)/) as part, i (i)}{#if i > 0}<wbr
-													/>{/if}{part}{/each}</span
-										>
+										<span class="font-bold">
+											{#each pkg.name.split(/(?<=_)/) as part, i (i)}{#if i > 0}<wbr
+													/>{/if}{part}{/each}
+										</span>
 										<span class="text-muted-foreground">{pkg.versions.join(', ')}</span>
 										<!-- 式は語の区切りでだけ折る。`Apache-2.0` がハイフンで折れると読めない。 -->
 										<span
 											class="basis-full text-muted-foreground sm:ml-auto sm:basis-auto sm:text-right"
-											>{#each pkg.license.split(' ') as term, i (i)}{i > 0 ? ' ' : ''}<span
-													class="whitespace-nowrap">{term}</span
-												>{/each}</span
 										>
+											{#each pkg.license.split(' ') as term, i (i)}{i > 0 ? ' ' : ''}<span
+													class="whitespace-nowrap"
+												>
+													{term}
+												</span>{/each}
+										</span>
 									</span>
 								</summary>
 								{#if opened.has(key)}

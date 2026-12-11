@@ -84,15 +84,15 @@
 					<form onsubmit={handleSubmit}>
 						<Field.FieldGroup>
 							<Field.Field>
-								<Field.FieldLabel for="username" required
-									>{m.common_username_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="username" required>
+									{m.common_username_label()}
+								</Field.FieldLabel>
 								<Input id="username" autocomplete="username" bind:value={username} required />
 							</Field.Field>
 							<Field.Field>
-								<Field.FieldLabel for="recovery-code" required
-									>{m.recovery_code_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="recovery-code" required>
+									{m.recovery_code_label()}
+								</Field.FieldLabel>
 								<Input
 									id="recovery-code"
 									autocomplete="off"
@@ -103,9 +103,9 @@
 								/>
 							</Field.Field>
 							<Field.Field>
-								<Field.FieldLabel for="new-password" required
-									>{m.common_new_password_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="new-password" required>
+									{m.common_new_password_label()}
+								</Field.FieldLabel>
 								<PasswordInput
 									id="new-password"
 									autocomplete="new-password"
@@ -115,9 +115,9 @@
 								<PasswordMinLengthHint />
 							</Field.Field>
 							<Field.Field data-invalid={passwordMismatch}>
-								<Field.FieldLabel for="new-password-confirm" required
-									>{m.common_new_password_confirm_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="new-password-confirm" required>
+									{m.common_new_password_confirm_label()}
+								</Field.FieldLabel>
 								<PasswordInput
 									id="new-password-confirm"
 									autocomplete="new-password"
@@ -140,9 +140,9 @@
 			</Card.Content>
 			{#if newCode === null}
 				<Card.Footer class="justify-center">
-					<a href={resolve('login')} class={centeredPageFooterLinkClass}
-						>{m.recover_back_to_login()}</a
-					>
+					<a href={resolve('login')} class={centeredPageFooterLinkClass}>
+						{m.recover_back_to_login()}
+					</a>
 				</Card.Footer>
 			{/if}
 		</Card.Root>

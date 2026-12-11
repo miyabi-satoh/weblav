@@ -61,8 +61,10 @@
 				variant="outline"
 				size="sm"
 				loading={recoveryCode.creating}
-				onclick={() => recoveryCode.create()}>{m.recovery_code_missing_action()}</LoadingButton
+				onclick={() => recoveryCode.create()}
 			>
+				{m.recovery_code_missing_action()}
+			</LoadingButton>
 		</div>
 	</WarningBand>
 {/if}

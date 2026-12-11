@@ -198,10 +198,9 @@
 	}
 </script>
 
-<svelte:head
-	><title>{pageTitle(ownerWindow ? m.account_owner_title() : m.account_title())}</title
-	></svelte:head
->
+<svelte:head>
+	<title>{pageTitle(ownerWindow ? m.account_owner_title() : m.account_title())}</title>
+</svelte:head>
 
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
@@ -217,11 +216,9 @@
 		>
 			<!-- 区画の欄はユーザー名だけなので、見出しを欄のラベルにして同じ語を2度出さない (ユーザーの編集ページと同じ)。 -->
 			<h2 id="account-username-heading">
-				<Field.FieldLabel for="account-username" required class="text-base font-semibold"
-					>{ownerWindow
-						? m.account_owner_username_label()
-						: m.common_username_label()}</Field.FieldLabel
-				>
+				<Field.FieldLabel for="account-username" required class="text-base font-semibold">
+					{ownerWindow ? m.account_owner_username_label() : m.common_username_label()}
+				</Field.FieldLabel>
 			</h2>
 			<Input
 				id="account-username"
@@ -231,17 +228,18 @@
 				aria-describedby={ownerWindow ? 'account-username-description' : undefined}
 			/>
 			{#if ownerWindow}
-				<Field.FieldDescription id="account-username-description"
-					>{m.account_owner_username_description()}</Field.FieldDescription
-				>
+				<Field.FieldDescription id="account-username-description">
+					{m.account_owner_username_description()}
+				</Field.FieldDescription>
 			{/if}
 			<div>
 				<LoadingButton
 					type="submit"
 					loading={sections.savingPart === 'username'}
 					disabled={sections.saving || !usernameForm.dirty || username.trim() === ''}
-					>{m.action_save()}</LoadingButton
 				>
+					{m.action_save()}
+				</LoadingButton>
 			</div>
 		</form>
 
@@ -252,12 +250,12 @@
 				</h2>
 				<p class="text-sm">{m.account_owner_password_set()}</p>
 				<div class="flex flex-wrap gap-2">
-					<Button type="button" variant="outline" onclick={openChangeDialog}
-						>{m.account_owner_password_change_button()}</Button
-					>
-					<Button type="button" variant="outline" onclick={() => (removePasswordOpen = true)}
-						>{m.account_owner_password_remove_button()}</Button
-					>
+					<Button type="button" variant="outline" onclick={openChangeDialog}>
+						{m.account_owner_password_change_button()}
+					</Button>
+					<Button type="button" variant="outline" onclick={() => (removePasswordOpen = true)}>
+						{m.account_owner_password_remove_button()}
+					</Button>
 				</div>
 			</section>
 		{:else}
@@ -284,9 +282,9 @@
 				/>
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="account-new-password" required
-							>{m.common_new_password_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="account-new-password" required>
+							{m.common_new_password_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="account-new-password"
 							autocomplete="new-password"
@@ -296,9 +294,9 @@
 						<PasswordMinLengthHint />
 					</Field.Field>
 					<Field.Field data-invalid={mismatch}>
-						<Field.FieldLabel for="account-new-password-confirm" required
-							>{m.common_new_password_confirm_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="account-new-password-confirm" required>
+							{m.common_new_password_confirm_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="account-new-password-confirm"
 							autocomplete="new-password"
@@ -316,8 +314,9 @@
 						type="submit"
 						loading={sections.savingPart === 'password'}
 						disabled={sections.saving || newPassword === '' || newPasswordConfirm === ''}
-						>{ownerWindow ? m.account_owner_password_set_button() : m.action_save()}</LoadingButton
 					>
+						{ownerWindow ? m.account_owner_password_set_button() : m.action_save()}
+					</LoadingButton>
 				</div>
 			</form>
 		{/if}
@@ -339,10 +338,11 @@
 						variant="outline"
 						loading={recoveryCode.creating}
 						onclick={handleRecoveryCodeClick}
-						>{me.hasRecoveryCode
-							? m.account_recovery_code_replace_button()
-							: m.account_recovery_code_create_button()}</LoadingButton
 					>
+						{me.hasRecoveryCode
+							? m.account_recovery_code_replace_button()
+							: m.account_recovery_code_create_button()}
+					</LoadingButton>
 				</div>
 			</section>
 		{/if}
@@ -382,9 +382,9 @@
 				/>
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="account-change-password" required
-							>{m.common_new_password_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="account-change-password" required>
+							{m.common_new_password_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="account-change-password"
 							autocomplete="new-password"
@@ -394,9 +394,9 @@
 						<PasswordMinLengthHint />
 					</Field.Field>
 					<Field.Field data-invalid={changeMismatch}>
-						<Field.FieldLabel for="account-change-password-confirm" required
-							>{m.common_new_password_confirm_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="account-change-password-confirm" required>
+							{m.common_new_password_confirm_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="account-change-password-confirm"
 							autocomplete="new-password"
@@ -411,15 +411,16 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (changeOpen = false)}
-					>{m.action_cancel()}</Button
-				>
+				<Button type="button" variant="outline" onclick={() => (changeOpen = false)}>
+					{m.action_cancel()}
+				</Button>
 				<LoadingButton
 					type="submit"
 					loading={changing}
 					disabled={changePassword === '' || changePasswordConfirm === ''}
-					>{m.account_owner_password_change_confirm()}</LoadingButton
 				>
+					{m.account_owner_password_change_confirm()}
+				</LoadingButton>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
@@ -448,9 +449,9 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{m.account_recovery_code_replace_title()}</AlertDialog.Title>
-			<AlertDialog.Description
-				>{m.account_recovery_code_replace_description()}</AlertDialog.Description
-			>
+			<AlertDialog.Description>
+				{m.account_recovery_code_replace_description()}
+			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>

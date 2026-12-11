@@ -385,12 +385,14 @@
 							<!-- 先頭の空白 (` / 2025`) が flex の項目の端で詰められないよう、空白をそのまま残す。 -->
 							<span
 								class="max-w-16 shrink-0 overflow-hidden text-ellipsis whitespace-pre sm:max-w-none"
-								>{levels.upper}</span
 							>
+								{levels.upper}
+							</span>
 							<span
 								class="max-w-24 shrink-0 overflow-hidden text-ellipsis whitespace-pre sm:max-w-none"
-								>{levels.last}</span
 							>
+								{levels.last}
+							</span>
 							<span class="shrink-0">{after}</span>
 						</span>
 					</ToggleGroup.Item>

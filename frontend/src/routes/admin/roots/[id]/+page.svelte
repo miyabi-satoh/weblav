@@ -227,9 +227,9 @@
 			<p class="text-sm wrap-anywhere" data-testid="root-path">{root.path}</p>
 			{#if onServerPc}
 				<div class="flex flex-col items-start gap-2">
-					<LoadingButton variant="outline" loading={picking} disabled={moving} onclick={handlePick}
-						>{m.admin_roots_edit_repick_button()}</LoadingButton
-					>
+					<LoadingButton variant="outline" loading={picking} disabled={moving} onclick={handlePick}>
+						{m.admin_roots_edit_repick_button()}
+					</LoadingButton>
 				</div>
 			{:else}
 				<p class="text-sm text-muted-foreground">{m.admin_roots_edit_location_local_only()}</p>
@@ -243,9 +243,9 @@
 		>
 			<!-- 区画の欄は名前だけなので、見出しを欄のラベルにして同じ語を2度出さない。 -->
 			<h2 id="name-section-heading">
-				<Field.FieldLabel for="root-name" required class="text-base font-semibold"
-					>{m.admin_roots_name_label()}</Field.FieldLabel
-				>
+				<Field.FieldLabel for="root-name" required class="text-base font-semibold">
+					{m.admin_roots_name_label()}
+				</Field.FieldLabel>
 			</h2>
 			<Input id="root-name" autocomplete="off" bind:value={name} required />
 			<div>
@@ -253,8 +253,9 @@
 					type="submit"
 					loading={sections.savingPart === 'name'}
 					disabled={sections.saving || !nameForm.dirty || name.trim() === ''}
-					>{m.action_save()}</LoadingButton
 				>
+					{m.action_save()}
+				</LoadingButton>
 			</div>
 		</form>
 
@@ -344,8 +345,9 @@
 							{#each candidates as user (user.id)}
 								<DropdownMenu.Item
 									onSelect={() => (exceptions = addException(exceptions, user, editorAccess))}
-									>{user.username}</DropdownMenu.Item
 								>
+									{user.username}
+								</DropdownMenu.Item>
 							{/each}
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
@@ -360,8 +362,10 @@
 				<LoadingButton
 					type="submit"
 					loading={sections.savingPart === 'access'}
-					disabled={sections.saving || !accessForm.dirty}>{m.action_save()}</LoadingButton
+					disabled={sections.saving || !accessForm.dirty}
 				>
+					{m.action_save()}
+				</LoadingButton>
 			</div>
 		</form>
 
@@ -385,8 +389,10 @@
 					<LoadingButton
 						type="submit"
 						loading={sections.savingPart === 'exclude'}
-						disabled={sections.saving || !excludeForm.dirty}>{m.action_save()}</LoadingButton
+						disabled={sections.saving || !excludeForm.dirty}
 					>
+						{m.action_save()}
+					</LoadingButton>
 				</div>
 			{:else}
 				<p class="text-sm text-muted-foreground">{m.not_shown_local_only()}</p>

@@ -38,9 +38,9 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={() => guard.discardAndLeave(ondiscard)}
-				>{action}</AlertDialog.Action
-			>
+			<AlertDialog.Action variant="destructive" onclick={() => guard.discardAndLeave(ondiscard)}>
+				{action}
+			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

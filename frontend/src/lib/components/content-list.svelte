@@ -287,23 +287,29 @@
 							{#if content.type === 'folder' && content.listView}
 								<a
 									href={resolve('/archives/[id]', { id: String(content.id) })}
-									class={browseRowPressClass()}>{@render rowTitle(content)}</a
+									class={browseRowPressClass()}
 								>
+									{@render rowTitle(content)}
+								</a>
 							{:else if content.type === 'folder'}
 								<a
 									href={resolve('/folders/[id]', { id: String(content.id) })}
-									class={browseRowPressClass()}>{@render rowTitle(content)}</a
+									class={browseRowPressClass()}
 								>
+									{@render rowTitle(content)}
+								</a>
 							{:else if content.type === 'group'}
 								<a
 									href={resolve('/groups/[id]', { id: String(content.id) })}
-									class={browseRowPressClass()}>{@render rowTitle(content)}</a
+									class={browseRowPressClass()}
 								>
+									{@render rowTitle(content)}
+								</a>
 							{:else}
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-								<a href={linksFileHref(content.id)} class={browseRowPressClass()}
-									>{@render rowTitle(content)}</a
-								>
+								<a href={linksFileHref(content.id)} class={browseRowPressClass()}>
+									{@render rowTitle(content)}
+								</a>
 							{/if}
 							{@render rowSubtitle(content)}
 						</span>

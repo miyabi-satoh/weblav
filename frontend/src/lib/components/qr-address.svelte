@@ -65,9 +65,9 @@
 				</Select.Content>
 			</Select.Root>
 		{:else}
-			<code class="min-w-0 flex-1 rounded border bg-muted px-2 py-1.5 font-sans text-sm break-all"
-				>{url}</code
-			>
+			<code class="min-w-0 flex-1 rounded border bg-muted px-2 py-1.5 font-sans text-sm break-all">
+				{url}
+			</code>
 		{/if}
 		<!-- アイコンのみ (→ GitHub等の「表示中テキストをコピー」ボタンの作法に合わせる)。
 		     成功のフィードバックはアイコンを一時的にチェックマークへ切り替えるだけにし

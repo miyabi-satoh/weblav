@@ -40,9 +40,9 @@
 			{#if hasText}{@render separator()}{/if}
 		{/if}
 		{#if hasText}
-			<span class={clipParts ? 'min-w-0 shrink-3 truncate' : undefined}
-				><SeparatedText text={text ?? ''} /></span
-			>
+			<span class={clipParts ? 'min-w-0 shrink-3 truncate' : undefined}>
+				<SeparatedText text={text ?? ''} />
+			</span>
 		{/if}
 	</span>
 {/if}

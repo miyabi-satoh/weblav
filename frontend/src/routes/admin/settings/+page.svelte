@@ -295,9 +295,9 @@
 <!-- 保存した値が動いている値と違う (次の起動から効く、またはポートをずらして起動した) ときに添える。 -->
 {#snippet runningValue(saved: number | string, running: number | string)}
 	{#if saved !== running}
-		<Field.FieldDescription
-			>{m.admin_settings_running_value({ value: running })}</Field.FieldDescription
-		>
+		<Field.FieldDescription>
+			{m.admin_settings_running_value({ value: running })}
+		</Field.FieldDescription>
 	{/if}
 {/snippet}
 
@@ -310,8 +310,10 @@
 			variant="outline"
 			size="xs"
 			aria-label={m.admin_settings_reset_button_label({ name })}
-			onclick={reset}>{m.admin_settings_reset_button()}</Button
+			onclick={reset}
 		>
+			{m.admin_settings_reset_button()}
+		</Button>
 	{/if}
 {/snippet}
 
@@ -337,9 +339,9 @@
 					<Input id="site-name" bind:value={siteName} maxlength={MAX_LENGTH} />
 				</Field.Field>
 				<Field.Field>
-					<Field.FieldLabel for="home-heading"
-						>{m.admin_settings_home_heading_label()}</Field.FieldLabel
-					>
+					<Field.FieldLabel for="home-heading">
+						{m.admin_settings_home_heading_label()}
+					</Field.FieldLabel>
 					<Input id="home-heading" bind:value={homeHeading} maxlength={MAX_LENGTH} />
 				</Field.Field>
 			</Field.FieldGroup>
@@ -359,9 +361,9 @@
 			{#if passwordPolicy}
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="password-min-length" required
-							>{m.admin_settings_password_min_length_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="password-min-length" required>
+							{m.admin_settings_password_min_length_label()}
+						</Field.FieldLabel>
 						<div class={serverInputRowClass}>
 							<IntegerInput
 								id="password-min-length"
@@ -409,9 +411,9 @@
 			{#if server}
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="server-port" required
-							>{m.admin_settings_port_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="server-port" required>
+							{m.admin_settings_port_label()}
+						</Field.FieldLabel>
 						<div class={serverInputRowClass}>
 							<IntegerInput
 								id="server-port"
@@ -432,9 +434,9 @@
 						{@render runningValue(server.saved.port, server.running.port)}
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="server-upload" required
-							>{m.admin_settings_upload_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="server-upload" required>
+							{m.admin_settings_upload_label()}
+						</Field.FieldLabel>
 						<div class={serverInputRowClass}>
 							<IntegerInput
 								id="server-upload"
@@ -461,9 +463,9 @@
 						)}
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="server-session" required
-							>{m.admin_settings_session_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="server-session" required>
+							{m.admin_settings_session_label()}
+						</Field.FieldLabel>
 						<div class={serverInputRowClass}>
 							<IntegerInput
 								id="server-session"
@@ -487,8 +489,9 @@
 									)
 							)}
 						</div>
-						<Field.FieldDescription>{m.admin_settings_session_description()}</Field.FieldDescription
-						>
+						<Field.FieldDescription>
+							{m.admin_settings_session_description()}
+						</Field.FieldDescription>
 						{@render runningValue(
 							sessionText(server.saved.sessionExpiryDays),
 							sessionText(server.running.sessionExpiryDays)
@@ -551,11 +554,11 @@
 					</div>
 					{#if hidden.windowsHidden != null}
 						<Field.Field orientation="horizontal" data-disabled={!canEditHidden}>
-							<Field.FieldLabel for="hidden-windows"
-								>{hidden.hiddenAttributeOs === 'macos'
+							<Field.FieldLabel for="hidden-windows">
+								{hidden.hiddenAttributeOs === 'macos'
 									? m.admin_settings_hidden_macos_label()
-									: m.admin_settings_hidden_windows_label()}</Field.FieldLabel
-							>
+									: m.admin_settings_hidden_windows_label()}
+							</Field.FieldLabel>
 							<Switch id="hidden-windows" bind:checked={windowsHidden} disabled={!canEditHidden} />
 						</Field.Field>
 					{/if}
@@ -580,12 +583,12 @@
 				<Field.FieldGroup>
 					<Field.Field orientation="horizontal" data-disabled={switchingLog}>
 						<Field.FieldContent>
-							<Field.FieldLabel for="log-verbose"
-								>{m.admin_settings_log_verbose_label()}</Field.FieldLabel
-							>
-							<Field.FieldDescription
-								>{m.admin_settings_log_verbose_description()}</Field.FieldDescription
-							>
+							<Field.FieldLabel for="log-verbose">
+								{m.admin_settings_log_verbose_label()}
+							</Field.FieldLabel>
+							<Field.FieldDescription>
+								{m.admin_settings_log_verbose_description()}
+							</Field.FieldDescription>
 						</Field.FieldContent>
 						<Switch
 							id="log-verbose"
@@ -597,9 +600,9 @@
 						{#if logSettings.fileOutput}
 							<div>
 								<!-- ファイルとして保存させる。開いた画面を離れずに済むよう download を付ける。 -->
-								<Button variant="outline" href={adminLogsHref()} download
-									>{m.admin_settings_log_download()}</Button
-								>
+								<Button variant="outline" href={adminLogsHref()} download>
+									{m.admin_settings_log_download()}
+								</Button>
 							</div>
 						{:else}
 							<p class="text-sm text-muted-foreground">{m.admin_settings_log_stdout()}</p>

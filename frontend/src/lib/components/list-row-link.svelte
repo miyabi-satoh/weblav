@@ -117,9 +117,9 @@
 			<span class="shrink-0">{m.contents_visibility_private()}</span>
 			<span aria-hidden="true">·</span>
 		{/if}
-		<span class={['truncate', withDetails && (location || hasDescription) && 'max-w-1/2']}
-			>{siteName}</span
-		>
+		<span class={['truncate', withDetails && (location || hasDescription) && 'max-w-1/2']}>
+			{siteName}
+		</span>
 		{#if timeAgo}
 			<span aria-hidden="true">·</span>
 			<span class="shrink-0">{timeAgo}</span>

@@ -105,8 +105,9 @@
 				href={view.href}
 				target={view.external ? '_blank' : undefined}
 				rel={view.external ? 'external noopener noreferrer' : undefined}
-				>{m.contents_menu_view()}</Button
 			>
+				{m.contents_menu_view()}
+			</Button>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			<!-- スマートフォンの幅では、タイトルに幅を残すため、どちらも⋮の中に入れる。種類で項目の数が変わるので、
 			     ライブラリでなく1つになるものも⋮にする (→ docs/ui.md「UI 全般」)。 -->
@@ -124,8 +125,10 @@
 								href={view.href}
 								target={view.external ? '_blank' : undefined}
 								rel={view.external ? 'external noopener noreferrer' : undefined}
-								{...props}>{m.contents_menu_view()}</a
+								{...props}
 							>
+								{m.contents_menu_view()}
+							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/snippet}
 					</DropdownMenu.Item>
@@ -167,9 +170,9 @@
 	<nav aria-label={m.contents_edit_tabs_label()} class={[navTabListClass, 'mt-2']}>
 		{#each tabs as tab (tab.href)}
 			{@const current = page.url.pathname === tab.href}
-			<a href={tab.href} aria-current={current ? 'page' : undefined} class={navTabClass(current)}
-				>{tab.label}</a
-			>
+			<a href={tab.href} aria-current={current ? 'page' : undefined} class={navTabClass(current)}>
+				{tab.label}
+			</a>
 		{/each}
 	</nav>
 {/if}

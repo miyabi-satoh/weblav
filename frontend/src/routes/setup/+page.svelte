@@ -131,15 +131,15 @@
 					<form onsubmit={handleSubmit}>
 						<Field.FieldGroup>
 							<Field.Field>
-								<Field.FieldLabel for="username" required
-									>{m.common_username_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="username" required>
+									{m.common_username_label()}
+								</Field.FieldLabel>
 								<Input id="username" autocomplete="username" bind:value={username} required />
 							</Field.Field>
 							<Field.Field>
-								<Field.FieldLabel for="password" required
-									>{m.common_password_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="password" required>
+									{m.common_password_label()}
+								</Field.FieldLabel>
 								<PasswordInput
 									id="password"
 									autocomplete="new-password"
@@ -149,9 +149,9 @@
 								<PasswordMinLengthHint useDefault />
 							</Field.Field>
 							<Field.Field data-invalid={passwordMismatch}>
-								<Field.FieldLabel for="password-confirm" required
-									>{m.common_password_confirm_label()}</Field.FieldLabel
-								>
+								<Field.FieldLabel for="password-confirm" required>
+									{m.common_password_confirm_label()}
+								</Field.FieldLabel>
 								<PasswordInput
 									id="password-confirm"
 									autocomplete="new-password"
@@ -164,9 +164,9 @@
 								{/if}
 							</Field.Field>
 							<Field.Field>
-								<LoadingButton type="submit" class="w-full" {loading} disabled={passwordMismatch}
-									>{m.setup_submit()}</LoadingButton
-								>
+								<LoadingButton type="submit" class="w-full" {loading} disabled={passwordMismatch}>
+									{m.setup_submit()}
+								</LoadingButton>
 							</Field.Field>
 						</Field.FieldGroup>
 					</form>

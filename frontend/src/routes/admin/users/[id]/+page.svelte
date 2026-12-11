@@ -176,9 +176,9 @@
 		>
 			<!-- 区画の欄はユーザー名だけなので、見出しを欄のラベルにして同じ語を2度出さない。 -->
 			<h2 id="username-section-heading">
-				<Field.FieldLabel for="user-username" required class="text-base font-semibold"
-					>{m.common_username_label()}</Field.FieldLabel
-				>
+				<Field.FieldLabel for="user-username" required class="text-base font-semibold">
+					{m.common_username_label()}
+				</Field.FieldLabel>
 			</h2>
 			<!-- ブラウザーのパスワードマネージャーが管理者自身の資格情報を入れないよう、自動入力を切る。 -->
 			<Input id="user-username" autocomplete="off" bind:value={username} required />
@@ -187,8 +187,9 @@
 					type="submit"
 					loading={sections.savingPart === 'username'}
 					disabled={sections.saving || !usernameForm.dirty || username.trim() === ''}
-					>{m.action_save()}</LoadingButton
 				>
+					{m.action_save()}
+				</LoadingButton>
 			</div>
 		</form>
 
@@ -208,9 +209,9 @@
 					{#each ROLES as option (option)}
 						<Field.Field orientation="horizontal" class="min-h-9">
 							<RadioGroup.Item value={option} id="user-role-{option}" />
-							<Field.FieldLabel for="user-role-{option}" class="font-normal"
-								>{roleLabel(option)}</Field.FieldLabel
-							>
+							<Field.FieldLabel for="user-role-{option}" class="font-normal">
+								{roleLabel(option)}
+							</Field.FieldLabel>
 						</Field.Field>
 					{/each}
 				</RadioGroup.Root>
@@ -219,8 +220,10 @@
 				<LoadingButton
 					type="submit"
 					loading={sections.savingPart === 'role'}
-					disabled={sections.saving || !roleForm.dirty}>{m.action_save()}</LoadingButton
+					disabled={sections.saving || !roleForm.dirty}
 				>
+					{m.action_save()}
+				</LoadingButton>
 			</div>
 		</form>
 	</div>
@@ -245,9 +248,9 @@
 			<Dialog.Body>
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="reset-password" required
-							>{m.common_password_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="reset-password" required>
+							{m.common_password_label()}
+						</Field.FieldLabel>
 						<!-- 再設定はユーザー名の欄が無く、ブラウザーにログインフォームと判定されない。
 					     `new-password` にすると Chrome のパスワード生成が2つの欄に干渉し、
 					     確認欄が空のまま残ることがあるため、こちらは `off` にする。 -->
@@ -260,9 +263,9 @@
 						<PasswordMinLengthHint />
 					</Field.Field>
 					<Field.Field data-invalid={resetPasswordMismatch}>
-						<Field.FieldLabel for="reset-password-confirm" required
-							>{m.common_password_confirm_label()}</Field.FieldLabel
-						>
+						<Field.FieldLabel for="reset-password-confirm" required>
+							{m.common_password_confirm_label()}
+						</Field.FieldLabel>
 						<PasswordInput
 							id="reset-password-confirm"
 							autocomplete="off"
@@ -277,16 +280,17 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (resetOpen = false)}
-					>{m.action_cancel()}</Button
-				>
+				<Button type="button" variant="outline" onclick={() => (resetOpen = false)}>
+					{m.action_cancel()}
+				</Button>
 				<!-- ほかの入力のダイアログと同じく、送れる形になるまで押せなくする。 -->
 				<LoadingButton
 					type="submit"
 					loading={resetting}
 					disabled={resetPassword === '' || resetPasswordConfirm === ''}
-					>{m.action_save()}</LoadingButton
 				>
+					{m.action_save()}
+				</LoadingButton>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

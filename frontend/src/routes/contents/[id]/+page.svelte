@@ -432,8 +432,10 @@
 				disabled={saving ||
 					!partDirty(part) ||
 					(part === 'specific' && isPathContentType(form.type) && form.path === '') ||
-					(part === 'common' && visibilityError !== null)}>{m.action_save()}</LoadingButton
+					(part === 'common' && visibilityError !== null)}
 			>
+				{m.action_save()}
+			</LoadingButton>
 			<!-- 確認の窓を通らずに始めたスキャン (一覧の表示を使い始めたとき) は、ボタンの横に進み具合を出す。 -->
 			{#if part === 'specific' && scanProgress && !confirmRegisterOpen}
 				<ScanProgress message={scanProgress} oncancel={() => cancelScan(content.id)} />
