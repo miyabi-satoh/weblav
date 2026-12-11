@@ -84,7 +84,7 @@ const ALLOWED_CLASS = /^(language-\S+|table-scroll)$/;
 export const LINKED_PATH_ATTRIBUTE = 'data-linked-path';
 
 /**
- * `text` を、無害化した HTML にする。組まないもの (長すぎる) は `undefined`。
+ * `text` を、無害化した HTML にする。組まないもの (長すぎる・無害化できない) は `undefined`。
  *
  * @param tableLabel 表を包む領域の名前 (→ #lib/manual-markdown.ts の `ScrollTableRenderer`)。
  * @param location このファイルの場所。無ければ、相対パスの画像とリンクを解決しない (ファイル1つのコンテンツなど)。
@@ -108,8 +108,8 @@ export async function renderMarkdownPreview(
 		RETURN_DOM_FRAGMENT: true
 	});
 	// FIX: DOMPurify は入力から文書を組めないとき null を返す (3.5.1 で型に出た)。
-	// 消毒できなかった中身は出さない。
-	if (fragment === null) return '';
+	// 無害化できなかった中身は出さず、組めないものとして素のテキストに戻す。
+	if (fragment === null) return undefined;
 	for (const element of fragment.querySelectorAll('[class]')) {
 		if (!ALLOWED_CLASS.test(element.getAttribute('class') ?? '')) element.removeAttribute('class');
 	}
