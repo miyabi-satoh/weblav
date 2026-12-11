@@ -60,7 +60,7 @@ type PlaywrightTargets = {
  * `pnpm run test:e2e` を使わないのは、あちらが毎回 `playwright install` (全ブラウザー) を走らせるため。
  * ブラウザーは前もって入れておく (手元では `just install`、CI では workflow の手順で chromium と webkit だけを入れる)。
  */
-function runPlaywright(targets: PlaywrightTargets): Promise<number> {
+function runPlaywright(targets: PlaywrightTargets, project: string): Promise<number> {
 	return new Promise((resolve, reject) => {
 		const options: SpawnOptions = {
 			stdio: 'inherit',
@@ -82,8 +82,8 @@ function runPlaywright(targets: PlaywrightTargets): Promise<number> {
 		// Windows の pnpm は pnpm.cmd なので、shell を通さないと解決できない。shell を通すときに
 		// 引数を配列で渡すと Node が DEP0190 で警告するので、1本のコマンドにする (引数は固定)。
 		const child = IS_WINDOWS
-			? spawn('pnpm exec playwright test', { ...options, shell: true })
-			: spawn('pnpm', ['exec', 'playwright', 'test'], options);
+			? spawn(`pnpm exec playwright test --project=${project}`, { ...options, shell: true })
+			: spawn('pnpm', ['exec', 'playwright', 'test', `--project=${project}`], options);
 
 		let settled = false;
 		const settle = (result: () => void) => {
@@ -137,13 +137,22 @@ async function main(): Promise<number> {
 		insertTestAdmin(restoreBackend.dbPath);
 		// 準備の途中で中断されたら、テストを始めずに片付ける。
 		if (interrupted) return INTERRUPTED_EXIT_CODE;
-		return await runPlaywright({
+		const targets = {
 			baseURL: backend.baseURL,
 			setupBaseURL: setupBackend.baseURL,
 			restoreBaseURL: restoreBackend.baseURL,
 			restoreSetupBaseURL: restoreSetupBackend.baseURL,
 			storageState: path.join(path.dirname(backend.dbPath), 'e2e-admin.json')
-		});
+		};
+		// プロジェクトごとに順に流す。同じ backend の設定を書き換えるテストを、2つのブラウザーで取り合わないため
+		// (→ playwright.config.ts の webkit)。前が落ちても次は流し、落ちたものがあれば最初の終了コードを返す。
+		let exitCode = 0;
+		for (const project of ['e2e', 'webkit']) {
+			const code = await runPlaywright(targets, project);
+			if (interrupted) return INTERRUPTED_EXIT_CODE;
+			if (exitCode === 0) exitCode = code;
+		}
+		return exitCode;
 	} finally {
 		// 1つが止められなくても、ほかは止めて片付ける。止められなかったものは出す。
 		for (const backend of [...started].reverse()) {

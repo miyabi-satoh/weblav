@@ -22,16 +22,7 @@ const SHARE_ADDRESS_SELECT_NAME = /^共有するアドレス$|^Address to share$
 type WindowWithClipboard = Window & { __realClipboard?: Clipboard };
 
 async function insecurePage(browser: Browser, baseURL: string | undefined): Promise<Page> {
-	// 自分で作る context はプロジェクトの端末の設定を引き継がないので、渡し直す。
-	const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
-	const context = await browser.newContext({
-		storageState: ADMIN_STORAGE_STATE,
-		viewport,
-		userAgent,
-		deviceScaleFactor,
-		isMobile,
-		hasTouch
-	});
+	const context = await browser.newContext({ storageState: ADMIN_STORAGE_STATE });
 	await context.grantPermissions(['clipboard-read'], { origin: baseURL });
 	await context.addInitScript(() => {
 		(window as WindowWithClipboard).__realClipboard = navigator.clipboard;
