@@ -31,12 +31,8 @@ async function insecurePage(browser: Browser, baseURL: string | undefined): Prom
 	return context.newPage();
 }
 
-/**
- * コピーのボタンを押し、execCommand のために一時的に移したフォーカスが、ボタンに戻ることを見る。
- * Safari (WebKit) はボタンを押してもフォーカスを移さないので、押す前にボタンへ当てておく。
- */
+/** コピーのボタンを押し、execCommand のために一時的に移したフォーカスが、ボタンに戻ることを見る。 */
 async function clickKeepsFocus(button: Locator): Promise<void> {
-	await button.focus();
 	await button.click();
 	await expect(button).toBeFocused();
 }

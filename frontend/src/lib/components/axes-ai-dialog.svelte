@@ -105,9 +105,9 @@
 		}
 	}
 
-	async function copyPrompt() {
+	async function copyPrompt(event: MouseEvent & { currentTarget: HTMLElement }) {
 		if (!prompt) return;
-		await copyFeedback.copy(prompt);
+		await copyFeedback.copy(prompt, event.currentTarget);
 	}
 
 	async function checkPasted() {

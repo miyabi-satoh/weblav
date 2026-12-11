@@ -21,7 +21,7 @@ beforeEach(() => {
 /** ボタンを押して写す。Chromium は利用者の操作から呼ばないと execCommand('copy') を断る。 */
 async function clickToCopy(button: HTMLButtonElement, text: string) {
 	let done: Promise<void> = Promise.resolve();
-	button.onclick = () => (done = copyText(text));
+	button.onclick = () => (done = copyText(text, button));
 	await userEvent.click(button);
 	await done;
 }

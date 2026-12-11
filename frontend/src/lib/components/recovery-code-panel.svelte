@@ -20,8 +20,8 @@
 	let kept = $state(false);
 	const copyFeedback = new CopiedState();
 
-	async function copy() {
-		if (await copyFeedback.copy(code)) kept = true;
+	async function copy(event: MouseEvent & { currentTarget: HTMLElement }) {
+		if (await copyFeedback.copy(code, event.currentTarget)) kept = true;
 	}
 
 	/** 保存と印刷で同じ文面を使う。コードだけの紙やファイルでは、何のコードか分からないため。 */

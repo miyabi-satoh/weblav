@@ -5,15 +5,20 @@
  * LAN からのプレーン HTTP では `navigator.clipboard` 自体が無い。`execCommand('copy')` は
  * 非推奨だがセキュアコンテキストを問わず動くので、無いときだけこちらにフォールバックする。
  */
-export async function copyText(text: string): Promise<void> {
+export async function copyText(text: string, trigger: HTMLElement): Promise<void> {
 	if (navigator.clipboard) {
 		await navigator.clipboard.writeText(text);
 	} else {
-		legacyCopy(text);
+		legacyCopy(text, trigger);
 	}
 }
 
-function legacyCopy(text: string) {
+/**
+ * `trigger` は押したボタン。置き場とフォーカスの戻し先をこれで決める。
+ * ADR: `document.activeElement` で決めない。Safari はボタンを押してもフォーカスを移さず、
+ * `body` のままなので、ダイアログの外に置いて写せなくなるため。
+ */
+function legacyCopy(text: string, trigger: HTMLElement) {
 	const textarea = document.createElement('textarea');
 	textarea.value = text;
 	// readonly: 主な対象であるiPadのSafariは、フォーカスした編集可能な要素に
@@ -24,8 +29,7 @@ function legacyCopy(text: string) {
 	textarea.style.opacity = '0';
 	// ダイアログはフォーカスを中に閉じ込めるので、外に置くと select() でフォーカスが移らず、
 	// 何も写らない (Chromium は成功を返す)。押したボタンのあるダイアログの中に置く。
-	const previous = document.activeElement;
-	const container = previous?.closest('[role="dialog"]') ?? document.body;
+	const container = trigger.closest('[role="dialog"]') ?? document.body;
 	container.appendChild(textarea);
 	try {
 		textarea.select();
@@ -37,6 +41,6 @@ function legacyCopy(text: string) {
 	} finally {
 		textarea.remove();
 		// 戻さないと、ダイアログは消えた textarea の代わりに先頭の要素へフォーカスを移す。
-		if (previous instanceof HTMLElement) previous.focus();
+		trigger.focus();
 	}
 }
