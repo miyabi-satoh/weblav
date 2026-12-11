@@ -187,8 +187,13 @@ export async function saveForm(
 			.querySelectorAll('[data-sonner-toast]')
 			.forEach((toast) => toast.setAttribute('data-e2e-seen', ''));
 	});
-	if (keyboard) await button.press('Enter');
-	else await button.click();
+	if (keyboard) {
+		// press は押せる状態を待たないので、click と同じ確かめ (表示・有効など) を押さずに済ませてから送る。
+		await button.click({ trial: true });
+		await button.press('Enter');
+	} else {
+		await button.click();
+	}
 	await page
 		.locator('[data-sonner-toast]:not([data-e2e-seen])')
 		.filter({ hasText: toastText })
