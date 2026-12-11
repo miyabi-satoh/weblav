@@ -335,8 +335,9 @@ function silentWav(seconds: number): Uint8Array {
 	return wav;
 }
 
-// シークバーの見た目はエンジンごとの CSS (`::-webkit-slider-*`・`::-moz-range-*`) で付けるので、どのエンジンでも
-// 押した位置へ動くことを見る。押した位置から値を出す計算は、つまみの幅を CSS と揃えている (→ #lib/seek-drag.ts)。
+// シークバーは、エンジンごとの CSS (`::-webkit-slider-*`・`::-moz-range-*`) で見た目を付けた range で、押した位置から
+// 値を出すのは JavaScript (→ #lib/seek-drag.ts)。その CSS を当てたシークバーを、どのエンジンでも押した位置へ動かせることを見る。
+// つまみの見た目 (幅や位置) は見ないので、CSS のつまみの幅を変えて seek-drag.ts と食い違っても、このテストは落ちない。
 test('音声のプレイヤー: シークバーの押した位置へ動く', async ({ page }) => {
 	await withDirectoryContent(
 		page.request,
