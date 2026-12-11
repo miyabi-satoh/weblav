@@ -34,11 +34,14 @@ const CONTENT_ROOT_NAME = 'e2e-content';
  */
 const ROOT_FIXTURE_BASE = path.join(FIXTURE_BASE, 'roots');
 
+/** フィクスチャーのファイルの中身。音声のように中身を読ませるものはバイト列で渡す。 */
+type FixtureBody = string | Uint8Array;
+
 /**
  * 年度のフォルダーの下に、音声と PDF を置いた小さな木。ファイル名の語 (listening / answer) で
  * 種類の軸を、第1階層で年度の軸を作れる。中身は再生・表示できなくてよい (画面の動きだけを見る)。
  */
-const FIXTURE_FILES: Record<string, string> = {
+const FIXTURE_FILES: Record<string, FixtureBody> = {
 	'2024/listening.mp3': 'ID3',
 	'2024/answer.pdf': '%PDF-1.4\n%%EOF\n',
 	'2023/listening.mp3': 'ID3'
@@ -50,7 +53,7 @@ const FIXTURE_FILES: Record<string, string> = {
  */
 export function createFixtureTree(
 	name: string,
-	files: Record<string, string> = FIXTURE_FILES
+	files: Record<string, FixtureBody> = FIXTURE_FILES
 ): string {
 	return createTreeIn(CONTENT_ROOT, name, files);
 }
@@ -60,7 +63,7 @@ export function createRootFixtureTree(name: string): string {
 	return createTreeIn(ROOT_FIXTURE_BASE, name, FIXTURE_FILES);
 }
 
-function createTreeIn(base: string, name: string, files: Record<string, string>): string {
+function createTreeIn(base: string, name: string, files: Record<string, FixtureBody>): string {
 	const root = path.join(base, name);
 	try {
 		for (const [relPath, body] of Object.entries(files)) {
@@ -236,7 +239,7 @@ export async function withDirectoryContent(
 	options: {
 		type: 'folder' | 'archive';
 		namePrefix: string;
-		files?: Record<string, string>;
+		files?: Record<string, FixtureBody>;
 		parentId?: number;
 	},
 	body: (content: DirectoryContent, name: string) => Promise<void>

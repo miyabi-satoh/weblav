@@ -24,7 +24,7 @@ default:
 install:
     pnpm install
     cd {{ frontend_dir }} && pnpm install
-    cd {{ frontend_dir }} && pnpm exec playwright install chromium webkit
+    cd {{ frontend_dir }} && pnpm exec playwright install chromium webkit firefox
 
 # SvelteKit(SPA) をビルドして frontend/build/ に出力
 frontend-build:

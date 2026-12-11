@@ -87,11 +87,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --dir frontend install --frozen-lockfile
 
-      # vitest のコンポーネントテストと e2e が chromium で、e2e が webkit でも動くため。
+      # vitest のコンポーネントテストと e2e が chromium で、e2e が webkit と firefox でも動くため。
       - if: steps.changes.outputs.code != 'false'
-        name: Install Playwright browsers (chromium, webkit)
+        name: Install Playwright browsers (chromium, webkit, firefox)
         working-directory: frontend
-        run: pnpm exec playwright install --with-deps chromium webkit
+        run: pnpm exec playwright install --with-deps chromium webkit firefox
 
       - if: steps.changes.outputs.code != 'false'
         name: Run CI checks
