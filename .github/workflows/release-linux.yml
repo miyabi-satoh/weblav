@@ -53,9 +53,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # cargo-about はフロントエンドのビルドが Rust の依存のライセンス表示を作るのに使う。版は DEVELOPMENT.md のセットアップと揃える。
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deb@3.8.0
+          tool: cargo-deb@3.8.0,cargo-about@0.9.3
 
       - uses: pnpm/action-setup@v6
         with:

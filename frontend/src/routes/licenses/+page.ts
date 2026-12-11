@@ -30,11 +30,10 @@ export interface LicenseList {
 	packages: LicensePackage[];
 }
 
-// Rust の分はリポジトリに入れてあり、画面の分はビルドのたびに作る (→ docs/third-party-licenses.md)。
-// どちらも静的ファイルなので、API ではなくそのまま取る。
+// どちらもビルドのたびに作る静的ファイルなので、API ではなくそのまま取る (→ docs/third-party-licenses.md)。
+// Rust の分は static/ に作るが git 管理外で、まだ作っていない clone では型の候補に入らない。画面の分はビルドで書き出すので、いつも候補に入らない。
 const FILES = {
-	rust: asset('third-party-licenses/rust.json'),
-	// 画面の分はビルドで書き出すので、static/ のファイルから作られる型の候補に入らない。
+	rust: asset('third-party-licenses/rust.json' as Parameters<typeof asset>[0]),
 	npm: asset('third-party-licenses/npm.json' as Parameters<typeof asset>[0])
 } as const;
 
@@ -49,7 +48,7 @@ export const load: PageLoad = async ({ fetch }) => {
 /**
  * 一覧を取る。取れなければ `null`。
  *
- * 開発サーバーにはビルドで作る分 (npm) が無いので、片方が欠けてもページは出す。
+ * 開発サーバーにはビルドで作る分 (npm) が無く、Rust の分もビルドを一度も流していなければ無いので、欠けてもページは出す。
  */
 async function fetchLicenses(
 	fetch: typeof globalThis.fetch,

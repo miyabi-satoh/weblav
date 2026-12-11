@@ -206,13 +206,10 @@ api-types: openapi
 api-types-check: api-types
     node scripts/check-generated.mjs api-types openapi.json frontend/src/lib/api/schema.d.ts
 
+# フロントエンドのビルドが毎回流すので、ふだんは直接呼ばなくてよい。入力が変わっていなければ作り直さない。
 # 配布物に入る Rust の依存のライセンス表示を作る (要: cargo-about。→ docs/third-party-licenses.md)
 licenses:
     node scripts/generate-rust-licenses.mjs
-
-# ライセンス表示が最新か確認する。依存を変えたら `just licenses` の結果をコミットする
-licenses-check: licenses
-    node scripts/check-generated.mjs licenses frontend/static/third-party-licenses/rust.json
 
 # マニュアルの画像のうち、画面と仕組みの図を、使い捨ての backend で日本語と英語の両方で撮り直す (→ docs/help.md)。名前を渡すとその画像だけ、--lang=en でその言語だけを撮る (例: just manual-shots --lang=en roots-page settings-page)
 manual-shots *names: frontend-build
@@ -269,7 +266,7 @@ test: ensure-frontend-build
 # 先に frontend-build を流すのは、残っている frontend/build で ensure-frontend-build が飛ばされ、
 # Paraglide の生成物が古いまま型検査に進まないようにするため (just は同じレシピを1回しか流さないので、build の分と重ならない)。
 # 一連の品質チェック (フォーマット→lint→型検査→生成物→test→build→e2e)。CI (GitHub Actions) が PR ごとに流す
-ci: frontend-build fmt-check lint check api-types-check licenses-check test build e2e-local
+ci: frontend-build fmt-check lint check api-types-check test build e2e-local
 
 # ビルド成果物を削除する
 [unix]

@@ -18,7 +18,6 @@
 		"just ensure-frontend-build",
 		"just spec",
 		"just licenses",
-		"just licenses-check",
 		"just openapi",
 		"just api-types",
 		"just api-types-check",

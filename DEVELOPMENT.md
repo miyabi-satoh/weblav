@@ -26,8 +26,7 @@
 just install   # frontend の依存関係と lefthook の hook をインストール (pnpm)
 ```
 
-第三者のライセンス表示を作るのに cargo-about が要る (`just licenses` / `just licenses-check`。
-後者は `just ci` から呼ばれる)。
+第三者のライセンス表示を作るのに cargo-about が要る (フロントエンドのビルドのたびに `just licenses` と同じものが流れる)。
 
 ```sh
 cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が無いとコマンドが入らない
@@ -35,7 +34,7 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 
 `just install` で lefthook の hook が有効になる。
 `git commit` 時に `src/**/*.rs`(・`migrations/**/*.sql`)の変更があれば
-`openapi.json` / `schema.d.ts` / `.sqlx/` の再生成漏れを、`Cargo.lock`・`about.toml`・`license-texts/`・生成と整形のスクリプトの変更があればライセンス表示の生成漏れを自動検知する。
+`openapi.json` / `schema.d.ts` / `.sqlx/` の再生成漏れを自動検知する。
 `git push` 時には整形 (`just fmt-check`) だけを確かめる。
 `just ci` (フォーマット→lint→型検査→生成物→test→build→e2e) は、GitHub Actions の CI が PR ごとに流す (`.github/workflows/ci.yml`)。
 
@@ -120,7 +119,7 @@ worktree で `cargo check` などを直に流すときは `SQLX_OFFLINE=true` �
 ```sh
 just test        # テスト実行 (cargo test + vitest)
 just e2e-local   # E2E を使い捨ての backend (一時 WEBLAV_HOME・管理者1人) に対して実行する。開発用 DB は使わない
-just ci          # frontend-build → fmt-check → lint → check → api-types-check → licenses-check → test → build → e2e-local を一括実行 (CI が流す)
+just ci          # frontend-build → fmt-check → lint → check → api-types-check → test → build → e2e-local を一括実行 (CI が流す)
 ```
 
 vitest と Playwright は、落ちたテストを2回まで流し直す。
@@ -202,7 +201,7 @@ just openapi     # openapi.json を生成
 just api-types   # openapi.json から frontend 用の TypeScript 型を生成
 just spec        # アプリ仕様書を生成して mo に追加する。ブラウザーは開かない (要 mo)
 just sqlx-prepare # sqlx::query! 系マクロのオフラインキャッシュ (.sqlx/) を再生成 (要 開発用 DB)
-just licenses    # Rust の依存のライセンス表示 (frontend/static/third-party-licenses/rust.json) を再生成 (要 cargo-about)
+just licenses    # Rust の依存のライセンス表示 (frontend/static/third-party-licenses/rust.json。git 管理外) を作る。フロントエンドのビルドが毎回流すので、ふだんは要らない (要 cargo-about)
 just fmt         # コード整形 (cargo fmt + prettier)
 just lint        # Lint (clippy + eslint + 表記の検査)
 just check       # フロントエンドの型検査 (svelte-check。Rust の型検査は lint の clippy が兼ねる)

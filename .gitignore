@@ -30,6 +30,9 @@
 
 /e2e/screenshots/
 
+# フロントエンドのビルドのたびに作る Rust の依存のライセンス表示 (→ docs/third-party-licenses.md)
+/frontend/static/third-party-licenses/rust.json
+
 
 # cargo llvm-cov の計測の記録 (→ e2e/README.md「通った行を測る」)
 *.profraw

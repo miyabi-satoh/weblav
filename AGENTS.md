@@ -141,6 +141,5 @@
 - `openapi.json`・`frontend/src/lib/api/schema.d.ts` (`just api-types` が作る)
 - `.sqlx/**` (`just sqlx-prepare` が作る)
 - `frontend/src/lib/components/ui/**` (shadcn-svelte から取得したもの)
-- `frontend/static/third-party-licenses/rust.json` (`just licenses` が作る)
 - ロックファイル (`Cargo.lock`・`pnpm-lock.yaml`・`frontend/pnpm-lock.yaml`)
 - `just generate-icon` が作るアイコン (`assets/icon.ico`・`assets/*.rgba`・`assets/msix/*.png`・`frontend/src/lib/assets/favicon.svg`・`frontend/static/` の `apple-touch-icon.png` と `icon-*.png`)

@@ -10,7 +10,9 @@
   - 並びは名前の順。大文字と小文字を区別せず、文字コードで比べる (OS やロケールで生成物を変えないため)。
   - **本文が無い・ひな形のまま・ソースコードが混ざっている、のどれかが残ったら書き出さずに止める**。
   - **アプリ本体 (Rust) は cargo-about** (`about.toml`・`scripts/generate-rust-licenses.mjs`)。
-    `just licenses` で `frontend/static/third-party-licenses/rust.json` を作り、**リポジトリに入れる** (`just licenses-check` がずれを見る)。
+    `just licenses` で `frontend/static/third-party-licenses/rust.json` を作る。**リポジトリには入れず、フロントエンドのビルド (frontend の `pnpm run build`) のたびに作る**。
+    入れておくと、依存を上げる PR (Dependabot は一覧を作り直さない) のたびに作り直しが要り、忘れると表示が古くなるため。
+    入力 (`Cargo.toml`・`Cargo.lock`・`about.toml`・`license-texts/`・生成と整形のスクリプト・cargo-about の版) と結果が前に作ったときのままなら作り直さない (印は `target/rust-licenses.stamp`)。
     結果が環境で変わらないよう、**生成そのものは**ネットを見ず手元のレジストリだけから作る (`--frozen` = `--locked --offline`)。
     引き換えに、本文を同梱していないクレートは SPDX のひな形 (`Copyright (c) <year> <copyright holders>`) に落ちる。
     そのクレートは、上流の公開時のコミットから取った条文を `license-texts/` に置き、版を指定して差し替える (スクリプトの `OVERRIDES`)。

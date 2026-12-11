@@ -58,7 +58,7 @@ jobs:
       - if: steps.changes.outputs.code != 'false'
         uses: Swatinem/rust-cache@v2
 
-      # licenses-check が使う。版は DEVELOPMENT.md のセットアップと揃える。
+      # フロントエンドのビルドが Rust の依存のライセンス表示を作るのに使う。版は DEVELOPMENT.md のセットアップと揃える。
       - if: steps.changes.outputs.code != 'false'
         uses: taiki-e/install-action@v2
         with:
