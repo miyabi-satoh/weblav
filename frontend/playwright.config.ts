@@ -41,14 +41,36 @@ export default defineConfig({
 		// 幅の違いは WebKit によらないため。
 		// 最初の管理者を作る・バックアップから戻すテストは backend のデータを丸ごと変えるので、1回だけ (上の e2e で) 流す。
 		// 上の e2e が終わってから流す (`scripts/run-e2e.ts` が別々に呼ぶ)。同じ backend のサイト設定などを書き換えるテストが、
-		// 2つのブラウザーで同時に走ると取り合うため。dependencies で e2e を待たせないのは、ファイルや --grep で絞っても
+		// 複数のブラウザーで同時に走ると取り合うため。dependencies で e2e を待たせないのは、ファイルや --grep で絞っても
 		// e2e が全部流れ、e2e が落ちると webkit が流れなくなるため。起動済みのサーバーに直接当てるときも
-		// `--project=e2e` と `--project=webkit` を分けて流す (`pnpm run test:e2e` は、e2e が落ちると webkit を流さない)。
+		// `--project=e2e`・`--project=webkit`・`--project=firefox` を分けて流す (`pnpm run test:e2e` は、前が落ちると後を流さない)。
 		{
 			name: 'webkit',
 			testMatch: '**/*.e2e.{ts,js}',
 			testIgnore: ['**/setup.e2e.ts', '**/backup.e2e.ts'],
 			use: { ...devices['iPad Pro 11'], storageState: ADMIN_STORAGE_STATE },
+			dependencies: ['setup']
+		},
+		// 見る側のパソコンと Android の Firefox と同じ Gecko で通す。Firefox のときだけ当たる CSS (`::-moz-range-*`) もここで通る。
+		// 流し方は上の webkit と同じ (データを丸ごと変えるテストは外し、e2e・webkit の後に別に流す)。
+		{
+			name: 'firefox',
+			testMatch: '**/*.e2e.{ts,js}',
+			// Playwright の Firefox は同じテストに Chromium の2倍ほどかかり、管理画面で作って消すテストが既定の 30 秒に届くため。
+			timeout: 60_000,
+			testIgnore: ['**/setup.e2e.ts', '**/backup.e2e.ts'],
+			use: {
+				...devices['Desktop Firefox'],
+				storageState: ADMIN_STORAGE_STATE,
+				// FIX: Playwright の Firefox には clipboard-read の許可が無いので、クリップボードのテストが写った中身を
+				// `navigator.clipboard.readText()` で読めるよう、Firefox の設定で許す (→ e2e/clipboard.e2e.ts)。
+				launchOptions: {
+					firefoxUserPrefs: {
+						'dom.events.asyncClipboard.readText': true,
+						'dom.events.testing.asyncClipboard': true
+					}
+				}
+			},
 			dependencies: ['setup']
 		}
 	]

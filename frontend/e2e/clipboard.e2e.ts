@@ -23,7 +23,10 @@ type WindowWithClipboard = Window & { __realClipboard?: Clipboard };
 
 async function insecurePage(browser: Browser, baseURL: string | undefined): Promise<Page> {
 	const context = await browser.newContext({ storageState: ADMIN_STORAGE_STATE });
-	await context.grantPermissions(['clipboard-read'], { origin: baseURL });
+	// FIX: Playwright の Firefox は clipboard-read の許可を知らない。読むのは設定で許す (→ playwright.config.ts の firefox)。
+	if (browser.browserType().name() !== 'firefox') {
+		await context.grantPermissions(['clipboard-read'], { origin: baseURL });
+	}
 	await context.addInitScript(() => {
 		(window as WindowWithClipboard).__realClipboard = navigator.clipboard;
 		Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined });

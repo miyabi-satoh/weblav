@@ -64,9 +64,16 @@ export function axisValuesForm(page: Page): Locator {
 	return page.getByRole('form', { name: /の値$|^Values for / });
 }
 
-/** 値の辞書に行を足し、元の値と表示名を入れる (保存はしない)。 */
+/**
+ * 値の辞書に行を足し、元の値と表示名を入れる (保存はしない)。
+ * 「値を追加」はキーボードで押す。語の候補や保存前の集計が届くと表の上下の高さが変わってボタンがずれ、
+ * マウスでは Playwright が測った位置を押し損じるため (Firefox で起きた)。
+ */
 export async function addAxisValue(page: Page, raw: string, display: string) {
-	await page.getByRole('button', { name: /^値を追加$|^Add value$/ }).click();
+	const addButton = page.getByRole('button', { name: /^値を追加$|^Add value$/ });
+	// press は押せる状態を待たない。押せないまま Enter を送ると、前の行を上書きしてしまう。
+	await expect(addButton).toBeEnabled();
+	await addButton.press('Enter');
 	const row = axisValuesForm(page).locator('tbody tr').last();
 	await row.getByRole('textbox').nth(0).fill(raw);
 	await row.getByRole('textbox').nth(1).fill(display);
@@ -76,6 +83,8 @@ export async function addAxisValue(page: Page, raw: string, display: string) {
 export async function saveAxisValues(page: Page, axisName: string) {
 	await saveForm(page, {
 		button: axisValuesForm(page).getByRole('button', { name: SAVE_BUTTON_NAME }),
+		// 保存前の集計が届くと保存ボタンがずれるので、キーボードで押す (→ addAxisValue)。
+		keyboard: true,
 		toastText: new RegExp(
 			`「${escapeRegExp(axisName)}」の値を保存しました|Values for “${escapeRegExp(axisName)}” saved\\.`
 		)

@@ -315,6 +315,49 @@ test('ファイルのビューアー: テキストと PDF をページ内で開�
 	);
 });
 
+/** 無音の WAV (8 kHz・16 ビット・モノラル)。再生の長さとシークをブラウザーに読ませるため。 */
+function silentWav(seconds: number): Uint8Array {
+	const sampleRate = 8000;
+	const dataSize = sampleRate * 2 * seconds;
+	const wav = Buffer.alloc(44 + dataSize);
+	wav.write('RIFF', 0);
+	wav.writeUInt32LE(36 + dataSize, 4);
+	wav.write('WAVEfmt ', 8);
+	wav.writeUInt32LE(16, 16);
+	wav.writeUInt16LE(1, 20); // PCM
+	wav.writeUInt16LE(1, 22); // モノラル
+	wav.writeUInt32LE(sampleRate, 24);
+	wav.writeUInt32LE(sampleRate * 2, 28);
+	wav.writeUInt16LE(2, 32);
+	wav.writeUInt16LE(16, 34);
+	wav.write('data', 36);
+	wav.writeUInt32LE(dataSize, 40);
+	return wav;
+}
+
+// シークバーは、エンジンごとの CSS (`::-webkit-slider-*`・`::-moz-range-*`) で見た目を付けた range で、押した位置から
+// 値を出すのは JavaScript (→ #lib/seek-drag.ts)。その CSS を当てたシークバーを、どのエンジンでも押した位置へ動かせることを見る。
+// つまみの見た目 (幅や位置) は見ないので、CSS のつまみの幅を変えて seek-drag.ts と食い違っても、このテストは落ちない。
+test('音声のプレイヤー: シークバーの押した位置へ動く', async ({ page }) => {
+	await withDirectoryContent(
+		page.request,
+		{ type: 'folder', namePrefix: 'e2e-seek', files: { 'listening.wav': silentWav(10) } },
+		async (folder) => {
+			await page.goto(`/folders/${folder.id}`);
+			await page.getByRole('button', { name: /^listening\.wav/ }).click();
+			const player = page.getByRole('region', { name: AUDIO_PLAYER_REGION_NAME });
+			const seekBar = player.getByRole('slider', { name: /^再生位置$|^Playback position$/ });
+			await expect(seekBar).toHaveAttribute('aria-valuetext', /\/ 0:10$/);
+
+			// つまみの中心は両端からつまみの半分 (10px) 内側を動くので、その間の真ん中を押す。
+			const box = await seekBar.boundingBox();
+			if (!box) throw new Error('シークバーが描かれていない');
+			await seekBar.click({ position: { x: 10 + (box.width - 20) / 2, y: box.height / 2 } });
+			await expect(seekBar).toHaveAttribute('aria-valuetext', /^0:0[5-6] \/ 0:10$/);
+		}
+	);
+});
+
 test('ファイルのビューアー: 開いたものが URL に載り、読み込み直しても開いたまま。前後は履歴を足さず、戻るで閉じる', async ({
 	page
 }) => {
