@@ -31,7 +31,11 @@ async function insecurePage(browser: Browser, baseURL: string | undefined): Prom
 	return context.newPage();
 }
 
-/** コピーのボタンを押し、execCommand のために一時的に移したフォーカスが、ボタンに戻ることを見る。 */
+/**
+ * コピーのボタンを押し、execCommand のために一時的に textarea へ移したフォーカスが、最後に押したボタンにあることを見る。
+ * WebKit ではボタンを押してもフォーカスが移らないので、押す前にボタンへフォーカスを当てない (当てると、ボタンを
+ * 渡さずに activeElement で決める作りに戻っても気づけない)。
+ */
 async function clickKeepsFocus(button: Locator): Promise<void> {
 	await button.click();
 	await expect(button).toBeFocused();
