@@ -170,19 +170,25 @@ export const RESCAN_BUTTON_NAME = /^再スキャンする$|^Rescan$/;
  * 待つ文言 (`toastText`) を渡す。省くと、画面に1つの「保存する」と `SAVED_TEXT`。
  * ランタイムの import を足さないため、`expect` ではなく `waitFor` で待つ。
  * 直前の保存のトーストが消えずに残っていても取り違えないよう、押す前からあるトーストに印を付けて除く。
+ * `keyboard` を渡すと、ボタンにフォーカスして Enter で押す。押す間際に上の表示が届いてボタンがずれる画面で、
+ * マウスの押し損じを避けるため。
  */
 export async function saveForm(
 	page: Page,
-	options: { button?: Locator; toastText?: RegExp } = {}
+	options: { button?: Locator; toastText?: RegExp; keyboard?: boolean } = {}
 ): Promise<void> {
-	const { button = page.getByRole('button', { name: SAVE_BUTTON_NAME }), toastText = SAVED_TEXT } =
-		options;
+	const {
+		button = page.getByRole('button', { name: SAVE_BUTTON_NAME }),
+		toastText = SAVED_TEXT,
+		keyboard = false
+	} = options;
 	await page.evaluate(() => {
 		document
 			.querySelectorAll('[data-sonner-toast]')
 			.forEach((toast) => toast.setAttribute('data-e2e-seen', ''));
 	});
-	await button.click();
+	if (keyboard) await button.press('Enter');
+	else await button.click();
 	await page
 		.locator('[data-sonner-toast]:not([data-e2e-seen])')
 		.filter({ hasText: toastText })
