@@ -43,7 +43,7 @@ export default defineConfig({
 		// 上の e2e が終わってから流す (`scripts/run-e2e.ts` が別々に呼ぶ)。同じ backend のサイト設定などを書き換えるテストが、
 		// 2つのブラウザーで同時に走ると取り合うため。dependencies で e2e を待たせないのは、ファイルや --grep で絞っても
 		// e2e が全部流れ、e2e が落ちると webkit が流れなくなるため。起動済みのサーバーに直接当てるときも
-		// `--project=e2e` と `--project=webkit` を分けて流す。
+		// `--project=e2e` と `--project=webkit` を分けて流す (`pnpm run test:e2e` は、e2e が落ちると webkit を流さない)。
 		{
 			name: 'webkit',
 			testMatch: '**/*.e2e.{ts,js}',
