@@ -19,7 +19,7 @@
 		"format:check": "prettier --check .",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
-		"test:e2e": "playwright install && playwright test",
+		"test:e2e": "playwright install && playwright test --project=e2e && playwright test --project=webkit --output=test-results/webkit",
 		"generate:api-types": "openapi-typescript ../openapi.json -o src/lib/api/schema.d.ts"
 	},
 	"devDependencies": {

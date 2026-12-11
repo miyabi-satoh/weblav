@@ -81,9 +81,12 @@ function runPlaywright(targets: PlaywrightTargets, project: string): Promise<num
 		};
 		// Windows の pnpm は pnpm.cmd なので、shell を通さないと解決できない。shell を通すときに
 		// 引数を配列で渡すと Node が DEP0190 で警告するので、1本のコマンドにする (引数は固定)。
+		// 出力の置き場もプロジェクトごとに分ける。Playwright は流し始めに置き場を空にするので、同じ置き場だと
+		// 後の回が前の回の落ちた記録 (trace) を消すため。
+		const args = [`--project=${project}`, `--output=test-results/${project}`];
 		const child = IS_WINDOWS
-			? spawn(`pnpm exec playwright test --project=${project}`, { ...options, shell: true })
-			: spawn('pnpm', ['exec', 'playwright', 'test', `--project=${project}`], options);
+			? spawn(`pnpm exec playwright test ${args.join(' ')}`, { ...options, shell: true })
+			: spawn('pnpm', ['exec', 'playwright', 'test', ...args], options);
 
 		let settled = false;
 		const settle = (result: () => void) => {
