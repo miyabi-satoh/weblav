@@ -70,7 +70,10 @@ export function axisValuesForm(page: Page): Locator {
  * マウスでは Playwright が測った位置を押し損じるため (Firefox で起きた)。
  */
 export async function addAxisValue(page: Page, raw: string, display: string) {
-	await page.getByRole('button', { name: /^値を追加$|^Add value$/ }).press('Enter');
+	const addButton = page.getByRole('button', { name: /^値を追加$|^Add value$/ });
+	// press は押せる状態を待たない。押せないまま Enter を送ると、前の行を上書きしてしまう。
+	await expect(addButton).toBeEnabled();
+	await addButton.press('Enter');
 	const row = axisValuesForm(page).locator('tbody tr').last();
 	await row.getByRole('textbox').nth(0).fill(raw);
 	await row.getByRole('textbox').nth(1).fill(display);
