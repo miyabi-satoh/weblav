@@ -55,7 +55,7 @@ enum UserEvent {
 /// そのため `server` の所有権をイベントループに移し、終了時に止める。
 /// `pick_requests` は、サーバーからのフォルダー選択の窓を開く頼み。メインスレッドで開く。
 pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
-    // タスクトレイ常駐モード。ターミナルから起動された場合でもそのターミナルは
+    // システムトレイに常駐するモード。ターミナルから起動された場合でもそのターミナルは
     // 巻き込まず、このプロセスだけをコンソールから切り離す。
     detach_console();
     #[cfg(windows)]

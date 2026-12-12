@@ -1,5 +1,5 @@
 // assets/icon.svg から、exeに埋め込む.ico (build.rs → winresource)・
-// タスクトレイ用の生RGBA (src/tray/mod.rsがinclude_bytes!で読む)・MSIX のロゴ (scripts/msix.mjs)・
+// システムトレイ用の生RGBA (src/tray/mod.rsがinclude_bytes!で読む)・MSIX のロゴ (scripts/msix.mjs)・
 // ブラウザーのタブのアイコン (frontend の favicon。SVG は元をそのまま写す)・
 // スマートフォンのホーム画面に置いたときのアイコン (frontend/static の apple-touch-icon・manifest の icon) を、
 // assets/tray-icon-mac.svg から macOS のメニューバー用の生RGBAを生成する。
@@ -15,7 +15,7 @@ const FAVICON_PATH = 'frontend/src/lib/assets/favicon.svg';
 const ICO_PATH = 'assets/icon.ico';
 // exeに埋め込むアイコンのサイズ (Windowsの主な表示先: タスクバー・エクスプローラー各種・Alt+Tab)。
 const ICO_SIZES = [16, 20, 24, 32, 48, 256];
-// タスクトレイ用。実際の表示は16〜32px程度だが、高DPI環境での縮小表示をきれいにするため
+// システムトレイ用。実際の表示は16〜32px程度だが、高DPI環境での縮小表示をきれいにするため
 // 大きめに持っておく (→ src/tray/mod.rs)。
 const TRAY_SIZE = 64;
 // MSIX のロゴ (installer/msix/AppxManifest.xml が参照する名前と、100% 表示でのサイズ)。

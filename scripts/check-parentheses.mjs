@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const root = path.join(import.meta.dirname, '..');
 
-// タスクトレイ (src/tray) は全角だけを見る。空白の検査は、コードのコメントの括弧まで拾うため。
+// システムトレイ (src/tray) は全角だけを見る。空白の検査は、コードのコメントの括弧まで拾うため。
 const targets = [
 	{ path: 'frontend/messages/ja.json', spacing: true },
 	{ path: 'docs/manual/ja', spacing: true },

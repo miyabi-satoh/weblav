@@ -1,7 +1,7 @@
 import { waitFor } from './common.mjs';
 import { runPowerShell } from './powershell.mjs';
 
-// タスクトレイ (通知領域) のアイコンとメニューを操作する。
+// システムトレイ (通知領域) のアイコンとメニューを操作する。
 //
 // アイコンは UI Automation で押す (`Invoke`)。tray-icon は既定で左クリックでメニューを出す。アイコンをタスクバーに常設で出すかどうかは実行ファイルごとの設定なので、
 // 常設で出ていることも、「非表示のアイコン」の中に入っていることもある。後者は、

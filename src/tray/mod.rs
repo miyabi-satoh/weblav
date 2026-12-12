@@ -1,4 +1,4 @@
-//! タスクトレイ。サーバーを同じプロセスで動かす (→ docs/distribution.md「常駐 (Windows)」)。
+//! システムトレイ。サーバーを同じプロセスで動かす (→ docs/distribution.md「常駐 (Windows)」)。
 
 #[cfg(target_os = "macos")]
 mod app_window;
@@ -48,7 +48,7 @@ const STARTUP_WAIT: Duration = Duration::from_secs(15);
 #[cfg(not(target_os = "macos"))]
 const STARTUP_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 
-/// タスクトレイのメニューの表示言語 (→ docs/architecture.md「タスクトレイの表示言語」)。ツールチップは言語で変えない。
+/// システムトレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。ツールチップは言語で変えない。
 /// フロントエンドの言語の選択とは独立の、日本語/英語の二択。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TrayLocale {
@@ -253,7 +253,7 @@ fn make_tray_icon() -> Icon {
     Icon::from_rgba(TRAY_ICON_RGBA.to_vec(), side, side).expect("failed to build tray icon")
 }
 
-/// Windows で、トレイのアイコンを見分ける GUID。変えない (→ docs/distribution.md「タスクトレイ」)。
+/// Windows で、トレイのアイコンを見分ける GUID。変えない (→ docs/distribution.md「システムトレイ」)。
 /// ほかの OS では使われない。
 const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
 
@@ -344,8 +344,8 @@ pub fn reopen_existing(running: AlreadyRunning) {
     drop(running);
 }
 
-/// タスクトレイのツールチップの内容。アドレスは出さない (→ docs/architecture.md「LAN からの到達性」)。
-/// 言語でも変わらない (→ docs/architecture.md「タスクトレイの表示言語」)。
+/// システムトレイのツールチップの内容。アドレスは出さない (→ docs/architecture.md「LAN からの到達性」)。
+/// 言語でも変わらない (→ docs/architecture.md「システムトレイの表示言語」)。
 const TRAY_TOOLTIP: &str = "WebLAV";
 
 #[cfg(test)]
