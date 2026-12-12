@@ -130,7 +130,7 @@ CI では、落ちたときの画面と trace を成果物 `test-failure-records
 ### e2e の並列の数
 
 Playwright のワーカーの数は、機械ごとに測った数を `frontend/playwright.config.ts` の `MEASURED_WORKERS` に書いて使う。
-機械のキーは、CI (`CI` がある) なら `ci`、それ以外はホスト名。
+機械のキーは、CI (`CI` がある) なら `ci`、それ以外はホスト名 (小文字にし、`.local` などのドメインを除いたもの)。
 対象は手元 (`local`) だけ (e2e はどれも `scripts/run-e2e.ts` が立てる使い捨ての backend に当て、デプロイ先は無い)。
 機械の大きさから数を出す式にしないのは、1台で測った係数がほかの機械に合わないため (Aero で決めた式では、4 vCPU の CI が 1 になった)。
 
