@@ -8,7 +8,7 @@ rust-version = "1.95"
 # crates.io には出さない。cargo-about の `private.ignore` もこれを見て、ライセンス表示から weblav 自身を外す。
 publish = false
 # CLI は src/bin/weblav-cli.rs、サーバーだけを動かす exe は src/bin/weblav-service.rs に分けてある
-# (→ docs/distribution.md「コンソールの扱い」・「常駐 (Windows)」)。`cargo run` はシステムトレイを起動する。
+# (→ docs/distribution.md「コンソールの扱い」・「常駐 (Windows)」)。`cargo run` はシステムトレイに常駐する本体を起動する。
 default-run = "weblav"
 # Windows向けにexeのバージョン情報・アイコンを埋め込む(→ build.rs、docs/distribution.md)。
 # 他のOSではbuild.rs自体が何もしない (winresourceもcfg(windows)専用の依存)。

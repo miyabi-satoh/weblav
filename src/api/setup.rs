@@ -155,7 +155,7 @@ async fn issue_token(
 ) -> Result<impl IntoResponse, AppError> {
     require_setup_required(&state).await?;
     let token = state.setup_tokens.issue()?;
-    // ADR: 受け取るのはシステムトレイだけなので、JSON を読ませずに済むよう本文をトークンだけにする
+    // ADR: 受け取るのはシステムトレイの側 (`src/tray`) だけなので、JSON を読ませずに済むよう本文をトークンだけにする
     // (トレイは HTTP クライアントの crate を持たない、→ src/tray/http.rs)。
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], token))
 }
