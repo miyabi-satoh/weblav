@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 import { ADMIN_STORAGE_STATE } from './e2e/auth';
 
@@ -12,7 +13,20 @@ if (!baseURL) {
 	);
 }
 
+/**
+ * ワーカーの数。メモリ 2.4 GB に1つと、論理 CPU の数の4分の1の、少ないほう。
+ * ADR: ランナーの既定 (論理 CPU の半分) はメモリを見ず、同じ機械でほかのセッションも動くとメモリが尽きて、
+ * まとめて時間切れで落ちるため、測って決めた。backend も同じ機械で動くので、CPU で先に頭打ちになる。
+ * 測った表と決め方は DEVELOPMENT.md「e2e の並列の数」。また詰まりで落ちる・遅くなるようになったら測り直す。
+ * その回だけ変えるときは `--workers=<数>` (`node scripts/run-e2e.ts --workers=<数>` でも渡せる)。
+ */
+const WORKERS = Math.max(
+	1,
+	Math.min(Math.floor(os.totalmem() / 2 ** 20 / 2400), Math.floor(os.availableParallelism() / 4))
+);
+
 export default defineConfig({
+	workers: WORKERS,
 	// cookie が無ければ表示言語がブラウザーの言語で決まり (→ docs/ui.md「UI 全般」)、日時の書式も
 	// それに従うため、実行する PC の言語で結果が変わらないよう固定する。
 	// 落ちたときだけ trace を残す。CI で落ちた様子を、手元で再現できなくても後から見られるように。
