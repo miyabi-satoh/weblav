@@ -114,7 +114,7 @@ impl AppDirs {
         self.data_dir.join(ADDR_FILE_NAME)
     }
 
-    /// weblav 自身の置き場 (設定とデータ) として、共有から外すパス (→ docs/folders.md「WebLAV 自身の置き場」)。
+    /// weblav 自身の保存先 (設定とデータ) として、共有から外すパス (→ docs/folders.md「WebLAV 自身の保存先」)。
     ///
     /// Store 版 (MSIX) では、`%APPDATA%`・`%LOCALAPPDATA%` に書いたものはパッケージごとの場所に回され
     /// (→ docs/distribution.md「設定とデータの置き場所」)、同じ中身が2つのパスから見える。

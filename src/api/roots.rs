@@ -155,7 +155,7 @@ struct CreateRootRequest {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "サーバーのPC以外からの要求"),
-        (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・weblav 自身の置き場の中・既存と重なる・同じ名前がある"),
+        (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・既存と重なる・同じ名前がある"),
     )
 )]
 async fn create_root(
@@ -224,7 +224,7 @@ async fn create_root(
 }
 
 /// 窓で選ばれたパスを、共有として持てる実体のパスにする。登録と場所の選び直しで同じ検証を掛ける
-/// (存在しない・ディレクトリでない・WebLAV 自身の置き場の中は 422)。
+/// (存在しない・ディレクトリでない・WebLAV 自身の保存先の中は 422)。
 async fn registrable_path(state: &AppState, requested: String) -> Result<String, AppError> {
     ensure_reachable(state, &requested).await?;
     let own_dirs = state.own_dirs.clone();
@@ -859,7 +859,7 @@ pub(super) fn default_name(path: &FsPath) -> String {
 /// **パスを使う操作はすべてこれを通す** (→ docs/folders.md「共有」)。登録時の検証だけでは、
 /// 登録後にフォルダーを削除された場合にそのまま配信され続ける。
 ///
-/// 表示しないもの (→ `api::hidden`) の中も外す。WebLAV 自身の置き場 (設定とデータ) は、共有がその祖先
+/// 表示しないもの (→ `api::hidden`) の中も外す。WebLAV 自身の保存先 (設定とデータ) は、共有がその祖先
 /// (`C:\` など) でも、登録先にも配信にも使わせない。`canonical` はフォルダーとして見る。
 pub(super) fn is_within_roots(
     roots: &[Root],
@@ -895,7 +895,7 @@ pub(super) fn containing_root<'a>(roots: &'a [Root], canonical: &FsPath) -> Opti
         .min_by_key(|root| root.path.components().count())
 }
 
-/// weblav 自身の置き場 (設定とデータ) の実体パス。まだ作られていないものは除く
+/// weblav 自身の保存先 (設定とデータ) の実体パス。まだ作られていないものは除く
 /// (中身が無いので、外すものも無い)。
 ///
 /// どこを公開するかは設置者に任せるが、ここだけはアプリが必ず外す
@@ -1310,7 +1310,7 @@ struct MoveRootRequest {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "サーバーのPC以外からの要求か、共有が無い"),
-        (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・weblav 自身の置き場の中・ほかの共有と同じ"),
+        (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・ほかの共有と同じ"),
         (status = 503, body = crate::error::ErrorResponse, description = "選んだ場所につながらない"),
     )
 )]
@@ -1772,7 +1772,7 @@ mod tests {
         assert_eq!(rebase(&sep_path(&["srv", "教材2"]), &old, &new), None);
     }
 
-    /// 自身の置き場 (設定とデータ) そのものと中だけを外し、祖先 (`C:\` など) は外さない。
+    /// 自身の保存先 (設定とデータ) そのものと中だけを外し、祖先 (`C:\` など) は外さない。
     #[test]
     fn only_own_dirs_and_inside_are_left_out() {
         let dir = crate::test_support::TempDir::new("roots-data-dir");

@@ -996,7 +996,7 @@ fn spread<T: Clone>(items: &[T], limit: usize) -> Vec<T> {
         .collect()
 }
 
-/// AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作る」)。
+/// AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。
 /// 依頼文に載せるのは例だけなので、全件を画面へ送らずにここで選ぶ (→ docs/archive.md「ほかに全件を前提にしているもの」)。
 #[utoipa::path(
     get,

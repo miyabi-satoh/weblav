@@ -121,7 +121,7 @@
 - 軸の `name` は前後の空白を落とし、アーカイブ内で一意、`{` と `}` を含めない
   (表示タイトルのテンプレートでプレースホルダーとして参照するため。→ 「表示タイトル」)。
 
-## 軸の定義を外部の AI で作る
+## 軸の定義を外部の AI で作成する
 
 軸の定義は、技術者でない管理者には意外と難しい。そこで、管理者が自分で使っている外部の AI のサービスに考えてもらえるようにする。
 画面がプロンプトを作成し、管理者が AI に貼り付け、返ってきた答えを画面に貼り付ける。
@@ -370,8 +370,8 @@ Plex・Jellyfin は一覧を区切って取り (何件目から何件)、Google 
 | `GET /contents/{id}/archive/download` | `Viewer` | 相対パスで指したアイテムの配信 (→ 「アイテムの配信」) |
 | `GET /contents/{id}/items/{item_id}/manage-download` | `AuthUser` | 管理画面からのアイテムの配信。絞り込みを当てる (→ 「アイテムの配信」) |
 | `GET /contents/{id}/axes` | `AuthUser` | 軸の一覧 |
-| `PUT /contents/{id}/axes` | `AuthUser` (書き換えられる人だけ) | 軸・値の辞書・表示タイトルのテンプレートをまとめて置き換える (→ 「軸の定義を外部の AI で作る」) |
-| `POST /contents/{id}/axes/import/preview` | `AuthUser` (書き換えられる人だけ) | まとめて置き換える前の導出結果。書き込まない (→ 「軸の定義を外部の AI で作る」) |
+| `PUT /contents/{id}/axes` | `AuthUser` (書き換えられる人だけ) | 軸・値の辞書・表示タイトルのテンプレートをまとめて置き換える (→ 「軸の定義を外部の AI で作成する」) |
+| `POST /contents/{id}/axes/import/preview` | `AuthUser` (書き換えられる人だけ) | まとめて置き換える前の導出結果。書き込まない (→ 「軸の定義を外部の AI で作成する」) |
 | `POST /contents/{id}/axes` | `AuthUser` (書き換えられる人だけ) | 軸の追加 |
 | `PUT /contents/{id}/axes/{axis_id}` | `AuthUser` (書き換えられる人だけ) | 軸の名前・抽出元・階層番号・値がなくても組み立てるか・絞り込みに出すか・並び順の変更 |
 | `DELETE /contents/{id}/axes/{axis_id}` | `AuthUser` (書き換えられる人だけ) | 軸の削除 (テンプレートで参照中なら422 → 「表示タイトル」) |

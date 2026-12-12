@@ -135,7 +135,7 @@ pub(super) struct Hidden {
 
 impl Hidden {
     /// 保存してある綴りのまま判定する (ファイルシステムに触らない)。索引の行を、設定を変えた直後に外すのに使う。
-    /// 索引には WebLAV の置き場が入らないので、置き場は持たない。
+    /// 索引には WebLAV 自身の保存先が入らないので、保存先は持たない。
     fn from_stored(site: FileFilter, shares: Vec<(PathBuf, FileFilter)>) -> Self {
         Self {
             own_dirs: OwnDirs::default(),
@@ -212,7 +212,7 @@ impl Hidden {
     }
 
     /// `path` の、それを含むいちばん内側の共有から下に、隠すものがあるか (名前と置き場所だけで見る)。
-    /// `path` が共有の外なら、WebLAV の置き場でなければ `false` (共有の内外は呼び出し側が見る)。
+    /// `path` が共有の外なら、WebLAV 自身の保存先でなければ `false` (共有の内外は呼び出し側が見る)。
     ///
     /// いちばん内側の共有から見るのは、外側の共有で隠した場所の中に設置者が共有を作ったなら、その共有は見せるため。
     pub(super) fn hides_path(&self, path: &FsPath, is_dir: bool) -> bool {

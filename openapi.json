@@ -703,7 +703,7 @@
             }
           },
           "422": {
-            "description": "パスが存在しない・ディレクトリでない・weblav 自身の置き場の中・既存と重なる・同じ名前がある",
+            "description": "パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・既存と重なる・同じ名前がある",
             "content": {
               "application/json": {
                 "schema": {
@@ -1188,7 +1188,7 @@
             }
           },
           "422": {
-            "description": "パスが存在しない・ディレクトリでない・weblav 自身の置き場の中・ほかの共有と同じ",
+            "description": "パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・ほかの共有と同じ",
             "content": {
               "application/json": {
                 "schema": {
@@ -4747,7 +4747,7 @@
     },
     "/api/v1/contents/{id}/path-samples": {
       "get": {
-        "summary": "AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作る」)。\n依頼文に載せるのは例だけなので、全件を画面へ送らずにここで選ぶ (→ docs/archive.md「ほかに全件を前提にしているもの」)。",
+        "summary": "AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。\n依頼文に載せるのは例だけなので、全件を画面へ送らずにここで選ぶ (→ docs/archive.md「ほかに全件を前提にしているもの」)。",
         "operationId": "path_samples",
         "parameters": [
           {
@@ -8721,7 +8721,7 @@
               "string",
               "null"
             ],
-            "description": "ビルド番号。画面は版に添えて出す (→ docs/distribution.md「版の番号」)。"
+            "description": "ビルド番号。画面は版に添えて出す (→ docs/distribution.md「バージョンとビルド番号」)。"
           },
           "status": {
             "type": "string"
@@ -8854,7 +8854,7 @@
       },
       "ImportAxisInput": {
         "type": "object",
-        "description": "外部の AI が考えた軸1本ぶんの定義 (→ docs/archive.md「軸の定義を外部の AI で作る」)。\n形は軸の追加・値の辞書の更新の要求ボディを1つにまとめたもの。",
+        "description": "外部の AI が考えた軸1本ぶんの定義 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。\n形は軸の追加・値の辞書の更新の要求ボディを1つにまとめたもの。",
         "required": [
           "name",
           "source"
@@ -11394,7 +11394,7 @@
           },
           {
             "type": "object",
-            "description": "WebLAV 自身の置き場 (設定とデータ) の中は、共有にできない (→ docs/folders.md「共有」)。",
+            "description": "WebLAV 自身の保存先 (設定とデータ) の中は、共有にできない (→ docs/folders.md「共有」)。",
             "required": [
               "kind"
             ],

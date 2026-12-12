@@ -1283,7 +1283,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作る」)。
+         * AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。
          *     依頼文に載せるのは例だけなので、全件を画面へ送らずにここで選ぶ (→ docs/archive.md「ほかに全件を前提にしているもの」)。
          */
         get: operations["path_samples"];
@@ -2574,7 +2574,7 @@ export interface components {
             groupTitle: string;
         };
         HealthResponse: {
-            /** @description ビルド番号。画面は版に添えて出す (→ docs/distribution.md「版の番号」)。 */
+            /** @description ビルド番号。画面は版に添えて出す (→ docs/distribution.md「バージョンとビルド番号」)。 */
             build?: string | null;
             status: string;
             version: string;
@@ -2621,7 +2621,7 @@ export interface components {
             titleTemplate?: string | null;
         };
         /**
-         * @description 外部の AI が考えた軸1本ぶんの定義 (→ docs/archive.md「軸の定義を外部の AI で作る」)。
+         * @description 外部の AI が考えた軸1本ぶんの定義 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。
          *     形は軸の追加・値の辞書の更新の要求ボディを1つにまとめたもの。
          */
         ImportAxisInput: {
@@ -4191,7 +4191,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description パスが存在しない・ディレクトリでない・weblav 自身の置き場の中・既存と重なる・同じ名前がある */
+            /** @description パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・既存と重なる・同じ名前がある */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4592,7 +4592,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description パスが存在しない・ディレクトリでない・weblav 自身の置き場の中・ほかの共有と同じ */
+            /** @description パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・ほかの共有と同じ */
             422: {
                 headers: {
                     [name: string]: unknown;

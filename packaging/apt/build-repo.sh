@@ -11,7 +11,7 @@ name=$(dpkg-deb --field "$deb" Package)
 version=$(dpkg-deb --field "$deb" Version)
 arch=$(dpkg-deb --field "$deb" Architecture)
 
-# 置くのは今の版だけ。apt が更新に使うのは最新の版で、前の版は GitHub Releases に残る (docs/distribution.md「Linux の配る版」)
+# 置くのは今の版だけ。apt が更新に使うのは最新の版で、前の版は GitHub Releases に残る (docs/distribution.md「Linux の配るバージョン」)
 pool="pool/main/${name:0:1}/$name"
 dist="dists/stable"
 mkdir -p "$out/$pool" "$out/$dist/main/binary-$arch"

@@ -589,7 +589,7 @@ async fn a_folder_never_serves_the_data_dir_or_hidden_entries(pool: SqlitePool) 
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
 
-/// 自身の置き場 (設定とデータ) の祖先は「共有」に登録できるが、置き場の中は登録できない。
+/// 自身の保存先 (設定とデータ) の祖先は「共有」に登録できるが、保存先の中は登録できない。
 #[sqlx::test]
 async fn a_root_may_contain_own_dirs_but_not_be_inside_them(pool: SqlitePool) {
     let base = root_dir("roots-data-ancestor");

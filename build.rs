@@ -1,5 +1,5 @@
 //! Windows向けにexeのバージョン情報・アイコンを埋め込む (→ docs/distribution.md)。
-//! ビルド番号 (`WEBLAV_BUILD`) も数えて渡す (→ docs/distribution.md「版の番号」)。
+//! ビルド番号 (`WEBLAV_BUILD`) も数えて渡す (→ docs/distribution.md「バージョンとビルド番号」)。
 //!
 //! `winresource`はcfg(windows)専用のbuild-dependency (Cargo.toml参照) のため、
 //! 他のOS (開発機のmacOS等) ではこの関数の中身はコンパイル対象にならない。
