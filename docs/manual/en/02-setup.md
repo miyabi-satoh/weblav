@@ -11,7 +11,7 @@ Follow these steps on the computer that will run the server.
 
 While the network is “Public network”, other devices can't open WebLAV. Don't change this on public Wi-Fi.
 
-The WebLAV icon is in the system tray, which opens when you select “^” at the right end of the taskbar.
+The WebLAV icon is at the right end of the taskbar (the system tray in Windows 11, the notification area in Windows 10). If you don't see it, select “^” to show the hidden icons (the hidden icons menu in Windows 11).
 After you start WebLAV once, it starts automatically when you sign in. To stop this, turn off “Start at Sign-In” from the WebLAV icon in the system tray.
 <!-- /os -->
 

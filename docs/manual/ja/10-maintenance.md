@@ -12,7 +12,7 @@
 - 起動: アプリケーションの一覧から WebLAV を開く
 <!-- /os -->
 <!-- os: windows -->
-- 終了: 通知領域の WebLAV アイコンから「終了する」を選ぶ
+- 終了: システムトレイの WebLAV アイコンから「終了する」を選ぶ
 <!-- /os -->
 <!-- os: macos -->
 - 終了: メニューバーの WebLAV アイコンから「終了する」を選ぶ
@@ -22,7 +22,7 @@
 <!-- /os -->
 
 <!-- os: windows -->
-  ![通知領域の WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
+  ![システムトレイの WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
 <!-- /os -->
 
 - メニューの言語: WebLAV アイコンの「表示言語 (Language)」で選ぶ。「システム」は OS の表示言語に合わせる。ブラウザーの画面の言語は、画面右上の地球儀のアイコンで別に選ぶ

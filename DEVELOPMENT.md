@@ -10,7 +10,7 @@
   - ロギング: tracing
   - 認証: tower-sessions + argon2
   - OpenAPI 仕様生成: utoipa
-  - タスクトレイ常駐: tao + tray-icon
+  - システムトレイへの常駐: tao + tray-icon
   - frontend の埋め込み配信: rust-embed
 - frontend: SvelteKit (SPA モード, `adapter-static`) + TypeScript
   - UI: shadcn-svelte (bits-ui) + Tailwind CSS v4
@@ -151,14 +151,14 @@ just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの�
 
 - Windows は Microsoft Store の MSIX だけで配る。
 - ビルドは Windows 実機で手動で行う (CI は配布物を作成しない)。Windows SDK が必要だ。
-- WebLAV はログインした人のタスクトレイに常駐し、サーバーを同じプロセスで動かす (→ `docs/distribution.md`「常駐 (Windows)」)。
+- WebLAV はログインした人のシステムトレイに常駐し、サーバーを同じプロセスで動かす (→ `docs/distribution.md`「常駐 (Windows)」)。
 - exe のバージョン・アイコンは `build.rs` (`winresource`) が毎回埋め込む
   (`[package.metadata.winresource]`、`Cargo.toml`)。
 - アイコンの絵 (`assets/icon.svg`、macOS のメニューバー用は `assets/tray-icon-mac.svg`) を直したら `just generate-icon` で
   `assets/icon.ico`・`assets/tray-icon-64.rgba`・`assets/tray-icon-mac-64.rgba`・`assets/msix/*.png`・
   `frontend/src/lib/assets/favicon.svg` を作成し直してコミットする
   (Node製のスクリプトなので Mac でも実行できる)。
-- ダブルクリック起動 (タスクトレイ常駐) はコンソールを出さない (`windows_subsystem = "windows"`、リリースビルドのみ)。
+- ダブルクリック起動 (システムトレイに常駐) はコンソールを出さない (`windows_subsystem = "windows"`、リリースビルドのみ)。
   そのためコマンドプロンプトからは CLI として使えず、CLI はコンソール用の別 exe `weblav-cli` に分けてある (全 OS 共通)。
   `weblav-cli` は開発・テスト用で、リリース版 (MSIX・.app) には入れない。
 
@@ -178,7 +178,7 @@ just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの�
 `weblav-cli` は開発・テスト用 (リリース版には入らない)。
 
 ```
-weblav                                     タスクトレイに常駐し、サーバーを同じプロセスで動かす (引数は取らない)
+weblav                                     システムトレイに常駐し、サーバーを同じプロセスで動かす (引数は取らない)
 weblav-service                             サーバーだけを動かす (Ctrl+C / SIGTERM まで動く。開発と e2e 用)
 weblav-cli --create-user [<name>] [--admin]  ユーザーを作成する (名前を省くと対話入力、パスワードは常に対話入力)
 weblav-cli --openapi                       OpenAPI 仕様 (JSON) を標準出力に書き出す

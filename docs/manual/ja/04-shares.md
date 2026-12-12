@@ -16,7 +16,7 @@
 ## 開く
 
 <!-- os: windows -->
-1. WebLAV を動かしているコンピューターで、通知領域の WebLAV アイコンから「ブラウザーで開く」を選ぶ。開くのは `http://localhost:8370` です
+1. WebLAV を動かしているコンピューターで、システムトレイの WebLAV アイコンから「ブラウザーで開く」を選ぶ。開くのは `http://localhost:8370` です
 <!-- /os -->
 <!-- os: macos -->
 1. WebLAV を動かしているコンピューターで、メニューバーの WebLAV アイコンから「WebLAV を開く」を選ぶ。開くのは `http://localhost:8370` です
@@ -26,7 +26,7 @@
 <!-- /os -->
 
 <!-- os: windows -->
-   ![通知領域の WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
+   ![システムトレイの WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
 <!-- /os -->
 
 <!-- os: windows linux -->

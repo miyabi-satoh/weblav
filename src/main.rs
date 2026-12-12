@@ -11,7 +11,7 @@ mod tray;
 mod test_support;
 
 fn main() {
-    // 本体はタスクトレイ常駐専用で、引数を受け付けない。開発用の CLI は `weblav-cli`
+    // 本体はシステムトレイへの常駐専用で、引数を受け付けない。開発用の CLI は `weblav-cli`
     // (→ weblav::cli)。引数付きで呼ばれたら、黙って常駐せずに伝えて終える。
     if std::env::args_os().len() > 1 {
         fatal_startup_error("weblav takes no command-line options");
@@ -60,7 +60,7 @@ fn macos_login_name() -> Option<String> {
     }
 }
 
-/// タスクトレイを出す前の起動失敗を報告して終了する。
+/// システムトレイを出す前の起動失敗を報告して終了する。
 /// ダブルクリック起動ではコンソールが無いため、stderrに加えてメッセージボックス (Windows) か
 /// ダイアログ (macOS・Linux) でも伝える
 /// (→ docs/distribution.md「コンソールの扱い」)。

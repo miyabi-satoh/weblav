@@ -27,7 +27,7 @@ use super::local::LocalRequest;
 use super::operations::{Op, OpRecord, record_or_warn};
 use super::validate;
 
-/// ADR: 発行したトークンの寿命。タスクトレイから押してブラウザーで入力を終えるまでの時間で、
+/// ADR: 発行したトークンの寿命。システムトレイから押してブラウザーで入力を終えるまでの時間で、
 /// 迷っても足り、開いたまま放置された画面がいつまでも使えることもない長さにする。
 const TOKEN_TTL: Duration = Duration::from_secs(10 * 60);
 
@@ -155,7 +155,7 @@ async fn issue_token(
 ) -> Result<impl IntoResponse, AppError> {
     require_setup_required(&state).await?;
     let token = state.setup_tokens.issue()?;
-    // ADR: 受け取るのはタスクトレイだけなので、JSON を読ませずに済むよう本文をトークンだけにする
+    // ADR: 受け取るのはシステムトレイの側 (`src/tray`) だけなので、JSON を読ませずに済むよう本文をトークンだけにする
     // (トレイは HTTP クライアントの crate を持たない、→ src/tray/http.rs)。
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], token))
 }

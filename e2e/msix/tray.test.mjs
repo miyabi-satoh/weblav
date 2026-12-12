@@ -29,7 +29,7 @@ import {
 } from '../lib/windows-tray.mjs';
 import { labelsForLangId } from '../lib/tray-labels.mjs';
 
-// タスクトレイ (src/tray/)・サインイン時に起動 (src/tray/login_item.rs の StartupTask)・多重起動 (src/single_instance.rs)。
+// システムトレイ (src/tray/)・サインイン時に起動 (src/tray/login_item.rs の StartupTask)・多重起動 (src/single_instance.rs)。
 // 文言は OS の表示言語で出る。メニューの項目は本物のマウスで押す
 
 // 2つ目の起動が、動いているほうの画面を開いたときのログ (src/tray/mod.rs の open_in_browser)

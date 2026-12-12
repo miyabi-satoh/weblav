@@ -34,7 +34,7 @@ filter = "info"
 #   - Linux:   ~/.local/share/weblav/logs/
 #   - Windows: %LOCALAPPDATA%\Packages\amiiby.WebLAV_tv82n7df3ay6j\LocalCache\Local\amiiby\weblav\data\logs\
 #              (パッケージの外で動かした exe は %LOCALAPPDATA%\amiiby\weblav\data\logs\)
-# stdout はターミナルから動かす開発時向け。ダブルクリックで起動したタスクトレイは
+# stdout はターミナルから動かす開発時向け。ダブルクリックで起動した WebLAV は
 # コンソールを持たないので、出力先が無くログが消える。
 output = "file"
 
