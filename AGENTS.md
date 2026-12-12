@@ -4,10 +4,10 @@
 
 - shadcn-svelte の部品 (`frontend/src/lib/components/ui/`) を直すときは、取得し直し (`shadcn-svelte add`) で上書きされて消えることを考えに入れ、直した所に理由をコメントで残す。
 - このリポジトリは公開する。
-  要件・画面ごとの仕様・運用の決まりは、このリポジトリに置いていない。
+  要件・画面ごとの仕様・運用のルールは、このリポジトリに置いていない。
   技術の説明は `docs/<テーマ>.md` に、テーマごとに短く書く。
 - フロントエンドの画面を追加・変更する作業は、着手前に docs/ui.md「見た目の決めごと」と、デザインキャンバス (非公開) の両方を見る。
-  実装が食い違ったまま溜まるのを防ぐため、画面ができてからではなく着手前に見る。
+  実装が不一致のまま溜まるのを防ぐため、画面ができてからではなく着手前に見る。
   判断の根拠は docs/ui.md 側にあり、キャンバスは画面ごとの具体を確認するための補助。
   キャンバスを開けない場合は docs/ui.md「見た目の決めごと」だけを根拠に実装を進め、キャンバスを開けないことをユーザーに伝える。
 
@@ -16,7 +16,7 @@
 この節は「このコードベースが既に採用している書き方」のうち、`just ci` の整形・lint・型の検査 (`cargo fmt` / `cargo clippy -D warnings` / `prettier` / `eslint` / `svelte-check` / 自前の検査スクリプトなど) の出力だけでは守り方が分からないものをまとめたもの。
 
 新規実装は既存コードの中の似た処理を探し、その書き方に合わせること。
-ここの決まりより前に書かれたコードが決まりと違っていても、新しく書くコードは決まりに合わせ、既存のコードは遡って直さない。
+ここのルールより前に書かれたコードがルールと違っていても、新しく書くコードはルールに合わせ、既存のコードは遡って直さない。
 
 ### Backend (Rust)
 
@@ -26,7 +26,7 @@
   `ErrorCode` が直列化した snake_case の文字列は、frontend が表示文言を引くための契約なので、変更時は frontend 側の対応 (→ i18n の節) も確認する。
 - **リクエスト抽出**: JSON ボディは `axum::extract::Json` ではなく `AppJson` (`src/error.rs`) を使う。
   抽出失敗時も共通の エラー envelope で返すため。
-  `Path` / `Query` / `Multipart` は現状 axum のものをそのまま使っている (抽出失敗の頻度が低く、ラッパーを作る動機がまだ無い)。
+  `Path` / `Query` / `Multipart` は現状 axum のものをそのまま使っている (抽出失敗の頻度が低く、ラッパーを作成する動機がまだない)。
   同種のラッパーが必要になったら `AppJson` に倣って `src/error.rs` に追加する。
 - **API 定義**: 各ハンドラに `#[utoipa::path]` を付ける。
   ステータスコードごとに日本語の説明を付ける。
@@ -34,17 +34,17 @@
   リクエスト/レスポンスの型を変更したら `just api-types` を実行し、生成される `openapi.json`・`frontend/src/lib/api/schema.d.ts` の差分もコミットする (frontend の型が API の実装と静かに乖離しないようにするため)。
 - **DB 操作**: `sqlx::query!` / `query_scalar!` 等のコンパイル時検査マクロを使う。
   SQL を変更したら `just sqlx-prepare` を実行し `.sqlx/` の差分もコミットする。
-  開発用の DB がある手元では、`just ci` はその DB を見るので、流し忘れに気づかない。検知するのは lefthook と、`.sqlx/` だけで検査する GitHub の CI (`SQLX_OFFLINE`)。
+  開発用の DB がある手元では、`just ci` はその DB を見るので、実行し忘れに気づかない。検知するのは lefthook と、`.sqlx/` だけで検査する GitHub の CI (`SQLX_OFFLINE`)。
   `INSERT`・`UPDATE` の `RETURNING` で、NULL になりうる列を返すときは `col as "col?"` と明示する。sqlx 0.9 はその文で代入する列を NULL にならないと見立て、NULL を 0 や空として黙って読むため。
 - **マイグレーション**: `migrations/` に1変更1ファイル。
   ファイル冒頭に、その変更をなぜ行うか・型ごとの必須カラムをどこで検証するか等をコメントで残す。
-  SQLite の制約でテーブル再作成が要る場合は、再作成するインデックスも同じファイルに書く。
+  SQLite の制約でテーブル再作成が必要な場合は、再作成するインデックスも同じファイルに書く。
 - **テスト**: 単体テストは実装ファイル内に `#[cfg(test)] mod tests` で同居させ、HTTP 経由の統合テストは `tests/api/<機能>.rs` に置く (入口の `tests/api/main.rs` には、2つ以上のファイルで使う補助だけを置く)。
-  - ログイン (401)・管理者の権限 (403)・この PC の中からだけの口 (LAN から 404) は、`tests/api/guards.rs` の API の一覧の表で確かめる。
-    API を足したら、どれかに当たるものはその表に足す。口ごとの個別のテストは書かない。
-  - 入力の検証・導出・並べ方のような決まりは、ハンドラの外にあるその関数の単体テストで場合ごとに確かめる (DB が要るものは `#[sqlx::test]`)。
-    `tests/api/` には、その決まりが入口につながっていることを1件と、エラーの code (`assert_error`) を置く。
-    決まりがハンドラの中に埋まっていて単体で呼べないものは、`tests/api/` で場合ごとに確かめる。
+  - ログイン (401)・管理者の権限 (403)・この PC の中からだけの口 (LAN から 404) は、`tests/api/guards.rs` の API の一覧の表で確認する。
+    API を追加したら、どれかに当たるものはその表に追加する。口ごとの個別のテストは書かない。
+  - 入力の検証・導出・並べ方のようなルールは、ハンドラの外にあるその関数の単体テストで場合ごとに確認する (DB が必要なものは `#[sqlx::test]`)。
+    `tests/api/` には、そのルールが入口につながっていることを1件と、エラーの code (`assert_error`) を置く。
+    ルールがハンドラの中に埋まっていて単体で呼べないものは、`tests/api/` で場合ごとに確認する。
   - OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・ごみ箱など) は、`e2e/` の OS ごとの確認 (`just macos-check` など。→ `e2e/README.md`) で、配る形のアプリを動かして見る。
   DB が絡むテストは `#[sqlx::test]` を使う (`src/auth.rs` が例)。
   失敗時に原因が分かるよう、`.unwrap()` ではなく `.expect("失敗理由")` を使う。
@@ -58,10 +58,10 @@
 
 ### OS で分けるコード
 
-- OS ごとの作りは `#[cfg(target_os = "macos")]`・`#[cfg(windows)]`・`#[cfg(target_os = "linux")]` で分け、Linux と macOS で同じものは `#[cfg(unix)]` にまとめる。
+- OS ごとに違う実装は `#[cfg(target_os = "macos")]`・`#[cfg(windows)]`・`#[cfg(target_os = "linux")]` で分け、Linux と macOS で同じものは `#[cfg(unix)]` にまとめる。
   ある OS でしか使わない変数や import にも同じ `cfg` を付ける (付けないと、ほかの OS の clippy で落ちる)。
-- clippy は流した OS の分しか見ない。
-  GitHub の CI は Linux だけで流すので、macOS か Windows だけのコードを変えたら、その OS で `just lint` を流す。
+- clippy は実行した OS の分しか見ない。
+  GitHub の CI は Linux だけで実行するので、macOS か Windows だけのコードを変えたら、その OS で `just lint` を実行する。
 
 ### Frontend (Svelte)
 
@@ -69,7 +69,7 @@
   同じ長い class 文字列を画面ごとに書かない。
 - **Tailwind の任意値クラス (`text-[13px]`・`h-(--x)`・`[mask-type:luminance]`・不透明度などの修飾の `bg-black/[0.5]` など) は使わない**。
   近い標準の段階に丸める (→ docs/ui.md「UI 全般」)。
-  標準のユーティリティが無いプロパティは、`routes/layout.css` に `@utility` で名前を付けて使う (`touch-callout-none` が例)。
+  標準のユーティリティがないプロパティは、`routes/layout.css` に `@utility` で名前を付けて使う (`touch-callout-none` が例)。
   `just lint` で `scripts/check-tailwind-arbitrary.mjs` が検出する。
   `data-[size=default]:` のような任意値の variant と、shadcn-svelte の部品 (`components/ui/`) は対象外。
 - **クエリを持つ URL は `#lib/href.ts` の `withQuery()` で組み立てる**。
@@ -83,7 +83,7 @@
     複数行になると `href` の行を指せないので、その要素だけを `eslint-disable` / `eslint-enable` で囲む。
     囲む範囲を複数の要素にまたがらせない。
 - **フォームの dirty 判定は `#lib/form-dirty.svelte.ts` の `FormDirtyState` を使う**。
-  今の値を返す関数を渡し、開いた時点で `markPristine()` を呼ぶ。開いた時点のスナップショットと構造比較する形に揃える (値ごとの比較にしない)。
+  現在の値を返す関数を渡し、開いた時点で `markPristine()` を呼ぶ。開いた時点のスナップショットと構造比較する形に揃える (値ごとの比較にしない)。
 - 双方向バインディングは `bind:value` (または `bind:value={getter, setter}`) を使う。
   `value={x} onchange={...}` のような手動同期で代替しない。
 - shadcn-svelte 由来のコンポーネントをラップする場合、`type Props = ButtonProps & {...}` のように既存 Props を拡張し、使わない props は `...restProps` でそのまま下層に渡す。
@@ -109,37 +109,37 @@
   - `action_` — 画面によらず同じ汎用の操作ラベル (`action_cancel`・`action_close`・`action_copy`)
   - `common_` — 画面によらず同じ汎用の文言のうち、操作のラベル以外 (`common_error_title`・`common_new_password_label`)
   - `site_settings_` — サイト設定関連 (ホームの見出しと管理画面のサイト設定の両方で使う)
-  - `account_` — 自分のアカウントのページの文言。ほかの画面からも同じ語で指すものを含む (ユーザーメニューの `account_title`・パスワードを確かめ直す窓の `account_current_password_label`)
+  - `account_` — 自分のアカウントのページの文言。ほかの画面からも同じ語で指すものを含む (ユーザーメニューの `account_title`・パスワードを確認し直す窓の `account_current_password_label`)
   - `media_` — 音声のプレイヤーと動画のビューアーで共有する再生の操作 (`media_play_button`)
-  - `schedule_` — 自動で回す処理の時刻の選択肢 (一覧の表示を使うフォルダーの自動の再スキャンで使う。`schedule_off`)
+  - `schedule_` — 自動で実行する処理の時刻の選択肢 (一覧の表示を使うフォルダーの自動の再スキャンで使う。`schedule_off`)
   - `not_shown_` — 表示しないもの (サイト設定と共有の編集ページの区画で共有する。`not_shown_title`)
   - `shares_` — 共有 (ホームの「共有」の区画・共有の一覧・共有の中の画面で共有する。`shares_heading`)
 - **API エラーの表示文言は `error_<code>` に統一**し、`ErrorCode` の文字列とそのまま対応させる。
   例: `code: "not_found"` → キー `error_not_found`。
-  個々の API 呼び出し側で文言を作り分けない。
-  対応は共通のエラーハンドラ (`#lib/api/errors.ts`) の `MESSAGES` に書く (`ErrorCode` を足すと、ここに足すまで型の検査が通らない)。知らない値は `error_generic` に落とす。
+  個々の API 呼び出し側で文言を書き分けない。
+  対応は共通のエラーハンドラ (`#lib/api/errors.ts`) の `MESSAGES` に書く (`ErrorCode` を追加すると、ここに追加するまで型の検査が通らない)。知らない値は `error_generic` に落とす。
 - **422 の内訳 (`error.detail`) の文言も、同じ共通のエラーハンドラで組み立てる** (→ docs/architecture.md「エラーの契約と表示言語」)。
   `kind` で場合分けし、サーバーが渡した値を差し込む。呼び出し側は今までどおり `errorMessage(error)` を呼ぶだけでよい。
   キーは `error_detail_<kind の snake_case>`。
-  ただし同じ文言がフォームの入力チェックにも要る場合は、そちらのキーを使い回す (公開範囲の制約は `contents_form_visibility_*`)。同じ文言を2つ持つ方が害が大きいため。
+  ただし同じ文言がフォームの入力チェックにも必要な場合は、そちらのキーを使い回す (公開範囲の制約は `contents_form_visibility_*`)。同じ文言を2つ持つ方が害が大きいため。
 - 英語の単数と複数の出し分け (`ui-preferences` skill) は、paraglide の `plural` で書く (`local countPlural = count: plural` を宣言し、`countPlural=one` と `countPlural=other` で分ける)。`frontend/messages/en.json` の `archive_view_count` が例。
   日本語は区分が1つなので文字列のままにする。上限で打ち切ったときの文言 (`_truncated`) のように件数が1にならないものは分けない。
-- 日本語と英語の両方を同時に足す。
-  片方だけ足してもう片方を後回しにしない。
+- 日本語と英語の両方を同時に追加する。
+  片方だけ追加してもう片方を後回しにしない。
 
 ### マニュアル (`docs/manual/`)
 
-- 原典は日本語 (`ja/`)。訳を足すときは同じファイル名で `en/` に置く (→ `docs/help.md`)。
-- **画面の表示言語を足すときは、マニュアルの訳も同時に足す**。
-  マニュアルは画面の表示言語に従って出すので、訳の無い言語があると、その言語の利用者だけが日本語のマニュアルに落ちる。画面側だけ先に増やさない。
+- 原典は日本語 (`ja/`)。訳を追加するときは同じファイル名で `en/` に置く (→ `docs/help.md`)。
+- **画面の表示言語を追加するときは、マニュアルの訳も同時に追加する**。
+  マニュアルは画面の表示言語に従って出すので、訳がない言語があると、その言語の利用者だけが日本語のマニュアルに落ちる。画面側だけ先に増やさない。
 - 他のページへのリンクは原典のファイル名で書く (`[設置する](02-setup.md)`。→ `docs/help.md`)。
 
 ## Codex レビューの依頼
 
 依頼文で対象から外す生成物は次のとおり。
 
-- `openapi.json`・`frontend/src/lib/api/schema.d.ts` (`just api-types` が作る)
-- `.sqlx/**` (`just sqlx-prepare` が作る)
+- `openapi.json`・`frontend/src/lib/api/schema.d.ts` (`just api-types` が作成する)
+- `.sqlx/**` (`just sqlx-prepare` が作成する)
 - `frontend/src/lib/components/ui/**` (shadcn-svelte から取得したもの)
 - ロックファイル (`Cargo.lock`・`pnpm-lock.yaml`・`frontend/pnpm-lock.yaml`)
-- `just generate-icon` が作るアイコン (`assets/icon.ico`・`assets/*.rgba`・`assets/msix/*.png`・`frontend/src/lib/assets/favicon.svg`・`frontend/static/` の `apple-touch-icon.png` と `icon-*.png`)
+- `just generate-icon` が作成するアイコン (`assets/icon.ico`・`assets/*.rgba`・`assets/msix/*.png`・`frontend/src/lib/assets/favicon.svg`・`frontend/static/` の `apple-touch-icon.png` と `icon-*.png`)
