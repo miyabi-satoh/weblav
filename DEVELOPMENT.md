@@ -129,8 +129,8 @@ CI では、落ちたときの画面と trace を成果物 `test-failure-records
 
 ### e2e の並列の数
 
-Playwright のワーカーの数は、メモリ 2.4 GB に1つと、論理 CPU の数の4分の1の、少ないほう (`frontend/playwright.config.ts` の `WORKERS`)。
-規則で出る数は、測った Aero (16 論理 CPU・15 GB) で 4。測っていない機械では、8 論理 CPU (16 GB・8 GB) で 2、GitHub Actions の `ubuntu-latest` (4 vCPU・16 GB) で 1 になる。
+Playwright のワーカーの数は、メモリ 2400 MiB に1つと、論理 CPU の数の4分の1の、少ないほう (`frontend/playwright.config.ts` の `WORKERS`)。
+規則で出る数は、測った Aero (16 論理 CPU・15 GB) で 4。測っていない機械では、Nano (8 論理 CPU・16 GB) と mac (8 論理 CPU・8 GB) で 2、GitHub Actions の `ubuntu-latest` (4 vCPU・16 GB) で 1 になる。
 その回だけ変えるときは `--workers=<数>` を付ける (`node scripts/run-e2e.ts --workers=<数>` も、各ブラウザーの `playwright test` に渡す)。
 
 e2e が待ちの時間切れや接続の切断でまとめて落ちる・flaky が増える・遅くなるようになったら、測り直して数を見直す。
