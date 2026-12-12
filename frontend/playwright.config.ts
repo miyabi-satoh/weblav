@@ -14,19 +14,37 @@ if (!baseURL) {
 }
 
 /**
- * ワーカーの数。メモリ 2400 MiB に1つと、論理 CPU の数の4分の1の、少ないほう。
- * ADR: ランナーの既定 (論理 CPU の半分) はメモリを見ず、同じ機械でほかのセッションも動くとメモリが尽きて、
- * まとめて時間切れで落ちるため、測って決めた。backend も同じ機械で動くので、CPU で先に頭打ちになる。
- * 測った表と決め方は DEVELOPMENT.md「e2e の並列の数」。また詰まりで落ちる・遅くなるようになったら測り直す。
- * その回だけ変えるときは `--workers=<数>` (`node scripts/run-e2e.ts --workers=<数>` でも渡せる)。
+ * 機械と対象ごとに測って決めたワーカーの数。機械のキーは CI なら `ci`、それ以外はホスト名。
+ * ADR: 機械の大きさから数を出す式は、1台で測った係数がほかの機械に合わない (4 vCPU の CI で 1 になった) ので、
+ * 測った数だけを書く。ランナーの既定 (論理 CPU の半分) はメモリを見ず、ほかのセッションも動く機械ではメモリが尽きて、
+ * まとめて時間切れで落ちることがあるため。
+ * 測った表と決め方は DEVELOPMENT.md「e2e の並列の数」。表に無い機械は、測ったどの機械でも崩れなかった 2 で流し、
+ * そこで初めて流すときか、時間切れ・flaky・遅くなるのが出たときに測って足す。
+ * 対象は手元 (`local`) だけ。e2e はどれも `scripts/run-e2e.ts` が立てる使い捨ての backend に当て、デプロイ先は無い。
  */
-const WORKERS = Math.max(
-	1,
-	Math.min(Math.floor(os.totalmem() / 2 ** 20 / 2400), Math.floor(os.availableParallelism() / 4))
-);
+const MEASURED_WORKERS: Record<string, { local?: number }> = {
+	'aero-13be': { local: 4 },
+	ci: { local: 2 }
+};
+
+/** 表に無い機械の数。ADR: ランナーの既定 (論理 CPU の半分) は、Aero では使えるメモリが尽きかけた 8 になるので使わない。 */
+const UNMEASURED_WORKERS = 2;
+
+/** その回だけ変えるときは `E2E_WORKERS=<数>` (測るときなど)。 */
+function e2eWorkers(): number {
+	const override = process.env.E2E_WORKERS;
+	if (override !== undefined && override !== '') {
+		const n = Number(override);
+		if (!Number.isInteger(n) || n < 1) {
+			throw new Error(`E2E_WORKERS は 1 以上の整数で指定する: ${override}`);
+		}
+		return n;
+	}
+	return MEASURED_WORKERS[process.env.CI ? 'ci' : os.hostname()]?.local ?? UNMEASURED_WORKERS;
+}
 
 export default defineConfig({
-	workers: WORKERS,
+	workers: e2eWorkers(),
 	// cookie が無ければ表示言語がブラウザーの言語で決まり (→ docs/ui.md「UI 全般」)、日時の書式も
 	// それに従うため、実行する PC の言語で結果が変わらないよう固定する。
 	// 落ちたときだけ trace を残す。CI で落ちた様子を、手元で再現できなくても後から見られるように。
