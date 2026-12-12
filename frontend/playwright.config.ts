@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 import { ADMIN_STORAGE_STATE } from './e2e/auth';
 
@@ -12,7 +13,39 @@ if (!baseURL) {
 	);
 }
 
+/**
+ * 機械と対象ごとに測って決めたワーカーの数。機械のキーは CI なら `ci`、それ以外はホスト名 (最初の `.` より前を小文字にしたもの。
+ * macOS ではネットワークによって `.local` などが付くため)。
+ * ADR: 機械の大きさから数を出す式は、1台で測った係数がほかの機械に合わない (4 vCPU の CI で 1 になった) ので、
+ * 測った数だけを書く。ランナーの既定 (論理 CPU の半分) はメモリを見ず、ほかのセッションも動く機械ではメモリが尽きて、
+ * まとめて時間切れで落ちることがあるため。
+ * 測った表と決め方は DEVELOPMENT.md「e2e の並列の数」。表に無い機械は、測ったどの機械でも崩れなかった 2 で流し、
+ * そこで初めて流すときか、時間切れ・flaky・遅くなるのが出たときに測って足す。
+ * 対象は手元 (`local`) だけ。e2e はどれも `scripts/run-e2e.ts` が立てる使い捨ての backend に当て、デプロイ先は無い。
+ */
+const MEASURED_WORKERS = new Map<string, { local?: number }>([
+	['aero-13be', { local: 4 }],
+	['ci', { local: 2 }]
+]);
+
+/** 表に無い機械の数。ADR: ランナーの既定 (論理 CPU の半分) は、Aero では使えるメモリが尽きかけた 8 になるので使わない。 */
+const UNMEASURED_WORKERS = 2;
+
+/** その回だけ変えるときは `E2E_WORKERS=<数>` (測るときなど)。 */
+function e2eWorkers(): number {
+	const override = process.env.E2E_WORKERS;
+	if (override !== undefined && override !== '') {
+		if (!/^[1-9]\d*$/.test(override)) {
+			throw new Error(`E2E_WORKERS は 1 以上の整数で指定する: ${override}`);
+		}
+		return Number(override);
+	}
+	const machine = process.env.CI ? 'ci' : os.hostname().split('.')[0].toLowerCase();
+	return MEASURED_WORKERS.get(machine)?.local ?? UNMEASURED_WORKERS;
+}
+
 export default defineConfig({
+	workers: e2eWorkers(),
 	// cookie が無ければ表示言語がブラウザーの言語で決まり (→ docs/ui.md「UI 全般」)、日時の書式も
 	// それに従うため、実行する PC の言語で結果が変わらないよう固定する。
 	// 落ちたときだけ trace を残す。CI で落ちた様子を、手元で再現できなくても後から見られるように。

@@ -60,7 +60,11 @@ type PlaywrightTargets = {
  * `pnpm run test:e2e` を使わないのは、あちらが毎回 `playwright install` (全ブラウザー) を走らせるため。
  * ブラウザーは前もって入れておく (手元では `just install`、CI では workflow の手順で chromium・webkit・firefox だけを入れる)。
  */
-function runPlaywright(targets: PlaywrightTargets, project: string): Promise<number> {
+function runPlaywright(
+	targets: PlaywrightTargets,
+	project: string,
+	extraArgs: string[]
+): Promise<number> {
 	return new Promise((resolve, reject) => {
 		const options: SpawnOptions = {
 			stdio: 'inherit',
@@ -83,7 +87,7 @@ function runPlaywright(targets: PlaywrightTargets, project: string): Promise<num
 		// 引数を配列で渡すと Node が DEP0190 で警告するので、1本のコマンドにする (引数は固定)。
 		// 出力の置き場もプロジェクトごとに分ける。Playwright は流し始めに置き場を空にするので、同じ置き場だと
 		// 後の回が前の回の落ちた記録 (trace) を消すため。
-		const args = [`--project=${project}`, `--output=test-results/${project}`];
+		const args = [`--project=${project}`, `--output=test-results/${project}`, ...extraArgs];
 		const child = IS_WINDOWS
 			? spawn(`pnpm exec playwright test ${args.join(' ')}`, { ...options, shell: true })
 			: spawn('pnpm', ['exec', 'playwright', 'test', ...args], options);
@@ -116,6 +120,13 @@ function runPlaywright(targets: PlaywrightTargets, project: string): Promise<num
 		if (interrupted) stopRunningPlaywright();
 	});
 }
+
+/**
+ * このスクリプトに渡した引数は、各プロジェクトの `playwright test` にそのまま渡す (`--grep` で絞るなど。ワーカーの数は `E2E_WORKERS` で変える)。
+ * どのプロジェクトにも同じく渡すので、プロジェクトと出力の置き場 (`--project`・`--output`) はここでは変えられない。
+ * Windows では shell を通すので、空白や記号を含む引数は渡せない。
+ */
+const extraArgs = process.argv.slice(2);
 
 async function main(): Promise<number> {
 	// 親まで落ちると finally の片付けが走らず、一時 WEBLAV_HOME が残る。親は落とさずに、
@@ -151,7 +162,7 @@ async function main(): Promise<number> {
 		// (→ playwright.config.ts の webkit)。前が落ちても次は流し、落ちたものがあれば最初の終了コードを返す。
 		let exitCode = 0;
 		for (const project of ['e2e', 'webkit', 'firefox']) {
-			const code = await runPlaywright(targets, project);
+			const code = await runPlaywright(targets, project, extraArgs);
 			if (interrupted) return INTERRUPTED_EXIT_CODE;
 			if (exitCode === 0) exitCode = code;
 		}
