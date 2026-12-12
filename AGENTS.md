@@ -43,7 +43,7 @@
   - ログイン (401)・管理者の権限 (403)・この PC の中からだけの口 (LAN から 404) は、`tests/api/guards.rs` の API の一覧の表で確認する。
     API を追加したら、どれかに当たるものはその表に追加する。口ごとの個別のテストは書かない。
   - 入力の検証・導出・並べ方のようなルールは、ハンドラの外にあるその関数の単体テストで場合ごとに確認する (DB が必要なものは `#[sqlx::test]`)。
-    `tests/api/` には、そのルールが入口につながっていることを1件と、エラーの code (`assert_error`) を置く。
+    `tests/api/` には、そのルールが入口で使われていることを1件と、エラーの code (`assert_error`) を置く。
     ルールがハンドラの中に埋まっていて単体で呼べないものは、`tests/api/` で場合ごとに確認する。
   - OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・ごみ箱など) は、`e2e/` の OS ごとの確認 (`just macos-check` など。→ `e2e/README.md`) で、配る形のアプリを動かして見る。
   DB が絡むテストは `#[sqlx::test]` を使う (`src/auth.rs` が例)。
@@ -58,7 +58,7 @@
 
 ### OS で分けるコード
 
-- OS ごとに違う実装は `#[cfg(target_os = "macos")]`・`#[cfg(windows)]`・`#[cfg(target_os = "linux")]` で分け、Linux と macOS で同じものは `#[cfg(unix)]` にまとめる。
+- OS ごとの実装は `#[cfg(target_os = "macos")]`・`#[cfg(windows)]`・`#[cfg(target_os = "linux")]` で分け、Linux と macOS で同じものは `#[cfg(unix)]` にまとめる。
   ある OS でしか使わない変数や import にも同じ `cfg` を付ける (付けないと、ほかの OS の clippy で落ちる)。
 - clippy は実行した OS の分しか見ない。
   GitHub の CI は Linux だけで実行するので、macOS か Windows だけのコードを変えたら、その OS で `just lint` を実行する。
