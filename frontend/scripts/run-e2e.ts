@@ -123,6 +123,7 @@ function runPlaywright(
 
 /**
  * このスクリプトに渡した引数は、各プロジェクトの `playwright test` にそのまま渡す (`--workers=3` で、その回だけワーカーの数を変えるなど)。
+ * どのプロジェクトにも同じく渡すので、プロジェクトと出力の置き場 (`--project`・`--output`) はここでは変えられない。
  * Windows では shell を通すので、空白や記号を含む引数は渡せない。
  */
 const extraArgs = process.argv.slice(2);
