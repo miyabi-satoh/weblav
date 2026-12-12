@@ -13,7 +13,7 @@ use crate::state::AppState;
 struct HealthResponse {
     status: &'static str,
     version: &'static str,
-    /// ビルド番号。画面は版に添えて出す (→ docs/distribution.md「版の番号」)。
+    /// ビルド番号。画面は版に添えて出す (→ docs/distribution.md「バージョンとビルド番号」)。
     build: Option<&'static str>,
 }
 

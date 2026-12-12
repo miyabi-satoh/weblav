@@ -34,9 +34,9 @@ Windows 版の配布物を作成する手段。
   ビルドする PC には Visual Studio が入っているので、動的リンクのままでは確認しても気づけない。
   再頒布可能パッケージを同梱するより、配布物も手順も増えない。
 - macOS は `just bundle-mac` で `target/release/bundle/WebLAV.app` を作成する (`scripts/bundle-mac.mjs`、`installer/macos/Info.plist`)。
-  証明書なしの署名 (ad-hoc) で、開発する人の手元で常用するためのもの。配るバージョンは `just release-mas`・`just release-mac` で作成する (→ 「Mac 版の配る版」)。
+  証明書なしの署名 (ad-hoc) で、開発する人の手元で常用するためのもの。配るバージョンは `just release-mas`・`just release-mac` で作成する (→ 「Mac の配るバージョン」)。
   `just install-mac` は、それを `/Applications` に入れ直して起動し直す。
-- Linux は amd64 の .deb を配る (→「Linux の配る版」)。手元で常用するときは `just install-linux` で、release の `weblav` を `~/.local/bin` に入れ、ランチャーの項目 (`~/.local/share/applications/weblav.desktop`) とアイコンを置いて起動し直す。
+- Linux は amd64 の .deb を配る (→「Linux の配るバージョン」)。手元で常用するときは `just install-linux` で、release の `weblav` を `~/.local/bin` に入れ、ランチャーの項目 (`~/.local/share/applications/weblav.desktop`) とアイコンを置いて起動し直す。
   データは `~/.local/share/weblav` (`ProjectDirs`)。
 
 ## バージョン・アイコンの埋め込み
@@ -68,7 +68,7 @@ Windows 版の配布物を作成する手段。
   `assets/tray-icon-mac-64.rgba` を、テンプレート画像として出す。
   メニューバーのアイコンは単色で、明暗は OS が付けるのが macOS の作法のため。
 
-## 版の番号
+## バージョンとビルド番号
 
 - バージョンは `Cargo.toml` の `[package] version` (`x.y.z`)。**Store に出すたびに上げる**。MSIX は版番号が上がっていないと上から入らず、前のバージョンを使っている人に届かないため。
   直しだけなら z、機能を追加したら y を上げる。
@@ -204,7 +204,7 @@ Windows の実機で次を確認した。
   ログイン項目でメニューバーに常駐させる。登録はトレイの「ログイン時に起動」で行う (→ タスクトレイ)。サービス (LaunchDaemon) にすると、プライバシー保護 (TCC) のため、書類や外付け・ネットワークのボリュームを読むのに事前にフルディスクアクセスの許可が必要だ。
 - Ubuntu も同じく、トレイがサーバーを同じプロセスで動かす (`tray::run`)。ログイン時の起動は XDG Autostart で行う (→ タスクトレイ)。
 
-## Mac 版の配る版
+## Mac の配るバージョン
 
 Mac App Store に出すバージョンを `just release-mas` で作成して上げる。審査が通らないときに Store の外で配るバージョンは `just release-mac` で作成する。
 どちらも手元の Mac で、CI が成功した main から実行する (`scripts/release-mac.mjs`。署名の鍵を手元に保管したままにするため)。
@@ -224,7 +224,7 @@ Mac App Store に出すバージョンを `just release-mas` で作成して上�
   - `APPLE_PROVISIONING_PROFILE` (Store の版だけ): Mac App Store Connect のプロビジョニングプロファイル (App ID `com.amiiby.weblav`、Apple Distribution の証明書と結ぶ) のパス。期限 (1年) が来たら developer.apple.com の Profiles で作成し直す。
   - キーチェーンの認証情報: 公証とアップロードに使う Apple Account のメールアドレスとアプリ用パスワード (`just release-mas --no-upload` では必要ない)。アプリ用パスワードは https://account.apple.com の「サインインとセキュリティ」で作成し、`just mac-credentials` で、ログインのキーチェーンの汎用パスワードの項目 `com.amiiby.apple-app-password` (アカウントはメールアドレス) に登録する。メールアドレスを聞いた後に、`security` がパスワードを2回聞く。登録し直すと前の項目と置き換わる。項目がないか複数あると、ビルドの前に止まる。公証では `notarytool` の引数で渡すので、公証を待つ間は同じ Mac のほかのプロセスから見える。アップロードでは環境変数で渡す。
 
-## Linux の配る版
+## Linux の配るバージョン
 
 - 配るのは amd64 の .deb だけ。Ubuntu には自前の apt リポジトリで、Arch Linux には .deb を展開するだけの AUR の `weblav-bin` で届ける。どちらも、更新は OS のふつうの更新で届く。
 - 入れるのはトレイの `weblav` と、ランチャーの項目 (`installer/linux/weblav.desktop`) とアイコン。.deb は cargo-deb が `Cargo.toml` の `[package.metadata.deb]` から作成する。依存は cargo-deb が実行ファイルから書き出すものに、実行時に読み込むので書き出されないトレイの `libayatana-appindicator3-1` と起動失敗時のダイアログに使う `zenity` を追加する。

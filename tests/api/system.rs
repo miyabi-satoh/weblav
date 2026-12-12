@@ -9,7 +9,7 @@ async fn health_endpoint_returns_ok(pool: SqlitePool) {
 
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains(r#""status":"ok""#), "{body}");
-    // 画面がサイト設定に出す版とビルド番号 (→ docs/distribution.md「版の番号」)。
+    // 画面がサイト設定に出す版とビルド番号 (→ docs/distribution.md「バージョンとビルド番号」)。
     assert!(
         body.contains(&format!(r#""version":"{}""#, weblav::APP_VERSION)),
         "{body}"

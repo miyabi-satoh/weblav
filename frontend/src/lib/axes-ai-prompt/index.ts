@@ -1,6 +1,6 @@
 /**
  * アーカイブの軸の定義を外部の AI に考えてもらうプロンプトと、その答えの読み取り
- * (→ docs/archive.md「軸の定義を外部の AI で作る」)。
+ * (→ docs/archive.md「軸の定義を外部の AI で作成する」)。
  */
 import { getLocale } from '#lib/paraglide/runtime.js';
 import type { components } from '#lib/api/schema.js';

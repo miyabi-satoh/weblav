@@ -22,7 +22,7 @@ pub struct AppState {
     pub thumbnails: Arc<crate::api::thumbnails::Thumbnails>,
     /// リンクのカードの画像の置き場と、同時に取りに行く数の上限 (→ `api::link_preview`)。
     pub link_previews: Arc<crate::api::link_preview::LinkPreviews>,
-    /// weblav 自身の置き場 (`AppDirs` の設定とデータ)。設定ファイル・DB・セッション鍵などが入る。
+    /// weblav 自身の保存先 (`AppDirs` の設定とデータ)。設定ファイル・DB・セッション鍵などが入る。
     /// ここ自身とその中は、共有の中にあっても登録先・一覧・配信に使わせない
     /// (→ `api::roots::OwnDirs`、docs/folders.md「共有」)。
     pub own_dirs: Vec<PathBuf>,

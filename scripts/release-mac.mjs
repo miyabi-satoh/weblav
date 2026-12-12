@@ -1,4 +1,4 @@
-// Mac 版の配る版を作る (→ docs/distribution.md「Mac 版の配る版」)。
+// Mac 版の配る版を作る (→ docs/distribution.md「Mac の配るバージョン」)。
 // `just release-mas`: ユニバーサル版を Mac App Store 向けに署名して pkg にし、App Store Connect に上げる。
 // `just release-mac`: ユニバーサル版を Developer ID で署名・公証し、DMG を target/release-mac/<版>/ に置く。
 //   Mac App Store の審査が通らないときだけ使う。
@@ -124,12 +124,12 @@ function identity(prefixes, policy) {
 		}
 	}
 	fail(
-		`キーチェーンに ${prefixes[0]} の証明書がありません。要るものと作り方は docs/distribution.md「Mac 版の配る版」にあります`
+		`キーチェーンに ${prefixes[0]} の証明書がありません。要るものと作り方は docs/distribution.md「Mac の配るバージョン」にあります`
 	);
 }
 
 // ビルド番号はコミットの数なので、手元の変更が入っていたり履歴が浅かったりすると、どのコミットの版か分からなくなる。
-// 配る版は CI を通った main から作る (just msix と同じ。→ docs/distribution.md「Mac 版の配る版」)
+// 配る版は CI を通った main から作る (just msix と同じ。→ docs/distribution.md「Mac の配るバージョン」)
 function checkSource({ requireMain }) {
 	if (read('git', ['status', '--porcelain']) !== '') {
 		fail('コミットしていない変更があります。配る版はコミットした状態から作ります');
@@ -209,7 +209,7 @@ function checkProfile(profile) {
 			`プロビジョニングプロファイルが ${platform} 用です (Mac App Store Connect のものが要ります)`
 		);
 	}
-	// 期限が切れたプロファイルは上げた後に断られる。作り直し方は docs/distribution.md「Mac 版の配る版」
+	// 期限が切れたプロファイルは上げた後に断られる。作り直し方は docs/distribution.md「Mac の配るバージョン」
 	const expires = new Date(value('ExpirationDate'));
 	if (!(expires > new Date())) {
 		fail(`プロビジョニングプロファイルの期限が切れています (${value('ExpirationDate')})`);

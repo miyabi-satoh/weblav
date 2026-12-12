@@ -940,7 +940,7 @@ async fn preview_axis_values(
     Ok(Json(response))
 }
 
-/// 外部の AI が考えた軸1本ぶんの定義 (→ docs/archive.md「軸の定義を外部の AI で作る」)。
+/// 外部の AI が考えた軸1本ぶんの定義 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。
 /// 形は軸の追加・値の辞書の更新の要求ボディを1つにまとめたもの。
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

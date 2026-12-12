@@ -5,7 +5,7 @@
 
 	let { version, build }: { version: string; build: string | null } = $props();
 
-	// ビルド番号は bp-carnet と同じく版の後ろに括弧で添える (→ docs/distribution.md「版の番号」)。
+	// ビルド番号は bp-carnet と同じく版の後ろに括弧で添える (→ docs/distribution.md「バージョンとビルド番号」)。
 	let versionText = $derived(build ? `${version} (${build})` : version);
 
 	const linkClass = 'inline-flex min-h-11 items-center text-sm underline underline-offset-4';

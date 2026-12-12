@@ -23,7 +23,7 @@ FileDescription = "WebLAV"
 OriginalFilename = "weblav.exe"
 LegalCopyright = "Copyright © 2026 amiiby"
 
-# Linux の配る版の .deb (cargo-deb。→ docs/distribution.md「Linux の配る版」)。
+# Linux の配る版の .deb (cargo-deb。→ docs/distribution.md「Linux の配るバージョン」)。
 # 入れるのはトレイの weblav だけ。weblav-cli・weblav-service は開発・テスト用 (→ docs/distribution.md「コンソールの扱い」)。
 [package.metadata.deb]
 name = "weblav"

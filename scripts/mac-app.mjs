@@ -19,7 +19,7 @@ export const EXECUTABLE = 'weblav';
 export const ENTITLEMENTS = 'installer/macos/weblav.entitlements';
 
 /**
- * ビルド番号。build.rs が実行ファイルに入れる値 (→ docs/distribution.md「版の番号」) と同じ数え方にし、
+ * ビルド番号。build.rs が実行ファイルに入れる値 (→ docs/distribution.md「バージョンとビルド番号」) と同じ数え方にし、
  * Info.plist の CFBundleVersion に入れる。App Store Connect は同じビルド番号を2度受け付けないが、
  * コミットが進めば増えるので、版 (CFBundleShortVersionString) を上げずに上げ直せる。
  */
