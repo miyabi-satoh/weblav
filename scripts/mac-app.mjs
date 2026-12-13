@@ -19,12 +19,24 @@ export const EXECUTABLE = 'weblav';
 export const ENTITLEMENTS = 'installer/macos/weblav.entitlements';
 
 /**
- * ビルド番号。build.rs が実行ファイルに入れる値 (→ docs/distribution.md「バージョンとビルド番号」) と同じ数え方にし、
- * Info.plist の CFBundleVersion に入れる。App Store Connect は同じビルド番号を2度受け付けないが、
- * コミットが進めば増えるので、版 (CFBundleShortVersionString) を上げずに上げ直せる。
+ * 手元で常用する版のビルド番号。build.rs が実行ファイルに入れる値 (→ docs/distribution.md「バージョンとビルド番号」) と
+ * 同じ数え方 (コミットの数) にし、Info.plist の CFBundleVersion に入れる。
  */
 export function readBuildNumber() {
 	return execFileSync('git', ['rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim();
+}
+
+/**
+ * 配る版の CFBundleVersion。作成した時刻 (UTC) を `<年月日>.<時分>` にする (2026-12-14 09:05 なら `20261214.905`)。
+ * macOS の App Store Connect は、バージョンをまたいでも、前に上げたものより大きいビルド番号しか受け付けない (TN2420)。
+ * コミットの数は、タグから切った release/<バージョン> のブランチでは main で上げた数より小さくなりうるので使わない
+ * (→ docs/distribution.md「バージョンとビルド番号」)。
+ * ADR: 1つの数にすると 32 ビットに収まらないので、Apple が認める「.」区切り (3つまで・18 字まで) で2つに分ける。
+ */
+export function releaseBuildNumber(now = new Date()) {
+	const date = now.getUTCFullYear() * 10000 + (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
+	const time = now.getUTCHours() * 100 + now.getUTCMinutes();
+	return `${date}.${time}`;
 }
 
 async function writeIcns(path, workDir) {
