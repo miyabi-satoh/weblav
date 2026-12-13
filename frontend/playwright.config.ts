@@ -41,6 +41,8 @@ export default defineConfig({
 	workers: e2eWorkers(),
 	// テストごとに backend を起動するので、同じファイルのテストも並べて流してよい。
 	fullyParallel: true,
+	// 手元で絞るのに使った test.only を、残したまま CI で流さない。
+	forbidOnly: !!process.env.CI,
 	// cookie が無ければ表示言語がブラウザーの言語で決まり (→ docs/ui.md「UI 全般」)、日時の書式も
 	// それに従うため、実行する PC の言語で結果が変わらないよう固定する。日本語を見るテストは、テストの側で変える。
 	// 落ちたときだけ trace を残す。CI で落ちた様子を、手元で再現できなくても後から見られるように。

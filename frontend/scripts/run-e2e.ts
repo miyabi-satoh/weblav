@@ -11,6 +11,7 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import os from 'node:os';
 import { BIN_PATH } from './backend-process.ts';
 
 const IS_WINDOWS = process.platform === 'win32';
@@ -29,10 +30,15 @@ const child = IS_WINDOWS
 
 // 端末の Ctrl-C は、同じプロセスグループの Playwright にも届く。Playwright が backend を止めて片付けるのを待ってから終わる。
 process.on('SIGINT', () => {});
+// SIGTERM (CI の取り消しなど) はこのプロセスにだけ届くことがあるので、Playwright へ渡してから、その終わりを待つ。
+process.on('SIGTERM', () => {
+	child.kill('SIGTERM');
+});
 child.on('error', (err) => {
 	console.error(err);
 	process.exitCode = 1;
 });
 child.on('exit', (code, signal) => {
-	process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 1);
+	if (signal) console.error(`playwright が ${signal} で終わりました`);
+	process.exitCode = code ?? 128 + (os.constants.signals[signal as NodeJS.Signals] ?? 0);
 });

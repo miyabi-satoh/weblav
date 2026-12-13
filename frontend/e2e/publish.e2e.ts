@@ -1,9 +1,9 @@
 // J2 共有の中のフォルダーを選んで公開する (→ docs/folders.md「一覧 API」・「登録前の確認」)。
-import { expect, logInAsAdmin, otherBrowser, test } from './fixtures';
+import { expect, logInAsAdmin, test } from './fixtures';
 
 test('管理者が共有の中のフォルダーを選び、件数と見える範囲を確かめて登録すると、ログインしていない人のホームに出る', async ({
 	page,
-	browser,
+	otherBrowser,
 	baseURL,
 	makeShare
 }) => {
@@ -48,7 +48,7 @@ test('管理者が共有の中のフォルダーを選び、件数と見える�
 	await page.waitForURL(/\/contents\/\d+$/);
 	await expect(page.getByRole('heading', { level: 1, name: 'unit-1' })).toBeVisible();
 
-	const visitor = await otherBrowser(browser, baseURL!);
+	const visitor = await otherBrowser(baseURL!);
 	try {
 		await visitor.page.goto('/');
 		await visitor.page.getByRole('link', { name: 'unit-1' }).click();

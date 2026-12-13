@@ -10,7 +10,6 @@ import {
 	test as base,
 	expect,
 	type APIRequestContext,
-	type Browser,
 	type BrowserContext,
 	type Page
 } from '@playwright/test';
@@ -45,6 +44,14 @@ type Fixtures = {
 	makeTree: (files: FileTree) => string;
 	/** ファイルの木を作って共有に登録する。 */
 	makeShare: (name: string, files: FileTree) => Promise<Share>;
+	/**
+	 * ほかの人のブラウザー (別のコンテキスト) を開く。端末と表示言語はこのテストのものを引き継ぎ、宛先だけ渡す。
+	 * 呼び出し側が閉じる (閉じ忘れはテストの終わりに閉じる)。
+	 */
+	otherBrowser: (
+		baseURL: string,
+		overrides?: { locale?: string }
+	) => Promise<{ context: BrowserContext; page: Page }>;
 };
 
 export const test = base.extend<Fixtures>({
@@ -59,14 +66,18 @@ export const test = base.extend<Fixtures>({
 			if (seedAdmin) insertTestAdmin(backend.dbPath);
 			return backend;
 		});
+		// 1つの添付や停止に失敗しても、残りの backend は止める。
 		for (const [index, backend] of started.entries()) {
-			if (testInfo.status !== testInfo.expectedStatus) {
-				await testInfo.attach(`backend-${index + 1}.log`, {
-					body: backend.log(),
-					contentType: 'text/plain'
-				});
+			try {
+				if (testInfo.status !== testInfo.expectedStatus) {
+					await testInfo.attach(`backend-${index + 1}.log`, {
+						body: backend.log(),
+						contentType: 'text/plain'
+					});
+				}
+			} finally {
+				await backend.stop();
 			}
-			await backend.stop();
 		}
 	},
 
@@ -103,7 +114,31 @@ export const test = base.extend<Fixtures>({
 			mkdirSync(root, { recursive: true });
 			return root;
 		});
-		for (const root of roots) rmSync(root, { recursive: true, force: true });
+		// Windows では消した直後もファイルを掴まれていることがあるので、やり直す (→ backend-process.ts)。
+		for (const root of roots) rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+	},
+
+	// ADR: browser.newContext はプロジェクトやテストの use を引き継がないので、option の fixture から渡す。
+	otherBrowser: async (
+		{ browser, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale },
+		use
+	) => {
+		const opened: BrowserContext[] = [];
+		await use(async (baseURL, overrides = {}) => {
+			const context = await browser.newContext({
+				baseURL,
+				viewport,
+				userAgent,
+				deviceScaleFactor,
+				isMobile,
+				hasTouch,
+				locale,
+				...overrides
+			});
+			opened.push(context);
+			return { context, page: await context.newPage() };
+		});
+		for (const context of opened) await context.close();
 	},
 
 	makeShare: async ({ adminApi, makeTree }, use) => {
@@ -129,18 +164,6 @@ export async function logInByApi(
 /** 管理者でログインした状態のページにする。 */
 export async function logInAsAdmin(page: Page): Promise<void> {
 	await logInByApi(page.request, TEST_ADMIN.username, TEST_ADMIN.password);
-}
-
-/**
- * ほかの人のブラウザー (別のコンテキスト) を開く。設定 (表示言語・端末) はテストのものを引き継ぎ、宛先だけ渡す。
- * 呼び出し側が閉じる。
- */
-export async function otherBrowser(
-	browser: Browser,
-	baseURL: string
-): Promise<{ context: BrowserContext; page: Page }> {
-	const context = await browser.newContext({ baseURL });
-	return { context, page: await context.newPage() };
 }
 
 type ContentBody = {

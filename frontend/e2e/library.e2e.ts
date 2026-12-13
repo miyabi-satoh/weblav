@@ -1,9 +1,9 @@
 // J6 フォルダーをライブラリとして整理し、分類で絞り込む (→ 要件 4.2「一覧の表示 (索引型)」)。
-import { createContent, expect, logInAsAdmin, otherBrowser, test } from './fixtures';
+import { createContent, expect, logInAsAdmin, test } from './fixtures';
 
 test('管理者がフォルダーをライブラリにしてスキャンし、分類を足すと、ログインしていない人がその分類で絞り込める', async ({
 	page,
-	browser,
+	otherBrowser,
 	baseURL,
 	adminApi,
 	makeShare
@@ -42,7 +42,7 @@ test('管理者がフォルダーをライブラリにしてスキャンし、�
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Values for Year' })).toBeVisible();
 
-	const visitor = await otherBrowser(browser, baseURL!);
+	const visitor = await otherBrowser(baseURL!);
 	try {
 		const view = visitor.page;
 		await view.goto('/');

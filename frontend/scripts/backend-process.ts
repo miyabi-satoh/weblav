@@ -6,7 +6,7 @@
 // 開発サーバー (既定のポート) にも影響しない。呼び出し側は必ず `stop()` を呼ぶこと。
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -46,10 +46,8 @@ export function withDatabase<T>(dbPath: string, fn: (db: DatabaseSync) => T): T 
 	}
 }
 
-// OSに空きポートを選ばせる。固定ポートだと、既に何かが同じポートで listen していた場合
-// waitForPort がその別プロセスの応答を「起動成功」と誤判定してしまう
-// (新規プロセス自身はbind失敗で終了しているのに、一時DBへの書き込みが無関係な別プロセスに
-// 向かってしまう)。
+// OSに空きポートを選ばせる。固定ポートだと、開発サーバーなどが既に使っていて起動できないことが多い。
+// 選んだ後に取られることはあるので、起動できたかは waitForReady で見る。
 async function getFreePort(): Promise<number> {
 	return new Promise((resolve, reject) => {
 		const server = net.createServer();
@@ -67,27 +65,38 @@ async function getFreePort(): Promise<number> {
 	});
 }
 
-// 動的ポート確保だけでも大半の競合は防げるが、念のため子プロセスの早期終了(bind失敗等)も
-// 監視し、health応答を待たずに検知できるようにする。
-async function waitForPort(url: string, timeoutMs: number, proc: ChildProcess): Promise<void> {
+/**
+ * 起動した backend が応答できるようになるまで待ち、待ち受けたアドレスを返す。
+ * ADR: 応答の有無ではなく、その backend が自分の WEBLAV_HOME に書くアドレスのファイル (`weblav.addr`。応答できるように
+ * なってから書く) で見る。空きポートを選んでから起動するまでの間に、並べて流すほかのテストの backend が同じポートを取ると、
+ * こちらは bind に失敗して終わるのに、health にはほかの backend が答え、2つのテストが同じサーバーを使うことになるため。
+ */
+async function waitForReady(home: string, timeoutMs: number, proc: ChildProcess): Promise<string> {
 	const deadline = Date.now() + timeoutMs;
-	let exitInfo: string | null = null;
+	const addrPath = path.join(home, 'weblav.addr');
+	let ended: string | null = null;
 	proc.once('exit', (code, signal) => {
-		exitInfo = `code=${code} signal=${signal}`;
+		ended = `code=${code} signal=${signal}`;
+	});
+	proc.once('error', (err) => {
+		ended = String(err);
 	});
 	while (Date.now() < deadline) {
-		if (exitInfo !== null) {
-			throw new Error(`backendプロセスが起動前に終了しました(${exitInfo})`);
+		if (existsSync(addrPath)) {
+			const addr = readFileSync(addrPath, 'utf8').trim();
+			if (addr !== '') return addr;
 		}
-		try {
-			const res = await fetch(url);
-			if (res.status < 500) return;
-		} catch {
-			// まだ起動していない。リトライする。
-		}
-		await new Promise((r) => setTimeout(r, 200));
+		if (ended !== null) throw new BackendExited(ended);
+		await new Promise((r) => setTimeout(r, 100));
 	}
-	throw new Error(`backendが${timeoutMs}ms以内に起動しませんでした: ${url}`);
+	throw new Error(`backendが${timeoutMs}ms以内に起動しませんでした: ${home}`);
+}
+
+/** 起動の途中で backend が終わった (ポートを取られたなど)。別のポートでやり直す。 */
+class BackendExited extends Error {
+	constructor(detail: string) {
+		super(`backendプロセスが起動前に終了しました(${detail})`);
+	}
 }
 
 // SIGTERM送信後、プロセスが実際に終了するまで待つ(掴んでいるDBファイルを残したまま
@@ -123,35 +132,77 @@ export function insertTestAdmin(dbPath: string): void {
 const liveBackends = new Set<() => Promise<void>>();
 
 /**
+ * 呼び出し側の片付けが流れずにプロセスが終わるとき (Playwright のワーカーが時間切れや2度目の Ctrl-C で止められたなど) に、
+ * 起動したままの backend を止め、一時ディレクトリを消す。exit では待てないので、同期でできることだけをする。
+ */
+const syncCleanups = new Set<() => void>();
+process.once('exit', () => {
+	for (const cleanup of syncCleanups) cleanup();
+});
+
+/**
  * backend を起動し、health が応答するまで待つ。起動に失敗したら、ログを出して片付けてから投げる。
  * `tmpPrefix` は一時 WEBLAV_HOME の名前の頭 (どのスクリプトの残骸か分かるようにする)。
  */
 export async function startBackend(tmpPrefix: string): Promise<Backend> {
+	// 空きポートを選んでから起動するまでの間に取られることがある (→ waitForReady)。そのときは別のポートで起動し直す。
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await startBackendOnce(tmpPrefix);
+		} catch (err) {
+			if (!(err instanceof BackendExited) || attempt >= 3) throw err;
+		}
+	}
+}
+
+async function startBackendOnce(tmpPrefix: string): Promise<Backend> {
 	const port = await getFreePort();
 	const home = mkdtempSync(path.join(tmpdir(), tmpPrefix));
-	writeFileSync(
-		path.join(home, 'config.toml'),
-		`[server]\nbind = "127.0.0.1"\nport = ${port}\n\n[log]\nfilter = "info"\noutput = "stdout"\n\n[session]\nsecret = ""\nsecure_cookie = false\nexpiry_days = 14\n`
-	);
-	// 共有の中で消したものを、使う人のごみ箱 (~/.local/share/Trash) へ送らないよう、Linux などのごみ箱の置き場を
-	// 使い捨てにする。テストのフィクスチャ (target/ の下) と同じディスクに置く。別のディスクだと、ごみ箱へ送るときに
-	// 写し直しになるため。macOS のごみ箱 (Finder と同じもの) は変えられない。
-	const dataHome = mkdtempSync(path.join(REPO_ROOT, 'target', `${tmpPrefix}xdg-`));
-	const proc = spawn(BIN_PATH, [], {
-		env: { ...process.env, WEBLAV_HOME: home, XDG_DATA_HOME: dataHome },
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
+	let dataHome = '';
+	let proc: ChildProcess;
+	try {
+		writeFileSync(
+			path.join(home, 'config.toml'),
+			`[server]\nbind = "127.0.0.1"\nport = ${port}\n\n[log]\nfilter = "info"\noutput = "stdout"\n\n[session]\nsecret = ""\nsecure_cookie = false\nexpiry_days = 14\n`
+		);
+		// 共有の中で消したものを、使う人のごみ箱 (~/.local/share/Trash) へ送らないよう、Linux などのごみ箱の置き場を
+		// 使い捨てにする。テストのフィクスチャ (target/ の下) と同じディスクに置く。別のディスクだと、ごみ箱へ送るときに
+		// 写し直しになるため。macOS のごみ箱 (Finder と同じもの) は変えられない。
+		dataHome = mkdtempSync(path.join(REPO_ROOT, 'target', `${tmpPrefix}xdg-`));
+		proc = spawn(BIN_PATH, [], {
+			env: { ...process.env, WEBLAV_HOME: home, XDG_DATA_HOME: dataHome },
+			stdio: ['ignore', 'pipe', 'pipe']
+		});
+	} catch (err) {
+		rmSync(home, { recursive: true, force: true });
+		if (dataHome !== '') rmSync(dataHome, { recursive: true, force: true });
+		throw err;
+	}
 	let log = '';
 	proc.stdout?.on('data', (d) => (log += d));
 	proc.stderr?.on('data', (d) => (log += d));
 
+	const removeDirs = () => {
+		// Windows では終了の直後もウイルス対策ソフト等が DB を掴んでいることがあるので、やり直す。
+		rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+		rmSync(dataHome, { recursive: true, force: true, maxRetries: 5 });
+	};
+	const syncCleanup = () => {
+		proc.kill('SIGKILL');
+		try {
+			removeDirs();
+		} catch {
+			// 終わる間際なので、消せなくても続ける。
+		}
+	};
+	syncCleanups.add(syncCleanup);
+
 	const stop = async () => {
 		liveBackends.delete(stop);
+		syncCleanups.delete(syncCleanup);
 		await killAndWait(proc);
 		try {
-			// Windows では終了の直後もウイルス対策ソフト等が DB を掴んでいることがあるので、やり直す。
-			rmSync(home, { recursive: true, force: true, maxRetries: 5 });
-			rmSync(dataHome, { recursive: true, force: true, maxRetries: 5 });
+			removeDirs();
 		} catch (err) {
 			// 片付けの失敗で、呼び出し側の結果 (テストの成否など) を覆さない。
 			console.warn(`一時ディレクトリを消せませんでした (${home}):`, err);
@@ -169,16 +220,16 @@ export async function startBackend(tmpPrefix: string): Promise<Backend> {
 	};
 	process.once('SIGINT', onInterrupt);
 
-	const baseURL = `http://127.0.0.1:${port}`;
+	let addr: string;
 	try {
-		// db::migrate() は bind より前に実行されるので、health が通れば DB は書き込める。
-		await waitForPort(`${baseURL}/api/v1/health`, 10_000, proc);
+		// db::migrate() は応答できるようになる前に済むので、アドレスのファイルがあれば DB は書き込める。
+		addr = await waitForReady(home, 10_000, proc);
 	} catch (err) {
-		console.error('--- backend log ---\n' + log);
+		if (!(err instanceof BackendExited)) console.error('--- backend log ---\n' + log);
 		await stop();
 		throw err;
 	} finally {
 		process.off('SIGINT', onInterrupt);
 	}
-	return { baseURL, dbPath: path.join(home, 'weblav.db'), log: () => log, stop };
+	return { baseURL: `http://${addr}`, dbPath: path.join(home, 'weblav.db'), log: () => log, stop };
 }

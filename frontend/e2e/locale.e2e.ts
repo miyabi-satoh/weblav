@@ -4,8 +4,13 @@ import { expect, test } from './fixtures';
 
 test.use({ locale: 'de-DE' });
 
-test('翻訳の無い言語のブラウザーでは、英語で出す', async ({ page }) => {
+test('翻訳の無い言語のブラウザーでは、英語で出す', async ({ page, otherBrowser, baseURL }) => {
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+
+	// 英語が既定だから英語になったのではなく、ブラウザーの言語を見ていることを、訳のある言語と比べて確かめる。
+	const japanese = await otherBrowser(baseURL!, { locale: 'ja-JP' });
+	await japanese.page.goto('/');
+	await expect(japanese.page.locator('html')).toHaveAttribute('lang', 'ja');
 });

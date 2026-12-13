@@ -1,10 +1,10 @@
 // J8 編集者の役割 (→ 要件 4.5「操作ごとの権限」、docs/access.md「ロールと操作」)。
 import { PASSWORD_HASH_TIMEOUT, submitLogIn } from './steps';
-import { expect, logInAsAdmin, otherBrowser, test } from './fixtures';
+import { expect, logInAsAdmin, test } from './fixtures';
 
 test('管理者がユーザーを追加すると、そのユーザーはログインしてコンテンツを足せるが、管理ページには入れない', async ({
 	page,
-	browser,
+	otherBrowser,
 	baseURL
 }) => {
 	await logInAsAdmin(page);
@@ -19,7 +19,7 @@ test('管理者がユーザーを追加すると、そのユーザーはログ�
 	await page.waitForURL(/\/admin\/users\/\d+$/, { timeout: PASSWORD_HASH_TIMEOUT });
 	await expect(page.getByRole('heading', { level: 1, name: 'editor' })).toBeVisible();
 
-	const editor = await otherBrowser(browser, baseURL!);
+	const editor = await otherBrowser(baseURL!);
 	try {
 		const own = editor.page;
 		await own.goto('/login');

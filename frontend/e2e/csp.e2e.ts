@@ -8,7 +8,8 @@ import { createContent, createUser, expect, logInByApi, test } from './fixtures'
 function collectCspViolations(page: Page): string[] {
 	const violations: string[] = [];
 	page.on('console', (message) => {
-		if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
+		// Chromium と WebKit は「Content Security Policy」、Firefox は「Content-Security-Policy」と書く。
+		if (/Content[- ]Security[- ]Policy/i.test(message.text())) violations.push(message.text());
 	});
 	return violations;
 }

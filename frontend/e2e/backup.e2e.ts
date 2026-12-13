@@ -3,7 +3,7 @@
 // ログインへ移る、がつながることを見る。
 import type { Page } from '@playwright/test';
 import { PASSWORD_HASH_TIMEOUT, submitLogIn } from './steps';
-import { createContent, expect, logInAsAdmin, otherBrowser, TEST_ADMIN, test } from './fixtures';
+import { createContent, expect, logInAsAdmin, TEST_ADMIN, test } from './fixtures';
 
 /** 「Restore from a backup...」でファイルを選び、確かめの窓で戻す。 */
 async function restoreFrom(page: Page, file: string) {
@@ -22,7 +22,7 @@ async function logInAgain(page: Page) {
 
 test('サイト設定でダウンロードしたバックアップから戻すと、入れたものが戻ってログインし直しになり、別のサーバーのセットアップの画面からも戻せる', async ({
 	page,
-	browser,
+	otherBrowser,
 	adminApi,
 	startServer
 }, testInfo) => {
@@ -41,9 +41,9 @@ test('サイト設定でダウンロードしたバックアップから戻す�
 	await (await download).saveAs(backupPath);
 
 	// 取った後に消したものが、戻すと戻る。
-	await adminApi.delete(`/api/v1/contents/${kept.id}`);
-	await page.goto('/');
-	await expect(page.getByRole('link', { name: /^Kept in the backup/ })).toHaveCount(0);
+	expect((await adminApi.delete(`/api/v1/contents/${kept.id}`)).ok()).toBe(true);
+	const remaining = (await (await adminApi.get('/api/v1/contents')).json()) as { id: number }[];
+	expect(remaining.map(({ id }) => id)).not.toContain(kept.id);
 
 	await page.goto('/admin/settings');
 	await restoreFrom(page, backupPath);
@@ -54,7 +54,7 @@ test('サイト設定でダウンロードしたバックアップから戻す�
 	// 管理者のいない新しいサーバーでは、最初の管理者を作る代わりに、セットアップの画面から戻せる。
 	const fresh = await startServer({ seedAdmin: false });
 	const token = await (await page.request.post(`${fresh.baseURL}/api/v1/setup/token`)).text();
-	const other = await otherBrowser(browser, fresh.baseURL);
+	const other = await otherBrowser(fresh.baseURL);
 	try {
 		await other.page.goto(`/setup?token=${encodeURIComponent(token)}`);
 		await restoreFrom(other.page, backupPath);
