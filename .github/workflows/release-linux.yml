@@ -1,6 +1,7 @@
 name: Release (Linux)
 
 # 版のタグ (v<版>) を push すると、.deb を作って GitHub Releases に上げ、apt リポジトリ (GitHub Pages) と AUR の weblav-bin を新しい版にする (docs/distribution.md「Linux の配るバージョン」)。
+# 公開している版より古い版のタグでは、.deb を作るだけで公開しない (packaging/newer-than-published.sh)。
 # PR でこのファイルか packaging/ か installer/linux/ か Cargo.toml (.deb の作りと依存) を変えたときは、使い捨ての鍵で公開の手前まで流し、apt と pacman で入れられるかを確かめる。
 # 手で流す (workflow_dispatch) と、PR と同じく公開の手前まで流す。Linux の確認 (just linux-check-vm) が、その回の .deb を VM に入れて使う。
 on:
@@ -44,9 +45,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "deb=target/debian/weblav_${version}_amd64.deb" >> "$GITHUB_OUTPUT"
 
-      # 審査で断られた版を直す release/<版> のブランチからは、main の新しい版より後にタグを打つことがある。
-      # 配っている版より古い版は、apt・AUR・Releases の最新を古い版に戻すので出さない (docs/distribution.md「Linux の配るバージョン」)。
-      # 配っている版は、公開するときにだけ作る GitHub Releases から読む (Pages はキャッシュで古い版が返ることがある)。版は x.y.z の形に限る (scripts/msix.mjs も同じ)。
+      # 公開している版より古い版は出さない (packaging/newer-than-published.sh)
       - name: Decide whether to publish
         id: publish
         env:
@@ -58,15 +57,16 @@ jobs:
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # gh が失敗したら止める (空のまま進むと、古い版を出してしまう)
-          tags=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
-          published=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sed 's/^v//' | sort -V | tail -n 1 || true)
-          if [[ -n "$published" && "$(printf '%s\n' "$VERSION" "$published" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+          status=0
+          published=$(packaging/newer-than-published.sh "$VERSION") || status=$?
+          if [[ $status == 0 ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ $status == 1 ]]; then
             echo "::notice::$published is already published, so $VERSION is built but not published"
             echo "Not published: $published is already published, and $VERSION is older." >> "$GITHUB_STEP_SUMMARY"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 1
           fi
 
       # tao と tray-icon (と muda) が Linux では GTK 3・AppIndicator を使う
@@ -118,6 +118,21 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
+      # 「Re-run failed jobs」は deb の判定を使い回すので、その間に新しい版が出ていないかを上げる前に見直す。
+      # ここで止まれば、pages と aur も流れない
+      - name: Check that no newer version was published meanwhile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.deb.outputs.version }}
+        run: |
+          if ! published=$(packaging/newer-than-published.sh "$VERSION"); then
+            echo "::error::${published:+$published was published meanwhile, so }$VERSION is not published"
+            exit 1
+          fi
+
       - uses: actions/download-artifact@v8
         with:
           name: deb
