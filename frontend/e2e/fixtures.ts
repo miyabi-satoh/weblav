@@ -66,7 +66,8 @@ export const test = base.extend<Fixtures>({
 			if (seedAdmin) insertTestAdmin(backend.dbPath);
 			return backend;
 		});
-		// 1つの添付や停止に失敗しても、残りの backend は止める。
+		// 1つの添付や停止に失敗しても、残りの backend は止める。最初の失敗は、全部止めてから投げる。
+		const errors: unknown[] = [];
 		for (const [index, backend] of started.entries()) {
 			try {
 				if (testInfo.status !== testInfo.expectedStatus) {
@@ -75,10 +76,12 @@ export const test = base.extend<Fixtures>({
 						contentType: 'text/plain'
 					});
 				}
-			} finally {
-				await backend.stop();
+			} catch (err) {
+				errors.push(err);
 			}
+			await backend.stop().catch((err: unknown) => errors.push(err));
 		}
+		if (errors.length > 0) throw errors[0];
 	},
 
 	server: async ({ startServer, seedAdmin }, use) => {
@@ -96,8 +99,10 @@ export const test = base.extend<Fixtures>({
 		await api.dispose();
 	},
 
-	// eslint-disable-next-line no-empty-pattern -- FIX: 上の startServer と同じ。
-	makeTree: async ({}, use, testInfo) => {
+	// server に頼るのは、片付けの順のため。fixture は作った逆の順に片付くので、backend を先に起動しておけば、
+	// backend が止まってからファイルを消す (Windows では動いている backend が共有の中のファイルを掴んでいる)。
+	makeTree: async ({ server }, use, testInfo) => {
+		void server;
 		const roots: string[] = [];
 		await use((files) => {
 			const root = path.join(

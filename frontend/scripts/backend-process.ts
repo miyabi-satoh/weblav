@@ -75,17 +75,20 @@ async function waitForReady(home: string, timeoutMs: number, proc: ChildProcess)
 	const deadline = Date.now() + timeoutMs;
 	const addrPath = path.join(home, 'weblav.addr');
 	let ended: string | null = null;
+	let spawnError: Error | null = null;
 	proc.once('exit', (code, signal) => {
 		ended = `code=${code} signal=${signal}`;
 	});
+	// 実行ファイルが無いなど、起動そのものの失敗はやり直しても同じなので、やり直さずに投げる。
 	proc.once('error', (err) => {
-		ended = String(err);
+		spawnError = err;
 	});
 	while (Date.now() < deadline) {
 		if (existsSync(addrPath)) {
 			const addr = readFileSync(addrPath, 'utf8').trim();
 			if (addr !== '') return addr;
 		}
+		if (spawnError !== null) throw spawnError;
 		if (ended !== null) throw new BackendExited(ended);
 		await new Promise((r) => setTimeout(r, 100));
 	}
@@ -103,7 +106,8 @@ class BackendExited extends Error {
 // SIGTERM送信後、プロセスが実際に終了するまで待つ(掴んでいるDBファイルを残したまま
 // 一時ディレクトリを削除しないため)。無反応な場合に備えてタイムアウトでSIGKILLする。
 async function killAndWait(proc: ChildProcess, timeoutMs = 5000): Promise<void> {
-	if (proc.exitCode !== null || proc.signalCode !== null) return;
+	// 起動に失敗したプロセス (pid が無い) は exit を出さないので待たない。
+	if (proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null) return;
 	await new Promise<void>((resolve) => {
 		const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs);
 		proc.once('exit', () => {
@@ -190,8 +194,12 @@ async function startBackendOnce(tmpPrefix: string): Promise<Backend> {
 
 	const removeDirs = () => {
 		// Windows では終了の直後もウイルス対策ソフト等が DB を掴んでいることがあるので、やり直す。
-		rmSync(home, { recursive: true, force: true, maxRetries: 5 });
-		rmSync(dataHome, { recursive: true, force: true, maxRetries: 5 });
+		// 片方を消せなくても、もう片方は消す。
+		try {
+			rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+		} finally {
+			rmSync(dataHome, { recursive: true, force: true, maxRetries: 5 });
+		}
 	};
 	const syncCleanup = () => {
 		proc.kill('SIGKILL');

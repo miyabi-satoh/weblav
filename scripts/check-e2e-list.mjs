@@ -72,10 +72,10 @@ export function parseScenarios(source, file = 'test', name = 'scenario') {
 			while (/[\w$]/.test(source[i] ?? '')) i++;
 			if (source.slice(start, i) !== name || source[start - 1] === '.') continue;
 			whitespace();
-			// `test.skip('題', ...)`・`test.fixme('題', ...)` も一覧に載せるテストとして数える。
+			// `test.skip('題', ...)`・`test.fixme('題', ...)`・`test.fail('題', ...)` も一覧に載せるテストとして数える。
 			// 本文の中の `test.skip(条件, '理由')` は題を持たないので数えない。`.only` は残させない。
 			let modifier = '';
-			const dotted = /^\.\s*(skip|fixme|only)\b/.exec(source.slice(i));
+			const dotted = /^\.\s*(skip|fixme|fail|only)\b/.exec(source.slice(i));
 			if (dotted) {
 				modifier = dotted[1];
 				i += dotted[0].length;
