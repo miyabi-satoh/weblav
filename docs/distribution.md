@@ -243,6 +243,7 @@ Mac App Store に出すバージョンを `just release-mas` で作成して上�
 - 配るのは amd64 の .deb だけ。Ubuntu には自前の apt リポジトリで、Arch Linux には .deb を展開するだけの AUR の `weblav-bin` で届ける。どちらも、更新は OS のふつうの更新で届く。
 - 入れるのはトレイの `weblav` と、ランチャーの項目 (`installer/linux/weblav.desktop`) とアイコン。.deb は cargo-deb が `Cargo.toml` の `[package.metadata.deb]` から作成する。依存は cargo-deb が実行ファイルから書き出すものに、実行時に読み込むので書き出されないトレイの `libayatana-appindicator3-1` と起動失敗時のダイアログに使う `zenity` を追加する。
 - `.github/workflows/release-linux.yml` が、バージョンのタグの push で .deb を作成し、GitHub Releases に上げ、apt リポジトリと AUR を新しいバージョンにする。PR でこの workflow か `packaging/` か `installer/linux/` か `Cargo.toml` を変えたときは、使い捨ての鍵で公開の手前まで実行し、apt と pacman で実際に入れて、実行ファイルが読む共有ライブラリが揃うかまで確認する。
+- 公開しているバージョン (GitHub Releases にある最新のバージョン) より古いバージョンのタグでは、.deb を作成するだけで公開しない。ストアの審査で断られたバージョンを直すブランチからは、main の新しいバージョンより後にタグを打つことがあり、公開すると apt・AUR・GitHub Releases の最新が古いバージョンに戻るため。公開の流れは1つずつ実行し、続けて push したタグも、前の流れが公開したバージョンと比べる。
 - .deb は、支える中でいちばん古い Ubuntu (24.04) で作成する。glibc などのライブラリは、古いバージョンに合わせて作成すれば新しいバージョンでも動くため。
 - apt リポジトリは GitHub Pages (`https://miyabi-satoh.github.io/weblav`) に置く (`packaging/apt/build-repo.sh`)。apt は Packages の `Filename` をリポジトリの URL からの相対で引くので、GitHub Releases の .deb は指せず、.deb も Pages に置く。置くのは現在の版だけにし、前のバージョンは GitHub Releases に残す。apt が更新に使うのは最新バージョンだけで、バージョンを重ねると Pages の容量の上限 (1 GB) に近づくため。
 - 初めてタグを打つ前に、Pages の公開元を GitHub Actions にし、`github-pages` の環境の配備のルールに `v*` のタグを追加する (既定では main からしか配備できず、タグの push からの配備が止められる)。

@@ -1,6 +1,7 @@
 name: Release (Linux)
 
 # 版のタグ (v<版>) を push すると、.deb を作って GitHub Releases に上げ、apt リポジトリ (GitHub Pages) と AUR の weblav-bin を新しい版にする (docs/distribution.md「Linux の配るバージョン」)。
+# 公開している版より古い版のタグでは、.deb を作るだけで公開しない (packaging/newer-than-published.sh)。
 # PR でこのファイルか packaging/ か installer/linux/ か Cargo.toml (.deb の作りと依存) を変えたときは、使い捨ての鍵で公開の手前まで流し、apt と pacman で入れられるかを確かめる。
 # 手で流す (workflow_dispatch) と、PR と同じく公開の手前まで流す。Linux の確認 (just linux-check-vm) が、その回の .deb を VM に入れて使う。
 on:
@@ -17,13 +18,11 @@ on:
 permissions:
   contents: read
 
-# 同じ版を2回並べて公開しない
+# 公開は1つずつ流す。別の版のタグを続けて push しても、後の流れは前の流れが公開した版と比べる。
+# 待っている流れは group に1つだけで、3つ目のタグを push すると待っていた流れは取り消される。取り消された流れは、前の流れが終わってから流し直す。
 concurrency:
-  group: release-linux-${{ github.ref }}
+  group: release-linux-${{ github.event_name == 'push' && 'publish' || github.ref }}
   cancel-in-progress: false
-
-env:
-  PUBLISH: ${{ github.event_name == 'push' }}
 
 jobs:
   deb:
@@ -31,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.publish.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
 
@@ -44,6 +44,30 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "deb=target/debian/weblav_${version}_amd64.deb" >> "$GITHUB_OUTPUT"
+
+      # 公開している版より古い版は出さない (packaging/newer-than-published.sh)
+      - name: Decide whether to publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          status=0
+          published=$(packaging/newer-than-published.sh "$VERSION") || status=$?
+          if [[ $status == 0 ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ $status == 1 ]]; then
+            echo "::notice::$published is already published, so $VERSION is built but not published"
+            echo "Not published: $published is already published, and $VERSION is older." >> "$GITHUB_STEP_SUMMARY"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
 
       # tao と tray-icon (と muda) が Linux では GTK 3・AppIndicator を使う
       - name: Install system libraries for the tray
@@ -89,11 +113,26 @@ jobs:
 
   release:
     needs: deb
-    if: github.event_name == 'push'
+    if: needs.deb.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
+      # 「Re-run failed jobs」は deb の判定を使い回すので、その間に新しい版が出ていないかを上げる前に見直す。
+      # ここで止まれば、pages と aur も流れない
+      - name: Check that no newer version was published meanwhile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.deb.outputs.version }}
+        run: |
+          if ! published=$(packaging/newer-than-published.sh "$VERSION"); then
+            echo "::error::${published:+$published was published meanwhile, so }$VERSION is not published"
+            exit 1
+          fi
+
       - uses: actions/download-artifact@v8
         with:
           name: deb
@@ -121,6 +160,8 @@ jobs:
   apt:
     needs: deb
     runs-on: ubuntu-24.04
+    env:
+      PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
 
@@ -166,8 +207,8 @@ jobs:
           path: site
 
   pages:
-    needs: [apt, release]
-    if: github.event_name == 'push'
+    needs: [deb, apt, release]
+    if: needs.deb.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -181,10 +222,12 @@ jobs:
 
   aur:
     needs: [deb, release]
-    # PR では release が飛ぶので、飛んだときも流す
+    # PR と出さない版では release が飛ぶので、飛んだときも流す
     if: ${{ !cancelled() && needs.deb.result == 'success' && needs.release.result != 'failure' }}
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
+    env:
+      PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
 
