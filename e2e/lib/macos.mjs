@@ -450,7 +450,7 @@ export async function launch({
 	);
 	// ADR: 起動し直し (fresh: false) は、前の起動とテストが書き換えた設定 (メニューで選んだ言語など) をそのまま使う。
 	// 設定を変える引数を一緒に渡したら、黙って捨てずに断る
-	if (preserveConfig && configExists && (port !== PORT || trayLanguage || openSetupOnLaunch))
+	if (preserveConfig && (port !== PORT || trayLanguage || openSetupOnLaunch))
 		throw new Error(
 			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openSetupOnLaunch) を渡さない'
 		);
@@ -782,10 +782,7 @@ export const platform = {
 				'WebKit',
 				'Caches',
 				'HTTPStorages',
-				'Saved Application State',
-				// ウィンドウの位置などの既定値 (NSUserDefaults)。前のテストのウィンドウの置き方を持ち越さない
-				'Preferences',
-				'Application Support'
+				'Saved Application State'
 			]) {
 				await fs.rm(path.join(CONTAINER, 'Library', name), { recursive: true, force: true });
 			}

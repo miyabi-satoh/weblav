@@ -15,6 +15,7 @@ const INTERRUPT_CLEANUP_TIMEOUT_MS = 50_000;
 
 /** 実行中のシナリオの片付け。止める合図を受けたら、これを流してから終わる */
 let activeCleanup;
+let activePlatform;
 let interrupting = false;
 for (const [signal, number] of [
 	['SIGINT', 2],
@@ -26,7 +27,9 @@ for (const [signal, number] of [
 		if (interrupting) process.exit(128 + number);
 		interrupting = true;
 		const timer = setTimeout(() => process.exit(128 + number), INTERRUPT_CLEANUP_TIMEOUT_MS);
+		// 起動の途中で止めたアプリは、まだ片付けの一覧に無いので、残ったものもまとめて止める
 		Promise.resolve(activeCleanup?.())
+			.finally(() => activePlatform?.stopLeftover?.())
 			.catch((error) => console.error('止めたときの後片付けに失敗しました:', error))
 			.finally(() => {
 				clearTimeout(timer);
@@ -71,7 +74,10 @@ export function defineScenarios(platform) {
 				notes,
 				async work(name) {
 					const safeName = String(name).replace(/[^\w-]/g, '_');
-					const dir = await fs.mkdtemp(path.join(os.tmpdir(), `weblav-e2e-${safeName}-`));
+					// macOS の一時フォルダーは /private/var へのリンクなので、アプリが返すパスと比べられるよう実体のパスにする
+					const dir = await fs.mkdtemp(
+						path.join(await fs.realpath(os.tmpdir()), `weblav-e2e-${safeName}-`)
+					);
 					dirs.push(dir);
 					return dir;
 				},
@@ -129,6 +135,7 @@ export function defineScenarios(platform) {
 			let cleaning;
 			const cleanupOnce = () => (cleaning ??= runCleanup());
 			activeCleanup = cleanupOnce;
+			activePlatform = platform;
 			try {
 				try {
 					ctx.startState = await platform.preflight({ title });
