@@ -29,6 +29,7 @@
 /docs/generated
 
 /e2e/screenshots/
+/e2e/failures/
 
 # フロントエンドのビルドのたびに作る Rust の依存のライセンス表示 (→ docs/third-party-licenses.md)
 /frontend/static/third-party-licenses/rust.json

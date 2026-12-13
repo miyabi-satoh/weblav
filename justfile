@@ -252,6 +252,7 @@ lint: ensure-frontend-build
     node scripts/check-tailwind-arbitrary.mjs
     node scripts/check-long-vowel.mjs
     node scripts/check-parentheses.mjs
+    node scripts/check-e2e-list.mjs
 
 # フロントエンドを型検査する (svelte-check)。Rust の型検査は `lint` の clippy が兼ねる
 check: ensure-frontend-build
@@ -260,6 +261,7 @@ check: ensure-frontend-build
 # テストを実行する (cargo test + vitest)
 test: ensure-frontend-build
     cargo test
+    node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # e2e は build の後に置き、その時点のフロントで流す。

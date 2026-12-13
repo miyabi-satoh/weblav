@@ -1,13 +1,12 @@
-import test from 'node:test';
+// macOS の SMB マウントと共有の連携を確認する。
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+	platform,
 	createAdmin,
 	cancelDialog,
-	cleanUp,
 	entryNames as names,
-	launch,
 	mountSmb,
 	pickAndAddRoot,
 	quit,
@@ -15,6 +14,7 @@ import {
 	unmount,
 	waitFor
 } from '../lib/macos.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 
 // NAS (SMB の共有) の中のフォルダーを共有にしたとき (docs/folders.md「NAS と外付けのディスク」)。ごみ箱を使えない場所の
 // 判定 (src/api/shares/fsops.rs) と、取り出された共有をブックマークからつなぎ直すこと (src/folder_reach.rs・src/folder_access.rs)。
@@ -23,50 +23,58 @@ import {
 
 const SMB = process.env.WEBLAV_E2E_SMB;
 
-test.describe('macOS: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無い' }, () => {
-	let running;
-	let folderName;
-	let share;
-	// 回す前に載っていなければ、終わったら取り出して元に戻す
-	let wasMounted;
+const { scenario } = defineScenarios(platform);
 
-	test.before(async () => {
-		wasMounted = (await smbMountPoint(SMB)) !== null;
-		const mount = await mountSmb(SMB);
-		// 前からあるものを後片付けで消さないよう、作れた新しいフォルダーの名前だけを持つ
-		folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
-		running = await launch();
+scenario(
+	'NAS の中のフォルダーを窓で選ぶと共有になり、中を見られる。ごみ箱は使えないと伝える',
+	{ skip: !SMB && 'WEBLAV_E2E_SMB が無い' },
+	async (ctx) => {
+		const running = await ctx.launch();
 		await createAdmin(running);
-	});
+		const wasMounted = (await smbMountPoint(SMB)) !== null;
+		ctx.defer(async () => {
+			const mount = !wasMounted && (await smbMountPoint(SMB));
+			if (mount) await unmount(mount);
+		});
+		const mount = await mountSmb(SMB);
+		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
+		ctx.defer(async () => {
+			const current = await mountSmb(SMB);
+			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
+		});
+		ctx.defer(() => cancelDialog(ctx.running.pid));
+		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
 
-	test.after(async () => {
-		await cleanUp([
-			() => running && cancelDialog(running.pid),
-			() => quit(running),
-			async () => {
-				if (!folderName) return;
-				const mount = await mountSmb(SMB);
-				await fs.rm(path.join(mount, folderName), { recursive: true, force: true });
-			},
-			async () => {
-				const mount = wasMounted === false && (await smbMountPoint(SMB));
-				if (mount) await unmount(mount);
-			}
-		]);
-	});
-
-	test('NAS の中のフォルダーを窓で選ぶと共有になり、中を見られる。ごみ箱は使えないと伝える', async () => {
-		share = await pickAndAddRoot(running, path.join(await smbMountPoint(SMB), folderName));
+		const share = await pickAndAddRoot(running, path.join(await smbMountPoint(SMB), folderName));
 		assert.deepEqual(names(await running.api.browse(share.id)), ['hello.txt']);
 		const check = await running.api.json('POST', `/shares/${share.id}/delete/check`, {
 			json: { paths: ['hello.txt'] }
 		});
 		assert.equal(check.trash, false, '消すと元に戻せない');
-	});
+	}
+);
 
-	test('共有を取り出しても、開くとつなぎ直して見られる', async () => {
-		assert.ok(share, '前のテストで共有にしている');
+scenario(
+	'共有を取り出しても、開くとつなぎ直して見られる',
+	{ skip: !SMB && 'WEBLAV_E2E_SMB が無い' },
+	async (ctx) => {
+		const running = await ctx.launch();
+		await createAdmin(running);
+		const wasMounted = (await smbMountPoint(SMB)) !== null;
+		ctx.defer(async () => {
+			const mount = !wasMounted && (await smbMountPoint(SMB));
+			if (mount) await unmount(mount);
+		});
+		const mount = await mountSmb(SMB);
+		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
+		ctx.defer(async () => {
+			const current = await mountSmb(SMB);
+			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
+		});
+		ctx.defer(() => cancelDialog(ctx.running.pid));
+		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
+
+		const share = await pickAndAddRoot(running, path.join(mount, folderName));
 		await unmount(await smbMountPoint(SMB));
 		assert.equal(await smbMountPoint(SMB), null, '取り出されている');
 		// つなぎ直しは開いたときに頼む。載るまでの間は、つながっていないと返ることがある
@@ -77,14 +85,34 @@ test.describe('macOS: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無い'
 		});
 		assert.deepEqual(names(browse), ['hello.txt']);
 		assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
-	});
+	}
+);
 
-	test('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async () => {
-		assert.ok(share, '前のテストで共有にしている');
+scenario(
+	'起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける',
+	{ skip: !SMB && 'WEBLAV_E2E_SMB が無い' },
+	async (ctx) => {
+		let running = await ctx.launch();
+		await createAdmin(running);
+		const wasMounted = (await smbMountPoint(SMB)) !== null;
+		ctx.defer(async () => {
+			const mount = !wasMounted && (await smbMountPoint(SMB));
+			if (mount) await unmount(mount);
+		});
+		const mount = await mountSmb(SMB);
+		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
+		ctx.defer(async () => {
+			const current = await mountSmb(SMB);
+			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
+		});
+		ctx.defer(() => cancelDialog(ctx.running.pid));
+		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
+
+		const share = await pickAndAddRoot(running, path.join(mount, folderName));
 		await quit(running);
 		running = null;
 		await unmount(await smbMountPoint(SMB));
-		running = await launch({ fresh: false });
+		running = await ctx.launch({ fresh: false });
 		await running.api.login();
 		// ログインの後に NAS をつなぐ Finder の代わりに、このテストが載せる
 		await mountSmb(SMB);
@@ -94,5 +122,5 @@ test.describe('macOS: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無い'
 			interval: 2000
 		});
 		assert.deepEqual(names(browse), ['hello.txt']);
-	});
-});
+	}
+);
