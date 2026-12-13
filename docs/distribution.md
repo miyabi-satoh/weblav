@@ -72,10 +72,21 @@ Windows 版の配布物を作成する手段。
 
 - バージョンは `Cargo.toml` の `[package] version` (`x.y.z`)。**Store に出すたびに上げる**。MSIX は版番号が上がっていないと上から入らず、前のバージョンを使っている人に届かないため。
   直しだけなら z、機能を追加したら y を上げる。
+  利用者に見せるバージョンは、どの OS でも同じにする。
 - ビルド番号は、ビルドしたコミットまでのコミットの数 (`git rev-list --count HEAD`)。`build.rs` が数えて実行ファイルに入れ (`WEBLAV_BUILD`)、サイト設定の「このアプリについて」にバージョンの後ろに括弧で添えて出す (`1.0.0 (123)`)。
-  - バージョンを上げずに作成し直したものも見分けられ、問い合わせで読み上げてもらえばどのコミットから作成したかが分かる。
+  - バージョンを上げずに作成し直したものも見分けられ、問い合わせでバージョンと一緒に読み上げてもらえばどのコミットから作成したかが分かる (release のブランチ (→「バージョンとタグ」) では main と同じ数になりうるので、数だけでは決まらない)。
   - 試しの MSIX の版番号の4つ目と同じ数え方 (→「MSIX (Windows)」)。git のない場所でビルドしたときは版だけを出す。
-  - macOS の `.app` は、同じ数を `CFBundleVersion` に入れる (`scripts/mac-app.mjs`)。App Store Connect は同じビルド番号を2度受け付けないが、コミットが進めば増えるので、審査で却下されて直したときもバージョンを上げずに上げ直せる。
+  - Store に出す MSIX の4つ目は 0 にする (Microsoft Store が使う)。`just msix --store` は `--revision` を受け付けない。
+  - macOS の `CFBundleVersion` は、手元で常用する `.app` (`just bundle-mac`) では同じコミットの数にする。配るバージョン (`just release-mas`・`just release-mac`) では、作成した時刻 (UTC) を `<年月日>.<時分>` にする (`20261214.905`。`scripts/mac-app.mjs`)。macOS の App Store Connect は、バージョンをまたいでも前に上げたものより大きいビルド番号しか受け付けず ([TN2420](https://developer.apple.com/library/archive/technotes/tn2420/_index.html))、コミットの数は、タグから切った release のブランチでは main で上げたものより小さくなりうるため。1つの数にしないのは、32 ビットに収まらないため (「.」で区切った3つまでの数を使える)。
+
+## バージョンとタグ
+
+- タグ `v<バージョン>` は、ストアに出すビルドを作成したコミットに、そのビルドを上げる・提出するときに付けて push する。審査の結果は待たない。
+- バージョンごとにタグは1つで、どの OS の配るバージョンもそのタグから作成する。先に付けた OS のタグを、後の OS もそのまま使う。`just release-mas`・`just release-mac`・`just msix --store` は、そのバージョンのタグが既にあれば、タグのコミットでないと止まる。
+- Linux はタグの push でそのまま公開される (→「Linux の配るバージョン」)。
+- 審査の間も main での作業は続ける。出したビルドはタグで固定されている。
+- 審査で却下されたら、そのバージョンのタグから `release/<バージョン>` のブランチを切って直し (main の新しい機能は入れない)、パッチのバージョンを上げて、直したコミットに新しいタグを付けて出し直す。直しは main へマージするか cherry-pick する。
+- 1.0.0 だけは、Windows と macOS で出したビルドのコミットが違い、どちらにも Linux の公開の workflow が入っていないので、Mac App Store の承認の後に main にタグを付ける。
 
 ## コンソールの扱い
 
@@ -207,10 +218,10 @@ Windows の実機で次を確認した。
 ## Mac の配るバージョン
 
 Mac App Store に出すバージョンを `just release-mas` で作成して上げる。審査が通らないときに Store の外で配るバージョンは `just release-mac` で作成する。
-どちらも手元の Mac で、CI が成功した main から実行する (`scripts/release-mac.mjs`。署名の鍵を手元に保管したままにするため)。
-- コミットしていない変更があるときと、浅い履歴 (ビルド番号を数えられない) のときは、いつも止まる。
-- main でないときと、手元の main が GitHub の main と違うときは、上げずに pkg までを作成する `just release-mas --no-upload` を除いて止まる。
-- ビルド番号はコミットの数なので、同じコミットからは2度上げられない。上げ直すときはコミットを進める。
+どちらも手元の Mac で、CI が成功した main (却下の直しは `release/<バージョン>`。→「バージョンとタグ」) から実行する (`scripts/release-mac.mjs`。署名の鍵を手元に保管したままにするため)。
+- コミットしていない変更があるときと、浅い履歴 (画面に出すビルド番号を数えられない) のときは、いつも止まる。
+- 上げずに pkg までを作成する `just release-mas --no-upload` を除いて、次のときは止まる。main でも `release/<今のバージョン>` でもないとき。手元のブランチが GitHub の同じブランチと違うとき。そのバージョンのタグがあって、今のコミットがタグのコミットでないとき。
+- `CFBundleVersion` は作成した時刻なので (→「バージョンとビルド番号」)、同じコミットからも上げ直せる。
 
 両方の CPU 向けに `cargo build --target` で作成した実行ファイルを `lipo` でまとめたユニバーサル版にし (動かせる最も古い macOS は、Info.plist の `LSMinimumSystemVersion` をビルドの `MACOSX_DEPLOYMENT_TARGET` にも使って揃える)、`.app` の組み立ては `just bundle-mac` と同じもの (`scripts/mac-app.mjs`) を使う。
 

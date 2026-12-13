@@ -17,6 +17,7 @@ import {
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { readVersion } from './cargo-version.mjs';
+import { checkVersionTag } from './release-tag.mjs';
 
 // 試しに入れるときの発行元。installer/msix/new-test-cert.ps1 が作る証明書の Subject と揃える。
 const TEST_PUBLISHER = 'CN=WebLAV Test';
@@ -109,7 +110,14 @@ function main() {
 	if (e2e && (store || !/^\d+$/.test(revision ?? ''))) {
 		throw new Error('--e2e には --revision=<数字> を付け、--store とは一緒に使わないでください');
 	}
+	// Store に上げる版の4つ目は 0 に限る (→ msixVersion)
+	if (store && revision !== undefined) {
+		throw new Error('--store には --revision を付けられません (Store の版の4つ目は 0 です)');
+	}
 	const version = readVersion();
+	if (store) {
+		checkVersionTag(version);
+	}
 	const makeappx = findSdkTool('makeappx.exe', 'MAKEAPPX');
 	const output = e2e
 		? `target/msix-e2e/weblav-e2e-${revision}.msix`

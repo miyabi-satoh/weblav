@@ -14,8 +14,9 @@ import {
 	EXECUTABLE,
 	INFO_PLIST,
 	assembleApp,
-	readBuildNumber
+	releaseBuildNumber
 } from './mac-app.mjs';
+import { checkVersionTag } from './release-tag.mjs';
 
 // 証明書とプロファイルの Team ID (developer.apple.com/account の Membership details)
 const TEAM_ID = 'V6W6CVP93A';
@@ -128,9 +129,10 @@ function identity(prefixes, policy) {
 	);
 }
 
-// ビルド番号はコミットの数なので、手元の変更が入っていたり履歴が浅かったりすると、どのコミットの版か分からなくなる。
-// 配る版は CI を通った main から作る (just msix と同じ。→ docs/distribution.md「Mac の配るバージョン」)
-function checkSource({ requireMain }) {
+// 手元の変更が入っていたり履歴が浅かったりすると、どのコミットの版か分からなくなる (画面に出すビルド番号はコミットの数)。
+// 配る版は CI を通った main か release/<バージョン> のブランチから作り、そのバージョンのタグが有ればタグのコミットから作る
+// (→ docs/distribution.md「Mac の配るバージョン」・「バージョンとタグ」)
+function checkSource({ requireReleaseBranch, version }) {
 	if (read('git', ['status', '--porcelain']) !== '') {
 		fail('コミットしていない変更があります。配る版はコミットした状態から作ります');
 	}
@@ -139,19 +141,26 @@ function checkSource({ requireMain }) {
 			'履歴が浅い clone です。ビルド番号を数えられないので、git fetch --unshallow してから流してください'
 		);
 	}
-	if (!requireMain) {
+	if (!requireReleaseBranch) {
 		return;
 	}
 	const branch = read('git', ['branch', '--show-current']);
-	if (branch !== 'main') {
-		fail(`main でない (${branch}) ので止めました。上げずに試すときは --no-upload を付けます`);
-	}
-	// 手元の main が GitHub の main と違うと、CI を通っていないコミットや、遅れた版から作ることになる
-	run('git', ['fetch', '--quiet', 'origin', 'main']);
-	if (read('git', ['rev-parse', 'HEAD']) !== read('git', ['rev-parse', 'origin/main'])) {
+	if (branch !== 'main' && branch !== `release/${version}`) {
 		fail(
-			'手元の main が GitHub の main と違います。遅れていれば git pull --ff-only、push していないコミットがあれば PR で main に入れてから流してください'
+			`main でも release/${version} でもない (${branch || 'ブランチの外'}) ので止めました。上げずに試すときは --no-upload を付けます`
 		);
+	}
+	// 手元のブランチが GitHub と違うと、CI を通っていないコミットや、遅れた版から作ることになる
+	run('git', ['fetch', '--quiet', 'origin', branch]);
+	if (read('git', ['rev-parse', 'HEAD']) !== read('git', ['rev-parse', `origin/${branch}`])) {
+		fail(
+			`手元の ${branch} が GitHub の ${branch} と違います。遅れていれば git pull --ff-only、push していないコミットがあれば PR で入れてから流してください`
+		);
+	}
+	try {
+		checkVersionTag(version);
+	} catch (error) {
+		fail(error.message);
 	}
 }
 
@@ -222,11 +231,11 @@ function checkProfile(profile) {
 	}
 }
 
-// upload: false は上げずに pkg までを作る (作り方を変えたときに、ビルド番号を使わずに試す)
+// upload: false は上げずに pkg までを作る (作り方を変えたときに試す)
 async function buildAppStore({ upload }) {
 	const credentials = upload ? readCredentials() : undefined;
 	const version = readVersion();
-	const build = readBuildNumber();
+	const build = releaseBuildNumber();
 	const signing = identity(['Apple Distribution'], 'codesigning');
 	// Mac Installer Distribution は、キーチェーンでは古い名前で出ることがある
 	const installer = identity(['Mac Installer Distribution', '3rd Party Mac Developer Installer']);
@@ -237,7 +246,7 @@ async function buildAppStore({ upload }) {
 		);
 	}
 	checkProfile(profile);
-	checkSource({ requireMain: upload });
+	checkSource({ requireReleaseBranch: upload, version });
 	const outDir = freshOutDir(APP_STORE_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
 	await assembleApp({
@@ -318,9 +327,9 @@ async function buildAppStore({ upload }) {
 async function buildDeveloperId() {
 	const { appleId, password } = readCredentials();
 	const version = readVersion();
-	const build = readBuildNumber();
+	const build = releaseBuildNumber();
 	const signing = identity(['Developer ID Application'], 'codesigning');
-	checkSource({ requireMain: true });
+	checkSource({ requireReleaseBranch: true, version });
 	const outDir = freshOutDir(DEVELOPER_ID_OUT_ROOT, version);
 	const app = join(outDir, 'WebLAV.app');
 	await assembleApp({
