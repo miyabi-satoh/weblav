@@ -265,6 +265,7 @@ impl AppWindow {
             {
                 tracing::error!(%error, "failed to load app window URL");
             }
+            tracing::info!(window = ?existing.id(), "app window brought to front");
             activate();
             existing.bring_to_front();
             return;
@@ -279,6 +280,7 @@ impl AppWindow {
             None,
         ) {
             Ok(window) => {
+                tracing::info!(window = ?window.id(), "app window opened");
                 activate();
                 window.window.set_visible(true);
                 window.window.set_focus();
@@ -309,6 +311,8 @@ impl AppWindow {
             Some(close_unshown),
         ) {
             Ok(window) => {
+                // 出すのはページを読み始めてから。出なければ、この後に "extra window shown" が無い
+                tracing::info!(window = ?window.id(), %url, "extra window created");
                 activate();
                 Some(window)
             }
@@ -359,6 +363,18 @@ impl AppWindow {
                 position.y + (size.height as i32 - outer.height as i32) / 2,
             ));
         }
+        let monitor = window.current_monitor();
+        tracing::info!(
+            window = ?window.id(),
+            position = ?window.outer_position().ok(),
+            size = ?window.outer_size(),
+            scale = window.scale_factor(),
+            monitor = ?monitor.as_ref().and_then(|m| m.name()),
+            monitor_position = ?monitor.as_ref().map(|m| m.position()),
+            monitor_scale = ?monitor.as_ref().map(|m| m.scale_factor()),
+            previous = ?previous.map(|p| (p.id(), p.window.outer_position().ok(), p.window.scale_factor())),
+            "app window placed"
+        );
         let window = Rc::new(window);
         // 窓の題はページの題にする (ブラウザーのタブと同じ)。WebView より窓が先に捨てられることはないが、弱い参照で持つ。
         let titled = Rc::downgrade(&window);
@@ -448,13 +464,16 @@ impl AppWindow {
                 } else {
                     open_in_browser(url);
                     if !shown_on_navigation.get() && let Some(close) = &close_on_navigation {
+                        tracing::info!(window = ?window_id, "closing an unshown extra window for an outside page");
                         close(window_id);
                     }
                     false
                 }
             })
             .with_new_window_req_handler(move |url, _| {
-                if opens_in_app_window(&url, &new_window_origin) {
+                let in_app = opens_in_app_window(&url, &new_window_origin);
+                tracing::info!(%url, in_app, "new window requested");
+                if in_app {
                     open_new_window(url);
                 } else {
                     open_in_browser(url);
@@ -466,6 +485,12 @@ impl AppWindow {
                     && !shown_on_load.replace(true)
                     && let Some(window) = showing.upgrade()
                 {
+                    tracing::info!(
+                        window = ?window_id,
+                        position = ?window.outer_position().ok(),
+                        monitor = ?window.current_monitor().and_then(|m| m.name()),
+                        "extra window shown"
+                    );
                     window.set_visible(true);
                     window.set_focus();
                 }
@@ -473,7 +498,10 @@ impl AppWindow {
             .with_download_started_handler(move |url, destination| {
                 let save = save_as(if shown.get() { saving.upgrade() } else { None }.as_deref(), destination);
                 if save { starting_downloads.borrow_mut().entry(url).or_default().push_back(destination.clone()); }
-                if !shown.get() && let Some(close) = &close_unshown { close(window_id); }
+                if !shown.get() && let Some(close) = &close_unshown {
+                    tracing::info!(window = ?window_id, "closing an unshown extra window for a download");
+                    close(window_id);
+                }
                 save
             })
             .with_download_completed_handler(move |url, _, success| {
@@ -559,6 +587,9 @@ impl AppWindow {
                 .position(|window| window.id() == id)
                 .map(|index| extras.remove(index))
         };
+        if let Some(window) = &window {
+            tracing::info!(window = ?id, downloading = window.downloading(), "app window closed");
+        }
         if let Some(window) = window
             && window.downloading()
         {
@@ -705,6 +736,7 @@ impl AppWindow {
         } else {
             return;
         }
+        tracing::info!(window = ?id, ?event, "app window closed");
         if slot.is_none() && extras.is_empty() {
             set_menu_bar_only();
         }
