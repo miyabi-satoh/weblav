@@ -188,6 +188,9 @@ async function startBackendOnce(tmpPrefix: string): Promise<Backend> {
 		if (dataHome !== '') rmSync(dataHome, { recursive: true, force: true });
 		throw err;
 	}
+	// 起動の後に出る error (止めるときの kill の失敗など) で、呼び出し側のプロセスごと落ちないようにする。
+	// 起動の失敗は waitForReady が見る。
+	proc.on('error', () => {});
 	let log = '';
 	proc.stdout?.on('data', (d) => (log += d));
 	proc.stderr?.on('data', (d) => (log += d));

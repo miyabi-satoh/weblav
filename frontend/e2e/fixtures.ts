@@ -57,8 +57,10 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
 	seedAdmin: [true, { option: true }],
 
-	// eslint-disable-next-line no-empty-pattern -- FIX: Playwright は fixture の第1引数を分割代入の形で書くことを求め、使うものが無くても `{}` が要る。
-	startServer: async ({}, use, testInfo) => {
+	// makeTree に頼るのは、片付けの順のため。fixture は頼る先より先に片付くので、backend を止めてからファイルを消す
+	// (Windows では動いている backend が共有の中のファイルを掴んでいる)。
+	startServer: async ({ makeTree }, use, testInfo) => {
+		void makeTree;
 		const started: Backend[] = [];
 		await use(async ({ seedAdmin }) => {
 			const backend = await startBackend('weblav-e2e-');
@@ -99,10 +101,8 @@ export const test = base.extend<Fixtures>({
 		await api.dispose();
 	},
 
-	// server に頼るのは、片付けの順のため。fixture は作った逆の順に片付くので、backend を先に起動しておけば、
-	// backend が止まってからファイルを消す (Windows では動いている backend が共有の中のファイルを掴んでいる)。
-	makeTree: async ({ server }, use, testInfo) => {
-		void server;
+	// eslint-disable-next-line no-empty-pattern -- FIX: Playwright は fixture の第1引数を分割代入の形で書くことを求め、使うものが無くても `{}` が要る。
+	makeTree: async ({}, use, testInfo) => {
 		const roots: string[] = [];
 		await use((files) => {
 			const root = path.join(
