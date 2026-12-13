@@ -1,0 +1,55 @@
+// ADR: ブラウザーで流す (名前を .svelte.spec.ts にする)。client は相対のパスで要求を作るので、Node では URL にならないため。
+import { afterEach, expect, it, vi } from 'vitest';
+import { client } from './client';
+
+const { request } = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ navigating: { to: null } }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('#lib/password-confirmation.svelte.ts', () => ({ passwordConfirmation: { request } }));
+
+const required = () =>
+	Response.json(
+		{ error: { code: 'password_confirmation_required', message: '' } },
+		{ status: 403 }
+	);
+
+afterEach(() => {
+	request.mockReset();
+	vi.restoreAllMocks();
+});
+
+/** 最初の要求は `first` で受け、送り直しは client が呼ぶ fetch (ページの fetch) で受ける */
+function putUsername(first: Response, retried?: Response) {
+	const retry = vi
+		.spyOn(globalThis, 'fetch')
+		.mockResolvedValue(retried ?? new Response(null, { status: 500 }));
+	const sent = vi.fn<(input: Request) => Promise<Response>>().mockResolvedValue(first);
+	const result = client.PUT('/api/v1/auth/username', {
+		body: { username: 'bob' },
+		fetch: sent
+	});
+	return { result, sent, retry };
+}
+
+it('確かめ直しが要ると返されたら、パスワードを聞いてから同じ要求を一度だけ送り直す', async () => {
+	request.mockResolvedValue(true);
+	const { result, sent, retry } = putUsername(required(), new Response(null, { status: 204 }));
+	const { response } = await result;
+	expect(response.status).toBe(204);
+	expect(request).toHaveBeenCalledOnce();
+	expect(retry).toHaveBeenCalledOnce();
+	const first = sent.mock.calls[0][0];
+	const again = retry.mock.calls[0][0] as Request;
+	expect(again.url).toBe(first.url);
+	expect(again.method).toBe('PUT');
+	expect(await again.json()).toEqual({ username: 'bob' });
+});
+
+it('確かめ直しをやめたら送り直さず、断られた応答をそのまま返す', async () => {
+	request.mockResolvedValue(false);
+	const { result, retry } = putUsername(required());
+	const { response } = await result;
+	expect(response.status).toBe(403);
+	expect(retry).not.toHaveBeenCalled();
+});

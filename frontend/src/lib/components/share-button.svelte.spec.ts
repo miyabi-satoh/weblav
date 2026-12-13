@@ -1,0 +1,42 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import ShareButton from './share-button.svelte';
+
+const { get, writeText } = vi.hoisted(() => ({ get: vi.fn(), writeText: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://server.local:8370/groups/3?x=1') } }));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
+
+async function openQr() {
+	get.mockResolvedValue({
+		data: { port: 8370, mdnsHostname: 'server.local', lanAddresses: ['192.168.1.2'] },
+		response: new Response(null, { status: 200 })
+	});
+	writeText.mockResolvedValue(undefined);
+	Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+	await render(ShareButton);
+	await page.getByRole('button', { name: 'このページを共有' }).click();
+	await page.getByRole('menuitem', { name: 'QR コードを表示...' }).click();
+}
+afterEach(() => {
+	get.mockReset();
+	writeText.mockReset();
+	localStorage.removeItem('weblav:share-host');
+	delete (navigator as { clipboard?: unknown }).clipboard;
+});
+
+it('QR の画面からページのアドレスをコピーする', async () => {
+	await openQr();
+	await page.getByRole('button', { name: 'コピー' }).click();
+	await expect.poll(() => writeText.mock.calls.length).toBe(1);
+	expect(writeText).toHaveBeenCalledWith('http://server.local:8370/groups/3?x=1');
+});
+
+it('選んだ IP アドレスでページのアドレスをコピーする', async () => {
+	await openQr();
+	await page.getByRole('combobox', { name: '共有するアドレス' }).click();
+	await page.getByRole('option', { name: '192.168.1.2:8370' }).click();
+	await page.getByRole('button', { name: 'コピー' }).click();
+	await expect.poll(() => writeText.mock.calls.length).toBe(1);
+	expect(writeText).toHaveBeenCalledWith('http://192.168.1.2:8370/groups/3?x=1');
+});

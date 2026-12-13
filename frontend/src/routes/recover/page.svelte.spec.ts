@@ -75,4 +75,18 @@ describe('recover page', () => {
 
 		expect(cancel).not.toHaveBeenCalled();
 	});
+
+	it('一般ユーザーは再設定後にホームへ移る', async () => {
+		await recover();
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+		try {
+			await page.getByRole('button', { name: 'コピー' }).click();
+			await page.getByRole('button', { name: '保管しました' }).click();
+			await expect.poll(() => goto.mock.calls.length).toBe(1);
+			expect(goto).toHaveBeenCalledWith('/');
+		} finally {
+			delete (navigator as { clipboard?: unknown }).clipboard;
+		}
+	});
 });

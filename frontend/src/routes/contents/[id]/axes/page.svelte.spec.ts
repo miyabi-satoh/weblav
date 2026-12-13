@@ -1,0 +1,146 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import AxesPage from './+page.svelte';
+
+const { get, put, post } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put, POST: post } }));
+const axis = {
+	id: 1,
+	name: '種類',
+	source: 'dirLevel',
+	dirLevel: 1,
+	position: 0,
+	filterable: true,
+	optionalInTitle: false
+};
+const content = { id: 5, title: '教材', type: 'folder', listView: true, titleTemplate: '{種類}' };
+async function showPage() {
+	await render(AxesPage, {
+		params: { id: '5' },
+		data: { axes: [axis], content, contentId: 5 } as never
+	});
+}
+afterEach(() => {
+	get.mockReset();
+	put.mockReset();
+	post.mockReset();
+});
+
+it('階層番号が入力途中なら Esc で追加ダイアログを閉じない', async () => {
+	get.mockResolvedValue({ data: [], response: new Response(null, { status: 200 }) });
+	await showPage();
+	await page.getByRole('button', { name: '分類を追加...' }).click();
+	await expect.poll(() => document.getElementById('axis-dir-level')).not.toBeNull();
+	const level = page.elementLocator(document.getElementById('axis-dir-level') as HTMLElement);
+	await userEvent.fill(level, '');
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
+	await userEvent.fill(level, '1');
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('階層の選択肢にそれぞれの値の例を読み上げ用の説明として示す', async () => {
+	get.mockResolvedValue({
+		data: [
+			{
+				level: 1,
+				itemCount: 3,
+				valueCount: 2,
+				samples: [
+					{ value: '2024', count: 2 },
+					{ value: '2023', count: 1 }
+				]
+			},
+			{
+				level: 2,
+				itemCount: 3,
+				valueCount: 2,
+				samples: [
+					{ value: '1st', count: 2 },
+					{ value: '2nd', count: 1 }
+				]
+			}
+		],
+		response: new Response(null, { status: 200 })
+	});
+	await showPage();
+	await page.getByRole('button', { name: '分類を追加...' }).click();
+	await expect.element(page.getByRole('radio', { name: '階層 1' })).toBeChecked();
+	const description = document.getElementById('axis-dir-level-1-description');
+	await expect.poll(() => description?.textContent).toContain('2024、2023');
+	await expect
+		.element(page.getByRole('radio', { name: '階層 2' }))
+		.toHaveAttribute('aria-describedby', 'axis-dir-level-2-description');
+	expect(document.getElementById('axis-dir-level-2-description')?.textContent).toContain(
+		'1st、2nd'
+	);
+});
+
+it('削除後のテンプレートに分類が残る間は削除を押せない', async () => {
+	await showPage();
+	await page.getByRole('button', { name: '種類 の操作' }).click();
+	await page.getByRole('menuitem', { name: '削除...' }).click();
+	await userEvent.fill(page.getByRole('textbox', { name: '削除した後のテンプレート' }), '{種類}');
+	await expect
+		.element(page.getByRole('alertdialog').getByRole('button', { name: '削除する' }))
+		.toBeDisabled();
+});
+
+it('分類を上に移すと操作ボタンへフォーカスを戻し保存中の移動を止める', async () => {
+	const second = { ...axis, id: 2, name: '年度', position: 1 };
+	const finish: (() => void)[] = [];
+	put.mockImplementation(
+		(
+			_url: string,
+			options: { params: { path: { axis_id: number } }; body: { position: number } }
+		) =>
+			new Promise((resolve) => {
+				finish.push(() =>
+					resolve({
+						data: {
+							...(options.params.path.axis_id === 1 ? axis : second),
+							position: options.body.position
+						},
+						response: new Response(null, { status: 200 })
+					})
+				);
+			})
+	);
+	await render(AxesPage, {
+		params: { id: '5' },
+		data: { axes: [axis, second], content, contentId: 5 } as never
+	});
+	const menu = page.getByRole('button', { name: '年度 の操作' });
+	await menu.click();
+	await page.getByRole('menuitem', { name: '上へ移動' }).click();
+	await menu.click();
+	await expect.element(page.getByRole('menuitem', { name: '下へ移動' })).toBeDisabled();
+	await userEvent.keyboard('{Escape}');
+	for (const resolve of finish) resolve();
+	await expect.element(menu).toHaveFocus();
+	await menu.click();
+	await expect.element(page.getByRole('menuitem', { name: '下へ移動' })).toBeEnabled();
+});
+
+it('辞書の行を上へ移すとその行の操作ボタンへフォーカスを戻す', async () => {
+	get.mockResolvedValue({
+		data: [
+			{ rawValue: '2024', displayName: '', position: 0 },
+			{ rawValue: '2023', displayName: '', position: 1 }
+		],
+		response: new Response(null, { status: 200 })
+	});
+	post.mockResolvedValue({
+		data: { itemCount: 0, matched: 0, unset: 0, rows: [], unsetExamples: [] },
+		response: new Response(null, { status: 200 })
+	});
+	await showPage();
+	await page.getByRole('button', { name: /種類.*フォルダー/ }).click();
+	const menu = page.getByRole('button', { name: '2023 の操作' });
+	await menu.click();
+	await page.getByRole('menuitem', { name: '上へ移動' }).click();
+	await expect.element(menu).toHaveFocus();
+});
