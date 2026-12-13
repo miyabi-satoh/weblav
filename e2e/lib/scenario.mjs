@@ -90,6 +90,8 @@ export function defineScenarios(platform) {
 					afterStop.push(step);
 				},
 				async launch(launchOptions) {
+					// 止める合図を受けた後は、後片付けの後ろで新しくアプリを起動しない
+					if (interrupting) throw new Error('止める合図を受けたので起動しない');
 					const running = await platform.launch(launchOptions);
 					apps.push(running);
 					ctx.running = running;
