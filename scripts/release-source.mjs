@@ -56,7 +56,11 @@ export function checkReleaseSource(version) {
 		);
 	}
 	// 手元のブランチが GitHub と違うと、CI を通っていないコミットや、遅れた版から作ることになる
-	execFileSync('git', ['fetch', '--quiet', 'origin', branch], { stdio: 'inherit' });
+	try {
+		execFileSync('git', ['fetch', '--quiet', 'origin', branch], { stdio: 'inherit' });
+	} catch {
+		throw new Error(`GitHub の ${branch} を取れません。push してから流してください`);
+	}
 	if (head !== git(['rev-parse', `origin/${branch}`])) {
 		throw new Error(
 			`手元の ${branch} が GitHub の ${branch} と違います。遅れていれば git pull --ff-only、push していないコミットがあれば PR で入れてから流してください`
