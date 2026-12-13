@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export function parseScenarios(source, file = 'test') {
+/**
+ * テストの題を読む。`name(` の直後の文字列リテラルを題とする (macOS の確認は `scenario`、Playwright は `test`)。
+ * `test.use(` などの `.` の続くものは数えない。
+ */
+export function parseScenarios(source, file = 'test', name = 'scenario') {
 	const titles = [];
 	let i = 0;
 	const whitespace = () => {
@@ -58,17 +62,17 @@ export function parseScenarios(source, file = 'test') {
 		if (/[A-Za-z_$]/.test(source[i])) {
 			const start = i++;
 			while (/[\w$]/.test(source[i] ?? '')) i++;
-			if (source.slice(start, i) !== 'scenario') continue;
+			if (source.slice(start, i) !== name || source[start - 1] === '.') continue;
 			whitespace();
 			if (source[i] !== '(') continue;
 			i++;
 			whitespace();
 			if (source[i] !== "'" && source[i] !== '"')
-				throw new Error(`${file}: scenario の題は文字列リテラルにしてください`);
+				throw new Error(`${file}: ${name} の題は文字列リテラルにしてください`);
 			titles.push(string());
 			whitespace();
 			if (source[i] !== ',')
-				throw new Error(`${file}: scenario の題は単独の文字列リテラルにしてください`);
+				throw new Error(`${file}: ${name} の題は単独の文字列リテラルにしてください`);
 			continue;
 		}
 		i++;
@@ -76,17 +80,32 @@ export function parseScenarios(source, file = 'test') {
 	return titles;
 }
 
-export function parseList(markdown) {
-	const section = markdown.split(/^## macOS の確認の一覧\s*$/m)[1]?.split(/^## /m)[0];
-	if (section === undefined) throw new Error('docs/testing.md に macOS の確認の一覧がありません');
+/** docs/testing.md の一覧の節と、そのテストの置き場・ファイル名の末尾・題を渡す関数の名前。 */
+export const LISTS = [
+	{ heading: 'macOS の確認の一覧', directory: 'e2e/macos', suffix: '.test.mjs', name: 'scenario' },
+	{
+		heading: 'Playwright の E2E の一覧',
+		directory: 'frontend/e2e',
+		suffix: '.e2e.ts',
+		name: 'test'
+	}
+];
+
+/**
+ * 一覧の節を読み、ファイルごとの題を返す。題は行頭の `- ` の項目だけで、字下げした項目 (確かめる要件など) は読まない。
+ */
+export function parseList(markdown, heading = LISTS[0].heading, suffix = LISTS[0].suffix) {
+	const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const section = markdown.split(new RegExp(`^## ${escaped}\\s*$`, 'm'))[1]?.split(/^## /m)[0];
+	if (section === undefined) throw new Error(`docs/testing.md に ${heading} がありません`);
 	const files = new Map();
 	let current;
 	for (const line of section.split('\n')) {
-		const heading = /^### (.+\.test\.mjs)\s*$/.exec(line);
-		if (heading) {
-			if (files.has(heading[1])) throw new Error(`見出しが重複しています: ${heading[1]}`);
+		const file = /^### (\S+)\s*$/.exec(line)?.[1];
+		if (file?.endsWith(suffix)) {
+			if (files.has(file)) throw new Error(`見出しが重複しています: ${file}`);
 			current = [];
-			files.set(heading[1], current);
+			files.set(file, current);
 		} else if (line.startsWith('- ')) {
 			if (!current) throw new Error('ファイルの見出しより前に項目があります');
 			current.push(line.slice(2));
@@ -96,16 +115,21 @@ export function parseList(markdown) {
 }
 
 export function checkList(root) {
-	const directory = path.join(root, 'e2e/macos');
-	const documented = parseList(fs.readFileSync(path.join(root, 'docs/testing.md'), 'utf8'));
+	const markdown = fs.readFileSync(path.join(root, 'docs/testing.md'), 'utf8');
+	return LISTS.flatMap((list) => checkOneList(root, markdown, list));
+}
+
+function checkOneList(root, markdown, { heading, directory: relative, suffix, name }) {
+	const directory = path.join(root, relative);
+	const documented = parseList(markdown, heading, suffix);
 	const files = fs
 		.readdirSync(directory)
-		.filter((name) => name.endsWith('.test.mjs'))
+		.filter((file) => file.endsWith(suffix))
 		.sort();
 	const errors = [];
 	for (const file of new Set([...files, ...documented.keys()])) {
 		const actual = files.includes(file)
-			? parseScenarios(fs.readFileSync(path.join(directory, file), 'utf8'), file)
+			? parseScenarios(fs.readFileSync(path.join(directory, file), 'utf8'), file, name)
 			: [];
 		const listed = documented.get(file) ?? [];
 		if (!files.includes(file)) errors.push(`${file}: テストファイルがありません`);
@@ -132,7 +156,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		if (errors.length) {
 			console.error(errors.join('\n'));
 			process.exitCode = 1;
-		} else console.log('OS ごとの確認の一覧が一致しています');
+		} else console.log('E2E と OS ごとの確認の一覧が一致しています');
 	} catch (error) {
 		console.error(error.message);
 		process.exitCode = 1;
