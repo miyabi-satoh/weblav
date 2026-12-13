@@ -52,6 +52,8 @@ test('サイト設定でダウンロードしたバックアップから戻す�
 	await expect(page.getByRole('link', { name: /^Kept in the backup/ })).toBeVisible();
 
 	// 管理者のいない新しいサーバーでは、最初の管理者を作る代わりに、セットアップの画面から戻せる。
+	// 2つ目の backend の起動は本文の中なので、server の fixture の別枠の時間に入らない。その分をテストの時間に足す。
+	test.setTimeout(test.info().timeout + 30_000);
 	const fresh = await startServer({ seedAdmin: false });
 	const token = await (await page.request.post(`${fresh.baseURL}/api/v1/setup/token`)).text();
 	const other = await otherBrowser(fresh.baseURL);
