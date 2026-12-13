@@ -25,7 +25,7 @@ function remoteTagCommit(tag) {
 	try {
 		output = git(['ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
 	} catch {
-		throw new Error('GitHub のタグを読めません。GitHub につながるか確かめてから流してください');
+		throw new Error('GitHub のタグを読めません。原因は上の git の出力にあります');
 	}
 	const lines = output
 		.split('\n')
@@ -67,7 +67,7 @@ export function checkReleaseSource(version) {
 		execFileSync('git', ['fetch', '--quiet', 'origin', branch], { stdio: 'inherit' });
 	} catch {
 		throw new Error(
-			`GitHub の ${branch} を取れません。push していないか、GitHub につながりません (git の出力は上のとおり)`
+			`GitHub の ${branch} を取れません。push していないか、上の git の出力の理由です`
 		);
 	}
 	if (head !== git(['rev-parse', `origin/${branch}`])) {
