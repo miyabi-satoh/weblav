@@ -10,9 +10,10 @@ vi.mock('$app/state', () => ({
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), refreshAll: vi.fn() }));
 const children = createRawSnippet(() => ({ render: () => '<p>設定</p>' }));
-let originalViewport: { width: number; height: number };
+let originalViewport: { width: number; height: number } | undefined;
 afterEach(async () => {
-	await page.viewport(originalViewport.width, originalViewport.height);
+	if (originalViewport) await page.viewport(originalViewport.width, originalViewport.height);
+	originalViewport = undefined;
 });
 
 it('閲覧画面で開くリンクはコンテンツが並ぶ親を指す', async () => {

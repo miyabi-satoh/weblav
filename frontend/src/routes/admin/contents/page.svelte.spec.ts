@@ -81,10 +81,15 @@ it('行をグループにドラッグすると親の変更を保存する', asyn
 it('グループ以外や自分の子孫にはドロップできない', async () => {
 	const descendant = { ...group, id: 3, title: '子', parentId: 1 };
 	await showPage([group, child, descendant]);
-	await startDrag('グループ');
-	await dropOn(row('リンク').element());
-	await startDrag('グループ');
-	await dropOn(row('子').element());
+	for (const target of ['リンク', '子']) {
+		await startDrag('グループ');
+		// 運んでいる途中であることを確かめてから落とす (ドラッグが始まらずに保存されないのと区別する)
+		await userEvent.pointer({ target: row(target).element() });
+		await expect.element(page.getByTestId('reparent-ghost')).toBeVisible();
+		await dropOn(row(target).element());
+		await expect.element(page.getByTestId('reparent-ghost')).not.toBeInTheDocument();
+	}
+	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
 	expect(put).not.toHaveBeenCalled();
 	expect(get).not.toHaveBeenCalled();
 });

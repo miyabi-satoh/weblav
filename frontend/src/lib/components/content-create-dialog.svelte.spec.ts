@@ -87,6 +87,8 @@ it('登録前の確認で戻ると選んだ場所をフォームに残す', asyn
 	await page.getByRole('button', { name: 'このフォルダーを使用' }).click();
 	await page.getByRole('button', { name: '追加する' }).click();
 	await page.getByRole('button', { name: '戻る' }).click();
+	// 選んだ場所が残っていれば、欄は「未選択」でなく選び直しのボタンになる
+	await expect.element(page.getByRole('button', { name: '変更...' })).toBeVisible();
 	await expect.element(page.getByText('教材', { exact: true })).toBeVisible();
 	expect(post).not.toHaveBeenCalled();
 });

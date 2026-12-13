@@ -45,6 +45,15 @@ async function pauseAt(seconds: number) {
 }
 
 describe('AudioPlayerBar', () => {
+	afterEach(() => {
+		nowPlaying.stop();
+		nowPlaying.repeat = 'off';
+		nowPlaying.shuffle = false;
+		nowPlaying.muted = false;
+		localStorage.removeItem('weblav:audio-repeat');
+		localStorage.removeItem('weblav:audio-shuffle');
+	});
+
 	it('リピートとシャッフルの設定を保存し読み直して復元する', async () => {
 		nowPlaying.repeat = 'off';
 		nowPlaying.shuffle = false;
@@ -58,14 +67,6 @@ describe('AudioPlayerBar', () => {
 		const restored = await import('#lib/now-playing.svelte.ts');
 		expect(restored.nowPlaying.repeat).toBe('list');
 		expect(restored.nowPlaying.shuffle).toBe(true);
-		nowPlaying.shuffle = false;
-		localStorage.removeItem('weblav:audio-repeat');
-		localStorage.removeItem('weblav:audio-shuffle');
-	});
-	afterEach(() => {
-		nowPlaying.stop();
-		nowPlaying.repeat = 'off';
-		nowPlaying.muted = false;
 	});
 
 	it('leaves the lock screen and earphone buttons to the video while the video viewer is open', async () => {

@@ -53,3 +53,12 @@ it('確かめ直しをやめたら送り直さず、断られた応答をその�
 	expect(response.status).toBe(403);
 	expect(retry).not.toHaveBeenCalled();
 });
+
+it('送り直しもまた断られたら、もう一度は聞かずにその応答を返す', async () => {
+	request.mockResolvedValue(true);
+	const { result, retry } = putUsername(required(), required());
+	const { response } = await result;
+	expect(response.status).toBe(403);
+	expect(request).toHaveBeenCalledOnce();
+	expect(retry).toHaveBeenCalledOnce();
+});

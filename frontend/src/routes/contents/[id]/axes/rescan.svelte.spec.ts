@@ -22,9 +22,10 @@ vi.mock('#lib/archive-scan.ts', () => ({
 	waitForRunningScan: vi.fn().mockResolvedValue(false),
 	cancelScan: vi.fn()
 }));
-let originalViewport: { width: number; height: number };
+let originalViewport: { width: number; height: number } | undefined;
 afterEach(async () => {
-	await page.viewport(originalViewport.width, originalViewport.height);
+	if (originalViewport) await page.viewport(originalViewport.width, originalViewport.height);
+	originalViewport = undefined;
 });
 
 it('再スキャンで情報を取り直しても打ちかけのテンプレートを残す', async () => {

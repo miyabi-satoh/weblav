@@ -9,12 +9,15 @@ const { afterNavigate } = vi.hoisted(() => ({ afterNavigate: vi.fn() }));
 vi.mock('$app/navigation', () => ({ afterNavigate }));
 vi.mock('$app/state', () => ({ page: { params: { slug: 'setup' } } }));
 const children = createRawSnippet(() => ({ render: () => '<p>本文</p>' }));
+let originalViewport: { width: number; height: number } | undefined;
 afterEach(async () => {
+	if (originalViewport) await page.viewport(originalViewport.width, originalViewport.height);
+	originalViewport = undefined;
 	afterNavigate.mockReset();
-	await page.viewport(1280, 720);
 });
 
 it('スマートフォン幅では目次をたたみ開いた後は移動で閉じる', async () => {
+	originalViewport = { width: window.innerWidth, height: window.innerHeight };
 	await page.viewport(390, 844);
 	await render(HelpLayout, {
 		params: {},
