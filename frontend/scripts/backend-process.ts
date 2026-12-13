@@ -95,6 +95,11 @@ async function waitForReady(home: string, timeoutMs: number, proc: ChildProcess)
 	throw new Error(`backendが${timeoutMs}ms以内に起動しませんでした: ${home}`);
 }
 
+/**
+ * 起動を待つ上限。テスト1本ごとに新しい DB を作ってマイグレーションするので、並べて流す遅い CI でも足りる長さにする。
+ */
+const STARTUP_TIMEOUT_MS = 30_000;
+
 /** 起動の途中で backend が終わった (ポートを取られたなど)。別のポートでやり直す。 */
 class BackendExited extends Error {
 	log = '';
@@ -246,7 +251,7 @@ async function startBackendOnce(tmpPrefix: string): Promise<Backend> {
 	let addr: string;
 	try {
 		// db::migrate() は応答できるようになる前に済むので、アドレスのファイルがあれば DB は書き込める。
-		addr = await waitForReady(home, 10_000, proc);
+		addr = await waitForReady(home, STARTUP_TIMEOUT_MS, proc);
 	} catch (err) {
 		if (err instanceof BackendExited) err.log = log;
 		else console.error('--- backend log ---\n' + log);
