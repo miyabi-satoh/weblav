@@ -25,7 +25,6 @@ fn main() {
     let owner = Some(weblav::owner::OwnerMode {
         os_name: macos_login_name().unwrap_or_else(|| "owner".to_string()),
         keys: std::sync::Arc::default(),
-        created_on_startup: std::sync::Arc::default(),
     });
     #[cfg(not(target_os = "macos"))]
     let owner = None;

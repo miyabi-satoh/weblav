@@ -4904,6 +4904,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description このコンピューターのユーザーは削除できない */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 最後のadminを削除しようとした */
             422: {
                 headers: {
@@ -4957,6 +4966,15 @@ export interface operations {
             };
             /** @description 存在しないユーザー */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description このコンピューターのユーザーのパスワードは再設定できない */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5026,6 +5044,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description このコンピューターのユーザーのロールは変更できない */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 最後のadminを降格しようとした */
             422: {
                 headers: {
@@ -5088,6 +5115,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description このコンピューターのユーザーのユーザー名は変更できない */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description ユーザー名が空、またはほかのユーザーが使っている */
             422: {
                 headers: {
@@ -5126,6 +5162,15 @@ export interface operations {
             };
             /** @description パスワードの確かめ直しが要る */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description このコンピューターのユーザーは削除できない */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5188,7 +5233,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description ログインしたユーザー */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5206,7 +5251,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description ユーザー名またはパスワードが正しくない */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5233,7 +5278,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too Many Requests */
+            /** @description ログインの試行回数が上限に達した */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5253,7 +5298,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description ログアウトした */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -5271,7 +5316,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description ログイン中のユーザーの情報 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5280,7 +5325,7 @@ export interface operations {
                     "application/json": components["schemas"]["MeResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 未ログイン */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5503,6 +5548,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description このコンピューターのユーザーにはリカバリコードを発行できない */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     change_username: {
@@ -5557,7 +5611,9 @@ export interface operations {
     window_login: {
         parameters: {
             query?: {
+                /** @description アプリが発行した使い切りの鍵 */
                 key?: string;
+                /** @description ログイン後に開くサイト内のパス */
                 next?: string;
             };
             header?: never;
@@ -5619,7 +5675,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 閲覧できるコンテンツの一覧 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5643,7 +5699,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 作成したコンテンツ */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -5652,7 +5708,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminContentResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 未ログイン */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5661,7 +5717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Forbidden */
+            /** @description 作成する権限が無い */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5670,7 +5726,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description コンテンツの指定が正しくない */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5696,7 +5752,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 非表示のコンテンツの一覧 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5729,7 +5785,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description リンク先のタイトルと説明 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5738,7 +5794,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkMetadataResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 未ログイン */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5747,7 +5803,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description URL が正しくない */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5767,7 +5823,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 管理画面のコンテンツの一覧 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5776,7 +5832,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminContentResponse"][];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 未ログイン */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5802,7 +5858,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新後のコンテンツ */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5811,7 +5867,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminContentResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 未ログイン */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5829,7 +5885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not Found */
+            /** @description 存在しないコンテンツ */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5838,7 +5894,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description コンテンツの指定が正しくない */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5860,14 +5916,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 削除した */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Unauthorized */
+            /** @description 未ログイン */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5885,7 +5941,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not Found */
+            /** @description 存在しないコンテンツ */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6649,7 +6705,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description フォルダーの中身 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6658,7 +6714,7 @@ export interface operations {
                     "application/json": components["schemas"]["FolderBrowseResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 閲覧にログインが必要 */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6667,7 +6723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not Found */
+            /** @description 見えない・存在しない、またはフォルダーでない */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6693,7 +6749,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 作成者を変更したコンテンツ */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6800,14 +6856,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description ファイルの内容 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Unauthorized */
+            /** @description 閲覧にログインが必要 */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6816,7 +6872,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not Found */
+            /** @description ファイルが無い、または見られない */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7000,7 +7056,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description グループとその中のコンテンツの一覧 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7009,7 +7065,7 @@ export interface operations {
                     "application/json": components["schemas"]["GroupBrowseResponse"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description 閲覧にログインが必要 */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7018,7 +7074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not Found */
+            /** @description 見えない・存在しない、またはグループでない */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7215,7 +7271,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description リンクの一覧と保存済みのカードの情報 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7791,7 +7847,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description パターンの変更で表示されるファイルと非表示になるファイルの件数 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7944,7 +8000,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description サーバーの状態とバージョン */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7953,7 +8009,7 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description データベースに接続できない */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8939,7 +8995,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description ファイルの内容 */
             200: {
                 headers: {
                     [name: string]: unknown;

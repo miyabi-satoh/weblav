@@ -979,7 +979,7 @@ fn sort_rows(rows: &mut [ContentRow], order: SortOrder) {
     path = "/contents",
     params(SortQuery),
     responses(
-        (status = OK, body = Vec<ContentResponse>),
+        (status = OK, body = Vec<ContentResponse>, description = "閲覧できるコンテンツの一覧"),
     )
 )]
 async fn list_contents(
@@ -1019,8 +1019,8 @@ async fn list_contents(
     get,
     path = "/contents/manage",
     responses(
-        (status = OK, body = Vec<AdminContentResponse>),
-        (status = 401, body = crate::error::ErrorResponse),
+        (status = OK, body = Vec<AdminContentResponse>, description = "管理画面のコンテンツの一覧"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
     )
 )]
 async fn list_admin_contents(
@@ -1072,10 +1072,10 @@ async fn list_admin_contents(
     path = "/contents",
     request_body = CreateContentRequest,
     responses(
-        (status = 201, body = AdminContentResponse),
-        (status = 401, body = crate::error::ErrorResponse),
-        (status = 403, body = crate::error::ErrorResponse),
-        (status = 422, body = crate::error::ErrorResponse),
+        (status = 201, body = AdminContentResponse, description = "作成したコンテンツ"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
+        (status = 403, body = crate::error::ErrorResponse, description = "作成する権限が無い"),
+        (status = 422, body = crate::error::ErrorResponse, description = "コンテンツの指定が正しくない"),
     )
 )]
 async fn create_content(
@@ -1330,9 +1330,9 @@ pub struct LinkMetadataResponse {
     path = "/contents/link-metadata",
     request_body = LinkMetadataRequest,
     responses(
-        (status = 200, body = LinkMetadataResponse),
-        (status = 401, body = crate::error::ErrorResponse),
-        (status = 422, body = crate::error::ErrorResponse),
+        (status = 200, body = LinkMetadataResponse, description = "リンク先のタイトルと説明"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
+        (status = 422, body = crate::error::ErrorResponse, description = "URL が正しくない"),
     )
 )]
 async fn fetch_link_metadata(
@@ -1356,11 +1356,11 @@ async fn fetch_link_metadata(
     params(("id" = i64, Path)),
     request_body = UpdateContentRequest,
     responses(
-        (status = OK, body = AdminContentResponse),
-        (status = 401, body = crate::error::ErrorResponse),
+        (status = OK, body = AdminContentResponse, description = "更新後のコンテンツ"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "`user` から見て他人が作ったもの・admin が他人のものを変えるときのパスワードの確かめ直しが要る"),
-        (status = 404, body = crate::error::ErrorResponse),
-        (status = 422, body = crate::error::ErrorResponse),
+        (status = 404, body = crate::error::ErrorResponse, description = "存在しないコンテンツ"),
+        (status = 422, body = crate::error::ErrorResponse, description = "コンテンツの指定が正しくない"),
     )
 )]
 async fn update_content(
@@ -1675,7 +1675,7 @@ pub struct SetCreatorRequest {
     params(("id" = i64, Path)),
     request_body = SetCreatorRequest,
     responses(
-        (status = OK, body = AdminContentResponse),
+        (status = OK, body = AdminContentResponse, description = "作成者を変更したコンテンツ"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しない"),
@@ -1754,10 +1754,10 @@ async fn set_creator(
     path = "/contents/{id}",
     params(("id" = i64, Path)),
     responses(
-        (status = 204),
-        (status = 401, body = crate::error::ErrorResponse),
+        (status = 204, description = "削除した"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "`user` から見て他人が作ったもの・admin が他人のものを変えるときのパスワードの確かめ直しが要る"),
-        (status = 404, body = crate::error::ErrorResponse),
+        (status = 404, body = crate::error::ErrorResponse, description = "存在しないコンテンツ"),
     )
 )]
 async fn delete_content(
@@ -2133,9 +2133,9 @@ pub(super) fn folder_entry(name: String, path: &FsPath) -> Option<FolderEntry> {
     path = "/contents/{id}/browse",
     params(("id" = i64, Path), BrowseQuery),
     responses(
-        (status = OK, body = FolderBrowseResponse),
-        (status = 401, body = crate::error::ErrorResponse),
-        (status = 404, body = crate::error::ErrorResponse),
+        (status = OK, body = FolderBrowseResponse, description = "フォルダーの中身"),
+        (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
+        (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、またはフォルダーでない"),
     )
 )]
 async fn browse_folder(
@@ -2220,9 +2220,9 @@ struct GroupBrowseResponse {
     path = "/contents/{id}/group",
     params(("id" = i64, Path), SortQuery),
     responses(
-        (status = OK, body = GroupBrowseResponse),
-        (status = 401, body = crate::error::ErrorResponse),
-        (status = 404, body = crate::error::ErrorResponse),
+        (status = OK, body = GroupBrowseResponse, description = "グループとその中のコンテンツの一覧"),
+        (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
+        (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、またはグループでない"),
     )
 )]
 async fn browse_group(
@@ -2876,9 +2876,9 @@ pub(super) async fn resolve_file_under(
     path = "/contents/{id}/download",
     params(("id" = i64, Path), BrowseQuery),
     responses(
-        (status = OK),
-        (status = 401, body = crate::error::ErrorResponse),
-        (status = 404, body = crate::error::ErrorResponse),
+        (status = OK, description = "ファイルの内容"),
+        (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
+        (status = 404, body = crate::error::ErrorResponse, description = "ファイルが無い、または見られない"),
     )
 )]
 async fn download_content(
@@ -3025,7 +3025,7 @@ async fn change_visibility(
     path = "/contents/hidden",
     params(SortQuery),
     responses(
-        (status = OK, body = Vec<ContentResponse>),
+        (status = OK, body = Vec<ContentResponse>, description = "非表示のコンテンツの一覧"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
     )
 )]
@@ -3190,6 +3190,7 @@ mod tests {
             .expect("走査を始められなかった");
         let user = || {
             let mut user = crate::auth::AuthUser::for_test(1, crate::auth::Role::Admin);
+            // 走査中の競合まで進めるため、パスワードの確かめ直しが不要な本人のウィンドウにする。
             user.is_owner = true;
             user.window_session = true;
             user

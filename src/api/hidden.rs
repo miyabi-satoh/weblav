@@ -72,7 +72,7 @@ pub(super) fn share_filter(raw: Option<&str>) -> Result<FileFilter, AppError> {
 pub(super) struct HiddenRules {
     own_dirs: Vec<PathBuf>,
     site: FileFilter,
-    windows_hidden: bool,
+    attribute_hidden: bool,
     /// 登録中の共有の実体のパスと除外 (除外の無いものも持つ。サイトのパターンを共有の一番上から当てるため)。
     shares: Vec<(PathBuf, FileFilter)>,
 }
@@ -104,7 +104,7 @@ impl HiddenRules {
         Ok(Self {
             own_dirs: state.own_dirs.clone(),
             site: site_filter(settings.hidden_patterns.as_deref())?,
-            windows_hidden: settings.hide_windows_hidden,
+            attribute_hidden: settings.hide_windows_hidden,
             shares,
         })
     }
@@ -114,7 +114,7 @@ impl HiddenRules {
         Hidden {
             own_dirs: OwnDirs::resolve(&self.own_dirs),
             site: self.site.clone(),
-            windows_hidden: self.windows_hidden,
+            attribute_hidden: self.attribute_hidden,
             shares: self.shares.clone(),
         }
     }
@@ -128,8 +128,8 @@ pub(super) struct Hidden {
     own_dirs: OwnDirs,
     site: FileFilter,
     // 属性を見るのは Windows と macOS (→ `hides_by_attribute`)。
-    #[cfg_attr(not(windows), allow(dead_code))]
-    windows_hidden: bool,
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+    attribute_hidden: bool,
     shares: Vec<(PathBuf, FileFilter)>,
 }
 
@@ -140,7 +140,7 @@ impl Hidden {
         Self {
             own_dirs: OwnDirs::default(),
             site,
-            windows_hidden: false,
+            attribute_hidden: false,
             shares,
         }
     }
@@ -151,7 +151,7 @@ impl Hidden {
         Self {
             own_dirs: OwnDirs::resolve(own_dirs),
             site: site_filter(None).expect("既定は正しいはず"),
-            windows_hidden: true,
+            attribute_hidden: true,
             shares: shares
                 .iter()
                 .map(|share| (share.clone(), FileFilter::default()))
@@ -240,7 +240,7 @@ impl Hidden {
     /// Windows と macOS の隠し属性で隠すか (→ `fs::is_hidden_by_attribute`)。サイトの設定で切れる。
     #[cfg(any(windows, target_os = "macos"))]
     pub(super) fn hides_by_attribute(&self, metadata: &std::fs::Metadata) -> bool {
-        self.windows_hidden && super::fs::is_hidden_by_attribute(metadata)
+        self.attribute_hidden && super::fs::is_hidden_by_attribute(metadata)
     }
 
     /// `canonical` (実体のパス) の、それを含む共有 `root` から下のどこかの階層を、Windows と macOS の隠し属性で隠すか。
@@ -251,7 +251,7 @@ impl Hidden {
     pub(super) fn hides_by_attribute_below(&self, root: &FsPath, canonical: &FsPath) -> bool {
         #[cfg(any(windows, target_os = "macos"))]
         {
-            if !self.windows_hidden {
+            if !self.attribute_hidden {
                 return false;
             }
             let Ok(rel) = canonical.strip_prefix(root) else {
@@ -466,13 +466,8 @@ async fn load_settings(
             .unwrap_or_else(|| DEFAULT_SITE_PATTERNS.to_string()),
         default_patterns: DEFAULT_SITE_PATTERNS.to_string(),
         windows_hidden: cfg!(any(windows, target_os = "macos")).then_some(row.hide_windows_hidden),
-        hidden_attribute_os: if cfg!(windows) {
-            Some("windows".into())
-        } else if cfg!(target_os = "macos") {
-            Some("macos".into())
-        } else {
-            None
-        },
+        hidden_attribute_os: cfg!(any(windows, target_os = "macos"))
+            .then(|| super::help::current_os().to_owned()),
     })
 }
 
@@ -732,9 +727,9 @@ mod tests {
         assert!(status.success());
         let metadata = std::fs::metadata(&path).expect("属性を読めるはず");
         let mut hidden = super::Hidden::for_test(&[], &[]);
-        hidden.windows_hidden = true;
+        hidden.attribute_hidden = true;
         assert!(hidden.hides_by_attribute(&metadata));
-        hidden.windows_hidden = false;
+        hidden.attribute_hidden = false;
         assert!(!hidden.hides_by_attribute(&metadata));
     }
 

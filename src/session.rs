@@ -15,7 +15,7 @@ use crate::config::{SessionConfig, create_owner_only_dir, replace_owner_only_fil
 const KEY_LEN: usize = 64;
 
 /// セッションの Cookie の名前。
-pub const SESSION_COOKIE_NAME: &str = "weblav_session";
+const SESSION_COOKIE_NAME: &str = "weblav_session";
 
 pub type SessionLayer = SessionManagerLayer<Store, SignedCookie>;
 

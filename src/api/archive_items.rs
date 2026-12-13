@@ -1110,9 +1110,10 @@ async fn find_item_by_path(
     path: &str,
 ) -> Result<Option<(i64, String)>, AppError> {
     let nfc = super::file_filter::nfc(path);
-    let nfd = icu_normalizer::DecomposingNormalizerBorrowed::new_nfd().normalize(path);
-    for (index, candidate) in [path, nfc.as_ref(), nfd.as_ref()].into_iter().enumerate() {
-        if index > 0 && candidate == path || index == 2 && candidate == nfc.as_ref() {
+    let nfd = super::file_filter::nfd(path);
+    let candidates = [path, nfc.as_ref(), nfd.as_ref()];
+    for (index, &candidate) in candidates.iter().enumerate() {
+        if candidates[..index].contains(&candidate) {
             continue;
         }
         let item = sqlx::query_scalar!(

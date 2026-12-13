@@ -2,6 +2,8 @@
 //! (→ docs/architecture.md「macOS のアプリウィンドウ」)。
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 
 use objc2::rc::Retained;
 use objc2::runtime::{Imp, ProtocolObject, Sel};
@@ -18,7 +20,6 @@ use std::rc::Rc;
 use std::sync::{Arc, Once, OnceLock};
 use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition};
-use tao::event::WindowEvent;
 use tao::event_loop::EventLoopWindowTarget;
 use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder, WindowId};
@@ -31,6 +32,40 @@ use super::TrayLocale;
 
 /// ウィンドウのログインし直しが効かなかったとみなす間 (→ `create` の navigation handler)。
 const LOGIN_RETRY_INTERVAL: Duration = Duration::from_secs(10);
+
+// ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
+const INITIALIZATION_SCRIPT: &str = r#"
+                // FIX: wry の navigation handler は修飾キーを渡さず、SvelteKit は修飾クリックをブラウザーに任せる。
+                for (const type of ['click', 'auxclick']) {
+                    document.addEventListener(type, (event) => {
+                        if (!(type === 'click' && event.metaKey && event.button === 0) &&
+                            !(type === 'auxclick' && event.button === 1)) return;
+                        const a = event.target instanceof Element && event.target.closest('a[href]');
+                        if (!a || a.hasAttribute('download')) return;
+                        const url = new URL(a.href, location.href);
+                        if (url.protocol === 'javascript:' || url.origin !== location.origin) return;
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        window.open(a.href, '_blank', 'noopener');
+                    }, true);
+                }
+                // FIX: SvelteKit は立ち上がるときに今の URL で replaceState を呼ぶ。ログインの画面 (入り直しが効かずに
+                // 出したもの) でそれも読み込み直すと、立ち上がるたびに読み込み直しが続くので、今の URL と同じなら任せる。
+                for (const name of ['pushState', 'replaceState']) {
+                    const original = history[name];
+                    history[name] = function(state, title, url) {
+                        if (url != null) {
+                            const target = new URL(url, location.href);
+                            if (target.origin === location.origin && target.pathname === '/login' &&
+                                target.href !== location.href) {
+                                location.assign(target.href);
+                                return;
+                            }
+                        }
+                        return original.apply(this, arguments);
+                    };
+                }
+            "#;
 
 static MENU_HOOK: Once = Once::new();
 static ORIGINAL_MENU_METHOD: OnceLock<Option<Imp>> = OnceLock::new();
@@ -118,10 +153,18 @@ fn install_webview_menu_hook() {
     });
 }
 
-type WindowCallbacks = (
-    Arc<dyn Fn(String) + Send + Sync>,
-    Arc<dyn Fn(WindowId, std::path::PathBuf, bool) + Send + Sync>,
-);
+type LoginCallback = Arc<dyn Fn(WindowId, String) + Send + Sync>;
+type WindowCallback = Arc<dyn Fn(String) + Send + Sync>;
+type DownloadCallback = Arc<dyn Fn(WindowId, PathBuf, bool) + Send + Sync>;
+type CloseCallback = Arc<dyn Fn(WindowId) + Send + Sync>;
+
+pub struct WindowCallbacks {
+    pub(super) login_redirect: LoginCallback,
+    pub(super) open_new_window: WindowCallback,
+    pub(super) download_finished: DownloadCallback,
+}
+
+type Downloads = Rc<RefCell<HashMap<String, VecDeque<PathBuf>>>>;
 
 struct FindBarIvars {
     webview: Retained<NSView>,
@@ -241,11 +284,7 @@ pub struct AppWindow {
     _find_container: Retained<FindBarContainer>,
     window: Rc<Window>,
     zoom_index: usize,
-    downloads: Rc<
-        std::cell::RefCell<
-            std::collections::HashMap<String, std::collections::VecDeque<std::path::PathBuf>>,
-        >,
-    >,
+    downloads: Downloads,
 }
 
 impl AppWindow {
@@ -256,29 +295,18 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: Option<&str>,
-        login_redirect: Arc<dyn Fn(WindowId, String) + Send + Sync>,
         callbacks: WindowCallbacks,
     ) {
         if let Some(existing) = slot {
-            if let Some(url) = url
-                && let Err(error) = existing.webview.load_url(url)
-            {
-                tracing::error!(%error, "failed to load app window URL");
+            if let Some(url) = url {
+                existing.load_url(url);
             }
             tracing::info!(window = ?existing.id(), "app window brought to front");
             activate();
             existing.bring_to_front();
             return;
         }
-        match Self::create(
-            target,
-            origin,
-            url.unwrap_or(origin),
-            login_redirect,
-            callbacks,
-            None,
-            None,
-        ) {
+        match Self::create(target, origin, url.unwrap_or(origin), callbacks, None, None) {
             Ok(window) => {
                 tracing::info!(window = ?window.id(), "app window opened");
                 activate();
@@ -296,16 +324,14 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
-        login_redirect: Arc<dyn Fn(WindowId, String) + Send + Sync>,
         callbacks: WindowCallbacks,
         previous: Option<&Self>,
-        close_unshown: Arc<dyn Fn(WindowId) + Send + Sync>,
+        close_unshown: CloseCallback,
     ) -> Option<Self> {
         match Self::create(
             target,
             origin,
             url,
-            login_redirect,
             callbacks,
             previous,
             Some(close_unshown),
@@ -327,12 +353,15 @@ impl AppWindow {
         target: &EventLoopWindowTarget<T>,
         origin: &str,
         url: &str,
-        login_redirect: Arc<dyn Fn(WindowId, String) + Send + Sync>,
         callbacks: WindowCallbacks,
         previous: Option<&Self>,
-        close_unshown: Option<Arc<dyn Fn(WindowId) + Send + Sync>>,
+        close_unshown: Option<CloseCallback>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let (open_new_window, download_finished) = callbacks;
+        let WindowCallbacks {
+            login_redirect,
+            open_new_window,
+            download_finished,
+        } = callbacks;
         let window = WindowBuilder::new()
             .with_title("WebLAV")
             .with_inner_size(LogicalSize::new(1200.0, 800.0))
@@ -382,15 +411,12 @@ impl AppWindow {
         let showing = Rc::downgrade(&window);
         // ADR: 追加のウィンドウは、ページを読み始めてから出す。新しいタブで開いた先がダウンロードなら、
         // ページを出さずに保存の窓だけを出し、ウィンドウは閉じる (Safari の新しいタブと同じ)。空のウィンドウを残さないため。
-        let shown = Rc::new(std::cell::Cell::new(close_unshown.is_none()));
+        let shown = Rc::new(Cell::new(close_unshown.is_none()));
         let shown_on_load = Rc::clone(&shown);
         let shown_on_navigation = Rc::clone(&shown);
         let close_on_navigation = close_unshown.clone();
         let window_id = window.id();
-        let downloads = Rc::new(std::cell::RefCell::new(std::collections::HashMap::<
-            String,
-            std::collections::VecDeque<std::path::PathBuf>,
-        >::new()));
+        let downloads = Downloads::default();
         let starting_downloads = Rc::clone(&downloads);
         let completed_downloads = Rc::clone(&downloads);
         let own_origin = origin.to_owned();
@@ -401,41 +427,7 @@ impl AppWindow {
         // WKWebView の既定のデータストアは共有され、追加のウィンドウにもログインの Cookie が渡る。
         let webview = WebViewBuilder::new()
             .with_url(url)
-            // ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
-            .with_initialization_script(
-                r#"
-                // FIX: wry の navigation handler は修飾キーを渡さず、SvelteKit は修飾クリックをブラウザーに任せる。
-                for (const type of ['click', 'auxclick']) {
-                    document.addEventListener(type, (event) => {
-                        if (!(type === 'click' && event.metaKey && event.button === 0) &&
-                            !(type === 'auxclick' && event.button === 1)) return;
-                        const a = event.target instanceof Element && event.target.closest('a[href]');
-                        if (!a || a.hasAttribute('download')) return;
-                        const url = new URL(a.href, location.href);
-                        if (url.protocol === 'javascript:' || url.origin !== location.origin) return;
-                        event.preventDefault();
-                        event.stopImmediatePropagation();
-                        window.open(a.href, '_blank', 'noopener');
-                    }, true);
-                }
-                // FIX: SvelteKit は立ち上がるときに今の URL で replaceState を呼ぶ。ログインの画面 (入り直しが効かずに
-                // 出したもの) でそれも読み込み直すと、立ち上がるたびに読み込み直しが続くので、今の URL と同じなら任せる。
-                for (const name of ['pushState', 'replaceState']) {
-                    const original = history[name];
-                    history[name] = function(state, title, url) {
-                        if (url != null) {
-                            const target = new URL(url, location.href);
-                            if (target.origin === location.origin && target.pathname === '/login' &&
-                                target.href !== location.href) {
-                                location.assign(target.href);
-                                return;
-                            }
-                        }
-                        return original.apply(this, arguments);
-                    };
-                }
-            "#,
-            )
+            .with_initialization_script(INITIALIZATION_SCRIPT)
             .with_navigation_handler(move |url| {
                 if is_own_page(&url, &own_origin) {
                     if let Ok(parsed) = Url::parse(&url)
@@ -463,7 +455,9 @@ impl AppWindow {
                     true
                 } else {
                     open_in_browser(url);
-                    if !shown_on_navigation.get() && let Some(close) = &close_on_navigation {
+                    if !shown_on_navigation.get()
+                        && let Some(close) = &close_on_navigation
+                    {
                         tracing::info!(window = ?window_id, "closing an unshown extra window for an outside page");
                         close(window_id);
                     }
@@ -496,17 +490,33 @@ impl AppWindow {
                 }
             })
             .with_download_started_handler(move |url, destination| {
-                let save = save_as(if shown.get() { saving.upgrade() } else { None }.as_deref(), destination);
-                if save { starting_downloads.borrow_mut().entry(url).or_default().push_back(destination.clone()); }
-                if !shown.get() && let Some(close) = &close_unshown {
+                let save = save_as(
+                    if shown.get() { saving.upgrade() } else { None }.as_deref(),
+                    destination,
+                );
+                if save {
+                    starting_downloads
+                        .borrow_mut()
+                        .entry(url)
+                        .or_default()
+                        .push_back(destination.clone());
+                }
+                if !shown.get()
+                    && let Some(close) = &close_unshown
+                {
                     tracing::info!(window = ?window_id, "closing an unshown extra window for a download");
                     close(window_id);
                 }
                 save
             })
             .with_download_completed_handler(move |url, _, success| {
-                let path = completed_downloads.borrow_mut().get_mut(&url).and_then(|paths| paths.pop_front());
-                if let Some(path) = path { download_finished(window_id, path, success); }
+                let path = completed_downloads
+                    .borrow_mut()
+                    .get_mut(&url)
+                    .and_then(|paths| paths.pop_front());
+                if let Some(path) = path {
+                    download_finished(window_id, path, success);
+                }
             })
             .with_document_title_changed_handler(move |title| {
                 if let Some(window) = titled.upgrade() {
@@ -561,7 +571,7 @@ impl AppWindow {
             finder,
             _find_container: container,
             window,
-            zoom_index: 5,
+            zoom_index: DEFAULT_ZOOM_INDEX,
             downloads,
         })
     }
@@ -579,6 +589,20 @@ impl AppWindow {
         retired: &mut Vec<Self>,
         id: WindowId,
     ) {
+        Self::remove_window(slot, extras, id, Some(retired));
+    }
+
+    /// 破棄の通知を受けたウィンドウを一覧から外す。閉じる要求は start_leave で先に扱う。
+    pub fn forget(slot: &mut Option<Self>, extras: &mut Vec<Self>, id: WindowId) {
+        Self::remove_window(slot, extras, id, None);
+    }
+
+    fn remove_window(
+        slot: &mut Option<Self>,
+        extras: &mut Vec<Self>,
+        id: WindowId,
+        retired: Option<&mut Vec<Self>>,
+    ) {
         let window = if slot.as_ref().is_some_and(|window| window.id() == id) {
             slot.take()
         } else {
@@ -590,7 +614,11 @@ impl AppWindow {
         if let Some(window) = &window {
             tracing::info!(window = ?id, downloading = window.downloading(), "app window closed");
         }
-        if let Some(window) = window
+        // 既に一覧から外したウィンドウの破棄通知では、メニューバーの状態を変えない。
+        if window.is_none() && retired.is_none() {
+            return;
+        }
+        if let (Some(window), Some(retired)) = (window, retired)
             && window.downloading()
         {
             window.window.set_visible(false);
@@ -618,7 +646,9 @@ impl AppWindow {
     }
 
     pub fn check_leave(&self, callback: impl Fn(String) + Send + 'static) -> wry::Result<()> {
-        self.webview.evaluate_script_with_callback("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()", callback)
+        const CHECK_LEAVE: &str = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()";
+        self.webview
+            .evaluate_script_with_callback(CHECK_LEAVE, callback)
     }
 
     /// 離れてよいかを確かめる窓を出す。`window` があれば、そのウィンドウを戻して前に出し、シートで出す。
@@ -718,29 +748,6 @@ impl AppWindow {
             self.finder.performAction(action);
         }
     }
-
-    /// 閉じるボタン・⌘W で閉じられたら捨てる。アプリはメニューバーに残る。
-    pub fn handle_event(
-        slot: &mut Option<Self>,
-        extras: &mut Vec<Self>,
-        id: WindowId,
-        event: &WindowEvent<'_>,
-    ) {
-        if !matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed) {
-            return;
-        }
-        if slot.as_ref().is_some_and(|window| window.window.id() == id) {
-            *slot = None;
-        } else if let Some(index) = extras.iter().position(|window| window.window.id() == id) {
-            extras.remove(index);
-        } else {
-            return;
-        }
-        tracing::info!(window = ?id, ?event, "app window closed");
-        if slot.is_none() && extras.is_empty() {
-            set_menu_bar_only();
-        }
-    }
 }
 
 impl Drop for AppWindow {
@@ -753,13 +760,14 @@ impl Drop for AppWindow {
     }
 }
 
+const DEFAULT_ZOOM_INDEX: usize = 5;
 const ZOOM_STEPS: [f64; 13] = [
     0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
 ];
 
 fn zoom_index(current: usize, direction: i8) -> usize {
     if direction == 0 {
-        5
+        DEFAULT_ZOOM_INDEX
     } else {
         current
             .saturating_add_signed(direction as isize)
@@ -833,7 +841,7 @@ fn is_own_page(url: &str, origin: &str) -> bool {
 /// ADR: サンドボックスの中では「ダウンロード」フォルダーに書けない (その権限を持たない)。保存の窓で選んだ所は、
 /// 今の権限 (利用者が選んだファイルの読み書き) で書ける。リカバリコードやバックアップは `blob:` のダウンロードなので、
 /// ブラウザーに渡しても開けない。
-fn save_as(owner: Option<&Window>, destination: &mut std::path::PathBuf) -> bool {
+fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
     let mut dialog = rfd::FileDialog::new();
     if let Some(name) = destination.file_name().and_then(|name| name.to_str()) {
         dialog = dialog.set_file_name(name);
