@@ -21,7 +21,13 @@ export function checkCleanTree() {
 // GitHub にある `v<version>` のタグのコミット。無ければ undefined。
 // 手元のタグは古いことがあるので見ない。注釈付きのタグは ^{} の行がコミットを指す
 function remoteTagCommit(tag) {
-	const lines = git(['ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
+	let output;
+	try {
+		output = git(['ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+	} catch {
+		throw new Error('GitHub のタグを読めません。GitHub につながるか確かめてから流してください');
+	}
+	const lines = output
 		.split('\n')
 		.filter(Boolean)
 		.map((line) => line.split('\t'));
@@ -55,11 +61,14 @@ export function checkReleaseSource(version) {
 			`main でも release/<バージョン> でもない (${branch || 'ブランチの外'}) ので止めました`
 		);
 	}
+	// release のブランチの名前は却下されたバージョンで、Cargo.toml は上げた後のバージョンなので、名前の数は比べない。
 	// 手元のブランチが GitHub と違うと、CI を通っていないコミットや、遅れた版から作ることになる
 	try {
 		execFileSync('git', ['fetch', '--quiet', 'origin', branch], { stdio: 'inherit' });
 	} catch {
-		throw new Error(`GitHub の ${branch} を取れません。push してから流してください`);
+		throw new Error(
+			`GitHub の ${branch} を取れません。push していないか、GitHub につながりません (git の出力は上のとおり)`
+		);
 	}
 	if (head !== git(['rev-parse', `origin/${branch}`])) {
 		throw new Error(
