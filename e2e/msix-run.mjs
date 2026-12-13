@@ -32,9 +32,16 @@ const {
 } = await import('./lib/windows.mjs');
 const { runPowerShell, stopPowerShell } = await import('./lib/powershell.mjs');
 
-const args = process.argv.slice(2);
-const build = !args.includes('--no-build');
-const names = args.filter((arg) => !arg.startsWith('--'));
+let build = true;
+const names = [];
+for (const arg of process.argv.slice(2)) {
+	if (arg === '--no-build') build = false;
+	else if (arg.startsWith('--')) {
+		// 打ち間違えたフラグを黙って捨てると、作り直しから全部を流してしまうため
+		console.error('使い方: just msix-check [--no-build] [テスト名...]');
+		process.exit(2);
+	} else names.push(arg);
+}
 const msixDir = path.join(e2eDir, 'msix');
 const files = (
 	names.length > 0
