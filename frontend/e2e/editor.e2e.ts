@@ -1,4 +1,4 @@
-// J8 編集者の役割 (→ 要件 4.5「操作ごとの権限」、docs/access.md「ロールと操作」)。
+// J8 編集者の役割 (→ docs/access.md「ロールと操作」)。
 import { PASSWORD_HASH_TIMEOUT, submitLogIn } from './steps';
 import { expect, logInAsAdmin, test } from './fixtures';
 

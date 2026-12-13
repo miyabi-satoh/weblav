@@ -1,4 +1,4 @@
-// J9 共有の中のファイルを扱う (→ 要件 4.6「共有の中の操作」)。
+// J9 共有の中のファイルを扱う。
 import { rowActions } from './steps';
 import { expect, logInAsAdmin, test } from './fixtures';
 

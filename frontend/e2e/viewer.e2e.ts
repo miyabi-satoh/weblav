@@ -1,4 +1,4 @@
-// J5 PDF・画像・テキストを一覧の上に重ねて開く (→ 要件 4.4「PDF・動画・テキストもページの上に重ねて表示する」・「画像は…」)。
+// J5 PDF・画像・テキストを一覧の上に重ねて開く。
 import { pdfDocument, pngImage } from './files';
 import { createContent, expect, test } from './fixtures';
 
@@ -38,7 +38,10 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	await pdfViewer.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
 	await expect(page.getByText(/3 \/ 4/)).toBeVisible();
-	await page.getByRole('button', { name: 'Next image' }).click();
+	// 画像どうしの前後の矢印は、マウスのある端末でだけ出る (PhotoSwipe はタッチの端末ではスワイプで移す)。
+	// タッチの端末では、どの端末でも効くキーボードの矢印で移す。
+	if (test.info().project.use.hasTouch) await page.keyboard.press('ArrowRight');
+	else await page.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'd-photo.png' })).toBeVisible();
 	await expect(page.getByText(/4 \/ 4/)).toBeVisible();
 	await expect(page).toHaveURL(/[?&]preview=d-photo\.png/);

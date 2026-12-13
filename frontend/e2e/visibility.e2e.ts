@@ -1,4 +1,4 @@
-// J7 「ログインした人」だけのコンテンツ (→ 要件 4.5「認証・権限」)。
+// J7 「ログインした人」だけのコンテンツ。
 import { submitLogIn, PASSWORD_HASH_TIMEOUT } from './steps';
 import { createContent, createUser, expect, test } from './fixtures';
 

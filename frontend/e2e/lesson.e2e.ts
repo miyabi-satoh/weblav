@@ -1,4 +1,4 @@
-// J4 授業で音声を順に流す (→ 要件 4.4「音声はページ内プレイヤーで再生する」)。
+// J4 授業で音声を順に流す。
 import { silentWav } from './files';
 import { createContent, expect, test } from './fixtures';
 
