@@ -109,9 +109,15 @@ async function killAndWait(proc: ChildProcess, timeoutMs = 5000): Promise<void> 
 	// 起動に失敗したプロセス (pid が無い) は exit を出さないので待たない。
 	if (proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null) return;
 	await new Promise<void>((resolve) => {
-		const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs);
+		// SIGKILL も届かない (kill に失敗した) ときに片付けが止まったままにならないよう、その後も少し待って打ち切る。
+		const timer = setTimeout(() => {
+			proc.kill('SIGKILL');
+			giveUp = setTimeout(resolve, 2000);
+		}, timeoutMs);
+		let giveUp: ReturnType<typeof setTimeout> | undefined;
 		proc.once('exit', () => {
 			clearTimeout(timer);
+			clearTimeout(giveUp);
 			resolve();
 		});
 		proc.kill('SIGTERM');
