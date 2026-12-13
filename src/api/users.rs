@@ -216,6 +216,8 @@ async fn reject_self_then_confirm(admin: &AuthUser, id: i64) -> Result<(), AppEr
     admin.require_confirmation().await
 }
 
+/// このコンピューターのユーザーの行は変えさせない (→ docs/access.md「このコンピューターのユーザー (macOS)」)。
+/// 本人が自分の行を操作しても、`reject_self_then_confirm` の 403 より先にこの 409 を返す。
 pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(), AppError> {
     if sqlx::query_scalar!(
         r#"SELECT is_owner as "is_owner!: bool" FROM users WHERE id = ?"#,
