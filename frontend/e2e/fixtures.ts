@@ -86,9 +86,14 @@ export const test = base.extend<Fixtures>({
 		if (errors.length > 0) throw errors[0];
 	},
 
-	server: async ({ startServer, seedAdmin }, use) => {
-		await use(await startServer({ seedAdmin }));
-	},
+	// 起動を待つ時間を、テストの時間 (既定 30 秒) とは別に取る。遅い CI で起動に時間がかかっても、テストの本文の時間を削らないため
+	// (起動の上限は backend-process.ts の STARTUP_TIMEOUT_MS)。
+	server: [
+		async ({ startServer, seedAdmin }, use) => {
+			await use(await startServer({ seedAdmin }));
+		},
+		{ timeout: 60_000 }
+	],
 
 	baseURL: async ({ server }, use) => {
 		await use(server.baseURL);

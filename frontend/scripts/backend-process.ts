@@ -157,7 +157,7 @@ process.once('exit', () => {
 });
 
 /**
- * backend を起動し、health が応答するまで待つ。起動に失敗したら、ログを出して片付けてから投げる。
+ * backend を起動し、応答できるようになるまで待つ (→ waitForReady)。起動に失敗したら、ログを出して片付けてから投げる。
  * `tmpPrefix` は一時 WEBLAV_HOME の名前の頭 (どのスクリプトの残骸か分かるようにする)。
  */
 export async function startBackend(tmpPrefix: string): Promise<Backend> {
