@@ -121,12 +121,16 @@
 	let axisFormOptionalInTitle = $state(false);
 	let axisSaving = $state(false);
 
+	let axisDirLevelInput = $state<IntegerInput>();
+
 	// 開いた時点の値。入力中のダイアログを外側クリックやEscで閉じてしまわないよう、
 	// dirty判定に使う (コンテンツ管理のフォームと同じ扱い)。
+	// 階層の欄の打ちかけ (空・範囲の外) は値を変えないので、別に数える (サイト設定と同じ扱い)。
 	const axisForm = new FormDirtyState(() => ({
 		name: axisFormName,
 		source: axisFormSource,
 		dirLevel: axisFormDirLevel,
+		dirLevelUnsettled: axisDirLevelInput?.isUnsettled() ?? false,
 		filterable: axisFormFilterable,
 		optionalInTitle: axisFormOptionalInTitle
 	}));
@@ -1547,6 +1551,7 @@
 									{m.archive_axes_dialog_dir_level_label()}
 								</Field.FieldLabel>
 								<IntegerInput
+									bind:this={axisDirLevelInput}
 									id="axis-dir-level"
 									min={1}
 									max={Number.MAX_SAFE_INTEGER}

@@ -12,7 +12,7 @@
 set -euo pipefail
 
 NAME=${1:?"VM の名前 (ubuntu-2404・ubuntu-2604・arch-hyprland)"}
-ACTION=${2:?"create・start・stop・ssh"}
+ACTION=${2:?"create・start・stop・ssh・screenshot"}
 shift 2
 HERE="$(cd "$(dirname "$0")" && pwd)"
 VM_DIR="${WEBLAV_VM_DIR:-$HOME/VMs/weblav}/$NAME"

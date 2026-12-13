@@ -702,6 +702,8 @@ export function occupyPort(port) {
 		]);
 		child.stdout.once('data', () => resolve(child));
 		child.once('error', reject);
+		// 取れなければ (前の回のものが残っているなど) 終わるので、待ち続けない
+		child.once('exit', (code) => reject(new Error(`ポート ${port} を取れなかった (code=${code})`)));
 	});
 }
 

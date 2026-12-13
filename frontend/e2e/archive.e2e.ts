@@ -120,6 +120,30 @@ test('軸の追加: フォルダーの階層は、階層ごとの値の例を見
 	);
 });
 
+test('軸の追加: 階層の番号の欄を打ちかけのまま Esc では閉じない', async ({ page }) => {
+	// 再スキャンしていないので階層の例が無く、番号を打つ欄が出る。
+	await withDirectoryContent(
+		page.request,
+		{ type: 'archive', namePrefix: 'e2e-axis-dir-level-draft' },
+		async (archive) => {
+			await page.goto(`/contents/${archive.id}/axes`);
+			await page.getByRole('button', { name: ADD_AXIS_BUTTON_NAME }).click();
+			await waitForDialog(page);
+			const dialog = page.getByRole('dialog');
+			const level = dialog.getByLabel(requiredLabel('階層の番号', 'Level number'));
+
+			// 欄を空にしても値は変わらないが、打ちかけとして閉じさせない。
+			await level.fill('');
+			await page.keyboard.press('Escape');
+			await expect(dialog).toBeVisible();
+
+			await level.fill('1');
+			await page.keyboard.press('Escape');
+			await expect(page.getByRole('dialog')).toHaveCount(0);
+		}
+	);
+});
+
 test('ファイル: 再スキャンで索引し、件数が見出しに出る', async ({ page }) => {
 	await withDirectoryContent(
 		page.request,

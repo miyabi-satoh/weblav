@@ -392,6 +392,7 @@ export function elementCenter(pid, query) {
 	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
 	const value = (name, a, b) => {
 		const match = get(el, name).description.js.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
+		if (!match) throw new Error(name + ' を読めない');
 		return [Number(match[1]), Number(match[2])];
 	};
 	const [x, y] = value('AXPosition', 'x', 'y');
