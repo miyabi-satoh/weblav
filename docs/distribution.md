@@ -82,7 +82,10 @@ Windows 版の配布物を作成する手段。
 ## バージョンとタグ
 
 - タグ `v<バージョン>` は、ストアに出すビルドを作成したコミットに、そのビルドを上げる・提出するときに付けて push する。審査の結果は待たない。
-- バージョンごとにタグは1つで、どの OS の配るバージョンもそのタグから作成する。先に付けた OS のタグを、後の OS もそのまま使う。`just release-mas`・`just release-mac`・`just msix --store` は、そのバージョンのタグが既にあれば、タグのコミットでないと止まる。
+- バージョンごとにタグは1つで、どの OS の配るバージョンもそのタグから作成する。先に付けた OS のタグを、後の OS もそのまま使う (`git checkout v<バージョン>`)。
+- `just release-mas`・`just release-mac`・`just msix --store` は、コミットしていない変更があるときと浅い履歴のときに止まり、次のどちらかのコミットからだけ作成する (`scripts/release-source.mjs`)。
+  - GitHub にあるそのバージョンのタグのコミット。
+  - タグがまだないバージョンなら、GitHub と同じ main か `release/<バージョン>` のブランチ (CI を通ったコミット)。
 - Linux はタグの push でそのまま公開される (→「Linux の配るバージョン」)。
 - 審査の間も main での作業は続ける。出したビルドはタグで固定されている。
 - 審査で却下されたら、そのバージョンのタグから `release/<バージョン>` のブランチを切って直し (main の新しい機能は入れない)、パッチのバージョンを上げて、直したコミットに新しいタグを付けて出し直す。直しは main へマージするか cherry-pick する。
@@ -218,9 +221,9 @@ Windows の実機で次を確認した。
 ## Mac の配るバージョン
 
 Mac App Store に出すバージョンを `just release-mas` で作成して上げる。審査が通らないときに Store の外で配るバージョンは `just release-mac` で作成する。
-どちらも手元の Mac で、CI が成功した main (却下の直しは `release/<バージョン>`。→「バージョンとタグ」) から実行する (`scripts/release-mac.mjs`。署名の鍵を手元に保管したままにするため)。
+どちらも手元の Mac で、CI が成功した main (却下の直しは `release/<バージョン>`、ほかの OS が先に出したバージョンはそのタグ。→「バージョンとタグ」) から実行する (`scripts/release-mac.mjs`。署名の鍵を手元に保管したままにするため)。
 - コミットしていない変更があるときと、浅い履歴 (画面に出すビルド番号を数えられない) のときは、いつも止まる。
-- 上げずに pkg までを作成する `just release-mas --no-upload` を除いて、次のときは止まる。main でも `release/<今のバージョン>` でもないとき。手元のブランチが GitHub の同じブランチと違うとき。そのバージョンのタグがあって、今のコミットがタグのコミットでないとき。
+- 上げずに pkg までを作成する `just release-mas --no-upload` を除いて、作成してよいコミットか確かめる (→「バージョンとタグ」)。
 - `CFBundleVersion` は作成した時刻なので (→「バージョンとビルド番号」)、同じコミットからも上げ直せる。
 
 両方の CPU 向けに `cargo build --target` で作成した実行ファイルを `lipo` でまとめたユニバーサル版にし (動かせる最も古い macOS は、Info.plist の `LSMinimumSystemVersion` をビルドの `MACOSX_DEPLOYMENT_TARGET` にも使って揃える)、`.app` の組み立ては `just bundle-mac` と同じもの (`scripts/mac-app.mjs`) を使う。

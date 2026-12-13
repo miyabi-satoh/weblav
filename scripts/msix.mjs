@@ -17,7 +17,7 @@ import {
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { readVersion } from './cargo-version.mjs';
-import { checkVersionTag } from './release-tag.mjs';
+import { checkReleaseSource } from './release-source.mjs';
 
 // 試しに入れるときの発行元。installer/msix/new-test-cert.ps1 が作る証明書の Subject と揃える。
 const TEST_PUBLISHER = 'CN=WebLAV Test';
@@ -116,7 +116,7 @@ function main() {
 	}
 	const version = readVersion();
 	if (store) {
-		checkVersionTag(version);
+		checkReleaseSource(version);
 	}
 	const makeappx = findSdkTool('makeappx.exe', 'MAKEAPPX');
 	const output = e2e
