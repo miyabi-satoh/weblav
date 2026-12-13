@@ -94,6 +94,7 @@ async function waitForReady(home: string, timeoutMs: number, proc: ChildProcess)
 
 /** 起動の途中で backend が終わった (ポートを取られたなど)。別のポートでやり直す。 */
 class BackendExited extends Error {
+	log = '';
 	constructor(detail: string) {
 		super(`backendプロセスが起動前に終了しました(${detail})`);
 	}
@@ -150,7 +151,12 @@ export async function startBackend(tmpPrefix: string): Promise<Backend> {
 		try {
 			return await startBackendOnce(tmpPrefix);
 		} catch (err) {
-			if (!(err instanceof BackendExited) || attempt >= 3) throw err;
+			if (!(err instanceof BackendExited)) throw err;
+			// 設定の誤りなどで起動できないときも、ここで同じ回数だけやり直してから、最後のログを出して投げる。
+			if (attempt >= 3) {
+				console.error('--- backend log ---\n' + err.log);
+				throw err;
+			}
 		}
 	}
 }
@@ -225,7 +231,8 @@ async function startBackendOnce(tmpPrefix: string): Promise<Backend> {
 		// db::migrate() は応答できるようになる前に済むので、アドレスのファイルがあれば DB は書き込める。
 		addr = await waitForReady(home, 10_000, proc);
 	} catch (err) {
-		if (!(err instanceof BackendExited)) console.error('--- backend log ---\n' + log);
+		if (err instanceof BackendExited) err.log = log;
+		else console.error('--- backend log ---\n' + log);
 		await stop();
 		throw err;
 	} finally {

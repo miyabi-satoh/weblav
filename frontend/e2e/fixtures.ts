@@ -115,7 +115,14 @@ export const test = base.extend<Fixtures>({
 			return root;
 		});
 		// Windows では消した直後もファイルを掴まれていることがあるので、やり直す (→ backend-process.ts)。
-		for (const root of roots) rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+		for (const root of roots) {
+			try {
+				rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+			} catch (err) {
+				// 片付けの失敗で、テストの成否を覆さない (→ backend-process.ts の stop)。
+				console.warn(`フィクスチャのファイルを消せませんでした (${root}):`, err);
+			}
+		}
 	},
 
 	// ADR: browser.newContext はプロジェクトやテストの use を引き継がないので、option の fixture から渡す。
@@ -138,7 +145,7 @@ export const test = base.extend<Fixtures>({
 			opened.push(context);
 			return { context, page: await context.newPage() };
 		});
-		for (const context of opened) await context.close();
+		for (const context of opened) await context.close().catch(() => {});
 	},
 
 	makeShare: async ({ adminApi, makeTree }, use) => {
