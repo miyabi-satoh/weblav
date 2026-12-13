@@ -17,13 +17,11 @@ on:
 permissions:
   contents: read
 
-# 同じ版を2回並べて公開しない
+# 公開は1つずつ流す。別の版のタグを続けて push しても、後の流れは前の流れが公開した版と比べる。
+# 待っている流れは group に1つだけで、3つ目のタグを push すると待っていた流れは取り消される。取り消された流れは、前の流れが終わってから流し直す。
 concurrency:
-  group: release-linux-${{ github.ref }}
+  group: release-linux-${{ github.event_name == 'push' && 'publish' || github.ref }}
   cancel-in-progress: false
-
-env:
-  PUBLISH: ${{ github.event_name == 'push' }}
 
 jobs:
   deb:
@@ -31,6 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.publish.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
 
@@ -44,6 +43,31 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "deb=target/debian/weblav_${version}_amd64.deb" >> "$GITHUB_OUTPUT"
+
+      # 審査で断られた版を直す release/<版> のブランチからは、main の新しい版より後にタグを打つことがある。
+      # 配っている版より古い版は、apt・AUR・Releases の最新を古い版に戻すので出さない (docs/distribution.md「Linux の配るバージョン」)。
+      # 配っている版は、公開するときにだけ作る GitHub Releases から読む (Pages はキャッシュで古い版が返ることがある)。版は x.y.z の形に限る (scripts/msix.mjs も同じ)。
+      - name: Decide whether to publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # gh が失敗したら止める (空のまま進むと、古い版を出してしまう)
+          tags=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          published=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sed 's/^v//' | sort -V | tail -n 1 || true)
+          if [[ -n "$published" && "$(printf '%s\n' "$VERSION" "$published" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+            echo "::notice::$published is already published, so $VERSION is built but not published"
+            echo "Not published: $published is already published, and $VERSION is older." >> "$GITHUB_STEP_SUMMARY"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # tao と tray-icon (と muda) が Linux では GTK 3・AppIndicator を使う
       - name: Install system libraries for the tray
@@ -89,7 +113,7 @@ jobs:
 
   release:
     needs: deb
-    if: github.event_name == 'push'
+    if: needs.deb.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -121,6 +145,8 @@ jobs:
   apt:
     needs: deb
     runs-on: ubuntu-24.04
+    env:
+      PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
 
@@ -166,8 +192,8 @@ jobs:
           path: site
 
   pages:
-    needs: [apt, release]
-    if: github.event_name == 'push'
+    needs: [deb, apt, release]
+    if: needs.deb.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -181,10 +207,12 @@ jobs:
 
   aur:
     needs: [deb, release]
-    # PR では release が飛ぶので、飛んだときも流す
+    # PR と出さない版では release が飛ぶので、飛んだときも流す
     if: ${{ !cancelled() && needs.deb.result == 'success' && needs.release.result != 'failure' }}
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
+    env:
+      PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
 
