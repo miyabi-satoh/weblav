@@ -92,7 +92,7 @@ scenario('既存のデータがある起動でもウィンドウが開く', asyn
 	let running;
 	running = await ctx.launch({ openSetupOnLaunch: true });
 	await quit(running);
-	running = await ctx.launch({ fresh: false, openSetupOnLaunch: true });
+	running = await ctx.launch({ fresh: false });
 	await waitFor(
 		() => windowTitles(running.pid),
 		(titles) => titles.length > 0,

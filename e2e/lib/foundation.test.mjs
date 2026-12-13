@@ -116,3 +116,53 @@ test('中断すると実行中のテストも止まり、次のファイルを�
 	await assert.rejects(fs.access(nextMarker));
 	assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });
+
+test('実行中に止めると、シナリオの後片付けを流してから終わる', async (t) => {
+	if (process.platform === 'win32') return t.skip('POSIX の合図を確認する');
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-scenario-stop-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const started = path.join(dir, 'started');
+	const events = path.join(dir, 'events.json');
+	const fixture = path.join(dir, 'stop.test.mjs');
+	await fs.writeFile(
+		fixture,
+		`
+import fs from 'node:fs';
+import { defineScenarios } from ${JSON.stringify(new URL('./scenario.mjs', import.meta.url).href)};
+const events = [];
+const save = () => fs.writeFileSync(${JSON.stringify(events)}, JSON.stringify(events));
+const platform = {
+  async preflight() {},
+  async launch() { return { pid: 1 }; },
+  async stop() { events.push('stop'); save(); },
+  async captureEvidence() {}
+};
+const { scenario } = defineScenarios(platform);
+scenario('待つ', async (ctx) => {
+  await ctx.launch();
+  ctx.defer(() => { events.push('deferred'); save(); });
+  ctx.deferAfterStop(() => { events.push('after stop'); save(); });
+  fs.writeFileSync(${JSON.stringify(started)}, 'started');
+  await new Promise((resolve) => setTimeout(resolve, 60_000));
+});
+`
+	);
+	const env = { ...process.env };
+	delete env.NODE_TEST_CONTEXT;
+	const child = spawn(process.execPath, ['--test', '--test-isolation=none', fixture], {
+		env,
+		stdio: 'ignore'
+	});
+	t.after(() => child.kill('SIGKILL'));
+	const done = new Promise((resolve) => child.once('close', (code) => resolve(code)));
+	await waitFor(() => fs.readFile(started, 'utf8').catch(() => ''), Boolean, {
+		label: 'シナリオが始まる'
+	});
+	child.kill('SIGINT');
+	assert.equal(await done, 130);
+	assert.deepEqual(JSON.parse(await fs.readFile(events, 'utf8')), [
+		'deferred',
+		'stop',
+		'after stop'
+	]);
+});

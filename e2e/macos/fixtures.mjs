@@ -23,6 +23,14 @@ export async function withAdminWindow(ctx) {
 	return running;
 }
 
+/** 後片付けで、開いたままのフォルダー選択の窓を閉じる。そのときに動いているアプリだけを見る (テストが止めた後は何もしない) */
+export function closeDialogOnCleanup(ctx) {
+	ctx.defer(async () => {
+		const pid = ctx.running?.pid;
+		if (pid && (await weblavPids()).includes(pid)) await cancelDialog(pid);
+	});
+}
+
 export async function withShare(ctx, files = {}) {
 	const running = ctx.running;
 	const folder = await ctx.work('share');
@@ -30,10 +38,7 @@ export async function withShare(ctx, files = {}) {
 		await fs.mkdir(path.dirname(path.join(folder, name)), { recursive: true });
 		await fs.writeFile(path.join(folder, name), contents);
 	}
-	ctx.defer(async () => {
-		const { pid } = running;
-		if ((await weblavPids()).includes(pid)) await cancelDialog(pid);
-	});
+	closeDialogOnCleanup(ctx);
 	const share = await pickAndAddRoot(running, folder);
 	return { folder, share, shareName: path.basename(folder) };
 }
