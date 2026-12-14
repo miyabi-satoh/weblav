@@ -8,6 +8,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
@@ -211,8 +212,10 @@ async function runTests(command) {
 				await fs.mkdir(dir, { recursive: true });
 				try {
 					// QEMU が応えないときに、ここで止まり続けないよう区切る (VM の中は 20 秒で先へ進む)
+					// 落ちた所で Ctrl+C を押しても撮れるよう、端末の合図を届かせない
 					await execFileAsync(VM_SH, [vm, 'screenshot', path.join(dir, 'screen.png')], {
-						timeout: 15_000
+						timeout: 15_000,
+						detached: true
 					}).catch((error) => {
 						throw new Error(`VM の画面を撮れません: ${error.stderr || error.message}`);
 					});
@@ -245,7 +248,10 @@ async function runTests(command) {
 			partial = lines.pop();
 			for (const line of lines) handle(line);
 		});
-		child.once('error', reject);
+		child.once('error', (error) => {
+			testsRunning = false;
+			reject(error);
+		});
 		child.once('close', (status) => resolve(status ?? 1));
 	});
 	partial += decoder.end();
@@ -282,10 +288,19 @@ const wasRunning = await execFileAsync(VM_SH, [vm, 'ssh', 'true']).then(
 // Ctrl+C は子 (vm.sh・ssh) にも届いて終わらせるので、こちらは終わらずに後始末 (VM の停止) まで進む。
 // テストを回している間は、VM の中のテストに止める合図を送る。2度目の合図は、テストの入口 (run-files.mjs) が強制的に止める
 let testsRunning = false;
-process.on('SIGINT', () => {
-	if (!testsRunning) return;
-	execFile(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], () => {});
-});
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+	process.on(signal, () => {
+		if (!testsRunning) {
+			// テストの外では、Ctrl+C だけを子に任せて後始末まで進む。ほかの合図では今までどおり終わる
+			if (signal !== 'SIGINT') process.exit(128 + os.constants.signals[signal]);
+			return;
+		}
+		execFile(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], (error) => {
+			if (error)
+				console.error(`[linux-check-vm] VM の中のテストに止める合図を送れません: ${error.message}`);
+		});
+	});
+}
 // 起動に失敗しても (中断も含む) qemu は裏で動き出していることがあるので止める
 if (!wasRunning && (await vmSh('start', '--headless')) !== 0) {
 	await vmSh('stop');
