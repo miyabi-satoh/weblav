@@ -121,6 +121,11 @@ pub(super) fn nfc(text: &str) -> std::borrow::Cow<'_, str> {
     icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 
+/// パスを分解形（NFD）に揃える。
+pub(super) fn nfd(text: &str) -> std::borrow::Cow<'_, str> {
+    icu_normalizer::DecomposingNormalizerBorrowed::new_nfd().normalize(text)
+}
+
 /// 保存する形に揃える。前後の空白と空の行を除く。何も無ければ `None`。
 pub(super) fn normalize_patterns(raw: Option<&str>) -> Option<String> {
     let joined = lines(raw).collect::<Vec<_>>().join("\n");
@@ -229,7 +234,7 @@ fn count_visibility_changes<'a>(
     params(("id" = i64, Path)),
     request_body = VisibilityPreviewRequest,
     responses(
-        (status = OK, body = VisibilityPreview),
+        (status = OK, body = VisibilityPreview, description = "パターンの変更で表示されるファイルと非表示になるファイルの件数"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "書き換えられるのは管理者と作成者だけ"),
         (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、またはフォルダーでない"),

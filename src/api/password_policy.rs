@@ -21,6 +21,7 @@ pub(crate) const MAX_PASSWORD_MIN_LENGTH: u32 = 64;
 #[serde(rename_all = "camelCase")]
 pub struct PasswordPolicy {
     /// 新しいパスワードの最小の文字数。1〜64。
+    // FIX: utoipa の maximum は数値リテラルのみ。MAX_PASSWORD_MIN_LENGTH に合わせる。
     #[schema(minimum = 1, maximum = 64)]
     pub password_min_length: u32,
 }
@@ -69,9 +70,9 @@ async fn update_password_policy(
 ) -> Result<Json<PasswordPolicy>, AppError> {
     // 0 を許すと空のパスワードが通る。空を断るのは下限によらない決まり。
     if !(1..=MAX_PASSWORD_MIN_LENGTH).contains(&payload.password_min_length) {
-        return Err(AppError::Validation(
-            "passwordMinLength must be between 1 and 64".to_string(),
-        ));
+        return Err(AppError::Validation(format!(
+            "passwordMinLength must be between 1 and {MAX_PASSWORD_MIN_LENGTH}"
+        )));
     }
     let before = PasswordPolicy {
         password_min_length: min_length(&state.pool).await?,
@@ -94,7 +95,8 @@ async fn update_password_policy(
     Ok(Json(payload))
 }
 
-/// 今の下限。
+/// 今の下限。保存値の範囲は 1..=MAX_PASSWORD_MIN_LENGTH。
+/// 0 は 1 に、上限を超える値や u32 に変換できない値（負数を含む）は上限にして読む。
 pub(crate) async fn min_length(
     executor: impl sqlx::SqliteExecutor<'_>,
 ) -> Result<u32, sqlx::Error> {
@@ -116,13 +118,9 @@ pub(crate) async fn check_new_password(
 }
 
 /// 文字で数える (日本語の 8 文字が通る)。前後の空白も、パスワードの一部として数える。
-pub(crate) fn meets_min_length(password: &str, min_length: u32) -> bool {
-    password.chars().count() >= min_length as usize
-}
-
-/// `meets_min_length` を満たさなければ、画面が下限を出せる 422 にする。
+/// 下限に届かなければ、画面が下限を出せる 422 にする。
 pub(crate) fn check_length(password: &str, min_length: u32) -> Result<(), AppError> {
-    if !meets_min_length(password, min_length) {
+    if password.chars().count() < min_length as usize {
         return Err(AppError::ValidationDetailed {
             message: format!("password must be at least {min_length} characters"),
             detail: ValidationDetail::PasswordTooShort { min_length },
@@ -144,12 +142,14 @@ mod tests {
     #[test]
     fn check_length_accepts_exactly_the_minimum_and_rejects_one_less() {
         assert!(check_length("abcdefgh", 8).is_ok());
+        let error = check_length("abcdefg", 8).expect_err("下限に届かないはず");
+        assert_eq!(error.to_string(), "password must be at least 8 characters");
         assert!(matches!(
-            check_length("abcdefg", 8),
-            Err(AppError::ValidationDetailed {
+            error,
+            AppError::ValidationDetailed {
                 detail: ValidationDetail::PasswordTooShort { min_length: 8 },
                 ..
-            })
+            }
         ));
     }
 

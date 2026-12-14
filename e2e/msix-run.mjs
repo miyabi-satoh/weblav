@@ -8,16 +8,15 @@
 // 回している間は常用の WebLAV を止め、終わったら (動いていたなら) 起動し直す。トレイのアイコンの名前が同じで、
 // 確かめ用のものと見分けられないため。
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { testFiles } from './lib/common.mjs';
 
 if (process.platform !== 'win32') {
 	console.error('[msix-check] Windows で回してください');
 	process.exit(1);
 }
 
-const e2eDir = path.dirname(fileURLToPath(import.meta.url));
+const e2eDir = import.meta.dirname;
 const repoRoot = path.resolve(e2eDir, '..');
 const {
 	DAILY_PACKAGE_NAME,
@@ -32,7 +31,7 @@ const {
 	cleanUp,
 	waitFor
 } = await import('./lib/windows.mjs');
-const { stopPowerShell } = await import('./lib/powershell.mjs');
+const { powerShellArgs, stopPowerShell } = await import('./lib/powershell.mjs');
 const { runFiles } = await import('./lib/run-files.mjs');
 
 let build = true;
@@ -46,13 +45,7 @@ for (const arg of process.argv.slice(2)) {
 	} else names.push(arg);
 }
 const msixDir = path.join(e2eDir, 'msix');
-const files = (
-	names.length > 0
-		? names.map((name) => (name.endsWith('.mjs') ? name : `${name}.test.mjs`))
-		: fs.readdirSync(msixDir).filter((name) => name.endsWith('.test.mjs'))
-)
-	.sort()
-	.map((name) => path.join(msixDir, name));
+const files = testFiles(msixDir, names);
 
 // 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらはシナリオの
 // 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く
@@ -70,14 +63,10 @@ function run(command, commandArgs, options = {}) {
 function keepDisplayOn() {
 	const child = spawn(
 		'powershell',
-		[
-			'-NoProfile',
-			'-Command',
-			`Add-Type -Namespace E2E -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
+		powerShellArgs(`Add-Type -Namespace E2E -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
 # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
 [void][E2E.Power]::SetThreadExecutionState([uint32]2147483651)
-[void][Console]::In.ReadLine()`
-		],
+[void][Console]::In.ReadLine()`),
 		{ stdio: ['pipe', 'ignore', 'inherit'], windowsHide: true }
 	);
 	return () => child.stdin.end('\n');

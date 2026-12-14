@@ -7,14 +7,22 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Api, waitFor } from './common.mjs';
+import { readLogs, writeTestConfig, waitAddr, waitApi, waitFor } from './common.mjs';
 import { killPowerShell, runPowerShell } from './powershell.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
-export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
+export {
+	Api,
+	PASSWORD,
+	assertMissing,
+	cleanUp,
+	entryNames,
+	occupyPort,
+	sleep,
+	waitFor
+} from './common.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 /** scripts/msix.mjs の E2E_NAME と揃える */
 export const PACKAGE_NAME = 'amiiby.WebLAV.E2E';
@@ -125,38 +133,25 @@ export async function launch(pkg, { fresh = true, port = PORT } = {}) {
 	// 作ると、Local が作られず、データが回されずに実際の %LOCALAPPDATA% に書かれた (Windows 11 の実機で確かめた)。両方を作っておく
 	await fs.mkdir(path.dirname(path.dirname(path.dirname(dirs.data))), { recursive: true });
 	await fs.mkdir(dirs.config, { recursive: true });
-	await fs.writeFile(
-		path.join(dirs.config, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = false\n`
-	);
+	await writeTestConfig(dirs.config, port, false);
 	await fs.rm(path.join(dirs.data, 'weblav.addr'), { force: true });
 	// パッケージに入れない版 (開発中の exe) が前に書いたものと見分けるため、起動の前からあるものを除いて見る
 	const existedBefore = new Set();
 	for (const dir of UNREDIRECTED_DIRS)
 		if (await fs.stat(dir).catch(() => null)) existedBefore.add(dir);
 	await openApp(pkg);
-	const addr = await waitFor(
-		async () => {
-			for (const dir of UNREDIRECTED_DIRS)
-				if (!existedBefore.has(dir) && (await fs.stat(dir).catch(() => null)))
-					throw new Error(`データがパッケージごとの場所に回されず、${dir} に書かれた`);
-			return fs.readFile(path.join(dirs.data, 'weblav.addr'), 'utf8').catch(() => null);
-		},
-		(text) => text !== null && text.includes(':'),
-		{ label: 'WebLAV が起動してアドレスを書く', timeout: 30_000 }
-	);
-	const actualPort = Number(addr.trim().split(':').pop());
+	const actualPort = await waitAddr(async () => {
+		for (const dir of UNREDIRECTED_DIRS)
+			if (!existedBefore.has(dir) && (await fs.stat(dir).catch(() => null)))
+				throw new Error(`データがパッケージごとの場所に回されず、${dir} に書かれた`);
+		return fs.readFile(path.join(dirs.data, 'weblav.addr'), 'utf8').catch(() => null);
+	});
 	const [pid] = await waitFor(
 		() => packagePids(pkg),
 		(pids) => pids.length === 1,
 		{ label: '確かめ用の weblav.exe が1つ動く' }
 	);
-	const api = new Api(actualPort);
-	await waitFor(
-		() => api.status('GET', '/setup/status').catch(() => 0),
-		(code) => code > 0,
-		{ label: 'API が応える' }
-	);
+	const api = await waitApi(actualPort);
 	return { pkg, pid, port: actualPort, api };
 }
 
@@ -188,15 +183,8 @@ export async function quit(running) {
 }
 
 /** ログのファイルをつないだもの (起動のたびに増えるので、数えて比べる) */
-export async function readLog(pkg) {
-	const dir = path.join(appDirs(pkg).data, 'logs');
-	try {
-		const names = await fs.readdir(dir);
-		const texts = await Promise.all(names.map((name) => fs.readFile(path.join(dir, name), 'utf8')));
-		return texts.join('');
-	} catch {
-		return '';
-	}
+export function readLog(pkg) {
+	return readLogs(path.join(appDirs(pkg).data, 'logs'));
 }
 
 // StartupTask の状態は、パッケージのデータの下のレジストリに置かれる。
@@ -400,20 +388,6 @@ export async function cancelDialog(pid) {
 	);
 }
 
-/**
- * フォルダー選択の窓で `folder` を選んで共有に足す。返すのは足した共有。
- * 窓を出させる要求は窓が閉じるまで返らないので、待つ間に窓を操作する
- */
-export async function pickAndAddRoot(running, folder) {
-	const picked = running.api.pick();
-	const dialog = await waitFor(() => folderDialog(running.pid), Boolean, {
-		label: 'フォルダー選択の窓が出る'
-	});
-	await chooseInDialog(dialog.hwnd, folder);
-	const chosen = await picked;
-	return running.api.addRoot(chosen);
-}
-
 /** ごみ箱の中の名前 (表示の名前。拡張子を隠す設定だと拡張子が付かないので、確かめ用のファイルには拡張子を付けない) */
 export async function recycleBinNames() {
 	const stdout = await runPowerShell(`
@@ -455,21 +429,6 @@ export async function holdFileOpen(file) {
 				child.stdin.end('\n');
 			})
 	};
-}
-
-/** 待ち受けているだけのサーバーで、ポートを先に取る */
-export function occupyPort(port) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [
-			'-e',
-			`require('node:net').createServer().listen(${port}, '0.0.0.0', () => console.log('ready'))`
-		]);
-		child.stdout.once('data', () => resolve(child));
-		child.once('error', reject);
-		child.once('exit', (code) =>
-			reject(new Error(`ポート ${port} を先に取れませんでした (code=${code})`))
-		);
-	});
 }
 
 /**

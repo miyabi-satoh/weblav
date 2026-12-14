@@ -978,6 +978,8 @@ async fn run_due_rescans(
     Ok(())
 }
 
+const DAILY_FAILURE_RETRY_SECS: i64 = 30 * 60;
+
 fn rescan_due(
     auto: &AutoRefresh,
     last: Option<i64>,
@@ -986,7 +988,8 @@ fn rescan_due(
     failed: Option<i64>,
 ) -> bool {
     super::schedule::is_due(auto, last, now, daily_mark)
-        && (auto.mode != AutoMode::Daily || failed.is_none_or(|at| now.saturating_sub(at) >= 1800))
+        && (auto.mode != AutoMode::Daily
+            || failed.is_none_or(|at| now.saturating_sub(at) >= DAILY_FAILURE_RETRY_SECS))
 }
 
 /// 一覧の表示を開いたときに、前のスキャンから中身が変わったフォルダーだけを読み直す (→ docs/archive.md「スキャン」)。
@@ -1217,7 +1220,6 @@ async fn write_dir_changes(
     changes: DirChanges,
 ) -> Result<Vec<String>, AppError> {
     let existing = load_existing_items(pool, id, scanned_path).await?;
-    let existing: Vec<String> = existing.into_iter().collect();
     let (changes, gone, added) = run_blocking(move || {
         let (gone, added) = plan_dir_changes(&existing, &changes);
         (changes, gone, added)
@@ -1225,8 +1227,7 @@ async fn write_dir_changes(
     .await?;
 
     for dir in &changes.removed_dirs {
-        let prefix = format!("{dir}/");
-        let end = format!("{dir}0");
+        let (prefix, end) = index_range(dir);
         let limit = WRITE_BATCH as i64;
         loop {
             let mut tx = begin_scan_write(pool, id, scanned_path).await?;
@@ -1278,8 +1279,10 @@ async fn write_dir_changes(
 }
 
 /// 中身が変わったフォルダーの直下で消えたファイルと、新しく足すファイル。
-fn plan_dir_changes(existing: &[String], changes: &DirChanges) -> (Vec<String>, Vec<String>) {
-    let existing_set: HashSet<&str> = existing.iter().map(String::as_str).collect();
+fn plan_dir_changes(
+    existing: &HashSet<String>,
+    changes: &DirChanges,
+) -> (Vec<String>, Vec<String>) {
     let by_parent = group_by_parent(existing.iter().map(String::as_str));
     let mut gone = Vec::new();
     let mut added = Vec::new();
@@ -1296,7 +1299,7 @@ fn plan_dir_changes(existing: &[String], changes: &DirChanges) -> (Vec<String>, 
         added.extend(
             files
                 .iter()
-                .filter(|file| !existing_set.contains(file.as_str()))
+                .filter(|file| !existing.contains(file.as_str()))
                 .cloned(),
         );
     }
@@ -1304,7 +1307,7 @@ fn plan_dir_changes(existing: &[String], changes: &DirChanges) -> (Vec<String>, 
         changes
             .new_dir_files
             .iter()
-            .filter(|file| !existing_set.contains(file.as_str()))
+            .filter(|file| !existing.contains(file.as_str()))
             .cloned(),
     );
     (gone, added)
@@ -1335,20 +1338,22 @@ async fn fill_previews(
     Ok(())
 }
 
-/// `rel` とその中の索引の行を消す。消したフォルダー・動かしたものに使う。残すと読み直しが既知のファイルとして飛ばし、前の大きさや日付が残るため。
-///
-/// `rel` は空にしない。空だと登録先そのもののフォルダーの行 (`rel_path = ''`) を消し、次の再スキャンが一度も読んでいない扱いで何もしなくなるため。
-///
 /// 頭の一致はバイト順の範囲で照らす。LIKE は ASCII の大文字・小文字を区別しないので、
 /// 大文字・小文字を区別するファイルシステムで、綴りの違う隣のものまで巻き込まないため。
 /// `a` と `ab` を取り違えないよう、頭は `a/` で照らす。
+fn index_range(rel: &str) -> (String, String) {
+    (format!("{rel}/"), format!("{rel}0"))
+}
+
+/// `rel` とその中の索引の行を消す。消したフォルダー・動かしたものに使う。残すと読み直しが既知のファイルとして飛ばし、前の大きさや日付が残るため。
+///
+/// `rel` は空にしない。空だと登録先そのもののフォルダーの行 (`rel_path = ''`) を消し、次の再スキャンが一度も読んでいない扱いで何もしなくなるため。
 pub(super) async fn delete_index_under(
     conn: &mut SqliteConnection,
     id: i64,
     rel: &str,
 ) -> Result<(), AppError> {
-    let prefix = format!("{rel}/");
-    let end = format!("{rel}0");
+    let (prefix, end) = index_range(rel);
     sqlx::query!(
         "DELETE FROM archive_items WHERE archive_id = ?1 AND (rel_path = ?2 OR (rel_path >= ?3 AND rel_path < ?4))",
         id,

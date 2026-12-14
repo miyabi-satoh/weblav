@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { isOwnerWindow } from '#lib/window-session.ts';
+	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { refreshAll } from '$app/navigation';
@@ -14,6 +16,7 @@
 	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import {
+		sectionHeadingClass,
 		adminPageClass,
 		adminPageHeaderClass,
 		pageHeadingTextClass,
@@ -32,8 +35,6 @@
 	import DeleteSection from '#lib/components/delete-section.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
-	import PasswordInput from '#lib/components/password-input.svelte';
-	import PasswordMinLengthHint from '#lib/components/password-min-length-hint.svelte';
 	import RecoveryCodeDialog from '#lib/components/recovery-code-dialog.svelte';
 	import type { PageProps } from './$types';
 
@@ -45,7 +46,7 @@
 
 	let { data }: PageProps = $props();
 	let me = $derived(data.me);
-	let ownerWindow = $derived(me.isOwner && me.windowSession);
+	let ownerWindow = $derived(isOwnerWindow(me));
 
 	let username = $state(untrack(() => data.me.username));
 	const usernameForm = new FormDirtyState(() => ({ username }));
@@ -79,6 +80,10 @@
 		);
 	}
 
+	function updateOwnerPassword(newPassword: string) {
+		return client.PUT('/api/v1/auth/owner-password', { body: { newPassword } });
+	}
+
 	async function handlePasswordSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		if (newPassword !== newPasswordConfirm) {
@@ -92,7 +97,7 @@
 			async () => {
 				const result = await errorDialog.attempt(() =>
 					ownerWindow
-						? client.PUT('/api/v1/auth/owner-password', { body: { newPassword } })
+						? updateOwnerPassword(newPassword)
 						: client.PUT('/api/v1/auth/password', { body: { newPassword } })
 				);
 				if (result === null) return false;
@@ -148,9 +153,7 @@
 		}
 		changeMismatch = false;
 		changing = true;
-		const done = await errorDialog.attempt(() =>
-			client.PUT('/api/v1/auth/owner-password', { body: { newPassword: changePassword } })
-		);
+		const done = await errorDialog.attempt(() => updateOwnerPassword(changePassword));
 		changing = false;
 		if (done === null) return;
 		changePassword = '';
@@ -197,6 +200,18 @@
 		}
 	}
 </script>
+
+{#snippet hiddenUsername()}
+	<input
+		type="text"
+		class="sr-only"
+		autocomplete="username"
+		value={me.username}
+		readonly
+		tabindex="-1"
+		aria-hidden="true"
+	/>
+{/snippet}
 
 <svelte:head>
 	<title>{pageTitle(ownerWindow ? m.account_owner_title() : m.account_title())}</title>
@@ -245,7 +260,7 @@
 
 		{#if ownerWindow && me.hasPassword}
 			<section aria-labelledby="account-password-heading" class={sectionCardClass}>
-				<h2 id="account-password-heading" class="text-base font-semibold">
+				<h2 id="account-password-heading" class={sectionHeadingClass}>
 					{m.account_owner_password_heading()}
 				</h2>
 				<p class="text-sm">{m.account_owner_password_set()}</p>
@@ -264,50 +279,24 @@
 				aria-labelledby="account-password-heading"
 				class={sectionCardClass}
 			>
-				<h2 id="account-password-heading" class="text-base font-semibold">
+				<h2 id="account-password-heading" class={sectionHeadingClass}>
 					{ownerWindow ? m.account_owner_password_heading() : m.account_password_heading()}
 				</h2>
 				{#if ownerWindow}
 					<p class="text-sm">{m.account_owner_password_description()}</p>
 				{/if}
 				<!-- パスワードマネージャーが新しいパスワードを結び付けられるよう、見えないユーザー名を添える。 -->
-				<input
-					type="text"
-					class="sr-only"
-					autocomplete="username"
-					value={me.username}
-					readonly
-					tabindex="-1"
-					aria-hidden="true"
-				/>
+				{@render hiddenUsername()}
 				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="account-new-password" required>
-							{m.common_new_password_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="account-new-password"
-							autocomplete="new-password"
-							bind:value={newPassword}
-							required
-						/>
-						<PasswordMinLengthHint />
-					</Field.Field>
-					<Field.Field data-invalid={mismatch}>
-						<Field.FieldLabel for="account-new-password-confirm" required>
-							{m.common_new_password_confirm_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="account-new-password-confirm"
-							autocomplete="new-password"
-							aria-invalid={mismatch}
-							bind:value={newPasswordConfirm}
-							required
-						/>
-						{#if mismatch}
-							<Field.FieldError>{m.common_password_mismatch()}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<NewPasswordFields
+						id="account-new-password"
+						confirmId="account-new-password-confirm"
+						label={m.common_new_password_label()}
+						confirmLabel={m.common_new_password_confirm_label()}
+						bind:value={newPassword}
+						bind:confirm={newPasswordConfirm}
+						{mismatch}
+					/>
 				</Field.FieldGroup>
 				<div>
 					<LoadingButton
@@ -323,7 +312,7 @@
 
 		{#if !me.isOwner}
 			<section aria-labelledby="account-recovery-heading" class={sectionCardClass}>
-				<h2 id="account-recovery-heading" class="text-base font-semibold">
+				<h2 id="account-recovery-heading" class={sectionHeadingClass}>
 					{m.recovery_code_label()}
 				</h2>
 				<p class="text-sm">
@@ -371,43 +360,17 @@
 		<form onsubmit={handleChangeSubmit} class={dialogFormClass}>
 			<Dialog.Body>
 				<!-- パスワードマネージャーが新しいパスワードを結び付けられるよう、見えないユーザー名を添える。 -->
-				<input
-					type="text"
-					class="sr-only"
-					autocomplete="username"
-					value={me.username}
-					readonly
-					tabindex="-1"
-					aria-hidden="true"
-				/>
+				{@render hiddenUsername()}
 				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="account-change-password" required>
-							{m.common_new_password_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="account-change-password"
-							autocomplete="new-password"
-							bind:value={changePassword}
-							required
-						/>
-						<PasswordMinLengthHint />
-					</Field.Field>
-					<Field.Field data-invalid={changeMismatch}>
-						<Field.FieldLabel for="account-change-password-confirm" required>
-							{m.common_new_password_confirm_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="account-change-password-confirm"
-							autocomplete="new-password"
-							aria-invalid={changeMismatch}
-							bind:value={changePasswordConfirm}
-							required
-						/>
-						{#if changeMismatch}
-							<Field.FieldError>{m.common_password_mismatch()}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<NewPasswordFields
+						id="account-change-password"
+						confirmId="account-change-password-confirm"
+						label={m.common_new_password_label()}
+						confirmLabel={m.common_new_password_confirm_label()}
+						bind:value={changePassword}
+						bind:confirm={changePasswordConfirm}
+						mismatch={changeMismatch}
+					/>
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>

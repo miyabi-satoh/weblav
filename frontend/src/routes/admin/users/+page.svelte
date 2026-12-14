@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import {
 		adminPageClass,
 		adminPageHeaderClass,
@@ -19,8 +20,6 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import PasswordInput from '#lib/components/password-input.svelte';
-	import PasswordMinLengthHint from '#lib/components/password-min-length-hint.svelte';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
@@ -42,7 +41,7 @@
 
 	let { data }: PageProps = $props();
 	let users = $derived(data.users);
-	// 自分の行は押せなくする。自分はユーザー管理でなく、ユーザーメニューの「アカウント」から直す
+	// 自分とこのコンピューターのユーザーの行は押せなくする。自分はユーザーメニューの「アカウント」から直す
 	// (→ docs/ui.md「管理画面のユーザーの一覧」)。
 	let selfId = $derived(page.data.user?.id);
 
@@ -131,7 +130,7 @@
 					     transform なら基準にするので併せて付ける。 -->
 					{@const isSelf = target.id === selfId}
 					{@const locked = isSelf || target.isOwner}
-					<!-- 自分の行は押しても何も起きないので、指を重ねても塗らない (押せそうに見せない)。 -->
+					<!-- 自分とこのコンピューターのユーザーの行は押しても何も起きないので、指を重ねても塗らない (押せそうに見せない)。 -->
 					<Table.Row class={['relative transform-gpu', locked && 'hover:bg-transparent']}>
 						<Table.Cell class={truncatingColumnClass}>
 							{#if locked}
@@ -150,7 +149,7 @@
 								</a>
 							{/if}
 							{#if target.isOwner}<span class="text-sm text-muted-foreground">
-									{m.admin_users_owner_label()}
+									{m.account_owner_username_label()}
 								</span>{/if}
 						</Table.Cell>
 						<!-- 権限は編集ページで変える。 -->
@@ -202,33 +201,15 @@
 					     ログインフォームと判定させないため、自動入力を切る。 -->
 						<Input id="user-username" autocomplete="off" bind:value={createUsername} required />
 					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="user-password" required>
-							{m.common_password_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="user-password"
-							autocomplete="new-password"
-							bind:value={createPassword}
-							required
-						/>
-						<PasswordMinLengthHint />
-					</Field.Field>
-					<Field.Field data-invalid={createPasswordMismatch}>
-						<Field.FieldLabel for="user-password-confirm" required>
-							{m.common_password_confirm_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="user-password-confirm"
-							autocomplete="new-password"
-							aria-invalid={createPasswordMismatch}
-							bind:value={createPasswordConfirm}
-							required
-						/>
-						{#if createPasswordMismatch}
-							<Field.FieldError>{m.common_password_mismatch()}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<NewPasswordFields
+						id="user-password"
+						confirmId="user-password-confirm"
+						label={m.common_password_label()}
+						confirmLabel={m.common_password_confirm_label()}
+						bind:value={createPassword}
+						bind:confirm={createPasswordConfirm}
+						mismatch={createPasswordMismatch}
+					/>
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>

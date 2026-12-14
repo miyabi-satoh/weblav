@@ -51,7 +51,7 @@
 					rel="external"
 					{...props}
 				>
-					{m.shares_download_menu()}
+					{m.action_download()}
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>

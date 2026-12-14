@@ -13,8 +13,6 @@ pub struct OwnerMode {
     pub os_name: String,
     /// ウィンドウとサーバーが共有する使い切り鍵。
     pub keys: Arc<WindowKeys>,
-    /// この起動でアカウントを作成したか。
-    pub created_on_startup: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー (macOS)」）。
@@ -26,7 +24,7 @@ impl WindowKeys {
     pub fn issue(&self) -> Result<String, getrandom::Error> {
         let mut bytes = [0; 32];
         getrandom::fill(&mut bytes)?;
-        let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let key = crate::api::hex_encode(&bytes);
         let now = Instant::now();
         let mut keys = self.0.lock().expect("window keys poisoned");
         keys.retain(|_, expires| *expires > now);
@@ -52,14 +50,19 @@ impl WindowKeys {
     }
 }
 
+async fn owner_exists(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
+    Ok(
+        sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")
+            .fetch_optional(pool)
+            .await?
+            .is_some(),
+    )
+}
+
 /// このコンピューターのユーザーが無ければ作り、作ったときは true を返す
 /// (→ docs/access.md「このコンピューターのユーザー (macOS)」)。呼び出し側は `users_write_lock` を持つこと。
 pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bool, sqlx::Error> {
-    if sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")
-        .fetch_optional(pool)
-        .await?
-        .is_some()
-    {
+    if owner_exists(pool).await? {
         return Ok(false);
     }
     let valid = crate::api::validate::trimmed_non_empty(os_name, "username is required");
@@ -86,11 +89,7 @@ pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bo
             // 一意の制約は、名前の重なりのほかに「このコンピューターのユーザーは1つ」にも当たる。
             // 後者なら、ほかが先に作ったので作らずに終える (名前を変えて試し続けない)。
             Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
-                if sqlx::query_scalar!("SELECT id FROM users WHERE is_owner = 1")
-                    .fetch_optional(pool)
-                    .await?
-                    .is_some()
-                {
+                if owner_exists(pool).await? {
                     return Ok(false);
                 }
                 suffix += 1;

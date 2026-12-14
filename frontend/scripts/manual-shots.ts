@@ -675,6 +675,34 @@ async function shootUsers(page: Page) {
 	}
 }
 
+async function shootRootsMenu(page: Page, name: string, waitHidden: boolean) {
+	await gotoReady(page, '/admin/roots');
+	const actions = page.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first();
+	await actions.click();
+	await page.getByRole('menu').waitFor();
+	await shotBetween(page, name, actions, page.getByRole('menu'), {
+		padTop: 24,
+		padBottom: 16
+	});
+	await page.keyboard.press('Escape');
+	if (waitHidden) await page.getByRole('menu').waitFor({ state: 'hidden' });
+}
+
+async function shootQuickstartRoots(backend: Backend, shared: string, macos: boolean) {
+	const narrow = await newPage(backend, MOBILE_WIDTH, shared, macos ? { macos: true } : undefined);
+	await gotoReady(narrow, '/admin/roots');
+	const rootRow = narrow
+		.getByText(macos ? macosSharedPath() : windowsSharedPath())
+		.locator('xpath=ancestor::tr[1]');
+	await shotBetween(
+		narrow,
+		macos ? 'quickstart-roots-macos' : 'quickstart-roots',
+		adminNav(narrow),
+		rootRow
+	);
+	await narrow.context().close();
+}
+
 /** WebLAV の画面を撮る。コンテンツを足しながら、元の画像と同じ件数の時点で撮る。 */
 async function shootAdmin() {
 	const backend = await startWithAdmin();
@@ -693,18 +721,7 @@ async function shootAdmin() {
 				{ padBottom: 16 }
 			);
 		}
-		if (want('roots-menu')) {
-			await gotoReady(page, '/admin/roots');
-			const actions = page.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first();
-			await actions.click();
-			await page.getByRole('menu').waitFor();
-			await shotBetween(page, 'roots-menu', actions, page.getByRole('menu'), {
-				padTop: 24,
-				padBottom: 16
-			});
-			await page.keyboard.press('Escape');
-			await page.getByRole('menu').waitFor({ state: 'hidden' });
-		}
+		if (want('roots-menu')) await shootRootsMenu(page, 'roots-menu', true);
 
 		await shootUsers(page);
 		if (
@@ -712,9 +729,7 @@ async function shootAdmin() {
 				'header-user-menu-macos',
 				'setup-admin-menu-macos',
 				'account-page-macos',
-				'roots-menu-macos',
-				'roots-delete-macos',
-				'quickstart-roots-macos'
+				'roots-menu-macos'
 			].some(want)
 		) {
 			const mac = await newPage(backend, DESKTOP_WIDTH, shared, { macos: true });
@@ -739,17 +754,7 @@ async function shootAdmin() {
 					{ padTop: 16, padBottom: 24 }
 				);
 			}
-			if (want('roots-menu-macos')) {
-				await gotoReady(mac, '/admin/roots');
-				const actions = mac.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first();
-				await actions.click();
-				await mac.getByRole('menu').waitFor();
-				await shotBetween(mac, 'roots-menu-macos', actions, mac.getByRole('menu'), {
-					padTop: 24,
-					padBottom: 16
-				});
-				await mac.keyboard.press('Escape');
-			}
+			if (want('roots-menu-macos')) await shootRootsMenu(mac, 'roots-menu-macos', false);
 			await mac.context().close();
 		}
 
@@ -953,21 +958,8 @@ async function shootAdmin() {
 		}
 
 		// 共有の中のコンテンツは、写真・音楽・書類・動画の4件。
-		if (want('quickstart-roots')) {
-			const narrow = await newPage(backend, MOBILE_WIDTH, shared);
-			await gotoReady(narrow, '/admin/roots');
-			const rootRow = narrow.getByText(windowsSharedPath()).locator('xpath=ancestor::tr[1]');
-			await shotBetween(narrow, 'quickstart-roots', adminNav(narrow), rootRow);
-			await narrow.context().close();
-		}
-
-		if (want('quickstart-roots-macos')) {
-			const narrow = await newPage(backend, MOBILE_WIDTH, shared, { macos: true });
-			await gotoReady(narrow, '/admin/roots');
-			const rootRow = narrow.getByText(macosSharedPath()).locator('xpath=ancestor::tr[1]');
-			await shotBetween(narrow, 'quickstart-roots-macos', adminNav(narrow), rootRow);
-			await narrow.context().close();
-		}
+		if (want('quickstart-roots')) await shootQuickstartRoots(backend, shared, false);
+		if (want('quickstart-roots-macos')) await shootQuickstartRoots(backend, shared, true);
 
 		if (want('add-archive-picker')) {
 			await gotoReady(page, '/admin/contents');

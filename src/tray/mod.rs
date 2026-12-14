@@ -65,6 +65,7 @@ impl TrayLocale {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn open_label(self) -> &'static str {
         match self {
             TrayLocale::Ja => "ブラウザーで開く",
@@ -72,7 +73,7 @@ impl TrayLocale {
         }
     }
 
-    /// 別の画面 (ブラウザーのマニュアル) へ移る項目なので体言止めにする (→ docs/ui.md「UI 全般」)。
+    /// マニュアルを開く項目なので体言止めにする (→ docs/ui.md「UI 全般」)。
     fn manual_label(self) -> &'static str {
         match self {
             TrayLocale::Ja => "マニュアル",
@@ -81,6 +82,7 @@ impl TrayLocale {
     }
 
     /// 別の画面 (ブラウザーのセットアップ画面) へ移る項目なので体言止めにする (→ docs/ui.md「UI 全般」)。
+    #[cfg(not(target_os = "macos"))]
     fn setup_label(self) -> &'static str {
         match self {
             TrayLocale::Ja => "セットアップ",
@@ -339,8 +341,8 @@ pub fn reopen_existing(running: AlreadyRunning) {
             Ok(()) => tracing::info!(url = shown, "opened the running instance in the browser"),
             Err(err) => tracing::warn!(url = shown, error = %err, "failed to open the browser"),
         }
-        // 書いたログを書き出して閉じる。
     }
+    // 書いたログを書き出して閉じる。
     drop(running);
 }
 

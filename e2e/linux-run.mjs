@@ -5,14 +5,14 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { testFiles } from './lib/common.mjs';
 
 if (process.platform !== 'linux') {
 	console.error('[linux-check] Linux で回してください');
 	process.exit(1);
 }
 
-const e2eDir = path.dirname(fileURLToPath(import.meta.url));
+const e2eDir = import.meta.dirname;
 const { HOME, preflight } = await import('./lib/linux.mjs');
 try {
 	await preflight();
@@ -23,13 +23,7 @@ try {
 
 const linuxDir = path.join(e2eDir, 'linux');
 const names = process.argv.slice(2);
-const files = (
-	names.length > 0
-		? names.map((name) => (name.endsWith('.mjs') ? name : `${name}.test.mjs`))
-		: fs.readdirSync(linuxDir).filter((name) => name.endsWith('.test.mjs'))
-)
-	.sort()
-	.map((name) => path.join(linuxDir, name));
+const files = testFiles(linuxDir, names);
 
 // 確かめ用の WebLAV は同じデータの置き場を使うので、ファイルを並べて回さない
 const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...files], {

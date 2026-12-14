@@ -125,6 +125,7 @@ pub(super) fn scan_preview(
             let exif = exif::Reader::new()
                 .read_from_container(&mut BufReader::new(file))
                 .ok()?;
+            // HEIC・HEIF は `DateTime` に落とさない (→ docs/archive.md「軸の定義」の日付)。
             exif_date(&exif, &[exif::Tag::DateTimeOriginal])
         });
         (None, taken)

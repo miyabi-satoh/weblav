@@ -21,7 +21,8 @@
 		browseRowSubtitleClass,
 		browseRowTextClass,
 		browseRowTitleClass,
-		tileBandClass
+		tileBandClass,
+		tileRowTitleClass
 	} from '#lib/list-row.ts';
 	import ListRowNewTab from '#lib/components/list-row-new-tab.svelte';
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
@@ -180,7 +181,7 @@
 			{/if}
 		</span>
 		<span class={browseRowTextClass()}>
-			{@render titleLink('line-clamp-2 text-base leading-6 wrap-anywhere')}
+			{@render titleLink(tileRowTitleClass)}
 			{#if location || hasDescription}
 				<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 					{@render rowDetails(false)}

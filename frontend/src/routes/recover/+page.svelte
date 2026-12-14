@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -9,8 +10,6 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import PasswordInput from '#lib/components/password-input.svelte';
-	import PasswordMinLengthHint from '#lib/components/password-min-length-hint.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import RecoveryCodeLeaveConfirm from '#lib/components/recovery-code-leave-confirm.svelte';
@@ -102,33 +101,15 @@
 									required
 								/>
 							</Field.Field>
-							<Field.Field>
-								<Field.FieldLabel for="new-password" required>
-									{m.common_new_password_label()}
-								</Field.FieldLabel>
-								<PasswordInput
-									id="new-password"
-									autocomplete="new-password"
-									bind:value={password}
-									required
-								/>
-								<PasswordMinLengthHint />
-							</Field.Field>
-							<Field.Field data-invalid={passwordMismatch}>
-								<Field.FieldLabel for="new-password-confirm" required>
-									{m.common_new_password_confirm_label()}
-								</Field.FieldLabel>
-								<PasswordInput
-									id="new-password-confirm"
-									autocomplete="new-password"
-									aria-invalid={passwordMismatch}
-									bind:value={passwordConfirm}
-									required
-								/>
-								{#if passwordMismatch}
-									<Field.FieldError>{m.common_password_mismatch()}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<NewPasswordFields
+								id="new-password"
+								confirmId="new-password-confirm"
+								label={m.common_new_password_label()}
+								confirmLabel={m.common_new_password_confirm_label()}
+								bind:value={password}
+								bind:confirm={passwordConfirm}
+								mismatch={passwordMismatch}
+							/>
 							<Field.Field>
 								<LoadingButton type="submit" class="w-full" {loading} disabled={passwordMismatch}>
 									{m.recover_submit()}

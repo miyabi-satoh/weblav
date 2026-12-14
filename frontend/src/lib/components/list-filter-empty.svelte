@@ -8,5 +8,5 @@
 </script>
 
 {#if filter}
-	<p class={pageEmptyTextClass}>{m.browse_filter_empty({ query: filter.value.trim() })}</p>
+	<p class={pageEmptyTextClass}>{m.common_no_matches({ query: filter.value.trim() })}</p>
 {/if}

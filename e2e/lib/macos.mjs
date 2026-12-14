@@ -5,17 +5,39 @@
 // WebLAV の窓が見えない (アイコンを押しても届かない)。キーは System Events で送る。回す端末にアクセシビリティの許可が要る。
 //
 // 別の束・コンテナ・登録・ポートで動かす。常用の WebLAV は止めず、そのデータや登録にも触れない。
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH } from './macos-jxa.mjs';
 
-import { Api, PASSWORD, sleep, waitFor } from './common.mjs';
+import {
+	readLogs,
+	writeTestConfig,
+	waitAddr,
+	waitApi,
+	weblavPids,
+	killAndWait,
+	fileExists,
+	PASSWORD,
+	sleep,
+	waitFor
+} from './common.mjs';
 
-export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
+export {
+	Api,
+	PASSWORD,
+	assertMissing,
+	cleanUp,
+	entryNames,
+	occupyPort,
+	sleep,
+	waitFor,
+	weblavPids
+} from './common.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -58,9 +80,8 @@ export async function jxa(body, args = {}, { timeout } = {}) {
 
 // アクセシビリティの API の読み書き。値の型ごとに読み分ける
 const AX_READ = `
-	ObjC.import('AppKit');
-	ObjC.import('ApplicationServices');
-	const axGet = (el, name) => { const ref = Ref(); return el && $.AXUIElementCopyAttributeValue(el, $(name), ref) === 0 ? ObjC.castRefToObject(ref[0]) : null; };
+${AX_IMPORTS}
+${axGet('axGet')}
 	const axStr = (el, name) => { const v = axGet(el, name); return v && v.isKindOfClass($.NSString) ? v.js : null; };
 	const axBool = (el, name) => { const v = axGet(el, name); return v && v.isKindOfClass($.NSNumber) ? v.boolValue : null; };
 	const axKids = (el) => { const v = axGet(el, 'AXChildren'); const out = []; for (let i = 0; v && i < v.count; i++) out.push(v.objectAtIndex(i)); return out; };
@@ -81,7 +102,7 @@ const AX = `${AX_READ}
 		const menu = axKids(icon())[0];
 		return menu ? axKids(menu) : [];
 	};
-	const frontPid = () => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+	const frontPid = () => ${FRONT_PID};
 	const dialog = () => { const wins = axGet(app, 'AXWindows'); for (let i = 0; wins && i < wins.count; i++) { const w = wins.objectAtIndex(i); if (axStr(w, 'AXSubrole') === 'AXDialog') return w; } return null; };
 	// 窓がキーを受ける状態か。WebLAV が前面のアプリになっても、窓が前面の窓になるまで少しかかる
 	const dialogReady = () => { const focused = axGet(app, 'AXFocusedWindow'); return frontPid() === args.pid && focused !== null && axStr(focused, 'AXSubrole') === 'AXDialog'; };
@@ -222,9 +243,7 @@ export function chooseInDialog(pid, folder) {
 	try {
 		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
 		delay(0.3);
-		guard('始める前');
-		se.keystroke('g', { using: ['command down', 'shift down'] });
-		delay(1);
+${GO_TO_PATH}
 		// 打つ途中で前面が替わっても残りがほかのアプリへ入らないよう、区切って打ち、そのつど確かめる
 		for (let i = 0; i < args.folder.length; i += 8) {
 			guard('場所を打つ前');
@@ -318,16 +337,6 @@ export async function localHostName() {
 	return stdout.trim();
 }
 
-/** 動いている weblav のプロセス番号 (常用のものも含む) */
-export async function weblavPids() {
-	try {
-		const { stdout } = await execFileAsync('pgrep', ['-x', 'weblav']);
-		return stdout.split('\n').filter(Boolean).map(Number);
-	} catch {
-		return [];
-	}
-}
-
 async function listeningPid(port) {
 	try {
 		const { stdout } = await execFileAsync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']);
@@ -338,13 +347,7 @@ async function listeningPid(port) {
 }
 
 export function readLog() {
-	return fs
-		.readdir(path.join(HOME, 'logs'))
-		.then((names) =>
-			Promise.all(names.map((name) => fs.readFile(path.join(HOME, 'logs', name), 'utf8')))
-		)
-		.then((texts) => texts.join(''))
-		.catch(() => '');
+	return readLogs(path.join(HOME, 'logs'));
 }
 
 /**
@@ -365,11 +368,23 @@ export async function createAdmin(running) {
 	const hash = crypto.argon2Sync('argon2id', params);
 	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
 	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
-	await execFileAsync('sqlite3', [
-		path.join(HOME, 'weblav.db'),
+	await runSql(
 		`INSERT INTO users (username, password_hash, role) VALUES ('admin', '${phc}', 'admin')`
-	]);
+	);
 	await running.api.login();
+}
+
+/**
+ * 確かめ用の WebLAV の DB に、`sqlite3` で SQL を1つ流す。アプリが書いている間は、ロックが外れるのを
+ * 待ってから書く (待たないと `database is locked` で落ちる)。
+ */
+export function runSql(statement) {
+	return execFileAsync('sqlite3', [
+		'-cmd',
+		'.timeout 5000',
+		path.join(HOME, 'weblav.db'),
+		statement
+	]);
 }
 
 /**
@@ -442,12 +457,7 @@ export async function launch({
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
-	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
-	const config = path.join(HOME, 'config.toml');
-	const configExists = await fs.access(config).then(
-		() => true,
-		() => false
-	);
+	const configExists = await fileExists(path.join(HOME, 'config.toml'));
 	// ADR: 起動し直し (fresh: false) は、前の起動とテストが書き換えた設定 (メニューで選んだ言語など) をそのまま使う。
 	// 設定を変える引数を一緒に渡したら、黙って捨てずに断る
 	if (preserveConfig && (port !== PORT || trayLanguage || openSetupOnLaunch))
@@ -455,10 +465,7 @@ export async function launch({
 			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openSetupOnLaunch) を渡さない'
 		);
 	if (!firstRun && !(preserveConfig && configExists))
-		await fs.writeFile(
-			config,
-			`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
-		);
+		await writeTestConfig(HOME, port, openSetupOnLaunch, trayLanguage);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	await openApp({ reason, activate: firstRun });
 	try {
@@ -470,23 +477,13 @@ export async function launch({
 }
 
 async function waitReady() {
-	const addr = await waitFor(
-		() => fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null),
-		(text) => text !== null && text.includes(':'),
-		{ label: 'WebLAV が起動してアドレスを書く', timeout: 30_000 }
+	const actualPort = await waitAddr(() =>
+		fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null)
 	);
-	const actualPort = Number(addr.trim().split(':').pop());
 	const pid = await waitFor(() => listeningPid(actualPort), Boolean, {
 		label: '待ち受けているプロセス'
 	});
-	const api = new Api(actualPort);
-	await waitFor(
-		() => api.status('GET', '/setup/status').catch(() => 0),
-		(code) => code > 0,
-		{
-			label: 'API が応える'
-		}
-	);
+	const api = await waitApi(actualPort);
 	// メニューバーのアイコンが出るまで (イベントループが回り始めるまで)
 	await waitFor(
 		() => menuBarIconCount(pid).catch(() => 0),
@@ -588,24 +585,7 @@ export async function quit(running, { request = true } = {}) {
 	}
 	// 待つ間に終わって番号が使い回されていれば、送らない (下の SIGKILL の前も同じ)
 	if (await gone()) return;
-	try {
-		process.kill(running.pid, 'SIGTERM');
-	} catch {
-		return;
-	}
-	try {
-		await waitFor(gone, Boolean, { label: 'WebLAV が終わる' });
-		return;
-	} catch {
-		// 止まらなければ (メニューや窓が開いたままなど)、強制終了する。鍵とポートを持ったままだと、次の起動が通らない
-	}
-	if (await gone()) return;
-	try {
-		process.kill(running.pid, 'SIGKILL');
-	} catch {
-		return; // 待ちの切れた直後に終わった
-	}
-	await waitFor(gone, Boolean, { label: 'WebLAV が強制終了で終わる' });
+	await killAndWait(running.pid, gone);
 }
 
 /** フォルダー選択の窓が出るまで待つ */
@@ -703,20 +683,6 @@ export async function unmount(mount) {
 			await sleep(1000);
 		}
 	}
-}
-
-/** 待ち受けているだけのサーバーで、ポートを先に取る */
-export function occupyPort(port) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [
-			'-e',
-			`require('node:net').createServer().listen(${port}, '0.0.0.0', () => console.log('ready'))`
-		]);
-		child.stdout.once('data', () => resolve(child));
-		child.once('error', reject);
-		// 取れなければ (前の回のものが残っているなど) 終わるので、待ち続けない
-		child.once('exit', (code) => reject(new Error(`ポート ${port} を取れなかった (code=${code})`)));
-	});
 }
 
 /**

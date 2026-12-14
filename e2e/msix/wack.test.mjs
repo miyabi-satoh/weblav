@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readVersion } from '../../scripts/cargo-version.mjs';
 import { platform } from '../lib/windows.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
@@ -11,7 +10,7 @@ import { defineScenarios } from '../lib/scenario.mjs';
 // すべて通ることを見る (docs/distribution.md「MSIX (Windows)」の「実機での確認」)。WACK は管理者の権限が要るので、
 // 管理者でなければ UAC の確かめの窓を出して、管理者の PowerShell で流す。数分かかる
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const APPCERT = path.join(
 	process.env['ProgramFiles(x86)'],
 	'Windows Kits',

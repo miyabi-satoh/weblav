@@ -16,11 +16,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { buildLicenseDisplay } from './license-display.mjs';
 
 // frontend の `pnpm run build` からも呼ぶので、パスはリポジトリの直下から数える。
-process.chdir(join(dirname(fileURLToPath(import.meta.url)), '..'));
+process.chdir(join(import.meta.dirname, '..'));
 
 const OUTPUT = 'frontend/static/third-party-licenses/rust.json';
 const TEXTS_DIR = 'license-texts';

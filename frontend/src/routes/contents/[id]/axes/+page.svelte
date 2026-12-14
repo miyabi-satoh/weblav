@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { dialogFormClass } from '#lib/dialog-form.ts';
-	import { adminPageClass } from '#lib/page-layout.ts';
+	import { sectionHeadingClass, adminPageClass } from '#lib/page-layout.ts';
 	import { tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { refreshAll } from '$app/navigation';
@@ -234,7 +234,7 @@
 		const fields = {
 			name: axisFormName,
 			source: axisFormSource,
-			dirLevel: axisFormSource === 'dirLevel' ? (axisFormDirLevel ?? 1) : null,
+			dirLevel: axisFormSource === 'dirLevel' ? axisFormDirLevel : null,
 			optionalInTitle: axisFormOptionalInTitle,
 			filterable: axisFormFilterable
 		} satisfies Omit<Axis, 'id' | 'position'>;
@@ -1045,7 +1045,7 @@
 			class="flex flex-col gap-2 border-b pb-6 lg:w-108 lg:shrink-0 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0"
 		>
 			<div class="flex items-center justify-between">
-				<h2 class="text-base font-semibold">{m.archive_axes_section_title()}</h2>
+				<h2 class={sectionHeadingClass}>{m.archive_axes_section_title()}</h2>
 				<div class="flex flex-wrap justify-end gap-2">
 					<Button variant="outline" disabled={axisBusy} onclick={() => (aiDialogOpen = true)}>
 						{m.archive_axes_ai_button()}
@@ -1127,7 +1127,7 @@
 				{@const axis = selectedAxis}
 				<div class="flex flex-col gap-6 border-b pb-6">
 					<div class="flex flex-col gap-2">
-						<h2 id="axis-values-heading" class="text-base font-semibold">
+						<h2 id="axis-values-heading" class={sectionHeadingClass}>
 							{m.archive_axes_values_heading({ name: axis.name })}
 						</h2>
 						<p class="text-sm text-muted-foreground">
@@ -1504,8 +1504,7 @@
 								<RadioGroup.Root
 									aria-labelledby="axis-dir-level-legend"
 									bind:value={
-										() => String(axisFormDirLevel ?? ''),
-										(value) => (axisFormDirLevel = Number(value))
+										() => String(axisFormDirLevel), (value) => (axisFormDirLevel = Number(value))
 									}
 								>
 									{#each dirLevelOptions as option (option.level)}

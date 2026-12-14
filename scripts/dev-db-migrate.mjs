@@ -1,5 +1,5 @@
 // 開発用の DB に、まだ当てていないマイグレーションを当てる (`just dev-db-migrate`)。
-// pull の後に lefthook (post-merge) が流す。sqlx のマクロはビルドの時点で開発用の DB を見るので、
+// pull の後に lefthook (post-merge・post-rewrite) が流す。sqlx のマクロはビルドの時点で開発用の DB を見るので、
 // 当て忘れると `no such table` でビルドやリントが止まる (→ DEVELOPMENT.md)。
 // Node で書いているのは check-generated.mjs と同じく Windows でも動かすため。
 //
