@@ -27,6 +27,7 @@ test('対象の折り返しと placeholder を検出する', () => {
 test('短い文と shadcn の上書きは許す', () => {
 	assert.deepEqual(checkText(layout, ':lang(ja) :is(h1, button) { word-break: auto-phrase; }'), []);
 	assert.deepEqual(checkText(layout, "[class*='title'] { word-break: auto-phrase; }"), []);
+	assert.deepEqual(checkText(layout, "[class *= ' body'] { word-break: auto-phrase; }"), []);
 	assert.deepEqual(
 		checkText(layout, ":lang(ja) [data-slot='field-description'] { text-wrap: wrap; }"),
 		[]

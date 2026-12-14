@@ -38,7 +38,7 @@ export function checkText(file, source) {
 			.trim();
 		if (
 			!/word-break\s*:\s*$/.test(before.slice(open + 1)) ||
-			wholeDocument.test(selector.replace(/:lang\([^)]*\)/g, ' ')) ||
+			wholeDocument.test(selector.replace(/:lang\([^)]*\)|\[[^\]]*\]/g, ' ')) ||
 			/(?:^|,)\s*:lang\([^)]*\)\s*(?:,|$)/.test(selector)
 		) {
 			report(match.index, 'auto-phrase selector');
