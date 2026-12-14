@@ -20,10 +20,10 @@ import { send } from './api-helpers.ts';
 export { expect };
 
 /** フィクスチャのファイルの中身。音声や画像のように中身を読ませるものはバイト列で渡す。 */
-export type FileTree = Record<string, string | Uint8Array>;
+type FileTree = Record<string, string | Uint8Array>;
 
 /** 共有に登録したフォルダー。 */
-export type Share = { id: number; name: string; path: string };
+type Share = { id: number; name: string; path: string };
 
 /** テストのファイルの木の置き場。共有に登録できる場所に置く (システムの一時フォルダーは避ける)。 */
 const FIXTURE_BASE = path.resolve(import.meta.dirname, '../../target/e2e-fixtures');

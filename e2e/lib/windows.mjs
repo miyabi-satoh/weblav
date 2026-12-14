@@ -7,7 +7,15 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { readLogs, writeTestConfig, waitAddr, waitApi, waitFor } from './common.mjs';
+import {
+	evidenceWriter,
+	readLogs,
+	writeTestConfig,
+	waitAddr,
+	waitApi,
+	waitFor,
+	withTimeout
+} from './common.mjs';
 import { killPowerShell, runPowerShell } from './powershell.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
@@ -695,23 +703,6 @@ ConvertTo-Json -Depth 3 -Compress -InputObject $events
 }
 
 /**
- * 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る。PowerShell の呼び出しは1つずつ順に流すので、
- * 止まったスクリプトが後の呼び出し (後片付けも) を塞がないよう、切れたら立ち上げたままの PowerShell を止める
- */
-function withTimeout(promise, ms, label) {
-	let timer;
-	return Promise.race([
-		promise,
-		new Promise((_, reject) => {
-			timer = setTimeout(() => {
-				killPowerShell();
-				reject(new Error(`${label}: ${ms}ms で終わらない`));
-			}, ms);
-		})
-	]).finally(() => clearTimeout(timer));
-}
-
-/**
  * シナリオの枠 (scenario.mjs) が使う、Windows での起動・止め方・材料の取り方 (→ docs/testing.md「OS ごとの確認の作り」)。
  * テストごとに確かめ用のパッケージを入れ直すので、データ・StartupTask の状態・LocalCache も前のテストから引き継がない
  */
@@ -741,28 +732,16 @@ export const platform = {
 	stop: quit,
 	stopLeftover: () => stopAll(),
 	async captureEvidence(dir, ctx) {
-		const errors = [];
-		const attempt = async (name, action) => {
-			try {
-				return await withTimeout(action(), 30_000, name);
-			} catch (error) {
-				errors.push(`${name}: ${error.stack || error}`);
-				return null;
-			}
-		};
-		const json = (name, value) =>
-			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
-		// 起動する前に落ちたときは、ログがまだ無い。外したパッケージのログは、データごと消えている
+		// 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る。PowerShell の呼び出しは1つずつ順に流すので、
+		// 止まったスクリプトが後の呼び出し (後片付けも) を塞がないよう、切れたら立ち上げたままの PowerShell を止める
+		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir, {
+			wrap: (action, name) => withTimeout(action(), 30_000, name, killPowerShell)
+		});
+		// 外したパッケージのログは、データごと消えている
 		const pkgs = new Map(ctx.apps.map((app) => [app.pkg.familyName, app.pkg]));
 		for (const pkg of pkgs.values())
 			await attempt('app-logs', () =>
-				fs
-					.cp(path.join(appDirs(pkg).data, 'logs'), path.join(dir, 'app-logs'), {
-						recursive: true
-					})
-					.catch((error) => {
-						if (error.code !== 'ENOENT') throw error;
-					})
+				copyIfExists(path.join(appDirs(pkg).data, 'logs'), 'app-logs')
 			);
 		await attempt('screen.png', () => captureDesktop(path.join(dir, 'screen.png')));
 		const state = await attempt('windows', desktopState);
@@ -784,16 +763,9 @@ export const platform = {
 			await attempt('crashes.json', async () =>
 				json('crashes.json', await crashEvents(ctx.startState.at))
 			);
-		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
-		await attempt('notes.txt', () =>
-			fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
-		);
-		await attempt('error.txt', () =>
-			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
-		);
-		if (errors.length) {
+		await writeCommon(ctx);
+		if (errors.length)
 			await fs.writeFile(path.join(dir, 'evidence-error.txt'), errors.join('\n')).catch(() => {});
-			console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
-		}
+		report();
 	}
 };

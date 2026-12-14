@@ -24,7 +24,8 @@ import {
 	fileExists,
 	PASSWORD,
 	sleep,
-	waitFor
+	waitFor,
+	evidenceWriter
 } from './common.mjs';
 
 export {
@@ -758,34 +759,11 @@ export const platform = {
 	stop: quit,
 	stopLeftover,
 	async captureEvidence(dir, ctx) {
-		const errors = [];
-		const attempt = async (name, action) => {
-			try {
-				return await action();
-			} catch (error) {
-				errors.push(`${name}: ${error.stack || error}`);
-				return null;
-			}
-		};
-		const json = (name, value) =>
-			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
-		// 起動する前に落ちたときは、ログがまだ無い
-		await attempt('app-logs', () =>
-			fs
-				.cp(path.join(HOME, 'logs'), path.join(dir, 'app-logs'), { recursive: true })
-				.catch((error) => {
-					if (error.code !== 'ENOENT') throw error;
-				})
-		);
+		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
+		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));
 		const state = await attempt('windows', desktopState);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
-		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
-		await attempt('notes.txt', () =>
-			fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
-		);
-		await attempt('error.txt', () =>
-			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
-		);
+		await writeCommon(ctx);
 		const screenErrors = [];
 		for (let i = 0; i < (state?.displays.length ?? ctx.startState?.displays.length ?? 0); i++) {
 			try {
@@ -823,7 +801,7 @@ export const platform = {
 			}
 			await json('ax-windows.json', windows);
 		});
-		if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
+		report();
 	}
 };
 
