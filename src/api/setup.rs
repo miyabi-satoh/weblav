@@ -101,12 +101,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 
 /// 管理者が1人もいなければ、セットアップはまだ済んでいない (→ docs/access.md「初回セットアップ」)。
 async fn setup_required(state: &AppState) -> Result<bool, AppError> {
-    let admin_count = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) as "count!: i64" FROM users WHERE role = ?"#,
-        Role::Admin
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let admin_count = super::users::admin_count(&state.pool).await?;
     Ok(admin_count == 0)
 }
 

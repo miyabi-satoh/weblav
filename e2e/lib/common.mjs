@@ -1,7 +1,116 @@
-// macOS と Windows の確認で共通の部品 (待ち・後片付け・確かめ用の WebLAV の API)。
+// macOS・Windows・Linux の確認で共通の部品 (待ち・後片付け・確かめ用の WebLAV の API)。
+import { execFile, spawn } from 'node:child_process';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
 
 export const PASSWORD = 'e2e-password-1';
+
+const execFileAsync = promisify(execFile);
+
+/** ファイルやフォルダーがあるか */
+export function fileExists(file) {
+	return fs.access(file).then(
+		() => true,
+		() => false
+	);
+}
+
+/** `dir` のログのファイルをつないだもの。読めなければ空 */
+export function readLogs(dir) {
+	return fs
+		.readdir(dir)
+		.then((names) => Promise.all(names.map((name) => fs.readFile(path.join(dir, name), 'utf8'))))
+		.then((texts) => texts.join(''))
+		.catch(() => '');
+}
+
+/** 動いている weblav のプロセス番号 (macOS・Linux。常用のものも含む) */
+export async function weblavPids() {
+	try {
+		const { stdout } = await execFileAsync('pgrep', ['-x', 'weblav']);
+		return stdout.split('\n').filter(Boolean).map(Number);
+	} catch {
+		return [];
+	}
+}
+
+/** 待ち受けているだけのサーバーで、ポートを先に取る */
+export function occupyPort(port) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(process.execPath, [
+			'-e',
+			`require('node:net').createServer().listen(${port}, '0.0.0.0', () => console.log('ready'))`
+		]);
+		child.stdout.once('data', () => resolve(child));
+		child.once('error', reject);
+		// 取れなければ (前の回のものが残っているなど) 終わるので、待ち続けない
+		child.once('exit', (code) => reject(new Error(`ポート ${port} を取れなかった (code=${code})`)));
+	});
+}
+
+/** 確かめ用の config.toml を書く */
+export function writeTestConfig(dir, port, openSetupOnLaunch, trayLanguage) {
+	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
+	return fs.writeFile(
+		path.join(dir, 'config.toml'),
+		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
+	);
+}
+
+/** WebLAV が起動して書くアドレスのファイルを `read` で待ち、ポートを返す */
+export async function waitAddr(read) {
+	const addr = await waitFor(read, (text) => text !== null && text.includes(':'), {
+		label: 'WebLAV が起動してアドレスを書く',
+		timeout: 30_000
+	});
+	return Number(addr.trim().split(':').pop());
+}
+
+/** API が応えるまで待ち、その API を返す */
+export async function waitApi(port) {
+	const api = new Api(port);
+	await waitFor(
+		() => api.status('GET', '/setup/status').catch(() => 0),
+		(code) => code > 0,
+		{ label: 'API が応える' }
+	);
+	return api;
+}
+
+/** `pid` に SIGTERM を送って `gone` まで待ち、止まらなければ SIGKILL で止める */
+export async function killAndWait(pid, gone) {
+	try {
+		process.kill(pid, 'SIGTERM');
+	} catch {
+		return;
+	}
+	try {
+		await waitFor(gone, Boolean, { label: 'WebLAV が終わる' });
+		return;
+	} catch {
+		// 止まらなければ (メニューや窓が開いたままなど)、強制終了する。鍵とポートを持ったままだと、次の起動が通らない
+	}
+	if (await gone()) return;
+	try {
+		process.kill(pid, 'SIGKILL');
+	} catch {
+		return; // 待ちの切れた直後に終わった
+	}
+	await waitFor(gone, Boolean, { label: 'WebLAV が強制終了で終わる' });
+}
+
+/** `dir` の確認のファイル。`names` があればそれだけ (`.test.mjs` は省ける) */
+export function testFiles(dir, names) {
+	return (
+		names.length > 0
+			? names.map((name) => (name.endsWith('.mjs') ? name : `${name}.test.mjs`))
+			: fsSync.readdirSync(dir).filter((name) => name.endsWith('.test.mjs'))
+	)
+		.sort()
+		.map((name) => path.join(dir, name));
+}
 
 export async function waitFor(read, ok, { label, timeout = 10_000, interval = 200 } = {}) {
 	const deadline = Date.now() + timeout;
@@ -37,10 +146,7 @@ export async function cleanUp(steps) {
 
 /** ファイルやフォルダーが無いことを確かめる */
 export async function assertMissing(file, message) {
-	const exists = await fs.access(file).then(
-		() => true,
-		() => false
-	);
+	const exists = await fileExists(file);
 	if (exists) throw new Error(message);
 }
 

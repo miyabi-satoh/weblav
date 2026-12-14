@@ -11,11 +11,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { Api, sleep, waitFor } from './common.mjs';
+import {
+	readLogs,
+	writeTestConfig,
+	waitAddr,
+	waitApi,
+	weblavPids,
+	killAndWait,
+	fileExists,
+	sleep,
+	waitFor
+} from './common.mjs';
 import * as gnome from './linux-gnome.mjs';
 import * as hyprland from './linux-hyprland.mjs';
 
-export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
+export {
+	Api,
+	PASSWORD,
+	assertMissing,
+	cleanUp,
+	entryNames,
+	occupyPort,
+	sleep,
+	waitFor,
+	weblavPids,
+	fileExists
+} from './common.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -85,11 +106,6 @@ export async function ensureSessionEnv() {
 	return desktop;
 }
 
-/** 回しているデスクトップの名前 (`hyprland`・`gnome`) */
-export function desktopName() {
-	return desktop?.name;
-}
-
 /** 回す前に、要る道具と状態を確かめ、ブラウザーの代わりを既定にする。足りなければ、直し方を書いて投げる */
 export async function preflight() {
 	await ensureSessionEnv();
@@ -149,13 +165,6 @@ async function which(command) {
 			return file;
 	}
 	return null;
-}
-
-export function fileExists(file) {
-	return fs.access(file).then(
-		() => true,
-		() => false
-	);
 }
 
 // ── 窓とフォーカス (デスクトップごと) ──
@@ -328,24 +337,8 @@ export async function pressSubmenuItem(pid, parent, title) {
 
 // ── WebLAV のプロセス ──
 
-/** 動いている weblav のプロセス番号 */
-export async function weblavPids() {
-	try {
-		const { stdout } = await execFileAsync('pgrep', ['-x', 'weblav']);
-		return stdout.split('\n').filter(Boolean).map(Number);
-	} catch {
-		return [];
-	}
-}
-
 export function readLog() {
-	return fs
-		.readdir(path.join(HOME, 'logs'))
-		.then((names) =>
-			Promise.all(names.map((name) => fs.readFile(path.join(HOME, 'logs', name), 'utf8')))
-		)
-		.then((texts) => texts.join(''))
-		.catch(() => '');
+	return readLogs(path.join(HOME, 'logs'));
 }
 
 /**
@@ -370,11 +363,7 @@ export async function launch({ fresh = true, port = PORT, trayLanguage, locale }
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
-	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
-	await fs.writeFile(
-		path.join(HOME, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = false\n${language}`
-	);
+	await writeTestConfig(HOME, port, false, trayLanguage);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	const pid = startApp({ locale });
 	try {
@@ -386,18 +375,10 @@ export async function launch({ fresh = true, port = PORT, trayLanguage, locale }
 }
 
 async function waitReady(pid) {
-	const addr = await waitFor(
-		() => fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null),
-		(text) => text !== null && text.includes(':'),
-		{ label: 'WebLAV が起動してアドレスを書く', timeout: 30_000 }
+	const port = await waitAddr(() =>
+		fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null)
 	);
-	const port = Number(addr.trim().split(':').pop());
-	const api = new Api(port);
-	await waitFor(
-		() => api.status('GET', '/setup/status').catch(() => 0),
-		(code) => code > 0,
-		{ label: 'API が応える' }
-	);
+	const api = await waitApi(port);
 	// トレイのアイコンが出るまで (イベントループが回り始めるまで)
 	await waitFor(
 		() => trayIconCount(pid).catch(() => 0),
@@ -415,19 +396,6 @@ async function stopLeftover() {
 	}
 }
 
-/** 確かめ用の WebLAV を止めて、データを残したまま起動し直し、ログインした状態にする */
-export async function relaunch(running) {
-	await quit(running);
-	const next = await launch({ fresh: false });
-	try {
-		await next.api.login();
-	} catch (error) {
-		await quit(next);
-		throw error;
-	}
-	return next;
-}
-
 /** 確かめ用の WebLAV を止め、終わるまで待つ */
 export async function quit(running) {
 	if (!running) return;
@@ -437,39 +405,8 @@ export async function quit(running) {
 		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
 	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
 	if (!(await weblavPids()).includes(running.pid)) return;
-	try {
-		process.kill(running.pid, 'SIGTERM');
-	} catch {
-		return;
-	}
 	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
-	try {
-		await waitFor(gone, Boolean, { label: 'WebLAV が終わる' });
-		return;
-	} catch {
-		// 止まらなければ (窓が開いたままなど)、強制終了する。鍵とポートを持ったままだと、次の起動が通らない
-	}
-	if (await gone()) return;
-	try {
-		process.kill(running.pid, 'SIGKILL');
-	} catch {
-		return; // 待ちの切れた直後に終わった
-	}
-	await waitFor(gone, Boolean, { label: 'WebLAV が強制終了で終わる' });
-}
-
-/** 待ち受けているだけのサーバーで、ポートを先に取る */
-export function occupyPort(port) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [
-			'-e',
-			`require('node:net').createServer().listen(${port}, '0.0.0.0', () => console.log('ready'))`
-		]);
-		child.stdout.once('data', () => resolve(child));
-		child.once('error', reject);
-		// 取れなければ (前の回のものが残っているなど) 終わるので、待ち続けない
-		child.once('exit', (code) => reject(new Error(`ポート ${port} を取れなかった (code=${code})`)));
-	});
+	await killAndWait(running.pid, gone);
 }
 
 // ── フォルダー選択の窓 ──

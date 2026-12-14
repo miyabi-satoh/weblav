@@ -94,7 +94,7 @@
 											     リンクは開閉の summary の外に置く。中に置くと、押したときに開閉とリンクの
 											     どちらが働くかが紛らわしく、支援技術にも扱いにくい。 -->
 											<p class="flex flex-wrap items-center gap-x-1 text-sm">
-												{m.licenses_source()}:
+												{m.common_source()}:
 												<a
 													href={pkg.repository}
 													target="_blank"

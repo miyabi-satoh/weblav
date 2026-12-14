@@ -129,10 +129,8 @@ fn create_user(username: Option<&str>, is_admin: bool) {
 
     let password = rpassword::prompt_password("Password: ")
         .unwrap_or_else(|err| fail(format_args!("failed to read password: {err}")));
-    if !crate::api::password_meets_min_length(&password, min_length) {
-        fail(format_args!(
-            "password must be at least {min_length} characters"
-        ));
+    if let Err(err) = crate::api::check_password_length(&password, min_length) {
+        fail(err);
     }
     let confirm = rpassword::prompt_password("Password (confirm): ")
         .unwrap_or_else(|err| fail(format_args!("failed to read password: {err}")));

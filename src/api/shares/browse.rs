@@ -205,7 +205,7 @@ impl ListedPaths {
     path = "/shares/{id}/download",
     params(("id" = i64, Path), SharePathQuery),
     responses(
-        (status = OK),
+        (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイルが無い、見られない"),
     )

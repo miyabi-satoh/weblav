@@ -86,12 +86,12 @@ pub struct RecoveryCodeResponse {
     path = "/auth/login",
     request_body = LoginRequest,
     responses(
-        (status = OK, body = UserResponse),
+        (status = OK, body = UserResponse, description = "ログインしたユーザー"),
         (status = 400, description = "リクエストボディが不正(JSONとして解釈できない等)", body = crate::error::ErrorResponse),
-        (status = 401, body = crate::error::ErrorResponse),
+        (status = 401, body = crate::error::ErrorResponse, description = "ユーザー名またはパスワードが正しくない"),
         (status = 415, description = "Content-Typeがapplication/jsonでない", body = crate::error::ErrorResponse),
         (status = 422, description = "リクエストボディに必須フィールドが無い等", body = crate::error::ErrorResponse),
-        (status = 429, body = crate::error::ErrorResponse),
+        (status = 429, body = crate::error::ErrorResponse, description = "ログインの試行回数が上限に達した"),
     )
 )]
 async fn login(
@@ -181,7 +181,13 @@ pub(super) async fn start_session(
     auth::mark_password_confirmed(session, credential).await
 }
 
-#[utoipa::path(post, path = "/auth/logout", responses((status = 204)))]
+#[utoipa::path(
+    post,
+    path = "/auth/logout",
+    responses(
+        (status = 204, description = "ログアウトした"),
+    )
+)]
 async fn logout(
     session: Session,
     viewer: auth::Viewer,
@@ -199,18 +205,13 @@ async fn logout(
     get,
     path = "/auth/me",
     responses(
-        (status = OK, body = MeResponse),
-        (status = 401, body = crate::error::ErrorResponse),
+        (status = OK, body = MeResponse, description = "ログイン中のユーザーの情報"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
     )
 )]
 async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResponse>, AppError> {
     let hidden_content_count = super::contents::hidden_content_count(&state.pool, &user).await?;
-    let admin_count = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) as "count!: i64" FROM users WHERE role = ?"#,
-        Role::Admin
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let admin_count = super::users::admin_count(&state.pool).await?;
     let only_admin = user.role == Role::Admin && admin_count == 1;
     let recovery_code_created_at = sqlx::query_scalar!(
         "SELECT recovery_code_created_at FROM users WHERE id = ?",
@@ -238,6 +239,7 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         (status = 204, description = "アカウントを削除した"),
         (status = 401, description = "未ログイン", body = crate::error::ErrorResponse),
         (status = 403, description = "パスワードの確かめ直しが要る", body = crate::error::ErrorResponse),
+        (status = 409, description = "このコンピューターのユーザーは削除できない", body = crate::error::ErrorResponse),
     )
 )]
 async fn delete_account(
@@ -440,6 +442,7 @@ async fn verify_current_password(
         (status = OK, description = "作り直したリカバリコード", body = RecoveryCodeResponse),
         (status = 401, description = "未ログイン", body = crate::error::ErrorResponse),
         (status = 403, description = "パスワードの確かめ直しが要る", body = crate::error::ErrorResponse),
+        (status = 409, description = "このコンピューターのユーザーにはリカバリコードを発行できない", body = crate::error::ErrorResponse),
     )
 )]
 async fn create_recovery_code(
@@ -562,7 +565,10 @@ struct WindowQuery {
 #[utoipa::path(
     get,
     path = "/auth/window",
-    params(("key" = Option<String>, Query), ("next" = Option<String>, Query)),
+    params(
+        ("key" = Option<String>, Query, description = "アプリが発行した使い切りの鍵"),
+        ("next" = Option<String>, Query, description = "ログイン後に開くサイト内のパス"),
+    ),
     responses(
         (status = 303, description = "ウィンドウにログインした"),
         (status = 404, description = "鍵が無効", body = crate::error::ErrorResponse),
@@ -608,24 +614,24 @@ async fn window_login(
     let target = query
         .next
         .as_deref()
-        .filter(|path| {
-            path.starts_with('/')
-                && !path.starts_with("//")
-                && !path.contains('\\')
-                && !path.chars().any(char::is_control)
-        })
+        .and_then(safe_next_path)
         .unwrap_or("/");
     Ok(Redirect::to(target))
 }
 
+fn safe_next_path(next: &str) -> Option<&str> {
+    (next.starts_with('/')
+        && !next.starts_with("//")
+        && !next.contains('\\')
+        && !next.chars().any(char::is_control))
+    .then_some(next)
+}
+
 async fn set_owner_hash(
-    user: &AuthUser,
+    OwnerWindow(user): &OwnerWindow,
     state: &AppState,
     hash: &str,
 ) -> Result<StatusCode, AppError> {
-    if !user.is_owner || !user.window_session {
-        return Err(AppError::Forbidden);
-    }
     let generation = sqlx::query_scalar!(
         "UPDATE users SET password_hash = ?, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
         hash,
@@ -669,13 +675,13 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     )
 )]
 async fn set_owner_password(
-    OwnerWindow(user): OwnerWindow,
+    window: OwnerWindow,
     State(state): State<AppState>,
     AppJson(payload): AppJson<ChangePasswordRequest>,
 ) -> Result<StatusCode, AppError> {
     super::password_policy::check_new_password(&state.pool, &payload.new_password).await?;
     let hash = auth::hash_password_blocking(&payload.new_password).await?;
-    set_owner_hash(&user, &state, &hash).await
+    set_owner_hash(&window, &state, &hash).await
 }
 
 /// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。
@@ -688,10 +694,10 @@ async fn set_owner_password(
     )
 )]
 async fn delete_owner_password(
-    OwnerWindow(user): OwnerWindow,
+    window: OwnerWindow,
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
-    set_owner_hash(&user, &state, "").await
+    set_owner_hash(&window, &state, "").await
 }
 
 pub(crate) fn router() -> OpenApiRouter<AppState> {
@@ -710,4 +716,39 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(recover))
         .routes(routes!(window_login))
         .routes(routes!(set_owner_password, delete_owner_password))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_next_path;
+
+    #[test]
+    fn safe_next_path_rejects_a_double_slash_prefix() {
+        assert_eq!(safe_next_path("//evil"), None);
+    }
+
+    #[test]
+    fn safe_next_path_rejects_backslashes() {
+        assert_eq!(safe_next_path(r"/account\settings"), None);
+    }
+
+    #[test]
+    fn safe_next_path_rejects_control_characters() {
+        for path in ["/a\nb", "/a\rb", "/a\tb", "/a\u{7f}b"] {
+            assert_eq!(safe_next_path(path), None);
+        }
+    }
+
+    #[test]
+    fn safe_next_path_requires_a_leading_slash() {
+        assert_eq!(safe_next_path("account"), None);
+        assert_eq!(safe_next_path(""), None);
+    }
+
+    #[test]
+    fn safe_next_path_preserves_the_path_query_and_fragment() {
+        let path = "/account?tab=settings#password";
+        assert_eq!(safe_next_path(path), Some(path));
+        assert_eq!(safe_next_path("/"), Some("/"));
+    }
 }

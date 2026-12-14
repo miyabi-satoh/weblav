@@ -184,10 +184,7 @@ pub async fn build_app(
     let users_write_lock = Arc::new(tokio::sync::Mutex::new(()));
     if let Some(owner) = &owner {
         let _guard = users_write_lock.lock().await;
-        let created = owner::ensure_owner_account(&pool, &owner.os_name).await?;
-        owner
-            .created_on_startup
-            .store(created, std::sync::atomic::Ordering::Relaxed);
+        owner::ensure_owner_account(&pool, &owner.os_name).await?;
     }
     let state = AppState {
         pool,

@@ -5,6 +5,7 @@
  * 画像を開くまで読み込まないよう、本体と CSS は開くときに取りに行く。
  */
 
+import { isWindowSession } from '#lib/window-session.ts';
 import type { ContentLocation } from '#lib/content-location.ts';
 import { page } from '$app/state';
 import * as m from '#lib/paraglide/messages.js';
@@ -275,10 +276,10 @@ export async function openImageViewer(
 			onClick: rotate
 		});
 		// Mac のアプリウィンドウには保存のメニューが無いので、保存のボタンを出す (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
-		if (page.data.user?.windowSession === true) {
+		if (isWindowSession(page.data.user)) {
 			ui.registerElement({
 				name: 'download',
-				title: m.file_viewer_download_button(),
+				title: m.action_download(),
 				tagName: 'a',
 				isButton: true,
 				html: icon(

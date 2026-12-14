@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isOwnerWindow } from '#lib/window-session.ts';
 	import CircleUserRoundIcon from '@lucide/svelte/icons/circle-user-round';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
@@ -12,7 +13,7 @@
 		hiddenCount,
 		isAdmin,
 		windowSession,
-		owner,
+		isOwner,
 		onlogout
 	}: {
 		username: string;
@@ -20,7 +21,7 @@
 		isAdmin: boolean;
 		windowSession: boolean;
 		/** このコンピューターのユーザーか。ウィンドウでは名乗る場面が無いので、アカウントの語を使わない (→ docs/ui.md「アカウントのページ」)。 */
-		owner: boolean;
+		isOwner: boolean;
 		/** 非表示のコンテンツの一覧に並ぶ件数。0 なら項目を出さない。 */
 		hiddenCount: number;
 		onlogout: () => void;
@@ -42,7 +43,9 @@
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
 					<a href={resolve('account')} {...props}>
-						{windowSession && owner ? m.account_owner_title() : m.account_title()}
+						{isOwnerWindow({ windowSession, isOwner })
+							? m.account_owner_title()
+							: m.account_title()}
 					</a>
 				{/snippet}
 			</DropdownMenu.Item>

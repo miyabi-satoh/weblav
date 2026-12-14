@@ -10,10 +10,9 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
-const e2eDir = path.dirname(fileURLToPath(import.meta.url));
+const e2eDir = import.meta.dirname;
 const repoRoot = path.resolve(e2eDir, '..');
 const VM_SH = path.join(e2eDir, 'vm', 'vm.sh');
 const VMS = ['arch-hyprland', 'ubuntu-2404', 'ubuntu-2604'];

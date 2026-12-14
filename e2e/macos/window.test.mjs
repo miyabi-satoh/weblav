@@ -24,6 +24,7 @@ import {
 	weblavPids,
 	waitFor
 } from '../lib/macos.mjs';
+import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 import { withShareWindow } from './fixtures.mjs';
@@ -110,7 +111,7 @@ function windowTitles(pid) {
 }
 
 const MAIN_MENU = `
-	const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+${MAIN_MENU_PROCESS}
 	const bar = process.menuBars[0];
 `;
 

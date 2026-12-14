@@ -407,7 +407,7 @@
 	{#if data.failed}
 		<p class={['mt-6', pageEmptyTextClass]}>{m.search_fetch_failed()}</p>
 	{:else if result && !hasHits}
-		<p class={['mt-6', pageEmptyTextClass]}>{m.search_empty({ query: data.q.trim() })}</p>
+		<p class={['mt-6', pageEmptyTextClass]}>{m.common_no_matches({ query: data.q.trim() })}</p>
 		{@render incompleteNotes('mt-2')}
 	{:else if result}
 		{#if contentHits.length > 0}

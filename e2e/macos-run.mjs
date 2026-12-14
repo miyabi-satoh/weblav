@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { testFiles } from './lib/common.mjs';
 import { runFiles } from './lib/run-files.mjs';
 
 let prepare = false;
@@ -25,7 +25,7 @@ if (process.platform !== 'darwin') {
 	process.exit(1);
 }
 
-const e2eDir = path.dirname(fileURLToPath(import.meta.url));
+const e2eDir = import.meta.dirname;
 const repoDir = path.dirname(e2eDir);
 if (!noBuild) {
 	for (const [command, args] of [
@@ -76,13 +76,7 @@ if (prepare) {
 }
 
 const macosDir = path.join(e2eDir, 'macos');
-const files = (
-	names.length > 0
-		? names.map((name) => (name.endsWith('.mjs') ? name : `${name}.test.mjs`))
-		: fs.readdirSync(macosDir).filter((name) => name.endsWith('.test.mjs'))
-)
-	.sort()
-	.map((name) => path.join(macosDir, name));
+const files = testFiles(macosDir, names);
 
 // 回している間に画面が眠ってロックされると、窓が前面にならずに落ちる。眠りかけていれば起こし (-u)、終わるまで眠らせない
 const awake = spawn('caffeinate', ['-d', '-i', '-u', '-w', String(process.pid)], {

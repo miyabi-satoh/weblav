@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -9,8 +10,6 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import PasswordInput from '#lib/components/password-input.svelte';
-	import PasswordMinLengthHint from '#lib/components/password-min-length-hint.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import BackupRestore from '#lib/components/backup-restore.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
@@ -136,33 +135,16 @@
 								</Field.FieldLabel>
 								<Input id="username" autocomplete="username" bind:value={username} required />
 							</Field.Field>
-							<Field.Field>
-								<Field.FieldLabel for="password" required>
-									{m.common_password_label()}
-								</Field.FieldLabel>
-								<PasswordInput
-									id="password"
-									autocomplete="new-password"
-									bind:value={password}
-									required
-								/>
-								<PasswordMinLengthHint useDefault />
-							</Field.Field>
-							<Field.Field data-invalid={passwordMismatch}>
-								<Field.FieldLabel for="password-confirm" required>
-									{m.common_password_confirm_label()}
-								</Field.FieldLabel>
-								<PasswordInput
-									id="password-confirm"
-									autocomplete="new-password"
-									aria-invalid={passwordMismatch}
-									bind:value={passwordConfirm}
-									required
-								/>
-								{#if passwordMismatch}
-									<Field.FieldError>{m.common_password_mismatch()}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<NewPasswordFields
+								id="password"
+								confirmId="password-confirm"
+								label={m.common_password_label()}
+								confirmLabel={m.common_password_confirm_label()}
+								bind:value={password}
+								bind:confirm={passwordConfirm}
+								mismatch={passwordMismatch}
+								useDefault
+							/>
 							<Field.Field>
 								<LoadingButton type="submit" class="w-full" {loading} disabled={passwordMismatch}>
 									{m.setup_submit()}
