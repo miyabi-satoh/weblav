@@ -1,23 +1,19 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	PORT,
 	STARTUP_TASK_STATE,
-	cleanUp,
-	installFresh,
-	launch,
 	occupyPort,
 	openApp,
 	packagePids,
-	quit,
+	platform,
 	readLog,
 	readStartupTaskState,
-	removePackage,
 	sleep,
 	uiLanguageId,
 	waitFor,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 import {
 	clickTrayMenuItem,
 	closeLeftoverTrayMenu,
@@ -54,32 +50,24 @@ function menuUntil(pid, ok, label) {
 	return waitFor(() => menuOnce(pid), ok, { label, timeout: 20_000, interval: 500 });
 }
 
-test.describe('MSIX 版: トレイ', () => {
-	let labels;
-	let pkg;
-	let running;
+const { scenario } = defineScenarios(platform);
 
-	test.before(async () => {
-		labels = labelsForLangId(await uiLanguageId());
-		pkg = await installFresh();
-	});
+/**
+ * 起動し、後片付けで、出したままのメニューと「非表示のアイコン」を閉じる (落ちたテストが開いたまま残すと、
+ * 次のテストの操作が狂うため)。返すのは、OS の表示言語の文言と動いているもの
+ */
+async function launchTray(ctx, options) {
+	const labels = labelsForLangId(await uiLanguageId());
+	const running = await ctx.launch(options);
+	ctx.defer(() => closeTrayOverflow());
+	ctx.defer(() => closeLeftoverTrayMenu(running.pid));
+	return { labels, running };
+}
 
-	test.afterEach(async () => {
-		const current = running;
-		running = null;
-		await cleanUp([
-			() => current && closeLeftoverTrayMenu(current.pid),
-			() => closeTrayOverflow(),
-			() => quit(current)
-		]);
-	});
-
-	test.after(async () => {
-		await cleanUp([() => removePackage()]);
-	});
-
-	test('管理者がいないうちは先頭に「セットアップ」が出て、作ると消える。文言は OS の表示言語で出る', async () => {
-		running = await launch(pkg);
+scenario(
+	'管理者がいないうちは先頭に「セットアップ」が出て、作ると消える。文言は OS の表示言語で出る',
+	async (ctx) => {
+		const { labels, running } = await launchTray(ctx);
 		const before = await menuUntil(
 			running.pid,
 			(items) => items[0]?.text === labels.setup,
@@ -101,31 +89,34 @@ test.describe('MSIX 版: トレイ', () => {
 			(items) => !texts(items).includes(labels.setup),
 			'管理者を作ると「セットアップ」が消える'
 		);
-	});
+	}
+);
 
-	test('アイコンは1つだけ出る', async () => {
-		running = await launch(pkg);
-		await menuOnce(running.pid);
-		assert.equal(await countTrayIcons(), 1);
-	});
+scenario('アイコンは1つだけ出る', async (ctx) => {
+	const { running } = await launchTray(ctx);
+	await menuOnce(running.pid);
+	assert.equal(await countTrayIcons(), 1);
+});
 
-	test('設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る', async () => {
+scenario(
+	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る',
+	async (ctx) => {
 		const configured = PORT + 10;
 		const blocker = await occupyPort(configured);
-		try {
-			running = await launch(pkg, { port: configured });
-			assert.equal(running.port, configured + 1);
-			const items = await menuOnce(running.pid);
-			assert.equal(items[0].text, labels.portMoved(configured, configured + 1));
-			assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
-			assert.equal(items[1].separator, true, '知らせの下に区切りがある');
-		} finally {
-			blocker.kill();
-		}
-	});
+		ctx.defer(() => blocker.kill());
+		const { labels, running } = await launchTray(ctx, { port: configured });
+		assert.equal(running.port, configured + 1);
+		const items = await menuOnce(running.pid);
+		assert.equal(items[0].text, labels.portMoved(configured, configured + 1));
+		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
+		assert.equal(items[1].separator, true, '知らせの下に区切りがある');
+	}
+);
 
-	test('「サインイン時に起動」を押すと StartupTask が切り替わり、チェックが付け外しされる', async () => {
-		running = await launch(pkg);
+scenario(
+	'「サインイン時に起動」を押すと StartupTask が切り替わり、チェックが付け外しされる',
+	async (ctx) => {
+		const { labels, running } = await launchTray(ctx);
 		const initial = await menuUntil(
 			running.pid,
 			(items) => items.some((item) => item.text === labels.signInItem),
@@ -136,7 +127,7 @@ test.describe('MSIX 版: トレイ', () => {
 			const { hwnd } = await openTrayMenu(running.pid);
 			await clickTrayMenuItem(hwnd, labels.signInItem);
 			await waitFor(
-				() => readStartupTaskState(pkg),
+				() => readStartupTaskState(running.pkg),
 				(state) => state === (expectOn ? STARTUP_TASK_STATE.enabled : STARTUP_TASK_STATE.disabled),
 				{ label: `StartupTask が${expectOn ? '有効' : '無効'}になる` }
 			);
@@ -146,11 +137,16 @@ test.describe('MSIX 版: トレイ', () => {
 				`チェックが${expectOn ? '付く' : '外れる'}`
 			);
 		}
-	});
+	}
+);
 
-	test('「設定」のスタートアップ アプリで止めると、項目が押せなくなり、止められている旨が付く', async () => {
-		running = await launch(pkg);
+scenario(
+	'「設定」のスタートアップ アプリで止めると、項目が押せなくなり、止められている旨が付く',
+	async (ctx) => {
+		const { labels, running } = await launchTray(ctx);
+		const { pkg } = running;
 		await writeStartupTaskState(pkg, STARTUP_TASK_STATE.disabledByUser);
+		ctx.defer(() => writeStartupTaskState(pkg, STARTUP_TASK_STATE.disabled));
 		const items = await menuUntil(
 			running.pid,
 			(found) => found.some((item) => item.text === labels.signInItemLocked),
@@ -159,11 +155,14 @@ test.describe('MSIX 版: トレイ', () => {
 		const item = items.find((found) => found.text === labels.signInItemLocked);
 		assert.equal(item.enabled, false, '押せない');
 		assert.equal(item.checked, false);
-		await writeStartupTaskState(pkg, STARTUP_TASK_STATE.disabled);
-	});
+	}
+);
 
-	test('動いている間にもう一度起動すると、2つ目は動いているほうの画面を開いてすぐ終わり、プロセスもアイコンも増えない', async () => {
-		running = await launch(pkg);
+scenario(
+	'動いている間にもう一度起動すると、2つ目は動いているほうの画面を開いてすぐ終わり、プロセスもアイコンも増えない',
+	async (ctx) => {
+		const { running } = await launchTray(ctx);
+		const { pkg } = running;
 		await running.api.createAdmin();
 		const count = (text, needle) => text.split(needle).length - 1;
 		const logBefore = await readLog(pkg);
@@ -185,17 +184,16 @@ test.describe('MSIX 版: トレイ', () => {
 		// 終わったあとにアイコンが残らないことも見る
 		await sleep(1000);
 		assert.equal(await countTrayIcons(), 1);
-	});
+	}
+);
 
-	test('「終了する」でプロセスが終わる', async () => {
-		running = await launch(pkg);
-		const { hwnd } = await openTrayMenu(running.pid);
-		await clickTrayMenuItem(hwnd, labels.quit);
-		await waitFor(
-			() => packagePids(pkg),
-			(pids) => pids.length === 0,
-			{ label: '終了する', timeout: 20_000 }
-		);
-		running = null;
-	});
+scenario('「終了する」でプロセスが終わる', async (ctx) => {
+	const { labels, running } = await launchTray(ctx);
+	const { hwnd } = await openTrayMenu(running.pid);
+	await clickTrayMenuItem(hwnd, labels.quit);
+	await waitFor(
+		() => packagePids(running.pkg),
+		(pids) => pids.length === 0,
+		{ label: '終了する', timeout: 20_000 }
+	);
 });
