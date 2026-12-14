@@ -867,6 +867,15 @@ async fn hidden_content_is_listed_and_counted_until_its_visibility_changes(pool:
     let hidden = parse_json(&body);
     assert_eq!(hidden[0]["id"], id, "{body}");
     assert_eq!(hidden[0]["canEdit"], true, "{body}");
+    let (status, body) = send_empty(
+        app.clone(),
+        "GET",
+        "/api/v1/contents/hidden?sort=old",
+        &cookie,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)[0]["id"], id, "{body}");
 
     let (status, body) = set_visibility("public").await;
     assert_eq!(status, StatusCode::OK, "{body}");

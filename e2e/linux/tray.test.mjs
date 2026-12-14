@@ -114,13 +114,13 @@ scenario('config.toml で決めた言語で、LANG によらずメニューが�
 	assert.ok(titles(items).includes(TRAY_LABELS.en.quit), JSON.stringify(titles(items)));
 });
 
-scenario('「終了する」でプロセスが終わる', async (ctx) => {
+scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const running = await ctx.launch();
 	const { pid } = running;
 	await pressMenuItem(pid, TRAY_LABELS.ja.quit);
 	await waitFor(
 		() => weblavPids(),
 		(pids) => !pids.includes(pid),
-		{ label: '終了する' }
+		{ label: '終了' }
 	);
 });

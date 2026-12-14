@@ -19,7 +19,7 @@ it('誤ったパスワードはダイアログの中に表示し打ち直せる'
 	await render(PasswordConfirmationDialog);
 	const result = passwordConfirmation.request();
 	await userEvent.fill(page.getByLabelText('現在のパスワード'), 'wrong');
-	await page.getByRole('button', { name: '確認する' }).click();
+	await page.getByRole('button', { name: '確認' }).click();
 	await expect
 		.element(page.getByRole('dialog').getByText('ユーザー名またはパスワードが正しくありません。'))
 		.toBeVisible();
@@ -32,7 +32,7 @@ it('パスワードを確認すると待っている操作へ成功を返す', a
 	await render(PasswordConfirmationDialog);
 	const result = passwordConfirmation.request();
 	await userEvent.fill(page.getByLabelText('現在のパスワード'), 'password123');
-	await page.getByRole('button', { name: '確認する' }).click();
+	await page.getByRole('button', { name: '確認' }).click();
 	await expect(result).resolves.toBe(true);
 	expect(post).toHaveBeenCalledWith('/api/v1/auth/confirm-password', {
 		body: { password: 'password123' }

@@ -29,7 +29,7 @@ scenario('ログインが切れると、ウィンドウの中で入り直し、�
 
 	const reload = () => pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 	const shareHeading = () => ({ role: 'AXHeading', name: shareName });
-	const loginButton = { role: 'AXButton', name: 'ログインする' };
+	const loginButton = { role: 'AXButton', name: 'ログイン' };
 	const expireOwnerSessions = () =>
 		runSql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
 	await expireOwnerSessions();
@@ -46,7 +46,7 @@ scenario(
 		const { windowCount, openShare } = windowActions(running, shareName);
 		const reload = () => pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 		const shareHeading = () => ({ role: 'AXHeading', name: shareName });
-		const loginButton = { role: 'AXButton', name: 'ログインする' };
+		const loginButton = { role: 'AXButton', name: 'ログイン' };
 		const expireOwnerSessions = () =>
 			runSql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
 		ctx.defer(() => runSql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));

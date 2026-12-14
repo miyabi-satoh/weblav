@@ -375,7 +375,7 @@ const account: Story = {
 				await page.keyboard.press('Escape');
 				await page.getByRole('dialog').waitFor({ state: 'hidden' });
 				await openUserMenu(page, ctx);
-				await page.getByRole('menuitem', { name: /^ログアウトする$/ }).click();
+				await page.getByRole('menuitem', { name: /^ログアウト$/ }).click();
 				await page.getByRole('link', { name: /^ログイン$/ }).waitFor();
 			}
 		},
@@ -430,7 +430,7 @@ const contents: Story = {
 				page.getByLabel(requiredLabel('URL')).fill(`http://localhost/flip-${ctx.role}`)
 		},
 		{
-			caption: '「追加する」を押す (編集のページへ移る)',
+			caption: '「追加」を押す (編集のページへ移る)',
 			async run(page) {
 				await page.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME }).click();
 				await page.waitForURL(/\/contents\/\d+$/);
@@ -541,7 +541,7 @@ const contents: Story = {
 			}
 		},
 		{
-			caption: '「追加する」を押す (登録の前の確認が出る)',
+			caption: '「追加」を押す (登録の前の確認が出る)',
 			async run(page) {
 				await page.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME }).click();
 				await page.getByRole('dialog', { name: CONFIRM_REGISTER_NAME }).waitFor();
@@ -549,7 +549,7 @@ const contents: Story = {
 			}
 		},
 		{
-			caption: '「登録する」を押す (編集のページへ移る)',
+			caption: '「登録」を押す (編集のページへ移る)',
 			async run(page) {
 				await page.getByRole('button', { name: REGISTER_BUTTON_NAME }).click();
 				await page.waitForURL(/\/contents\/\d+$/);
@@ -622,7 +622,7 @@ const archive: Story = {
 			}
 		},
 		{
-			caption: '「再スキャンする」を押す',
+			caption: '「再スキャン」を押す',
 			roles: ADMIN_ONLY,
 			async run(page) {
 				// スマートフォンの幅では、見出しの段の ⋮ の中にある (→ docs/ui.md「UI 全般」)。

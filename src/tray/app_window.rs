@@ -909,7 +909,7 @@ impl AppMenu {
             .find_map(|(item, action)| (item == id).then_some(*action))
     }
 
-    /// 「WebLAV を終了」か。トレイの「終了する」と同じく、サーバーを止めてから終える。
+    /// 「WebLAV を終了」か。トレイの「終了」と同じく、サーバーを止めてから終える。
     /// ADR: muda の標準の「終了」(`terminate:`) にしない。イベントループの外で終わり、サーバーを止めきれないため。
     pub fn is_quit(&self, id: &MenuId) -> bool {
         *id == self.quit

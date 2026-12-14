@@ -40,7 +40,7 @@
 		saving?: boolean;
 		/** 保存に続くスキャンの進み具合。押したボタンの近くに出す (→ docs/archive.md「スキャン」)。 */
 		progress?: string;
-		/** 進み具合の横の「中止する」で呼ぶ。 */
+		/** 進み具合の横の「中止」で呼ぶ。 */
 		oncancelscan?: () => Promise<void>;
 		onconfirm: () => void;
 	};

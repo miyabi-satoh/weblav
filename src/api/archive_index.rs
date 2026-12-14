@@ -119,7 +119,7 @@ pub(super) struct ArchiveIndex {
     by_id: HashMap<i64, usize>,
     /// 並び順ごとの、全アイテムの並び (`items` の添字)。絞り込んでも並びは変わらないので、
     /// 一度並べておけば、要求のたびに数十万件を並べ直さずに済む。要るときに作る。
-    orders: [OnceLock<Vec<usize>>; 3],
+    orders: [OnceLock<Vec<usize>>; 4],
 }
 
 impl ArchiveIndex {
@@ -211,6 +211,7 @@ impl ArchiveIndex {
             ArchiveSortOrder::Axis => 0,
             ArchiveSortOrder::Title => 1,
             ArchiveSortOrder::New => 2,
+            ArchiveSortOrder::Old => 3,
         };
         self.orders[slot].get_or_init(|| {
             let mut indexes: Vec<usize> = (0..self.items.len()).collect();
@@ -230,6 +231,12 @@ impl ArchiveIndex {
                     let (a, b) = (&self.items[a], &self.items[b]);
                     b.created_at
                         .cmp(&a.created_at)
+                        .then_with(|| a.rel_path.cmp(&b.rel_path))
+                }),
+                ArchiveSortOrder::Old => indexes.sort_by(|&a, &b| {
+                    let (a, b) = (&self.items[a], &self.items[b]);
+                    a.created_at
+                        .cmp(&b.created_at)
                         .then_with(|| a.rel_path.cmp(&b.rel_path))
                 }),
             }

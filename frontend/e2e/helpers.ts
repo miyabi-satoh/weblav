@@ -53,7 +53,7 @@ export const PASSWORD_HASH_TIMEOUT = 15_000;
 export const CLEANUP_SAFE_TIMEOUTS = { actionTimeout: 10_000, navigationTimeout: 10_000 };
 
 /** フォームの確定と、削除の確認ダイアログの確定。表示言語 (ja/en) のどちらでも見つかるようにする。 */
-export const SAVE_BUTTON_NAME = /^保存する$|^Save$/;
+export const SAVE_BUTTON_NAME = /^保存$|^Save$/;
 
 /**
  * コンテンツの編集ページの「基本情報」の区画の保存ボタン。
@@ -73,7 +73,7 @@ export function specificSaveButton(page: Page): Locator {
 		})
 		.getByRole('button', { name: SAVE_BUTTON_NAME });
 }
-export const DELETE_CONFIRM_BUTTON_NAME = /削除する|^Delete$/;
+export const DELETE_CONFIRM_BUTTON_NAME = /^削除$|^Delete$/;
 
 /** ダイアログやプレイヤーの「閉じる」。 */
 export const CLOSE_BUTTON_NAME = /^閉じる$|^Close$/;
@@ -96,7 +96,7 @@ export const SETUP_HELP_LINK_TEXT =
 /** リカバリコードを見せる部品 (→ docs/access.md「リカバリコード」) の操作。 */
 export const RECOVERY_CODE_SAVE_BUTTON_NAME = /^ファイルに保存$|^Save to file$/;
 export const RECOVERY_CODE_KEPT_BUTTON_NAME = /^保管しました$|^I've kept it$/;
-export const RECOVERY_CODE_CREATE_BUTTON_NAME = /^作成する$|^Create$/;
+export const RECOVERY_CODE_CREATE_BUTTON_NAME = /^作成$|^Create$/;
 export const RECOVERY_CODE_REPLACE_BUTTON_NAME = /^作り直す\.\.\.$|^Regenerate\.\.\.$/;
 
 /** アーカイブの編集ページのタブ「ファイル」。 */
@@ -161,13 +161,13 @@ export const BROWSE_ADD_MENU_ITEM_NAME = {
 	group: /^グループ\.\.\.$|^Group\.\.\.$/
 } as const;
 
-/** アーカイブの「ファイル」のタブの「再スキャンする」。 */
-export const RESCAN_BUTTON_NAME = /^再スキャンする$|^Rescan$/;
+/** アーカイブの「ファイル」のタブの「再スキャン」。 */
+export const RESCAN_BUTTON_NAME = /^再スキャン$|^Rescan$/;
 
 /**
  * 保存し、保存したことを知らせるトーストが出るまで待つ。
  * 保存ボタンが複数ある画面では押すボタン (`button`) を、どの保存かまで確かめたいときは
- * 待つ文言 (`toastText`) を渡す。省くと、画面に1つの「保存する」と `SAVED_TEXT`。
+ * 待つ文言 (`toastText`) を渡す。省くと、画面に1つの「保存」と `SAVED_TEXT`。
  * ランタイムの import を足さないため、`expect` ではなく `waitFor` で待つ。
  * 直前の保存のトーストが消えずに残っていても取り違えないよう、押す前からあるトーストに印を付けて除く。
  * `keyboard` を渡すと、ボタンにフォーカスして Enter で押す。押す間際に上の表示が届いてボタンがずれる画面で、
@@ -210,7 +210,7 @@ export const CHANGE_PATH_BUTTON_NAME = /^変更\.\.\.$|^Change\.\.\.$/;
 
 /** 登録前の確認ダイアログと、その確定ボタン。 */
 export const CONFIRM_REGISTER_NAME = /^この設定で登録しますか？$|^Register with these settings\?$/;
-export const REGISTER_BUTTON_NAME = /^登録する$|^Register$/;
+export const REGISTER_BUTTON_NAME = /^登録$|^Register$/;
 /** 編集ページで保存するときの同じ確認ダイアログ。 */
 export const CONFIRM_SAVE_NAME = /^この設定で保存しますか？$|^Save with these settings\?$/;
 
@@ -218,14 +218,14 @@ export const CONFIRM_SAVE_NAME = /^この設定で保存しますか？$|^Save w
 export const CONTENT_ADD_BUTTON_NAME = /^コンテンツを追加\.\.\.$|^Add content\.\.\.$/;
 export const USER_ADD_BUTTON_NAME = /^ユーザーを追加\.\.\.$|^Add user\.\.\.$/;
 /** 追加のダイアログの確定ボタン (コンテンツの作成の2段目・ユーザーの追加)。 */
-export const ADD_SUBMIT_BUTTON_NAME = /^追加する$|^Add$/;
+export const ADD_SUBMIT_BUTTON_NAME = /^追加$|^Add$/;
 export const ROOT_ADD_BUTTON_NAME = /^共有を追加\.\.\.$|^Add share\.\.\.$/;
 /** 窓が閉じるのを待つ間の追加ボタン。名前の頭にスピナーの「読み込み中」が付く。 */
 export const ROOT_ADD_BUTTON_LOADING_NAME =
 	/^読み込み中 共有を追加\.\.\.$|^Loading Add share\.\.\.$/;
 /** 保存していない変更があるまま離れようとしたときの確認と、その確定ボタン。 */
 export const LEAVE_CONFIRM_NAME = /^変更を破棄しますか？$|^Discard changes\?$/;
-export const DISCARD_AND_LEAVE_BUTTON_NAME = /^破棄して移動する$|^Discard and leave$/;
+export const DISCARD_AND_LEAVE_BUTTON_NAME = /^破棄して移動$|^Discard and leave$/;
 
 /** コンテンツの作成ダイアログで選ぶ種別のボタン。名前には説明が続くので前方一致で探す。 */
 export const CONTENT_TYPE_NAME = {

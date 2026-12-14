@@ -35,7 +35,7 @@ it('グループ内から追加すると親グループが設定される', asyn
 		page.elementLocator(document.getElementById('content-title') as HTMLElement),
 		'子グループ'
 	);
-	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '追加' }).click();
 	await expect.poll(() => post.mock.calls.length).toBe(1);
 	expect(post.mock.calls[0][1].body.parentId).toBe(3);
 });
@@ -60,7 +60,7 @@ it('空白のタイトルを断られても入力したダイアログを残す'
 	await expect.element(page.getByRole('dialog')).toBeVisible();
 	const title = page.elementLocator(document.getElementById('content-title') as HTMLElement);
 	await userEvent.fill(title, '   ');
-	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '追加' }).click();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 	await expect.element(title).toHaveValue('   ');
 });
@@ -85,7 +85,7 @@ it('登録前の確認で戻ると選んだ場所をフォームに残す', asyn
 	component.start(null, 'folder');
 	await page.getByRole('button', { name: '選択...' }).click();
 	await page.getByRole('button', { name: 'このフォルダーを使用' }).click();
-	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '追加' }).click();
 	await page.getByRole('button', { name: '戻る' }).click();
 	// 選んだ場所が残っていれば、欄は「未選択」でなく選び直しのボタンになる
 	await expect.element(page.getByRole('button', { name: '変更...' })).toBeVisible();
@@ -111,7 +111,7 @@ it('ファイルのショートカットは登録前の確認をせず追加す�
 	await page.getByRole('button', { name: '選択...' }).click();
 	await page.getByRole('button', { name: '本.pdf' }).click();
 	await page.getByRole('button', { name: 'このファイルを使用' }).click();
-	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '追加' }).click();
 	await expect.poll(() => post.mock.calls.length).toBe(1);
 	expect(post.mock.calls[0][0]).toBe('/api/v1/contents');
 	expect(page.getByRole('alertdialog').elements()).toHaveLength(0);

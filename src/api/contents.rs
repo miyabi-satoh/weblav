@@ -966,6 +966,9 @@ fn sort_rows(rows: &mut [ContentRow], order: SortOrder) {
         SortOrder::New => {
             rows.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)))
         }
+        SortOrder::Old => {
+            rows.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)))
+        }
     }
 }
 
@@ -1831,7 +1834,7 @@ struct BrowseQuery {
     /// folderの登録パスからの相対パス。省略時(空文字列)はルート。
     #[serde(default)]
     path: String,
-    /// 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+    /// 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
     /// ディレクトリ優先の並びは変えず、その中の順だけを切り替える (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
     /// 知らない値は既定として扱う。
     #[serde(default)]
@@ -2093,18 +2096,27 @@ pub(super) fn read_entries(
             }
         }
     }
-    entries.sort_by(|a, b| {
-        b.is_dir.cmp(&a.is_dir).then_with(|| match order {
-            SortOrder::Title => title_cmp(&a.name, &b.name),
-            // `None` (取得できなかった更新日時) は最後に回し、同じ値・同じ`None`同士は
-            // タイトル順でタイブレークする。
-            SortOrder::New => b
-                .modified_at
-                .cmp(&a.modified_at)
-                .then_with(|| title_cmp(&a.name, &b.name)),
-        })
-    });
+    entries.sort_by(|a, b| compare_entries(a, b, order));
     Ok(entries)
+}
+
+fn compare_entries(a: &FolderEntry, b: &FolderEntry, order: SortOrder) -> std::cmp::Ordering {
+    b.is_dir.cmp(&a.is_dir).then_with(|| match order {
+        SortOrder::Title => title_cmp(&a.name, &b.name),
+        // `None` (取得できなかった更新日時) は最後に回し、同じ値・同じ`None`同士は
+        // タイトル順でタイブレークする。
+        SortOrder::New => b
+            .modified_at
+            .cmp(&a.modified_at)
+            .then_with(|| title_cmp(&a.name, &b.name)),
+        SortOrder::Old => match (a.modified_at, b.modified_at) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        }
+        .then_with(|| title_cmp(&a.name, &b.name)),
+    })
 }
 
 /// 一覧の行の形にする。メタデータを読めなければ `None`。`path` はリンクでない実体のパス。
@@ -3102,6 +3114,24 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_dates_missing_are_last_for_both_orders() {
+        let make = |name: &str, date| {
+            let mut entry = FolderEntry::indexed_file(name.to_owned(), None, false, false);
+            entry.modified_at = date;
+            entry
+        };
+        for order in [SortOrder::New, SortOrder::Old] {
+            let mut entries = [
+                make("missing", None),
+                make("b", Some(1)),
+                make("a", Some(1)),
+            ];
+            entries.sort_by(|a, b| compare_entries(a, b, order));
+            assert_eq!(entries.map(|entry| entry.name), ["a", "b", "missing"]);
+        }
+    }
 
     /// 画面が拡張子でビューアーやプレイヤーに振り分ける形式は、WebKit が再生・表示できる型で返す。
     /// ダウンロードの URL のパスに拡張子がないため、WebKit は型だけで判断する。

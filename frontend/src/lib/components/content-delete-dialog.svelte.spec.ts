@@ -26,7 +26,7 @@ it('削除の処理中は Esc を無視し失敗したら確認を閉じてエ�
 		contentById: new Map(),
 		ondeleted: vi.fn()
 	});
-	await page.getByRole('button', { name: '削除する' }).click();
+	await page.getByRole('button', { name: '削除' }).click();
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 	finish({

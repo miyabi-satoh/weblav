@@ -29,7 +29,7 @@ it('ユーザー名を保存して成功を知らせる', async () => {
 	await userEvent.fill(field('account-username'), 'bob');
 	await page
 		.getByRole('form', { name: 'ユーザー名' })
-		.getByRole('button', { name: '保存する' })
+		.getByRole('button', { name: '保存' })
 		.click();
 	await expect.poll(() => success.mock.calls.length).toBe(1);
 	expect(put).toHaveBeenCalledWith('/api/v1/auth/username', { body: { username: 'bob' } });
@@ -42,7 +42,7 @@ it('パスワードを保存して成功を知らせる', async () => {
 	await userEvent.fill(field('account-new-password-confirm'), 'new-password');
 	await page
 		.getByRole('form', { name: 'パスワード' })
-		.getByRole('button', { name: '保存する' })
+		.getByRole('button', { name: '保存' })
 		.click();
 	await expect.poll(() => success.mock.calls.length).toBe(1);
 	expect(put).toHaveBeenCalledWith('/api/v1/auth/password', {
@@ -66,7 +66,7 @@ it('パスワードの確かめ直しをやめると、失敗を知らせずに�
 	await userEvent.fill(field('account-username'), 'bob');
 	await page
 		.getByRole('form', { name: 'ユーザー名' })
-		.getByRole('button', { name: '保存する' })
+		.getByRole('button', { name: '保存' })
 		.click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	await expect.element(field('account-username')).toHaveValue('bob');

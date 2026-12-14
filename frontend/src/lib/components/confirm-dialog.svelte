@@ -16,7 +16,7 @@
 		/** 確定した操作の要求中か。ボタンを押せなくし、確定ボタンに読み込み中を出す。 */
 		busy: boolean;
 		onconfirm: () => void;
-		/** 確定ボタンの文言。既定は「削除する」。 */
+		/** 確定ボタンの文言。既定は「削除」。 */
 		confirmLabel?: string;
 		/** 説明文。 */
 		children: Snippet;

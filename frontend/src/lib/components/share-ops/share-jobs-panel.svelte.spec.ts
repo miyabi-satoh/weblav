@@ -34,7 +34,7 @@ it('offers permanent deletion for a job rejected by the trash', async () => {
 		}
 	});
 	await expect.element(page.getByText('元に戻せません', { exact: false })).toBeVisible();
-	await page.getByRole('button', { name: '削除する' }).click();
+	await page.getByRole('button', { name: '削除' }).click();
 	await expect.poll(() => post.mock.calls.length).toBe(2);
 	expect(post).toHaveBeenLastCalledWith('/api/v1/shares/{id}/delete', {
 		params: { path: { id: 2 } },
@@ -68,7 +68,7 @@ it('keeps the error visible when the permanent deletion fails', async () => {
 			ondone: () => {}
 		}
 	});
-	await page.getByRole('button', { name: '削除する' }).click();
+	await page.getByRole('button', { name: '削除' }).click();
 	await expect
 		.element(page.getByRole('alertdialog').getByText('見つかりません', { exact: false }))
 		.toBeVisible();

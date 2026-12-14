@@ -46,11 +46,11 @@ it('ユーザー名と権限はそれぞれの区画から保存する', async (
 	await userEvent.fill(field('user-username'), 'bob');
 	await page
 		.getByRole('form', { name: 'ユーザー名' })
-		.getByRole('button', { name: '保存する' })
+		.getByRole('button', { name: '保存' })
 		.click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	await page.getByRole('radio', { name: '管理者' }).click();
-	await page.getByRole('form', { name: '権限' }).getByRole('button', { name: '保存する' }).click();
+	await page.getByRole('form', { name: '権限' }).getByRole('button', { name: '保存' }).click();
 	await expect.poll(() => put.mock.calls.length).toBe(2);
 	expect(put.mock.calls[0]).toEqual([
 		'/api/v1/admin/users/{id}/username',
@@ -79,7 +79,7 @@ it('再設定の確認欄が違うと送らずに理由を示す', async () => {
 	await resetDialog();
 	await userEvent.fill(field('reset-password'), 'password123');
 	await userEvent.fill(field('reset-password-confirm'), 'different');
-	await page.getByRole('dialog').getByRole('button', { name: '保存する' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: '保存' }).click();
 	await expect.element(page.getByText('パスワードが一致しません。')).toBeVisible();
 	expect(put).not.toHaveBeenCalled();
 });
@@ -89,7 +89,7 @@ it('パスワードの再設定が成功するとダイアログを閉じる', a
 	await resetDialog();
 	await userEvent.fill(field('reset-password'), 'password123');
 	await userEvent.fill(field('reset-password-confirm'), 'password123');
-	await page.getByRole('dialog').getByRole('button', { name: '保存する' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: '保存' }).click();
 	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 	expect(put).toHaveBeenCalledWith('/api/v1/admin/users/{id}/password', {
 		params: { path: { id: 2 } },

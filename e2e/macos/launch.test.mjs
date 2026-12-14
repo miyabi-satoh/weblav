@@ -69,7 +69,7 @@ scenario('起動の理由が付いた起動でも、ウィンドウが開き、�
 	await waitFor(
 		() => weblavPids(),
 		(pids) => !pids.includes(pid),
-		{ label: '終了する' }
+		{ label: '終了' }
 	);
 });
 
@@ -191,7 +191,7 @@ scenario(
 	}
 );
 
-scenario('「終了する」でプロセスが終わる', async (ctx) => {
+scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const labels = labelsFor(await preferredLanguage());
 	const running = await ctx.launch();
 	const { pid } = running;
@@ -199,6 +199,6 @@ scenario('「終了する」でプロセスが終わる', async (ctx) => {
 	await waitFor(
 		() => weblavPids(),
 		(pids) => !pids.includes(pid),
-		{ label: '終了する' }
+		{ label: '終了' }
 	);
 });

@@ -187,13 +187,13 @@ scenario(
 	}
 );
 
-scenario('「終了する」でプロセスが終わる', async (ctx) => {
+scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const { labels, running } = await launchTray(ctx);
 	const { hwnd } = await openTrayMenu(running.pid);
 	await clickTrayMenuItem(hwnd, labels.quit);
 	await waitFor(
 		() => packagePids(running.pkg),
 		(pids) => pids.length === 0,
-		{ label: '終了する', timeout: 20_000 }
+		{ label: '終了', timeout: 20_000 }
 	);
 });

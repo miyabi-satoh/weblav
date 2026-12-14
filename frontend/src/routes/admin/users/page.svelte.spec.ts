@@ -39,7 +39,7 @@ it('自分の行にあなたと表示しリンクと操作メニューを出さ�
 it('確認パスワードが違うと欄の下に示して送信しない', async () => {
 	await openCreate();
 	await userEvent.fill(field('user-password-confirm'), 'different');
-	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '追加' }).click();
 	await expect.element(page.getByText('パスワードが一致しません。')).toBeVisible();
 	await expect.element(field('user-password-confirm')).toHaveAttribute('aria-invalid', 'true');
 	expect(post).not.toHaveBeenCalled();
@@ -58,7 +58,7 @@ it('使用済みの名前では理由を示し入力したダイアログを残�
 	});
 	await openCreate();
 	await userEvent.fill(field('user-password-confirm'), 'password123');
-	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '追加' }).click();
 	await expect
 		.element(
 			page.getByRole('alertdialog').getByText('ユーザー名「alice」はすでに使用されています。')

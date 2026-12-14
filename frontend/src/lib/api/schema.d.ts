@@ -5664,7 +5664,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+                 * @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
                  *     知らない値は既定として扱う (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
                  */
                 sort?: string | null;
@@ -5741,7 +5741,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+                 * @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
                  *     知らない値は既定として扱う (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
                  */
                 sort?: string | null;
@@ -6691,7 +6691,7 @@ export interface operations {
                 /** @description folderの登録パスからの相対パス。省略時(空文字列)はルート。 */
                 path?: string;
                 /**
-                 * @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+                 * @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
                  *     ディレクトリ優先の並びは変えず、その中の順だけを切り替える (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
                  *     知らない値は既定として扱う。
                  */
@@ -6842,7 +6842,7 @@ export interface operations {
                 /** @description folderの登録パスからの相対パス。省略時(空文字列)はルート。 */
                 path?: string;
                 /**
-                 * @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+                 * @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
                  *     ディレクトリ優先の並びは変えず、その中の順だけを切り替える (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
                  *     知らない値は既定として扱う。
                  */
@@ -7043,7 +7043,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+                 * @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
                  *     知らない値は既定として扱う (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
                  */
                 sort?: string | null;
@@ -7784,7 +7784,7 @@ export interface operations {
                 /** @description folderの登録パスからの相対パス。省略時(空文字列)はルート。 */
                 path?: string;
                 /**
-                 * @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+                 * @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
                  *     ディレクトリ優先の並びは変えず、その中の順だけを切り替える (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
                  *     知らない値は既定として扱う。
                  */
@@ -8756,7 +8756,7 @@ export interface operations {
             query?: {
                 /** @description 共有からの相対パス。区切りは `/`。省略時 (空文字列) は共有そのもの。 */
                 path?: string;
-                /** @description 並び順。`title` (既定、タイトル順) か `new` (新しい順)。知らない値は既定として扱う。 */
+                /** @description 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。知らない値は既定として扱う。 */
                 sort?: string | null;
             };
             header?: never;

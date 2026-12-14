@@ -33,7 +33,7 @@ describe('ShareDeleteDialog', () => {
 		await expect.element(page.getByText('元に戻せません', { exact: false })).toBeVisible();
 		await expect.element(page.getByText('英検の音声')).toBeVisible();
 
-		await userEvent.click(page.getByRole('button', { name: '削除する' }));
+		await userEvent.click(page.getByRole('button', { name: '削除' }));
 		await expect.poll(() => track.mock.calls.length).toBe(1);
 		expect(post).toHaveBeenLastCalledWith('/api/v1/shares/{id}/delete', {
 			params: { path: { id: 2 } },

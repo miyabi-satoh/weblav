@@ -16,7 +16,7 @@ it('パスワードが違うとエラーダイアログを表示する', async (
 	await render(LoginPage, { params: {}, data: { setupRequired: false } as never });
 	await userEvent.fill(page.getByLabelText('ユーザー名'), 'alice');
 	await userEvent.fill(page.getByLabelText('パスワード'), 'wrong');
-	await page.getByRole('button', { name: 'ログインする' }).click();
+	await page.getByRole('button', { name: 'ログイン' }).click();
 	await expect
 		.element(
 			page.getByRole('alertdialog').getByText('ユーザー名またはパスワードが正しくありません。')

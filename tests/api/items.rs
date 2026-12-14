@@ -107,7 +107,7 @@ async fn archive_view_accepts_sort_query(pool: SqlitePool) {
         .expect("created_atを更新できなかった");
     }
 
-    let (status, body) = view_archive(app, "", id, &[("sort", "new")]).await;
+    let (status, body) = view_archive(app.clone(), "", id, &[("sort", "new")]).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let parsed = parse_json(&body);
@@ -125,6 +125,23 @@ async fn archive_view_accepts_sort_query(pool: SqlitePool) {
         file_names,
         vec!["2024_eigo.pdf", "2024_unknown.pdf", "2024_kokugo.pdf"],
         "{body}"
+    );
+    let (status, body) = view_archive(app, "", id, &[("sort", "old")]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let parsed = parse_json(&body);
+    let names: Vec<&str> = parsed["items"]
+        .as_array()
+        .expect("itemsが配列でなかった")
+        .iter()
+        .map(|item| {
+            item["fileName"]
+                .as_str()
+                .expect("fileNameが文字列でなかった")
+        })
+        .collect();
+    assert_eq!(
+        names,
+        ["2024_kokugo.pdf", "2024_unknown.pdf", "2024_eigo.pdf"]
     );
 }
 

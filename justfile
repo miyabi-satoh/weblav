@@ -252,6 +252,7 @@ lint: ensure-frontend-build
     node scripts/check-tailwind-arbitrary.mjs
     node scripts/check-long-vowel.mjs
     node scripts/check-parentheses.mjs
+    node scripts/check-ui-text-rules.mjs
     node scripts/check-e2e-list.mjs
 
 # フロントエンドを型検査する (svelte-check)。Rust の型検査は `lint` の clippy が兼ねる

@@ -2,7 +2,7 @@ import { withQuery } from '#lib/href.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 /** アーカイブの一覧の並び順 (→ docs/archive.md「エンドポイント一覧」, docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。 */
-export type ArchiveSort = 'axis' | 'title' | 'new';
+export type ArchiveSort = 'axis' | 'title' | 'new' | 'old';
 
 const DEFAULT_ARCHIVE_SORT: ArchiveSort = 'axis';
 
@@ -10,7 +10,8 @@ const DEFAULT_ARCHIVE_SORT: ArchiveSort = 'axis';
 export const ARCHIVE_SORT_OPTIONS: { value: ArchiveSort; label: () => string }[] = [
 	{ value: 'axis', label: m.archive_sort_axis },
 	{ value: 'title', label: m.browse_sort_title },
-	{ value: 'new', label: m.browse_sort_new }
+	{ value: 'new', label: m.browse_sort_new },
+	{ value: 'old', label: m.browse_sort_old }
 ];
 
 /**
@@ -18,7 +19,7 @@ export const ARCHIVE_SORT_OPTIONS: { value: ArchiveSort; label: () => string }[]
  * (サーバー側と同じ扱い。共有されたリンクを壊さないため → docs/archive.md「エンドポイント一覧」)。
  */
 export function parseArchiveSort(value: string | null): ArchiveSort {
-	if (value === 'title' || value === 'new') {
+	if (value === 'title' || value === 'new' || value === 'old') {
 		return value;
 	}
 	return DEFAULT_ARCHIVE_SORT;

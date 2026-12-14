@@ -225,7 +225,7 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 	await waitFor(
 		() => weblavPids(),
 		(pids) => !pids.includes(pid),
-		{ label: '終了する' }
+		{ label: '終了' }
 	);
 	await waitFor(readLog, (text) => text.includes('quit menu item selected'), {
 		label: '終了のログが出る'
@@ -249,7 +249,7 @@ scenario('2つのウィンドウを開いたままアプリのメニューから
 		{ label: '2つのウィンドウが出る' }
 	);
 	await pressAppMenuItem(pid, APP_NAME, labels.quit);
-	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了する' });
+	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了' });
 });
 
 scenario('しまったウィンドウをトレイから開くと入力が残る', async (ctx) => {

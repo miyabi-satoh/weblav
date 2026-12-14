@@ -61,10 +61,7 @@ it('空白のタイトルを保存するとエラーを示し入力を残す', a
 	});
 	await showPage();
 	await userEvent.fill(field('content-title'), '   ');
-	await page
-		.getByRole('form', { name: '基本情報' })
-		.getByRole('button', { name: '保存する' })
-		.click();
+	await page.getByRole('form', { name: '基本情報' }).getByRole('button', { name: '保存' }).click();
 	await expect
 		.element(page.getByRole('alertdialog').getByText('入力内容を確認してください。'))
 		.toBeVisible();
@@ -84,7 +81,7 @@ it('書きかけのコンテンツを削除すると離脱確認なしで一覧�
 	await showPage();
 	await userEvent.fill(field('content-title'), '書きかけ');
 	await page.getByRole('button', { name: '削除...' }).click();
-	await page.getByRole('alertdialog').getByRole('button', { name: '削除する' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: '削除' }).click();
 	await expect.poll(() => goto.mock.calls.length).toBe(1);
 	expect(goto).toHaveBeenCalledWith('/admin/contents');
 	expect(cancel).not.toHaveBeenCalled();
@@ -101,7 +98,7 @@ it('一覧表示を有効にした後のスキャンに失敗しても保存を�
 	await page.getByRole('switch', { name: 'ライブラリとして整理する' }).click();
 	await page
 		.getByRole('form', { name: '場所と見せ方' })
-		.getByRole('button', { name: '保存する' })
+		.getByRole('button', { name: '保存' })
 		.click();
 	await expect
 		.element(

@@ -105,7 +105,7 @@ it('公開範囲が広がる移動は確認しキャンセルでは保存せず�
 	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
 	await startDrag('リンク');
 	await dropOn(row('グループ').element());
-	await page.getByRole('alertdialog').getByRole('button', { name: '保存する' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: '保存' }).click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	expect(put.mock.calls[0][1].body.parentId).toBe(1);
 });
@@ -118,7 +118,7 @@ it('見出しへのドロップでルートへ移すとき公開範囲が広が�
 	await expect.element(page.getByTestId('reparent-root-zone')).toBeVisible();
 	await dropOn(page.getByTestId('reparent-root-zone').element());
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
-	await page.getByRole('alertdialog').getByRole('button', { name: '保存する' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: '保存' }).click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	expect(put.mock.calls[0][1].body.parentId).toBeNull();
 });

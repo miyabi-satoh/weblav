@@ -122,7 +122,7 @@ scenario(
 		await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
 		await press(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
 		await choosePath(running.pid, source);
-		await press(running.pid, { role: 'AXButton', name: 'アップロードする' });
+		await press(running.pid, { role: 'AXButton', name: 'アップロード' });
 		await waitFor(
 			() => fs.readFile(path.join(folder, 'upload-me.txt'), 'utf8').catch(() => null),
 			(text) => text === 'uploaded from the window',
@@ -190,7 +190,7 @@ scenario('Finder からアップロードの窓へドラッグしたファイル
 		await drag(item, target);
 		await waitElement(running.pid, dropped, { label: '落としたファイルが並ぶ' });
 	}
-	await press(running.pid, { role: 'AXButton', name: 'アップロードする' });
+	await press(running.pid, { role: 'AXButton', name: 'アップロード' });
 	await waitFor(
 		() => fs.readFile(path.join(folder, 'dropped.txt'), 'utf8').catch(() => null),
 		(text) => text === 'dropped from Finder',

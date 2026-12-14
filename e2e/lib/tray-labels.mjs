@@ -9,7 +9,7 @@ export const TRAY_LABELS = {
 		loginItemNeedsApproval: 'ログイン時に起動 (システム設定で許可してください)',
 		signInItem: 'サインイン時に起動',
 		signInItemLocked: 'サインイン時に起動 (Windows の設定で止められています)',
-		quit: '終了する',
+		quit: '終了',
 		language: '表示言語 (Language)',
 		systemLanguage: 'システム',
 		portMoved: (configured, actual) =>

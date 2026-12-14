@@ -55,7 +55,7 @@ it('再スキャンで情報を取り直しても打ちかけのテンプレー�
 	const template = page.getByRole('textbox', { name: '表示タイトルのテンプレート' });
 	await userEvent.fill(template, '{fileName} 書きかけ');
 	await page.getByRole('button', { name: '教材 の操作' }).click();
-	await page.getByRole('menuitem', { name: '再スキャンする' }).click();
+	await page.getByRole('menuitem', { name: '再スキャン' }).click();
 	await expect.poll(() => refreshAll.mock.calls.length).toBe(1);
 	await expect.element(template).toHaveValue('{fileName} 書きかけ');
 });
