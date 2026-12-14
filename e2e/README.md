@@ -63,6 +63,9 @@ just msix-check --no-build   # 作り直さずに、前に作った MSIX で回�
 
 ## Linux の確認
 
+- 各テストは新しいデータでアプリを起動し、終了後に片付ける。
+- 失敗時はホストの `e2e/failures/linux/<ファイル>/<テスト>/` に VM から記録を写す。画面は VM の外から QMP で撮る。アプリのログ、開始時と失敗時の窓・プロセス・トレイの状態、トレイのメニュー、ブラウザーのログ、ジャーナル、エラーとメモ、画面を残す。
+
 ```
 just linux-check-vm arch-hyprland          # VM の Hyprland で linux/*.test.mjs を全部
 just linux-check-vm ubuntu-2604 tray       # VM の GNOME 50 で linux/tray.test.mjs だけ

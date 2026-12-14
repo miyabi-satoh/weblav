@@ -10,6 +10,7 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
@@ -188,6 +189,74 @@ async function sendTar(tarArgs, command, failure) {
 /** VM の中のシェルに渡す引数を引用する */
 const quote = (arg) => `'${arg.replaceAll("'", "'\\''")}'`;
 
+const failureDir = path.join(e2eDir, 'failures', 'linux');
+await fs.rm(failureDir, { recursive: true, force: true });
+await fs.mkdir(failureDir, { recursive: true });
+
+/** テストの出力をそのまま流し、画面の要求を順に処理する */
+async function runTests(command) {
+	let pending = Promise.resolve();
+	let partial = '';
+	const decoder = new StringDecoder('utf8');
+	const marker = '@@weblav-e2e-screenshot ';
+	const handle = (line) => {
+		const index = line.indexOf(marker);
+		if (index < 0) return;
+		const rel = line.slice(index + marker.length).trim();
+		pending = pending
+			.then(async () => {
+				if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..'))
+					throw new Error(`画面の保存先が不正です: ${rel}`);
+				const dir = path.join(failureDir, rel);
+				await fs.mkdir(dir, { recursive: true });
+				if ((await vmSh('screenshot', path.join(dir, 'screen.png'))) !== 0)
+					throw new Error('画面を取得できません');
+				if ((await ssh(`touch ~/weblav/e2e/failures/linux/${quote(rel)}/.screen-done`)) !== 0)
+					throw new Error('画面の取得を VM に通知できません');
+			})
+			.catch((error) => console.error(`[linux-check-vm] ${error.message}`));
+	};
+	const code = await new Promise((resolve, reject) => {
+		const child = spawn(VM_SH, [vm, 'ssh', command], {
+			stdio: ['ignore', 'pipe', 'inherit']
+		});
+		child.stdout.on('data', (chunk) => {
+			process.stdout.write(chunk);
+			partial += decoder.write(chunk);
+			const lines = partial.split('\n');
+			partial = lines.pop();
+			for (const line of lines) handle(line);
+		});
+		child.once('error', reject);
+		child.once('close', (status) => resolve(status ?? 1));
+	});
+	partial += decoder.end();
+	if (partial) handle(partial);
+	await pending;
+	return code;
+}
+
+async function collectFailures() {
+	if ((await ssh('test -d ~/weblav/e2e/failures/linux')) !== 0) return;
+	const remote = spawn(VM_SH, [vm, 'ssh', 'tar -c -C ~/weblav/e2e/failures linux'], {
+		stdio: ['ignore', 'pipe', 'inherit']
+	});
+	const local = spawn('tar', ['-x', '-C', path.join(e2eDir, 'failures')], {
+		stdio: ['pipe', 'ignore', 'inherit']
+	});
+	const result = (child) =>
+		new Promise((resolve) => {
+			child.once('error', () => resolve(1));
+			child.once('close', (code) => resolve(code ?? 1));
+		});
+	const results = [result(remote), result(local)];
+	local.stdin.on('error', () => {});
+	remote.stdout.pipe(local.stdin);
+	if ((await Promise.all(results)).some((code) => code !== 0))
+		throw new Error('失敗の記録を VM から写せませんでした');
+	if ((await fs.readdir(failureDir)).length) log('失敗の記録: e2e/failures/linux/');
+}
+
 const wasRunning = await execFileAsync(VM_SH, [vm, 'ssh', 'true']).then(
 	() => true,
 	() => false
@@ -201,6 +270,7 @@ if (!wasRunning && (await vmSh('start', '--headless')) !== 0) {
 }
 
 let code = 1;
+let copied = false;
 try {
 	log(`配る .deb を入れます: ${deb}`);
 	await sendTar(
@@ -219,14 +289,31 @@ try {
 	if ((await ssh(installCommand())) !== 0) throw new Error('.deb を VM に入れられませんでした');
 	// 確かめの仕組みを写す。手元で作られるもの (依存・ログ) は写さない
 	await sendTar(
-		['-c', '--exclude=e2e/node_modules', '--exclude=e2e/screenshots', 'e2e'],
+		[
+			'-c',
+			'--exclude=e2e/node_modules',
+			'--exclude=e2e/screenshots',
+			'--exclude=e2e/failures',
+			'e2e'
+		],
 		'rm -rf ~/weblav && mkdir -p ~/weblav && tar -x -C ~/weblav',
 		'確かめの仕組みを VM に写せませんでした'
 	);
-	code = await ssh(`cd ~/weblav/e2e && node linux-run.mjs ${tests.map(quote).join(' ')}`);
+	copied = true;
+	code = await runTests(
+		`cd ~/weblav/e2e && WEBLAV_E2E_SCREEN_BRIDGE=1 node linux-run.mjs ${tests.map(quote).join(' ')}`
+	);
 } catch (error) {
 	console.error(`[linux-check-vm] ${error.message}`);
 } finally {
+	if (copied) {
+		try {
+			await collectFailures();
+		} catch (error) {
+			console.error(`[linux-check-vm] ${error.message}`);
+			code = 1;
+		}
+	}
 	if (!wasRunning && !keep) await vmSh('stop');
 }
 process.exitCode = code;

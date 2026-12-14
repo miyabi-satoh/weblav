@@ -5,7 +5,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { sleep, waitFor } from './common.mjs';
 
-const execFileAsync = promisify(execFile);
+const execFileRaw = promisify(execFile);
+const execFileAsync = (command, args, options = {}) =>
+	execFileRaw(command, args, { timeout: 15_000, ...options });
 
 const ATSPI = path.join(import.meta.dirname, 'atspi.py');
 const OTHER_APP = 'gnome-text-editor';
@@ -53,12 +55,17 @@ export async function preflight() {
 }
 
 /** 見えている窓。`app` は AT-SPI のアプリ名 */
-async function windows() {
-	return JSON.parse(await atspi('windows')).filter((w) => w.showing);
+export async function windows() {
+	return JSON.parse(await atspi('windows')).map(({ app, title, active, showing }) => ({
+		app,
+		title,
+		active,
+		showing
+	}));
 }
 
 export async function activeWindow() {
-	const active = (await windows()).find((w) => w.active);
+	const active = (await windows()).find((w) => w.active && w.showing);
 	return active ? { app: active.app, title: active.title } : null;
 }
 
@@ -89,4 +96,8 @@ export async function confirmFolder(isOpen) {
 	await sleep(1500);
 	// 押す間に決まって閉じることもあるので、押せなくても落とさない (決まらずに残れば、選ぶ要求の上限で落ちる)
 	if (isOpen()) await atspi('press', 'Select').catch(() => {});
+}
+
+export async function closeOtherWindow() {
+	await execFileAsync('pkill', ['-x', 'gnome-text-edit']).catch(() => {});
 }

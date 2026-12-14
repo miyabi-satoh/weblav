@@ -17,7 +17,9 @@ import * as hyprland from './linux-hyprland.mjs';
 
 export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
 
-const execFileAsync = promisify(execFile);
+const execFileRaw = promisify(execFile);
+const execFileAsync = (command, args, options = {}) =>
+	execFileRaw(command, args, { timeout: 15_000, ...options });
 
 /** 配る .deb が入れる実行ファイル。ほかのものは環境変数 `WEBLAV_APP` で指す */
 export const APP = process.env.WEBLAV_APP ?? '/usr/bin/weblav';
@@ -91,7 +93,7 @@ export function desktopName() {
 }
 
 /** 回す前に、要る道具と状態を確かめ、ブラウザーの代わりを既定にする。足りなければ、直し方を書いて投げる */
-export async function preflight() {
+export async function assertEnvironment() {
 	await ensureSessionEnv();
 	const missing = [];
 	for (const [command, how] of [
@@ -371,10 +373,11 @@ export async function launch({ fresh = true, port = PORT, trayLanguage, locale }
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
 	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
-	await fs.writeFile(
-		path.join(HOME, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = false\n${language}`
-	);
+	if (fresh)
+		await fs.writeFile(
+			path.join(HOME, 'config.toml'),
+			`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = false\n${language}`
+		);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	const pid = startApp({ locale });
 	try {
@@ -408,7 +411,7 @@ async function waitReady(pid) {
 }
 
 /** 確かめ用のデータの置き場を使っている WebLAV を止める */
-async function stopLeftover() {
+export async function stopLeftover() {
 	for (const pid of await weblavPids()) {
 		const environ = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
 		if (environ.split('\0').includes(`WEBLAV_HOME=${HOME}`)) await quit({ pid });
@@ -584,3 +587,131 @@ export async function unmountSmb(url) {
 		timeout: 30_000
 	}).catch(() => {});
 }
+
+/** テストの開始時と失敗時のデスクトップの状態 */
+export async function desktopState() {
+	const desktop = await ensureSessionEnv();
+	const pids = await weblavPids();
+	return {
+		desktop: desktopName(),
+		activeWindow: await desktop.activeWindow(),
+		windows: await desktop.windows(),
+		trayIcons: (await Promise.all(pids.map(trayIconCount))).reduce((a, b) => a + b, 0),
+		weblavPids: pids,
+		autostart: await fileExists(AUTOSTART_FILE),
+		smbMounts: await fs.readdir(path.join(process.env.XDG_RUNTIME_DIR, 'gvfs')).catch((error) => {
+			if (error.code === 'ENOENT') return [];
+			throw error;
+		})
+	};
+}
+
+export async function closeStrayWindows() {
+	const desktop = await ensureSessionEnv();
+	await desktop.closeOtherWindow();
+	const active = await desktop.activeWindow();
+	if (
+		active &&
+		(/xdg-desktop-portal-gtk|org\.gnome\.Nautilus/i.test(active.app) ||
+			/file chooser|select folder|open folder|フォルダーを選択/i.test(active.title))
+	)
+		await pressKeys(KEY.esc);
+}
+
+export const platform = {
+	async preflight() {
+		await ensureSessionEnv();
+		await stopLeftover();
+		await closeStrayWindows();
+		if (desktopName() === 'gnome') await desktop.preflight();
+		const state = await desktopState();
+		for (const pid of state.weblavPids) {
+			const env = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
+			if (env.split('\0').includes(`WEBLAV_HOME=${HOME}`))
+				throw new Error(`WebLAV が残っています: ${pid}`);
+		}
+		return state;
+	},
+	async launch(options = {}) {
+		if (
+			options.fresh === false &&
+			(options.port !== undefined || options.trayLanguage !== undefined)
+		)
+			throw new Error('再起動時に設定を変更できません');
+		return launch(options);
+	},
+	stop: quit,
+	stopLeftover,
+	async captureEvidence(dir, ctx) {
+		const errors = [];
+		const attempt = async (name, action) => {
+			try {
+				return await action();
+			} catch (error) {
+				errors.push(`${name}: ${error.stack || error}`);
+				return null;
+			}
+		};
+		const json = (name, value) =>
+			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
+		const copy = (from, to, options) =>
+			fs.cp(from, to, options).catch((error) => {
+				if (error.code !== 'ENOENT') throw error;
+			});
+		await attempt('app-logs', () =>
+			copy(path.join(HOME, 'logs'), path.join(dir, 'app-logs'), {
+				recursive: true
+			})
+		);
+		const state = await attempt('windows', desktopState);
+		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
+		await attempt('tray-menus.json', async () => {
+			const pids = await weblavPids();
+			const menus = [];
+			for (const app of ctx.apps.filter((app) => pids.includes(app.pid))) {
+				try {
+					menus.push({ pid: app.pid, menu: await readMenu(app.pid) });
+				} catch (error) {
+					menus.push({ pid: app.pid, error: String(error.stack || error) });
+				}
+			}
+			await json('tray-menus.json', menus);
+		});
+		await attempt('browser.log', () => copy(BROWSER_LOG, path.join(dir, 'browser.log')));
+		await attempt('journal.txt', async () => {
+			const result = await execFileAsync('journalctl', ['--user', '-n', '300', '--no-pager'], {
+				timeout: 15_000
+			}).catch(() => null);
+			if (result) await fs.writeFile(path.join(dir, 'journal.txt'), result.stdout);
+		});
+		await attempt('notes.txt', () =>
+			fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
+		);
+		await attempt('error.txt', () =>
+			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
+		);
+		try {
+			if (process.env.WEBLAV_E2E_SCREEN_BRIDGE === '1') {
+				const rel = path.relative(process.env.E2E_FAILURE_DIR, dir);
+				const done = path.join(dir, '.screen-done');
+				console.log(`@@weblav-e2e-screenshot ${rel}`);
+				await waitFor(() => fileExists(done), Boolean, {
+					timeout: 20_000,
+					interval: 200,
+					label: '画面の記録'
+				});
+				await fs.rm(done, { force: true });
+			} else if (desktopName() === 'hyprland') {
+				await execFileAsync('grim', [path.join(dir, 'screen.png')], {
+					timeout: 15_000
+				});
+			} else throw new Error('画面を記録する経路がありません');
+		} catch (error) {
+			await attempt('screen-error.txt', () =>
+				fs.writeFile(path.join(dir, 'screen-error.txt'), String(error.stack || error))
+			);
+		}
+		if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
+	}
+};
