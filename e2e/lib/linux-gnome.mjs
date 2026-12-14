@@ -31,6 +31,7 @@ export async function detect(runtime) {
 	return true;
 }
 
+export const name = 'gnome';
 export const tools = [
 	['python3', 'sudo apt install python3-gi gir1.2-atspi-2.0'],
 	['gnome-text-editor', 'sudo apt install gnome-text-editor']
@@ -52,12 +53,17 @@ export async function preflight() {
 }
 
 /** 見えている窓。`app` は AT-SPI のアプリ名 */
-async function windows() {
-	return JSON.parse(await atspi('windows')).filter((w) => w.showing);
+export async function windows() {
+	return JSON.parse(await atspi('windows')).map(({ app, title, active, showing }) => ({
+		app,
+		title,
+		active,
+		showing
+	}));
 }
 
 export async function activeWindow() {
-	const active = (await windows()).find((w) => w.active);
+	const active = (await windows()).find((w) => w.active && w.showing);
 	return active ? { app: active.app, title: active.title } : null;
 }
 
@@ -88,4 +94,8 @@ export async function confirmFolder(isOpen) {
 	await sleep(1500);
 	// 押す間に決まって閉じることもあるので、押せなくても落とさない (決まらずに残れば、選ぶ要求の上限で落ちる)
 	if (isOpen()) await atspi('press', 'Select').catch(() => {});
+}
+
+export async function closeOtherWindow() {
+	await execFileAsync('pkill', ['-x', 'gnome-text-edit']).catch(() => {});
 }
