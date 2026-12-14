@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import AudioPlayerBar from './audio-player-bar.svelte';
@@ -48,7 +48,25 @@ describe('AudioPlayerBar', () => {
 	afterEach(() => {
 		nowPlaying.stop();
 		nowPlaying.repeat = 'off';
+		nowPlaying.shuffle = false;
 		nowPlaying.muted = false;
+		localStorage.removeItem('weblav:audio-repeat');
+		localStorage.removeItem('weblav:audio-shuffle');
+	});
+
+	it('リピートとシャッフルの設定を保存し読み直して復元する', async () => {
+		nowPlaying.repeat = 'off';
+		nowPlaying.shuffle = false;
+		nowPlaying.play({ src: silentWavUrl(8), title: 'first' });
+		await render(AudioPlayerBar);
+		await page.getByRole('button', { name: /1\s曲で止まる/ }).click();
+		await page.getByRole('button', { name: /シャッフル/ }).click();
+		expect(localStorage.getItem('weblav:audio-repeat')).toBe('list');
+		expect(localStorage.getItem('weblav:audio-shuffle')).toBe('true');
+		vi.resetModules();
+		const restored = await import('#lib/now-playing.svelte.ts');
+		expect(restored.nowPlaying.repeat).toBe('list');
+		expect(restored.nowPlaying.shuffle).toBe(true);
 	});
 
 	it('leaves the lock screen and earphone buttons to the video while the video viewer is open', async () => {

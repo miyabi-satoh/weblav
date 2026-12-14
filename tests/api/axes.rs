@@ -3,6 +3,67 @@
 use super::*;
 
 #[sqlx::test]
+async fn archive_view_lists_axes_in_reordered_position_order(pool: SqlitePool) {
+    let dir = temp_test_dir("axis-view-order");
+    write_empty_files(&dir, &["2024/math.pdf"]);
+    let (app, cookie, id) = setup_archive(&pool, &dir, None).await;
+    let year = create_axis(
+        app.clone(),
+        &cookie,
+        id,
+        r#"{"name":"年度","source":"dirLevel","dirLevel":1,"position":0}"#,
+    )
+    .await;
+    let subject = create_axis(
+        app.clone(),
+        &cookie,
+        id,
+        r#"{"name":"教科","source":"filenameWord","position":1}"#,
+    )
+    .await;
+    put_axis_values(
+        app.clone(),
+        &cookie,
+        id,
+        subject,
+        r#"{"values":[{"rawValue":"math","displayName":"数学"}]}"#,
+    )
+    .await;
+    for (axis, body) in [
+        (
+            year,
+            r#"{"name":"年度","source":"dirLevel","dirLevel":1,"position":1}"#,
+        ),
+        (
+            subject,
+            r#"{"name":"教科","source":"filenameWord","position":0}"#,
+        ),
+    ] {
+        let (status, response) = send_json(
+            app.clone(),
+            "PUT",
+            &format!("/api/v1/contents/{id}/axes/{axis}"),
+            &cookie,
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+    }
+    let (status, body) = rescan(app.clone(), &cookie, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = view_archive(app, "", id, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let response = parse_json(&body);
+    let names: Vec<_> = response["axes"]
+        .as_array()
+        .expect("axes が配列でなかった")
+        .iter()
+        .map(|axis| axis["name"].as_str().expect("軸名が無かった"))
+        .collect();
+    assert_eq!(names, ["教科", "年度"], "{body}");
+}
+
+#[sqlx::test]
 async fn axis_crud_round_trip_as_admin(pool: SqlitePool) {
     let dir = temp_test_dir("axis-crud");
 

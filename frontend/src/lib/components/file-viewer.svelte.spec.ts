@@ -1,0 +1,32 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import FileViewer from './file-viewer.svelte';
+import { fileViewer } from '#lib/file-viewer.svelte.ts';
+
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: vi.fn(),
+	pushState: vi.fn(),
+	replaceState: vi.fn(),
+	goto: vi.fn()
+}));
+vi.mock('$app/state', () => ({
+	page: { data: { user: null }, state: {}, url: new URL('http://localhost/') }
+}));
+afterEach(() => {
+	fileViewer.open = false;
+});
+
+it('読めない PDF は新しいタブで開くリンクを表示する', async () => {
+	await render(FileViewer);
+	const src = 'data:application/pdf;base64,AAAA';
+	fileViewer.show(
+		[{ type: 'file', file: { src, title: '壊れた PDF', fileName: 'broken.pdf', kind: 'pdf' } }],
+		0,
+		async () => {}
+	);
+	await expect.element(page.getByText('このファイルはここでは表示できません。')).toBeVisible();
+	await expect
+		.element(page.getByRole('link', { name: '新しいタブで開く' }))
+		.toHaveAttribute('href', src);
+});

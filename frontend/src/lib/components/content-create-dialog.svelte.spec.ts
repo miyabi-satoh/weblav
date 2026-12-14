@@ -1,0 +1,94 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import ContentCreateDialog from './content-create-dialog.svelte';
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { data: { user: { id: 1, role: 'admin' } } } }));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post } }));
+afterEach(() => {
+	get.mockReset();
+	post.mockReset();
+});
+function ok(data: unknown) {
+	return { data, response: new Response(null, { status: 200 }) };
+}
+
+it('グループ内から追加すると親グループが設定される', async () => {
+	post.mockResolvedValue({ data: { id: 4 }, response: new Response(null, { status: 201 }) });
+	const group = {
+		id: 3,
+		title: '教材',
+		type: 'group',
+		parentId: null,
+		visibility: 'public',
+		createdBy: 1
+	};
+	const { component } = await render(ContentCreateDialog, {
+		contents: [group] as never,
+		hasSharedFolders: true
+	});
+	component.start(group as never, 'group');
+	await expect.element(page.getByText('「教材」の中に追加されます。')).toBeVisible();
+	await userEvent.fill(
+		page.elementLocator(document.getElementById('content-title') as HTMLElement),
+		'子グループ'
+	);
+	await page.getByRole('button', { name: '追加する' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	expect(post.mock.calls[0][1].body.parentId).toBe(3);
+});
+
+it('共有がないとショートカットを選べず理由を示す', async () => {
+	const { component } = await render(ContentCreateDialog, {
+		contents: [],
+		hasSharedFolders: false
+	});
+	component.start(null);
+	await expect.element(page.getByRole('button', { name: /ショートカット/ })).toBeDisabled();
+	await expect.element(page.getByText('共有が必要です')).toBeVisible();
+});
+
+it('空白のタイトルを断られても入力したダイアログを残す', async () => {
+	post.mockResolvedValue({
+		error: { error: { code: 'invalid_request_body', message: '' } },
+		response: new Response(null, { status: 422 })
+	});
+	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
+	component.start(null, 'group');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
+	const title = page.elementLocator(document.getElementById('content-title') as HTMLElement);
+	await userEvent.fill(title, '   ');
+	await page.getByRole('button', { name: '追加する' }).click();
+	await expect.element(page.getByRole('alertdialog')).toBeVisible();
+	await expect.element(title).toHaveValue('   ');
+});
+
+it('登録前の確認で戻ると選んだ場所をフォームに残す', async () => {
+	get.mockImplementation((url: string) =>
+		Promise.resolve(
+			url === '/api/v1/fs/count'
+				? ok({ count: 1, truncated: false, unreadable: null })
+				: ok({
+						path: '/srv/教材',
+						parent: '',
+						root: '/srv/教材',
+						rootName: '教材',
+						selectable: true,
+						entries: [],
+						files: []
+					})
+		)
+	);
+	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
+	component.start(null, 'folder');
+	await page.getByRole('button', { name: '選択...' }).click();
+	await page.getByRole('button', { name: 'このフォルダーを使用' }).click();
+	await page.getByRole('button', { name: '追加する' }).click();
+	await page.getByRole('button', { name: '戻る' }).click();
+	// 選んだ場所が残っていれば、欄は「未選択」でなく選び直しのボタンになる
+	await expect.element(page.getByRole('button', { name: '変更...' })).toBeVisible();
+	await expect.element(page.getByText('教材', { exact: true })).toBeVisible();
+	expect(post).not.toHaveBeenCalled();
+});

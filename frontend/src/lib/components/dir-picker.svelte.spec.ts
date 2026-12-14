@@ -47,6 +47,21 @@ describe('DirPicker', () => {
 		get.mockReset();
 	});
 
+	it('ファイルを選んでこのファイルを使用できる', async () => {
+		const onselect = vi.fn();
+		get.mockResolvedValue(
+			ok({ ...MATERIALS, files: [{ name: '本.pdf', path: '/srv/教材/本.pdf', selectable: true }] })
+		);
+		await render(DirPicker, { open: true, mode: 'file', initialPath: '/srv/教材', onselect });
+		await page.getByRole('button', { name: '本.pdf' }).click();
+		await page.getByRole('button', { name: 'このファイルを使用' }).click();
+		expect(onselect).toHaveBeenCalledWith(
+			'/srv/教材/本.pdf',
+			expect.stringContaining('本.pdf'),
+			true
+		);
+	});
+
 	it('falls back to the shares list when the starting folder cannot be read', async () => {
 		get.mockImplementation((_url, { params }) =>
 			Promise.resolve(params.query.path === '' ? ok(SHARES) : unreadable())
