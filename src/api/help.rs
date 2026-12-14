@@ -345,7 +345,6 @@ mod tests {
                 "Chrome",
                 "エクスプローラー",
                 "Explorer",
-                "quickstart-tray-menu.webp",
                 "ufw",
             ] {
                 assert!(

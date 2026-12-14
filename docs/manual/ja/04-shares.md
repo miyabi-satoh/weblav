@@ -25,10 +25,6 @@
 1. WebLAV を動かしているコンピューターで、画面右上の WebLAV アイコンから「ブラウザーで開く」を選ぶ。開くのは `http://localhost:8370` です
 <!-- /os -->
 
-<!-- os: windows -->
-   ![システムトレイの WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
-<!-- /os -->
-
 <!-- os: windows linux -->
 2. 管理者でログインし、画面右上のユーザー名を押して「管理ページ」を選ぶ
 <!-- /os -->

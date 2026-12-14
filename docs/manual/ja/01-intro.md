@@ -47,10 +47,6 @@ WebLAV は、コンピューターの中のファイルを、同じネットワ�
 1. 起動するとブラウザーで開くセットアップの画面で、管理者を作る。表示されたリカバリコードは保管しておく。画面を閉じてしまったら、画面右上の WebLAV アイコンから「セットアップ」を選ぶ
 <!-- /os -->
 
-<!-- os: windows -->
-   ![システムトレイの WebLAV アイコンのメニュー (Windows)](images/quickstart-tray-menu.webp)
-<!-- /os -->
-
 <!-- os: windows linux -->
    ![セットアップの画面](images/quickstart-setup.webp)
 <!-- /os -->

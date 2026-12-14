@@ -47,10 +47,6 @@ Only content registered in the admin pages appears for viewers.
 1. On the setup screen that opens in your browser when WebLAV starts, create an administrator. Keep the recovery code shown. If you closed the screen, choose “Setup” from the WebLAV icon in the top right of the screen.
 <!-- /os -->
 
-<!-- os: windows -->
-   ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
-<!-- /os -->
-
 <!-- os: windows linux -->
    ![The setup screen](images/quickstart-setup.webp)
 <!-- /os -->
