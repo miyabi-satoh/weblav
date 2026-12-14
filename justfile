@@ -237,13 +237,14 @@ spec: spec-dir frontend-build
 fmt:
     cargo fmt
     cd {{ frontend_dir }} && pnpm run format
-    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --write ../e2e ../scripts
+    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --ignore-path ../.gitignore --ignore-path .prettierignore --write ../e2e ../scripts
 
 # フォーマット崩れがないか確認する (pre-push hook から呼ばれる。書き換えない)
+# ../e2e と ../scripts には root の .gitignore を当てる。既定の --ignore-path は frontend の中しか見ず、OS ごとの確認が e2e/failures/ に残す記録で落ちるため
 fmt-check:
     cargo fmt --check
     cd {{ frontend_dir }} && pnpm run format:check
-    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --check ../e2e ../scripts
+    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --ignore-path ../.gitignore --ignore-path .prettierignore --check ../e2e ../scripts
 
 # Lint を実行する (clippy + eslint + 表記の検査)
 lint: ensure-frontend-build
