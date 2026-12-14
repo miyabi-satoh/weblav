@@ -5,9 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { waitFor } from './common.mjs';
 
-const execFileRaw = promisify(execFile);
-const execFileAsync = (command, args, options = {}) =>
-	execFileRaw(command, args, { timeout: 15_000, ...options });
+const execFileAsync = promisify(execFile);
 
 const OTHER_APP = 'weblav-e2e-other';
 

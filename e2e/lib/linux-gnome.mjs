@@ -5,9 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { sleep, waitFor } from './common.mjs';
 
-const execFileRaw = promisify(execFile);
-const execFileAsync = (command, args, options = {}) =>
-	execFileRaw(command, args, { timeout: 15_000, ...options });
+const execFileAsync = promisify(execFile);
 
 const ATSPI = path.join(import.meta.dirname, 'atspi.py');
 const OTHER_APP = 'gnome-text-editor';

@@ -209,10 +209,17 @@ async function runTests(command) {
 					throw new Error(`画面の保存先が不正です: ${rel}`);
 				const dir = path.join(failureDir, rel);
 				await fs.mkdir(dir, { recursive: true });
-				if ((await vmSh('screenshot', path.join(dir, 'screen.png'))) !== 0)
-					throw new Error('画面を取得できません');
-				if ((await ssh(`touch ~/weblav/e2e/failures/linux/${quote(rel)}/.screen-done`)) !== 0)
-					throw new Error('画面の取得を VM に通知できません');
+				try {
+					if ((await vmSh('screenshot', path.join(dir, 'screen.png'))) !== 0)
+						throw new Error('VM の画面を撮れません');
+				} catch (error) {
+					await fs.writeFile(path.join(dir, 'screen-error.txt'), `${error.message}\n`);
+					throw error;
+				} finally {
+					// 撮れなくても、VM の中で待っている失敗の記録を先へ進める
+					if ((await ssh(`touch ~/weblav/e2e/failures/linux/${quote(rel)}/.screen-done`)) !== 0)
+						console.error('[linux-check-vm] 画面を撮り終えたことを VM に伝えられません');
+				}
 			})
 			.catch((error) => console.error(`[linux-check-vm] ${error.message}`));
 	};

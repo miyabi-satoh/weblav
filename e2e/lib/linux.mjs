@@ -17,9 +17,7 @@ import * as hyprland from './linux-hyprland.mjs';
 
 export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
 
-const execFileRaw = promisify(execFile);
-const execFileAsync = (command, args, options = {}) =>
-	execFileRaw(command, args, { timeout: 15_000, ...options });
+const execFileAsync = promisify(execFile);
 
 /** 配る .deb が入れる実行ファイル。ほかのものは環境変数 `WEBLAV_APP` で指す */
 export const APP = process.env.WEBLAV_APP ?? '/usr/bin/weblav';
@@ -618,6 +616,15 @@ export async function closeStrayWindows() {
 		await pressKeys(KEY.esc);
 }
 
+/** `promise` が `ms` までに終わらなければ投げる */
+function withTimeout(promise, ms, label) {
+	let timer;
+	const timeout = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new Error(`${label}: ${ms}ms たっても返らない`)), ms);
+	});
+	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 export const platform = {
 	async preflight() {
 		await ensureSessionEnv();
@@ -663,7 +670,10 @@ export const platform = {
 				recursive: true
 			})
 		);
-		const state = await attempt('windows', desktopState);
+		// 材料を取る間に止まると、後片付けまで止まるので、待つ長さを区切る (AT-SPI は応えないアプリがあると返らない)
+		const state = await attempt('windows', () =>
+			withTimeout(desktopState(), 30_000, 'デスクトップの状態')
+		);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
 		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
 		await attempt('tray-menus.json', async () => {
@@ -671,7 +681,10 @@ export const platform = {
 			const menus = [];
 			for (const app of ctx.apps.filter((app) => pids.includes(app.pid))) {
 				try {
-					menus.push({ pid: app.pid, menu: await readMenu(app.pid) });
+					menus.push({
+						pid: app.pid,
+						menu: await withTimeout(readMenu(app.pid), 15_000, 'トレイのメニュー')
+					});
 				} catch (error) {
 					menus.push({ pid: app.pid, error: String(error.stack || error) });
 				}
@@ -691,22 +704,23 @@ export const platform = {
 		await attempt('error.txt', () =>
 			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
 		);
+		// 画面は、Hyprland は中から grim で撮る (その VM は egl-headless で描くので、QEMU の外からは撮れない)。
+		// GNOME は中から撮らせないので、VM の外の linux-vm-run.mjs に頼んで QEMU から撮る
 		try {
-			if (process.env.WEBLAV_E2E_SCREEN_BRIDGE === '1') {
+			if (desktopName() === 'hyprland') {
+				await execFileAsync('grim', [path.join(dir, 'screen.png')], { timeout: 15_000 });
+			} else if (process.env.WEBLAV_E2E_SCREEN_BRIDGE === '1') {
 				const rel = path.relative(process.env.E2E_FAILURE_DIR, dir);
 				const done = path.join(dir, '.screen-done');
 				console.log(`@@weblav-e2e-screenshot ${rel}`);
+				// 外で撮れなかったときも印は置かれる。その理由は外の screen-error.txt に残る
 				await waitFor(() => fileExists(done), Boolean, {
 					timeout: 20_000,
-					interval: 200,
-					label: '画面の記録'
+					label: 'VM の外で画面を撮る'
 				});
 				await fs.rm(done, { force: true });
-			} else if (desktopName() === 'hyprland') {
-				await execFileAsync('grim', [path.join(dir, 'screen.png')], {
-					timeout: 15_000
-				});
-			} else throw new Error('画面を記録する経路がありません');
+			} else
+				throw new Error('GNOME の画面は VM の外から撮るので、just linux-check-vm で回してください');
 		} catch (error) {
 			await attempt('screen-error.txt', () =>
 				fs.writeFile(path.join(dir, 'screen-error.txt'), String(error.stack || error))

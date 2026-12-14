@@ -33,7 +33,12 @@ async function nasFolder(ctx) {
 			await unmountSmb(URL);
 		}
 	});
-	folder = await fs.mkdtemp(path.join(MOUNT(), 'weblav-e2e-'));
+	// 前のテストが外した直後に載せ直すと、gvfs がしばらく入出力のエラーを返すので、書けるまで待つ
+	folder = await waitFor(
+		() => fs.mkdtemp(path.join(MOUNT(), 'weblav-e2e-')).catch(() => null),
+		Boolean,
+		{ label: '載せた NAS の共有に書ける', timeout: 30_000, interval: 1000 }
+	);
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 	return folder;
 }
