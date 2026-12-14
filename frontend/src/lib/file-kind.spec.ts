@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isLanUrl, remoteFile, remoteFileKind, remoteFileName, urlHost } from './file-kind';
+import {
+	isLanUrl,
+	remoteFile,
+	remoteFileKind,
+	remoteFileName,
+	urlHost,
+	viewerFileKind
+} from './file-kind';
 
 describe('remoteFileKind', () => {
 	it('パスの最後の部分の拡張子で種類を決める', () => {
@@ -88,5 +95,20 @@ describe('isLanUrl', () => {
 		expect(isLanUrl('https://pdfobject.com/pdf/sample.pdf')).toBe(false);
 		expect(isLanUrl('http://8.8.8.8/a.pdf')).toBe(false);
 		expect(isLanUrl('http://172.32.0.1/a.pdf')).toBe(false);
+	});
+});
+
+describe('viewerFileKind', () => {
+	it('Office の新形式をビューアーで開き旧形式は対象にしない', () => {
+		for (const [name, kind] of [
+			['docx', 'office'],
+			['xlsx', 'office'],
+			['pptx', 'office'],
+			['doc', undefined],
+			['xls', undefined],
+			['ppt', undefined]
+		] as const) {
+			expect(viewerFileKind(`file.${name}`, false), name).toBe(kind);
+		}
 	});
 });

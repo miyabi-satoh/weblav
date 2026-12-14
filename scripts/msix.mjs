@@ -15,7 +15,8 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readVersion } from './cargo-version.mjs';
 import { checkReleaseSource } from './release-source.mjs';
 
@@ -26,7 +27,8 @@ const TEST_PUBLISHER = 'CN=WebLAV Test';
 const STORE_PUBLISHER = 'CN=BA27F417-AAC4-43D9-9E55-3320F7F52C6F';
 const MANIFEST = 'installer/msix/AppxManifest.xml';
 const LOGO_DIR = 'assets/msix';
-const EXES = ['weblav.exe'];
+// 入れるのはトレイの weblav.exe だけ (→ docs/distribution.md「コンソールの扱い」)。scripts/package-contents.test.mjs が見る。
+export const EXES = ['weblav.exe'];
 // makeappx に渡すフォルダー。毎回作り直す。
 const LAYOUT_DIR = 'target/msix';
 const SDK_BIN = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
@@ -181,4 +183,5 @@ function install(output) {
 	execFileSync('pwsh', ['-NoProfile', '-Command', script], { stdio: 'inherit' });
 }
 
-main();
+// テストが EXES を読むために import しても、パッケージを作らない
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

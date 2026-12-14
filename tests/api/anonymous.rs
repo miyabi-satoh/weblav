@@ -296,6 +296,31 @@ async fn folder_browse_lists_entries_and_excludes_dotfiles(pool: SqlitePool) {
     assert!(!body.contains("DS_Store"), "{body}");
 }
 
+#[sqlx::test]
+async fn folder_browse_shows_a_file_added_after_the_previous_open(pool: SqlitePool) {
+    insert_user(&pool, "alice", "correct-password").await;
+    let dir = temp_test_dir("browse-fresh");
+    let id = insert_folder_by(
+        &pool,
+        "教材",
+        dir.display().to_string(),
+        "authenticated",
+        None,
+        None,
+    )
+    .await;
+    let app = test_app(pool).await;
+    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let uri = format!("/api/v1/contents/{id}/browse");
+    let (status, body) = send_empty(app.clone(), "GET", &uri, &cookie).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(entry_names(&body).is_empty());
+    std::fs::write(dir.join("new.txt"), b"content").expect("ファイルを書けなかった");
+    let (status, body) = send_empty(app, "GET", &uri, &cookie).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(entry_names(&body), ["new.txt"]);
+}
+
 /// `sort=new` はファイルの更新日時の降順になり、ディレクトリ優先の並びは変わらない
 /// (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
 #[sqlx::test]

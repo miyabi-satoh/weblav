@@ -81,6 +81,30 @@ async fn content_titles(pool: &SqlitePool) -> Vec<String> {
 }
 
 #[sqlx::test]
+async fn backup_contains_the_database_but_not_shared_files(pool: SqlitePool) {
+    let dir = root_dir("backup-share");
+    std::fs::write(dir.join("shared.txt"), b"shared content")
+        .expect("共有のファイルを書けなかった");
+    let (app, cookie) = admin_app(&pool).await;
+    register_root(&pool, &dir).await;
+    let bytes = download_backup(app, &cookie).await;
+    let mut archive =
+        zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip を開けなかった");
+    let mut names: Vec<String> = (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index(index)
+                .expect("zip の項目を読めなかった")
+                .name()
+                .expect("zip の項目名を読めなかった")
+                .to_string()
+        })
+        .collect();
+    names.sort();
+    assert_eq!(names, ["manifest.json", "weblav.db"]);
+}
+
+#[sqlx::test]
 async fn restore_creates_an_owner_when_the_backup_has_none(pool: SqlitePool) {
     let plain = test_app(pool.clone()).await;
     let admin = admin_cookie(plain.clone(), &pool).await;

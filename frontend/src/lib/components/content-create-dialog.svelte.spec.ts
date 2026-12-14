@@ -92,3 +92,28 @@ it('登録前の確認で戻ると選んだ場所をフォームに残す', asyn
 	await expect.element(page.getByText('教材', { exact: true })).toBeVisible();
 	expect(post).not.toHaveBeenCalled();
 });
+
+it('ファイルのショートカットは登録前の確認をせず追加する', async () => {
+	get.mockResolvedValue(
+		ok({
+			path: '/srv/教材',
+			parent: '',
+			root: '/srv/教材',
+			rootName: '教材',
+			selectable: true,
+			entries: [],
+			files: [{ name: '本.pdf', path: '/srv/教材/本.pdf', selectable: true }]
+		})
+	);
+	post.mockResolvedValue({ data: { id: 4 }, response: new Response(null, { status: 201 }) });
+	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
+	component.start(null, 'shortcut');
+	await page.getByRole('button', { name: '選択...' }).click();
+	await page.getByRole('button', { name: '本.pdf' }).click();
+	await page.getByRole('button', { name: 'このファイルを使用' }).click();
+	await page.getByRole('button', { name: '追加する' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	expect(post.mock.calls[0][0]).toBe('/api/v1/contents');
+	expect(page.getByRole('alertdialog').elements()).toHaveLength(0);
+	expect(get.mock.calls.some(([url]) => url === '/api/v1/fs/count')).toBe(false);
+});
