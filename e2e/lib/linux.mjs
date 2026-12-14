@@ -594,6 +594,7 @@ export const platform = {
 			withTimeout(desktopState(), 30_000, 'デスクトップの状態')
 		);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		await writeCommon(ctx);
 		await attempt('tray-menus.json', async () => {
 			const pids = await weblavPids();
 			const menus = [];
@@ -616,7 +617,6 @@ export const platform = {
 			}).catch(() => null);
 			if (result) await fs.writeFile(path.join(dir, 'journal.txt'), result.stdout);
 		});
-		await writeCommon(ctx);
 		// 画面は、Hyprland は中から grim で撮る (その VM は egl-headless で描くので、QEMU の外からは撮れない)。
 		// GNOME は中から撮らせないので、VM の外の linux-vm-run.mjs に頼んで QEMU から撮る
 		try {
