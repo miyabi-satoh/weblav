@@ -1,3 +1,6 @@
+// OS ごとの確認のテスト1本 (シナリオ) の枠。テストごとに事前の状態をそろえ、新しいデータでアプリを起動し、
+// 落ちたら原因を決める材料を残してから片付ける (→ docs/testing.md「OS ごとの確認の作り」)。
+// OS ごとの違い (起動・止め方・材料の取り方) は `platform` が受け持つ。
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -6,6 +9,34 @@ import { fileURLToPath } from 'node:url';
 import { cleanUp } from './common.mjs';
 
 const defaultFailureDir = fileURLToPath(new URL('../failures/', import.meta.url));
+
+/** 止める合図を受けてから、片付けを待つ長さ。アプリの終了の要求は 20 秒まで待つので、それより長くする */
+const INTERRUPT_CLEANUP_TIMEOUT_MS = 50_000;
+
+/** 実行中のシナリオの片付け。止める合図を受けたら、これを流してから終わる */
+let activeCleanup;
+let activePlatform;
+let interrupting = false;
+for (const [signal, number] of [
+	['SIGINT', 2],
+	['SIGTERM', 15],
+	['SIGHUP', 1]
+]) {
+	process.on(signal, () => {
+		// 2度目の合図は待たずに終わる
+		if (interrupting) process.exit(128 + number);
+		interrupting = true;
+		const timer = setTimeout(() => process.exit(128 + number), INTERRUPT_CLEANUP_TIMEOUT_MS);
+		// 起動の途中で止めたアプリは、まだ片付けの一覧に無いので、残ったものもまとめて止める
+		Promise.resolve(activeCleanup?.())
+			.finally(() => activePlatform?.stopLeftover?.())
+			.catch((error) => console.error('止めたときの後片付けに失敗しました:', error))
+			.finally(() => {
+				clearTimeout(timer);
+				process.exit(128 + number);
+			});
+	});
+}
 
 function callerFile() {
 	const original = Error.prepareStackTrace;
@@ -34,6 +65,7 @@ export function defineScenarios(platform) {
 			const apps = [];
 			const dirs = [];
 			const deferred = [];
+			const afterStop = [];
 			const notes = [];
 			const ctx = {
 				t,
@@ -42,16 +74,24 @@ export function defineScenarios(platform) {
 				notes,
 				async work(name) {
 					const safeName = String(name).replace(/[^\w-]/g, '_');
+					// macOS の一時フォルダーは /private/var へのリンクなので、アプリが返すパスと比べられるよう実体のパスにする
 					const dir = await fs.mkdtemp(
 						path.join(await fs.realpath(os.tmpdir()), `weblav-e2e-${safeName}-`)
 					);
 					dirs.push(dir);
 					return dir;
 				},
+				/** アプリが動いているうちに流す後片付け (窓を閉じる・クリップボードを戻すなど)。登録の逆順に流す */
 				defer(step) {
 					deferred.push(step);
 				},
+				/** アプリを止めた後に流す後片付け (アプリが開いているボリュームを外すなど)。登録の逆順に流す */
+				deferAfterStop(step) {
+					afterStop.push(step);
+				},
 				async launch(launchOptions) {
+					// 止める合図を受けた後は、後片付けの後ろで新しくアプリを起動しない
+					if (interrupting) throw new Error('止める合図を受けたので起動しない');
 					const running = await platform.launch(launchOptions);
 					apps.push(running);
 					ctx.running = running;
@@ -61,6 +101,7 @@ export function defineScenarios(platform) {
 					notes.push(String(text));
 				}
 			};
+			let failed = false;
 			let failure;
 			let captured = false;
 			const capture = async (error) => {
@@ -75,6 +116,28 @@ export function defineScenarios(platform) {
 					console.error('失敗時の記録を残せません:', captureError);
 				}
 			};
+			// 手順は流すときに数える。後片付けの中で起動したアプリも止めるため
+			const runCleanup = () =>
+				cleanUp([
+					async () => {
+						await cleanUp([...deferred].reverse());
+					},
+					async () => {
+						await cleanUp([...apps].reverse().map((running) => () => platform.stop(running)));
+					},
+					async () => {
+						await cleanUp([...afterStop].reverse());
+					},
+					async () => {
+						await cleanUp(
+							[...dirs].reverse().map((dir) => () => fs.rm(dir, { recursive: true, force: true }))
+						);
+					}
+				]);
+			let cleaning;
+			const cleanupOnce = () => (cleaning ??= runCleanup());
+			activeCleanup = cleanupOnce;
+			activePlatform = platform;
 			try {
 				try {
 					ctx.startState = await platform.preflight({ title });
@@ -83,30 +146,22 @@ export function defineScenarios(platform) {
 				}
 				await fn(ctx);
 			} catch (error) {
+				failed = true;
 				failure = error;
 				await capture(error);
 			} finally {
 				try {
-					await cleanUp(
-						[
-							...deferred.reverse(),
-							...apps.reverse().map((running) => () => platform.stop(running)),
-							...dirs.reverse().map((dir) => () => fs.rm(dir, { recursive: true, force: true }))
-						].map((step) => async () => {
-							try {
-								await step();
-							} catch (error) {
-								await capture(error);
-								throw error;
-							}
-						})
-					);
+					await cleanupOnce();
 				} catch (cleanupError) {
-					if (!failure) throw cleanupError;
+					// ADR: シナリオが通って後片付けだけが落ちたときは、材料を取らずにエラーだけを返す。後片付けの途中では、
+					// アプリがもう止まっていて、取れる材料が無いため
+					if (!failed) throw cleanupError;
 					console.error('後片付けに失敗しました:', cleanupError);
+				} finally {
+					activeCleanup = undefined;
 				}
 			}
-			if (failure) throw failure;
+			if (failed) throw failure;
 		});
 	}
 	return { scenario };

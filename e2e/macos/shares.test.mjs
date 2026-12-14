@@ -20,6 +20,7 @@ import {
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
+import { closeDialogOnCleanup } from './fixtures.mjs';
 
 // 共有のフォルダーと OS のつながり: フォルダー選択の窓 (src/folder_picker.rs)、サンドボックスの外のフォルダーを
 // 次の起動でも読むためのブックマーク (src/folder_access.rs)、OS のごみ箱と、別のボリュームへの移動 (src/api/shares/fsops.rs)
@@ -31,7 +32,7 @@ scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
 	await createAdmin(running);
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	ctx.defer(() => cancelDialog(ctx.running.pid));
+	closeDialogOnCleanup(ctx);
 
 	const picked = running.api.pick();
 	await waitDialog(running);
@@ -46,7 +47,7 @@ scenario(
 		await createAdmin(running);
 		const folder = await ctx.work('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-		ctx.defer(() => cancelDialog(ctx.running.pid));
+		closeDialogOnCleanup(ctx);
 
 		// 管理画面を開いているブラウザーの代わりに、Finder を前面にしておく
 		await activateFinder();
@@ -68,7 +69,7 @@ scenario('起動し直しても、選んだフォルダーを読める', async (
 	await createAdmin(running);
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	ctx.defer(() => cancelDialog(ctx.running.pid));
+	closeDialogOnCleanup(ctx);
 
 	const share = await pickAndAddRoot(running, folder);
 	await quit(running);
@@ -84,7 +85,7 @@ scenario(
 		await createAdmin(running);
 		const folder = await ctx.work('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-		ctx.defer(() => cancelDialog(ctx.running.pid));
+		closeDialogOnCleanup(ctx);
 
 		const share = await pickAndAddRoot(running, folder);
 		const { api } = running;
@@ -120,7 +121,7 @@ scenario('共有の中で消すと、OS のごみ箱に入る', async (ctx) => {
 	await createAdmin(running);
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	ctx.defer(() => cancelDialog(ctx.running.pid));
+	closeDialogOnCleanup(ctx);
 
 	const share = await pickAndAddRoot(running, folder);
 	const name = `weblav-e2e-${Date.now()}.txt`;
@@ -139,7 +140,7 @@ scenario('共有の中で上書きすると、今あったものが OS のごみ
 	await createAdmin(running);
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	ctx.defer(() => cancelDialog(ctx.running.pid));
+	closeDialogOnCleanup(ctx);
 
 	const share = await pickAndAddRoot(running, folder);
 	const name = `weblav-e2e-overwritten-${Date.now()}.txt`;
@@ -167,11 +168,12 @@ scenario(
 		await createAdmin(running);
 		const folder = await ctx.work('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-		ctx.defer(() => cancelDialog(ctx.running.pid));
+		closeDialogOnCleanup(ctx);
 
 		const share = await pickAndAddRoot(running, folder);
 		const ramDisk = await attachRamDisk('WeblavE2E');
-		ctx.defer(() => detachRamDisk(ramDisk));
+		// アプリが開いているボリュームなので、止めてから外す
+		ctx.deferAfterStop(() => detachRamDisk(ramDisk));
 		await fs.mkdir(path.join(folder, 'move-me'));
 		await fs.writeFile(path.join(folder, 'move-me', 'new.txt'), 'new');
 		await fs.mkdir(path.join(ramDisk.mount, 'move-me'));

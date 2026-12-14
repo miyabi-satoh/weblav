@@ -448,6 +448,12 @@ export async function launch({
 		() => true,
 		() => false
 	);
+	// ADR: 起動し直し (fresh: false) は、前の起動とテストが書き換えた設定 (メニューで選んだ言語など) をそのまま使う。
+	// 設定を変える引数を一緒に渡したら、黙って捨てずに断る
+	if (preserveConfig && (port !== PORT || trayLanguage || openSetupOnLaunch))
+		throw new Error(
+			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openSetupOnLaunch) を渡さない'
+		);
 	if (!firstRun && !(preserveConfig && configExists))
 		await fs.writeFile(
 			config,
@@ -736,7 +742,8 @@ export async function assertScreenUnlocked() {
 }
 
 async function desktopState() {
-	return jxa(`
+	return jxa(
+		`
 		ObjC.import('AppKit');
 		ObjC.import('CoreGraphics');
 		ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
@@ -754,7 +761,10 @@ async function desktopState() {
 			frontmost: front.isNil() ? null : { name: ObjC.unwrap(front.localizedName), pid: front.processIdentifier },
 			displays,
 			windows: list.map((w) => ({ owner: w.kCGWindowOwnerName ?? null, pid: w.kCGWindowOwnerPID, name: w.kCGWindowName ?? null, layer: w.kCGWindowLayer, bounds: w.kCGWindowBounds, onScreen: w.kCGWindowIsOnscreen ?? true }))
-		};`);
+		};`,
+		{},
+		{ timeout: 15_000 }
+	);
 }
 
 export const platform = {
@@ -793,8 +803,13 @@ export const platform = {
 		};
 		const json = (name, value) =>
 			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
+		// 起動する前に落ちたときは、ログがまだ無い
 		await attempt('app-logs', () =>
-			fs.cp(path.join(HOME, 'logs'), path.join(dir, 'app-logs'), { recursive: true })
+			fs
+				.cp(path.join(HOME, 'logs'), path.join(dir, 'app-logs'), { recursive: true })
+				.catch((error) => {
+					if (error.code !== 'ENOENT') throw error;
+				})
 		);
 		const state = await attempt('windows', desktopState);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
@@ -808,12 +823,12 @@ export const platform = {
 		const screenErrors = [];
 		for (let i = 0; i < (state?.displays.length ?? ctx.startState?.displays.length ?? 0); i++) {
 			try {
-				await execFileAsync('screencapture', [
-					'-x',
-					'-D',
-					String(i + 1),
-					path.join(dir, `screen-${i + 1}.png`)
-				]);
+				// 材料を取る間に止まると、後片付けまで止まるので、待つ長さを区切る
+				await execFileAsync(
+					'screencapture',
+					['-x', '-D', String(i + 1), path.join(dir, `screen-${i + 1}.png`)],
+					{ timeout: 15_000 }
+				);
 			} catch (error) {
 				screenErrors.push(`画面 ${i + 1}: ${error.stack || error}`);
 			}

@@ -1,7 +1,13 @@
+// OS ごとの確認の実行の入口。ファイルごとに別のプロセスで順に流し、落ちたファイルの出力を残し、
+// 止めたときはテストのプロセスまで止める (→ docs/testing.md「OS ごとの確認の作り」)。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+
+/** 止める合図を送ってから強制的に止めるまで待つ長さ。テストの後片付け (scenario.mjs) が終わるのに足りる長さ */
+const STOP_TIMEOUT_MS = 60_000;
 
 function signalTree(child, force) {
 	if (!child?.pid) return;
@@ -24,15 +30,19 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 	failureDir = path.resolve(failureDir);
 	await fs.rm(failureDir, { recursive: true, force: true });
 	await fs.mkdir(failureDir, { recursive: true });
-	let interrupted = false;
+	let interrupted = 0;
 	let child;
 	let timer;
-	const interrupt = () => {
-		if (interrupted) return;
-		interrupted = true;
+	// 1度目の合図はテストに渡し、テストが後片付けを済ませて終わるのを待つ。2度目か、待ちが切れたら強制的に止める
+	const interrupt = (signal) => {
+		if (interrupted) {
+			if (child) signalTree(child, true);
+			return;
+		}
+		interrupted = 128 + os.constants.signals[signal];
 		if (!child) return;
 		signalTree(child, false);
-		timer = setTimeout(() => signalTree(child, true), 10_000);
+		timer = setTimeout(() => signalTree(child, true), STOP_TIMEOUT_MS);
 	};
 	const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 	for (const signal of signals) process.on(signal, interrupt);
@@ -50,7 +60,8 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 			const code = await new Promise((resolve) => {
 				child = spawn(
 					process.execPath,
-					['--test', '--test-concurrency=1', '--test-reporter=spec', file],
+					// ADR: テストを同じプロセスで流す (isolation none)。止める合図をシナリオの後片付けが受けられるように
+					['--test', '--test-isolation=none', '--test-concurrency=1', '--test-reporter=spec', file],
 					{
 						cwd,
 						detached: process.platform !== 'win32',
@@ -73,9 +84,7 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 					chunks.push(Buffer.from(message));
 				});
 				child.on('close', (status) => resolve(status ?? 1));
-				if (interrupted) interrupt();
 			});
-			if (interrupted) signalTree(child, true);
 			clearTimeout(timer);
 			child = undefined;
 			const passed = code === 0 && !interrupted;
@@ -102,5 +111,6 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 		console.log(`  ${result.passed ? '成功' : '失敗'}: ${result.file}`);
 		if (!result.passed) console.log(`    記録: ${result.dir}`);
 	}
-	return interrupted ? 130 : results.every((result) => result.passed) ? 0 : 1;
+	if (interrupted) return interrupted;
+	return results.every((result) => result.passed) ? 0 : 1;
 }
