@@ -332,17 +332,24 @@ process.on('SIGINT', () => {
 		}
 		return;
 	}
-	// 続けて押した Ctrl+C で、合図を送っている途中の ssh が切れないよう、これも端末から切り離す
+	// 続けて押した Ctrl+C で、合図を送っている途中の ssh が切れないよう、これも端末から切り離す。
+	// VM が応えないときに残らないよう、10 秒で止める
 	const sender = spawn(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], {
 		stdio: 'ignore',
 		detached: true
 	});
+	const timer = setTimeout(() => sender.kill('SIGKILL'), 10_000);
 	const report = (reason) =>
 		console.error(`[linux-check-vm] VM の中のテストに止める合図を送れません: ${reason}`);
-	sender.once('error', (error) => report(error.message));
-	sender.once('close', (code) => {
-		// pkill の 1 は、当たるものが無い (テストがもう終わっている)
-		if (code !== 0 && code !== 1) report(`終了コード ${code}`);
+	sender.once('error', (error) => {
+		clearTimeout(timer);
+		report(error.message);
+	});
+	sender.once('close', (code, signal) => {
+		clearTimeout(timer);
+		// pkill の 1 は当たるものが無いこと。テストの ssh が閉じた後なら、もう終わっているので知らせない
+		if (code === 0 || (code === 1 && !testsChild)) return;
+		report(code === 1 ? 'VM の中のテストがまだ始まっていません' : (signal ?? `終了コード ${code}`));
 	});
 });
 // 起動に失敗しても (中断も含む) qemu は裏で動き出していることがあるので止める
