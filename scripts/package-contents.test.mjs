@@ -20,7 +20,8 @@ test('.deb に入れるビルドの成果物はトレイの weblav だけ', () =
 			encoding: 'utf8'
 		})
 	);
-	const { assets } = metadata.packages.find((p) => p.name === 'weblav').metadata.deb;
+	const assets = metadata.packages.find((p) => p.name === 'weblav')?.metadata?.deb?.assets;
+	assert.ok(Array.isArray(assets), 'Cargo.toml の [package.metadata.deb] に assets が無い');
 	const built = assets
 		.map((asset) => (Array.isArray(asset) ? asset[0] : asset.source))
 		.filter((source) => source.startsWith('target/'));
