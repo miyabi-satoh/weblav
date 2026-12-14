@@ -2,7 +2,8 @@
 // (手元のデスクトップでは回さない。ログイン時に起動の .desktop と、ブラウザーの既定を書き換えるため)。
 //
 // 引数でテストファイルを選べる。`tray` のように名前だけなら `linux/tray.test.mjs`
-import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import { runFiles } from './lib/run-files.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
@@ -13,11 +14,17 @@ if (process.platform !== 'linux') {
 }
 
 const e2eDir = import.meta.dirname;
-const { HOME, preflight } = await import('./lib/linux.mjs');
+
+// 共有フォルダーをホームと同じファイルシステムに置き、ユーザーと同じ freedesktop のごみ箱を使う
+const tmpDir = path.join(os.homedir(), 'weblav-e2e-tmp');
+fs.mkdirSync(tmpDir, { recursive: true });
+process.env.TMPDIR = tmpDir;
+const { HOME, assertEnvironment, platform } = await import('./lib/linux.mjs');
 try {
-	await preflight();
+	await assertEnvironment();
 } catch (error) {
 	console.error(`[linux-check] ${error.message}`);
+	fs.rmSync(tmpDir, { recursive: true, force: true });
 	process.exit(1);
 }
 
@@ -25,10 +32,18 @@ const linuxDir = path.join(e2eDir, 'linux');
 const names = process.argv.slice(2);
 const files = testFiles(linuxDir, names);
 
-// 確かめ用の WebLAV は同じデータの置き場を使うので、ファイルを並べて回さない
-const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...files], {
-	cwd: e2eDir,
-	stdio: 'inherit'
-});
-fs.rmSync(HOME, { recursive: true, force: true });
-process.exit(result.status ?? 1);
+try {
+	process.exitCode = await runFiles({
+		files,
+		cwd: e2eDir,
+		failureDir: path.join(e2eDir, 'failures', 'linux'),
+		label: 'linux-check'
+	});
+} finally {
+	try {
+		await platform.stopLeftover();
+	} finally {
+		fs.rmSync(HOME, { recursive: true, force: true });
+		fs.rmSync(tmpDir, { recursive: true, force: true });
+	}
+}

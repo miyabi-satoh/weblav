@@ -10,6 +10,7 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { StringDecoder } from 'node:string_decoder';
 
 const execFileAsync = promisify(execFile);
 const e2eDir = import.meta.dirname;
@@ -187,12 +188,169 @@ async function sendTar(tarArgs, command, failure) {
 /** VM の中のシェルに渡す引数を引用する */
 const quote = (arg) => `'${arg.replaceAll("'", "'\\''")}'`;
 
+const failureDir = path.join(e2eDir, 'failures', 'linux');
+await fs.rm(failureDir, { recursive: true, force: true });
+await fs.mkdir(failureDir, { recursive: true });
+
+/**
+ * VM の外から画面を撮る。落ちた所で Ctrl+C を押しても撮れるよう、端末の合図を届かせない (execFile は detached を渡さない)。
+ * QEMU が応えないときに止まり続けないよう、15 秒で区切ってまとめて止める (VM の中は 20 秒で先へ進む)
+ */
+function screenshot(file) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(VM_SH, [vm, 'screenshot', file], {
+			stdio: ['ignore', 'ignore', 'pipe'],
+			detached: true
+		});
+		let stderr = '';
+		child.stderr.on('data', (chunk) => (stderr += chunk));
+		let timedOut = false;
+		const timer = setTimeout(() => {
+			timedOut = true;
+			try {
+				process.kill(-child.pid, 'SIGKILL');
+			} catch {
+				// 止める前に終わった
+			}
+		}, 15_000);
+		child.once('error', (error) => {
+			clearTimeout(timer);
+			reject(new Error(`VM の画面を撮れません: ${error.message}`));
+		});
+		child.once('close', (code, signal) => {
+			clearTimeout(timer);
+			if (code === 0) resolve();
+			else
+				reject(
+					new Error(
+						`VM の画面を撮れません: ${timedOut ? '15 秒たっても撮れない' : stderr.trim() || signal || code}`
+					)
+				);
+		});
+	});
+}
+
+/** 回している、VM の中のテストの ssh。3度目の Ctrl+C で止める */
+let testsChild;
+
+/** テストの出力をそのまま流し、画面の要求を順に処理する */
+async function runTests(command) {
+	let pending = Promise.resolve();
+	let partial = '';
+	const decoder = new StringDecoder('utf8');
+	const marker = '@@weblav-e2e-screenshot ';
+	const handle = (line) => {
+		const index = line.indexOf(marker);
+		if (index < 0) return;
+		const rel = line.slice(index + marker.length).trim();
+		pending = pending
+			.then(async () => {
+				if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..'))
+					throw new Error(`画面の保存先が不正です: ${rel}`);
+				const dir = path.join(failureDir, rel);
+				await fs.mkdir(dir, { recursive: true });
+				try {
+					await screenshot(path.join(dir, 'screen.png'));
+				} catch (error) {
+					await fs.writeFile(path.join(dir, 'screen-error.txt'), `${error.message}\n`);
+					throw error;
+				} finally {
+					// 撮れなくても、VM の中で待っている失敗の記録を先へ進める
+					if ((await ssh(`touch ~/weblav/e2e/failures/linux/${quote(rel)}/.screen-done`)) !== 0)
+						console.error('[linux-check-vm] 画面を撮り終えたことを VM に伝えられません');
+				}
+			})
+			.catch((error) => console.error(`[linux-check-vm] ${error.message}`));
+	};
+	const code = await new Promise((resolve, reject) => {
+		// 端末の Ctrl+C を ssh に届かせない。ssh を切っても VM の中のテストは止まらないので、
+		// 止める合図は VM の中のテストへ直に送り、その後片付けが終わって ssh が閉じるのを待つ
+		const child = spawn(VM_SH, [vm, 'ssh', command], {
+			stdio: ['ignore', 'pipe', 'inherit'],
+			detached: true
+		});
+		testsChild = child;
+		child.once('close', () => {
+			testsChild = undefined;
+		});
+		child.stdout.on('data', (chunk) => {
+			process.stdout.write(chunk);
+			partial += decoder.write(chunk);
+			const lines = partial.split('\n');
+			partial = lines.pop();
+			for (const line of lines) handle(line);
+		});
+		child.once('error', (error) => {
+			testsChild = undefined;
+			reject(error);
+		});
+		child.once('close', (status) => resolve(status ?? 1));
+	});
+	partial += decoder.end();
+	if (partial) handle(partial);
+	await pending;
+	return code;
+}
+
+async function collectFailures() {
+	if ((await ssh('test -d ~/weblav/e2e/failures/linux')) !== 0) return;
+	const remote = spawn(VM_SH, [vm, 'ssh', 'tar -c -C ~/weblav/e2e/failures linux'], {
+		stdio: ['ignore', 'pipe', 'inherit']
+	});
+	const local = spawn('tar', ['-x', '-C', path.join(e2eDir, 'failures')], {
+		stdio: ['pipe', 'ignore', 'inherit']
+	});
+	const result = (child) =>
+		new Promise((resolve) => {
+			child.once('error', () => resolve(1));
+			child.once('close', (code) => resolve(code ?? 1));
+		});
+	const results = [result(remote), result(local)];
+	local.stdin.on('error', () => {});
+	remote.stdout.pipe(local.stdin);
+	if ((await Promise.all(results)).some((code) => code !== 0))
+		throw new Error('失敗の記録を VM から写せませんでした');
+	if ((await fs.readdir(failureDir)).length) log('失敗の記録: e2e/failures/linux/');
+}
+
 const wasRunning = await execFileAsync(VM_SH, [vm, 'ssh', 'true']).then(
 	() => true,
 	() => false
 );
-// Ctrl+C は子 (vm.sh・ssh) にも届いて終わらせるので、こちらは終わらずに後始末 (VM の停止) まで進む
-process.on('SIGINT', () => {});
+// Ctrl+C は子 (vm.sh・ssh) にも届いて終わらせるので、こちらは終わらずに後始末 (VM の停止) まで進む。
+// テストを回している間は、VM の中のテストに止める合図を送る (2度目は VM の中のテストの入口 run-files.mjs が強制的に止める)。
+// VM が応えずに ssh が閉じないときのため、3度目で手元の ssh を止める
+let interrupts = 0;
+process.on('SIGINT', () => {
+	if (!testsChild) return;
+	if (++interrupts >= 3) {
+		try {
+			process.kill(-testsChild.pid, 'SIGKILL');
+		} catch {
+			// 止める前に終わった
+		}
+		return;
+	}
+	// 続けて押した Ctrl+C で、合図を送っている途中の ssh が切れないよう、これも端末から切り離す。
+	// VM が応えないときに残らないよう、10 秒で止める
+	const sender = spawn(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], {
+		stdio: 'ignore',
+		detached: true
+	});
+	const timer = setTimeout(() => sender.kill('SIGKILL'), 10_000);
+	const report = (reason) =>
+		console.error(`[linux-check-vm] VM の中のテストに止める合図を送れません: ${reason}`);
+	sender.once('error', (error) => {
+		clearTimeout(timer);
+		report(error.message);
+	});
+	sender.once('close', (code, signal) => {
+		clearTimeout(timer);
+		// pkill の 1 は当たるものが無いこと。テストの ssh が閉じた後なら、もう終わっているので知らせない
+		if (code === 0 || (code === 1 && !testsChild)) return;
+		report(code === 1 ? 'VM の中のテストがまだ始まっていません' : (signal ?? `終了コード ${code}`));
+	});
+});
 // 起動に失敗しても (中断も含む) qemu は裏で動き出していることがあるので止める
 if (!wasRunning && (await vmSh('start', '--headless')) !== 0) {
 	await vmSh('stop');
@@ -200,6 +358,7 @@ if (!wasRunning && (await vmSh('start', '--headless')) !== 0) {
 }
 
 let code = 1;
+let copied = false;
 try {
 	log(`配る .deb を入れます: ${deb}`);
 	await sendTar(
@@ -218,14 +377,31 @@ try {
 	if ((await ssh(installCommand())) !== 0) throw new Error('.deb を VM に入れられませんでした');
 	// 確かめの仕組みを写す。手元で作られるもの (依存・ログ) は写さない
 	await sendTar(
-		['-c', '--exclude=e2e/node_modules', '--exclude=e2e/screenshots', 'e2e'],
+		[
+			'-c',
+			'--exclude=e2e/node_modules',
+			'--exclude=e2e/screenshots',
+			'--exclude=e2e/failures',
+			'e2e'
+		],
 		'rm -rf ~/weblav && mkdir -p ~/weblav && tar -x -C ~/weblav',
 		'確かめの仕組みを VM に写せませんでした'
 	);
-	code = await ssh(`cd ~/weblav/e2e && node linux-run.mjs ${tests.map(quote).join(' ')}`);
+	copied = true;
+	code = await runTests(
+		`cd ~/weblav/e2e && WEBLAV_E2E_SCREEN_BRIDGE=1 node linux-run.mjs ${tests.map(quote).join(' ')}`
+	);
 } catch (error) {
 	console.error(`[linux-check-vm] ${error.message}`);
 } finally {
+	if (copied) {
+		try {
+			await collectFailures();
+		} catch (error) {
+			console.error(`[linux-check-vm] ${error.message}`);
+			code = 1;
+		}
+	}
 	if (!wasRunning && !keep) await vmSh('stop');
 }
 process.exitCode = code;

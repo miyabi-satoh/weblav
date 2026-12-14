@@ -115,6 +115,12 @@ export const LISTS = [
 		name: 'scenario'
 	},
 	{
+		heading: 'Linux の確認の一覧',
+		directory: 'e2e/linux',
+		suffix: '.test.mjs',
+		name: 'scenario'
+	},
+	{
 		heading: 'Playwright の E2E の一覧',
 		directory: 'frontend/e2e',
 		suffix: '.e2e.ts',
