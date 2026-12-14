@@ -359,7 +359,7 @@
 	"action_discard_and_leave": "破棄して移動",
 	"common_section_saved_toast": "「{section}」を保存しました。",
 	"contents_edit_saved_scanned_toast": "「{section}」を保存しました。{total} 件のファイルが見つかりました。",
-	"contents_edit_scan_failed": "「{section}」を保存しました。{reason}",
+	"contents_edit_scan_failed": "「{section}」を保存しました。{reason}再スキャンしてください。",
 	"contents_edit_saved_scan_cancelled_toast": "「{section}」を保存しました。スキャンは中止しました。",
 	"contents_edit_scan_blocked": "「{section}」を保存しました。{reason}",
 	"archive_scan_listing_progress": "ファイルを探しています... (経過 {elapsed})",

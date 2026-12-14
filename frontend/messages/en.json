@@ -476,7 +476,7 @@
 			}
 		}
 	],
-	"contents_edit_scan_failed": "“{section}” was saved. {reason}",
+	"contents_edit_scan_failed": "“{section}” was saved. {reason} Rescan it.",
 	"contents_edit_saved_scan_cancelled_toast": "“{section}” was saved. The scan was stopped.",
 	"contents_edit_scan_blocked": "“{section}” was saved. {reason}",
 	"archive_scan_listing_progress": "Finding files... ({elapsed} elapsed)",
