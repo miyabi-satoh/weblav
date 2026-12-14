@@ -15,7 +15,8 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readVersion } from './cargo-version.mjs';
 import { checkReleaseSource } from './release-source.mjs';
 
@@ -183,4 +184,4 @@ function install(output) {
 }
 
 // テストが EXES を読むために import しても、パッケージを作らない
-if (import.meta.main) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
