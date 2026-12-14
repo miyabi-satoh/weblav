@@ -375,8 +375,12 @@ async fn folder_browse_accepts_sort_query(pool: SqlitePool) {
     );
     // `sort=new`。ディレクトリは変わらず先頭、ファイルは更新日時の降順。
     assert_eq!(
-        names(app, &format!("{uri}?sort=new"), &cookie).await,
+        names(app.clone(), &format!("{uri}?sort=new"), &cookie).await,
         vec!["sub", "b.txt", "a.txt"]
+    );
+    assert_eq!(
+        names(app, &format!("{uri}?sort=old"), &cookie).await,
+        vec!["sub", "a.txt", "b.txt"]
     );
 }
 

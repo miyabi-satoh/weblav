@@ -88,8 +88,12 @@ async fn contents_list_sorts_by_created_at_when_new_is_requested(pool: SqlitePoo
     let app = test_app(pool).await;
 
     assert_eq!(
-        list_titles(app, "/api/v1/contents?sort=new").await,
+        list_titles(app.clone(), "/api/v1/contents?sort=new").await,
         vec!["新しい", "中くらい", "古い"]
+    );
+    assert_eq!(
+        list_titles(app, "/api/v1/contents?sort=old").await,
+        vec!["古い", "中くらい", "新しい"]
     );
 }
 
@@ -120,8 +124,12 @@ async fn group_browse_accepts_the_same_sort_query(pool: SqlitePool) {
         vec!["第2回", "第10回"]
     );
     assert_eq!(
-        list_titles(app, &format!("{uri}?sort=new")).await,
+        list_titles(app.clone(), &format!("{uri}?sort=new")).await,
         vec!["第10回", "第2回"]
+    );
+    assert_eq!(
+        list_titles(app, &format!("{uri}?sort=old")).await,
+        vec!["第2回", "第10回"]
     );
 }
 

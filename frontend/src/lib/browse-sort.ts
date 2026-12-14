@@ -2,14 +2,15 @@ import { withQuery } from '#lib/href.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 /** ホームとグループの一覧の並び順 (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。 */
-export type BrowseSort = 'title' | 'new';
+export type BrowseSort = 'title' | 'new' | 'old';
 
 const DEFAULT_BROWSE_SORT: BrowseSort = 'title';
 
 /** ドロップダウンに出す順。`label` は表示言語の切り替えに追従させるため関数のまま持つ。 */
 export const SORT_OPTIONS: { value: BrowseSort; label: () => string }[] = [
 	{ value: 'title', label: m.browse_sort_title },
-	{ value: 'new', label: m.browse_sort_new }
+	{ value: 'new', label: m.browse_sort_new },
+	{ value: 'old', label: m.browse_sort_old }
 ];
 
 /**
@@ -17,7 +18,7 @@ export const SORT_OPTIONS: { value: BrowseSort; label: () => string }[] = [
  * (サーバー側と同じ扱い。共有されたリンクを壊さないため → docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
  */
 export function parseBrowseSort(value: string | null): BrowseSort {
-	return value === 'new' ? 'new' : DEFAULT_BROWSE_SORT;
+	return value === 'new' || value === 'old' ? value : DEFAULT_BROWSE_SORT;
 }
 
 /**

@@ -1573,6 +1573,10 @@ mod tests {
                 ArchiveSortOrder::New,
                 ["2024_eigo.pdf", "2024_unknown.pdf", "2024_kokugo.pdf"],
             ),
+            (
+                ArchiveSortOrder::Old,
+                ["2024_kokugo.pdf", "2024_unknown.pdf", "2024_eigo.pdf"],
+            ),
         ] {
             let sorted = view(&axes, rows(), None, &[], order);
             assert_eq!(sorted.rel_paths(), expected, "{order:?}");

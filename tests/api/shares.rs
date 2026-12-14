@@ -227,6 +227,31 @@ async fn a_share_can_be_browsed(pool: SqlitePool) {
     assert_eq!(parse_json(&body)["access"], "all");
 }
 
+#[sqlx::test]
+async fn share_browse_sorts_dates_with_directories_first(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-sort").await;
+    std::fs::create_dir_all(share.dir.join("folder")).expect("フォルダーを作れなかった");
+    for (name, age) in [("old.txt", 120), ("new.txt", 60)] {
+        let path = share.dir.join(name);
+        std::fs::write(&path, b"data").expect("ファイルを書けなかった");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("ファイルを開けなかった")
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age))
+            .expect("更新日時を変えられなかった");
+    }
+    for (sort, expected) in [
+        ("new", ["folder", "new.txt", "old.txt"]),
+        ("old", ["folder", "old.txt", "new.txt"]),
+    ] {
+        let uri = format!("{}&sort={sort}", browse_uri(share.id, ""));
+        let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(entry_names_of(&parse_json(&body)), expected);
+    }
+}
+
 /// 共有の外へ出る道・一覧に出さないもの・見られない共有・ファイルは、どれも同じ 404。
 #[sqlx::test]
 async fn escapes_and_hidden_places_in_a_share_are_not_found(pool: SqlitePool) {

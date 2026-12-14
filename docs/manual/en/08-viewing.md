@@ -24,7 +24,7 @@ Some content is visible only to logged-in users (→ [Log in and display](03-acc
 
   ![The Year choices open](images/viewing-filter.webp)
 
-- Use “Sort” to switch between title order and newest first. In the library, you can also choose “Default order”.
+- Use “Sort” to switch between title order, newest first, and oldest first. In the library, you can also choose “Default order”.
 
   ![The Sort menu open](images/viewing-sort.webp)
 

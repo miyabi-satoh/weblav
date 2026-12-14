@@ -580,6 +580,7 @@
 	"common_no_matches": "「{query}」に一致するものはありません。",
 	"browse_sort_title": "タイトル順",
 	"browse_sort_new": "新しい順",
+	"browse_sort_old": "古い順",
 	"browse_layout_label": "表示",
 	"browse_layout_list": "リスト",
 	"browse_layout_tile": "タイル",

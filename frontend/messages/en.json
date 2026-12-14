@@ -751,6 +751,7 @@
 	"common_no_matches": "Nothing matches “{query}”.",
 	"browse_sort_title": "By title",
 	"browse_sort_new": "Newest first",
+	"browse_sort_old": "Oldest first",
 	"browse_layout_label": "View",
 	"browse_layout_list": "List",
 	"browse_layout_tile": "Tiles",

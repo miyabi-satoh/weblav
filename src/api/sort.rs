@@ -13,7 +13,7 @@ use utoipa::IntoParams;
 /// (この3つは `SortOrder` の意味論がすべて同じため)。
 #[derive(Debug, Deserialize, IntoParams)]
 pub(super) struct SortQuery {
-    /// 並び順。`title` (既定、タイトル順) か `new` (新しい順)。
+    /// 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。
     /// 知らない値は既定として扱う (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
     #[serde(default)]
     pub(super) sort: Option<String>,
@@ -27,6 +27,8 @@ pub(super) enum SortOrder {
     Title,
     /// 追加した日時 (フォルダーはファイルの更新日時) の降順。
     New,
+    /// 追加した日時 (フォルダーはファイルの更新日時) の昇順。`New` のちょうど逆。
+    Old,
 }
 
 impl SortOrder {
@@ -35,6 +37,7 @@ impl SortOrder {
     pub(super) fn from_query(value: Option<&str>) -> Self {
         match value {
             Some("new") => Self::New,
+            Some("old") => Self::Old,
             _ => Self::Title,
         }
     }
@@ -51,6 +54,8 @@ pub(super) enum ArchiveSortOrder {
     Title,
     /// 追加した日時 (スキャンで見つかった日時) の降順。
     New,
+    /// 追加した日時 (スキャンで見つかった日時) の昇順。
+    Old,
 }
 
 impl ArchiveSortOrder {
@@ -60,6 +65,7 @@ impl ArchiveSortOrder {
         match value {
             Some("title") => Self::Title,
             Some("new") => Self::New,
+            Some("old") => Self::Old,
             _ => Self::Axis,
         }
     }
@@ -168,6 +174,7 @@ mod tests {
     #[test]
     fn from_query_falls_back_to_the_default() {
         assert_eq!(SortOrder::from_query(Some("new")), SortOrder::New);
+        assert_eq!(SortOrder::from_query(Some("old")), SortOrder::Old);
         assert_eq!(SortOrder::from_query(Some("title")), SortOrder::Title);
         // 知らない値・空・未指定はすべて既定。
         assert_eq!(SortOrder::from_query(Some("updated")), SortOrder::Title);
@@ -180,6 +187,10 @@ mod tests {
         assert_eq!(
             ArchiveSortOrder::from_query(Some("title")),
             ArchiveSortOrder::Title
+        );
+        assert_eq!(
+            ArchiveSortOrder::from_query(Some("old")),
+            ArchiveSortOrder::Old
         );
         assert_eq!(
             ArchiveSortOrder::from_query(Some("new")),

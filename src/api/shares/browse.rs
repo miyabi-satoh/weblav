@@ -31,7 +31,7 @@ struct ShareBrowseQuery {
     /// 共有からの相対パス。区切りは `/`。省略時 (空文字列) は共有そのもの。
     #[serde(default)]
     path: String,
-    /// 並び順。`title` (既定、タイトル順) か `new` (新しい順)。知らない値は既定として扱う。
+    /// 並び順。`title` (既定、タイトル順)、`new` (新しい順)、`old` (古い順)。知らない値は既定として扱う。
     #[serde(default)]
     sort: Option<String>,
 }
