@@ -12,6 +12,9 @@ const STOP_TIMEOUT_MS = 60_000;
 function signalTree(child, force) {
 	if (!child?.pid) return;
 	if (process.platform === 'win32') {
+		// Windows には止める合図を送る口が無い。Ctrl+C は同じコンソールのテストのプロセスにも直に届き、
+		// そちらはシナリオの後片付けを流してから止まるので、1度目は待つ。taskkill は後片付けを飛ばして強制的に止める
+		if (!force) return;
 		const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
 		killer.on('error', () => child.kill());
 		killer.on('exit', (code) => {

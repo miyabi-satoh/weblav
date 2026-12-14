@@ -1,18 +1,8 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-	cleanUp,
-	entryNames,
-	installFresh,
-	launch,
-	quit,
-	relaunch,
-	removePackage,
-	setRootPath,
-	workDir
-} from '../lib/windows.mjs';
+import { entryNames, platform, quit, setRootPath, workDir } from '../lib/windows.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 
 // 電源の切れた NAS の共有 (src/folder_reach.rs)。返事をしない宛先の UNC パスは、Windows のファイル操作が長く戻らない。
 // その間も、手元のフォルダーの共有は待たされずに見られ、NAS の共有は「つながっていません」になることを見る。
@@ -30,37 +20,30 @@ async function timed(promise) {
 	return { value, ms: Date.now() - started };
 }
 
-test.describe('MSIX 版: 電源の切れた NAS', () => {
-	let running;
-	let local;
-	let nas;
-	let localShare;
-	let nasShare;
+const { scenario } = defineScenarios(platform);
 
-	test.before(async () => {
-		local = await workDir('local');
-		nas = await workDir('offline');
-		await fs.writeFile(path.join(local, 'hello'), 'hello');
-		const pkg = await installFresh();
-		running = await launch(pkg);
-		await running.api.createAdmin();
-		localShare = await running.api.addRoot(local);
-		nasShare = await running.api.addRoot(nas);
-		await quit(running);
-		await setRootPath(pkg, nasShare.id, OFFLINE_PATH);
-		running = await relaunch(running);
-	});
+/** 手元のフォルダーと、返事をしない NAS を指す共有を作り、起動し直してログインした状態にする */
+async function withOfflineShares(ctx) {
+	const local = await workDir('local');
+	ctx.deferAfterStop(() => fs.rm(local, { recursive: true, force: true }));
+	const nas = await workDir('offline');
+	ctx.deferAfterStop(() => fs.rm(nas, { recursive: true, force: true }));
+	await fs.writeFile(path.join(local, 'hello'), 'hello');
+	let running = await ctx.launch();
+	await running.api.createAdmin();
+	const localShare = await running.api.addRoot(local);
+	const nasShare = await running.api.addRoot(nas);
+	await quit(running);
+	await setRootPath(running.pkg, nasShare.id, OFFLINE_PATH);
+	running = await ctx.launch({ fresh: false });
+	await running.api.login();
+	return { running, localShare, nasShare };
+}
 
-	test.after(async () => {
-		await cleanUp([
-			() => quit(running),
-			() => removePackage(),
-			() => local && fs.rm(local, { recursive: true, force: true }),
-			() => nas && fs.rm(nas, { recursive: true, force: true })
-		]);
-	});
-
-	test('NAS の共有を開いて待っている間も、手元のフォルダーの共有は待たされずに見られ、NAS の共有はつながっていないと返る', async () => {
+scenario(
+	'NAS の共有を開いて待っている間も、手元のフォルダーの共有は待たされずに見られ、NAS の共有はつながっていないと返る',
+	async (ctx) => {
+		const { running, localShare, nasShare } = await withOfflineShares(ctx);
 		const opening = timed(running.api.request('GET', `/shares/${nasShare.id}/browse?path=`));
 		const browsed = await timed(running.api.browse(localShare.id));
 		assert.deepEqual(entryNames(browsed.value), ['hello']);
@@ -69,12 +52,16 @@ test.describe('MSIX 版: 電源の切れた NAS', () => {
 		const { value: response } = await opening;
 		assert.equal(response.status, 503);
 		assert.equal((await response.json()).error.code, 'folder_unreachable');
-	});
+	}
+);
 
-	test('共有の一覧 (管理画面) で、NAS の共有は「つながっていません」、手元のフォルダーは読めると出る', async () => {
+scenario(
+	'共有の一覧 (管理画面) で、NAS の共有は「つながっていません」、手元のフォルダーは読めると出る',
+	async (ctx) => {
+		const { running, localShare, nasShare } = await withOfflineShares(ctx);
 		const roots = await running.api.json('GET', '/admin/roots');
 		const status = Object.fromEntries(roots.map((root) => [root.id, root.status]));
 		assert.equal(status[nasShare.id], 'unreachable');
 		assert.equal(status[localShare.id], 'ready');
-	});
-});
+	}
+);

@@ -1,20 +1,16 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	blockSmb,
-	cleanUp,
 	connectSmb,
 	disconnectSmb,
 	entryNames,
-	installFresh,
-	launch,
-	quit,
-	removePackage,
+	platform,
 	waitFor
 } from '../lib/windows.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 
 // NAS (SMB の共有) の中のフォルダーを共有にしたとき (docs/folders.md「NAS と外付けのディスク」)。割り当てたドライブから
 // 選んでも UNC のパスで登録すること (src/api/roots.rs)、ごみ箱を使えない場所の判定 (src/api/shares/fsops.rs)。
@@ -54,47 +50,48 @@ return ''
 	return letter;
 }
 
-test.describe('MSIX 版: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無い' }, () => {
-	let running;
-	let folderName;
-	let drive;
-	let share;
-	let block;
+const { scenario } = defineScenarios(platform);
+const skip = !SMB && 'WEBLAV_E2E_SMB が無い';
 
-	test.before(async () => {
-		await connectSmb(SMB);
-		// 前の回が途中で止まって残した確かめ用フォルダー (mkdtemp の名前の形のものだけ) を消す
-		for (const name of await fs.readdir(SMB)) {
-			if (/^weblav-e2e-[A-Za-z0-9]{6}$/.test(name)) await removeLeftover(path.join(SMB, name));
-		}
-		// 前からあるものを後片付けで消さないよう、作れた新しいフォルダーの名前だけを持つ
-		folderName = path.basename(await fs.mkdtemp(path.join(SMB, 'weblav-e2e-')));
-		await fs.writeFile(path.join(SMB, folderName, FILE_NAME), 'hello');
-		drive = `${await freeDriveLetter()}:`;
+/**
+ * NAS の共有に接続を張り、直下に確かめ用のフォルダー (中に `FILE_NAME`) を作り、起動して管理者を作る。
+ * 後片付けは、アプリを止めてから確かめ用のフォルダーを消し、接続を切る
+ */
+async function withNasFolder(ctx) {
+	// 張る途中で落ちても切れるよう、張る前に登録する (張っていなくても、切るのは失敗しない)
+	ctx.deferAfterStop(() => disconnectSmb(SMB));
+	await connectSmb(SMB);
+	// 前の回が途中で止まって残した確かめ用フォルダー (mkdtemp の名前の形のものだけ) を消す
+	for (const name of await fs.readdir(SMB)) {
+		if (/^weblav-e2e-[A-Za-z0-9]{6}$/.test(name)) await removeLeftover(path.join(SMB, name));
+	}
+	// 前からあるものを後片付けで消さないよう、作れた新しいフォルダーの名前だけを持つ
+	const folderName = path.basename(await fs.mkdtemp(path.join(SMB, 'weblav-e2e-')));
+	ctx.deferAfterStop(() =>
+		fs.rm(path.join(SMB, folderName), { recursive: true, force: true }).catch((error) => {
+			throw new Error(
+				`確かめ用フォルダーを消せません: ${error.message} (中に ${FILE_NAME} が消し待ちで残っていれば、SMB を止める前に中が読まれた疑い)`
+			);
+		})
+	);
+	await fs.writeFile(path.join(SMB, folderName, FILE_NAME), 'hello');
+	return folderName;
+}
+
+scenario(
+	'割り当てたドライブのフォルダーを登録すると UNC のパスになり、中を見られる。ごみ箱は使えないと伝える',
+	{ skip },
+	async (ctx) => {
+		const folderName = await withNasFolder(ctx);
+		let drive = `${await freeDriveLetter()}:`;
 		await runPowerShell('net use $args[0] $args[1] /persistent:no | Out-Null', [drive, SMB]);
-		running = await launch(await installFresh());
+		ctx.deferAfterStop(
+			() => drive && runPowerShell('net use $args[0] /delete /y | Out-Null', [drive])
+		);
+		const running = await ctx.launch();
 		await running.api.createAdmin();
-	});
 
-	test.after(async () => {
-		await cleanUp([
-			() => block?.release(),
-			() => quit(running),
-			() => removePackage(),
-			() => drive && runPowerShell('net use $args[0] /delete /y | Out-Null', [drive]),
-			() =>
-				folderName &&
-				fs.rm(path.join(SMB, folderName), { recursive: true, force: true }).catch((error) => {
-					throw new Error(
-						`確かめ用フォルダーを消せません: ${error.message} (中に ${FILE_NAME} が消し待ちで残っていれば、SMB を止める前に中が読まれた疑い)`
-					);
-				}),
-			() => disconnectSmb(SMB)
-		]);
-	});
-
-	test('割り当てたドライブのフォルダーを登録すると UNC のパスになり、中を見られる。ごみ箱は使えないと伝える', async () => {
-		share = await running.api.addRoot(`${drive}\\${folderName}`);
+		const share = await running.api.addRoot(`${drive}\\${folderName}`);
 		assert.equal(share.path.toLowerCase(), path.join(SMB, folderName).toLowerCase());
 		assert.deepEqual(entryNames(await running.api.browse(share.id)), [FILE_NAME]);
 		const check = await running.api.json('POST', `/shares/${share.id}/delete/check`, {
@@ -104,11 +101,19 @@ test.describe('MSIX 版: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無�
 		// 登録は UNC のパスで、この先は割り当てを使わないので、ここで外す
 		await runPowerShell('net use $args[0] /delete /y | Out-Null', [drive]);
 		drive = null;
-	});
+	}
+);
 
-	test('NAS に届かなくなると「つながっていません」になり、届くようになると操作しなくてもまた見られる', async () => {
-		assert.ok(share, '前のテストで共有にしている');
-		block = await blockSmb(SMB);
+scenario(
+	'NAS に届かなくなると「つながっていません」になり、届くようになると操作しなくてもまた見られる',
+	{ skip },
+	async (ctx) => {
+		const folderName = await withNasFolder(ctx);
+		const running = await ctx.launch();
+		await running.api.createAdmin();
+		const share = await running.api.addRoot(path.join(SMB, folderName));
+		let block = await blockSmb(SMB);
+		ctx.defer(() => block?.release());
 		await waitFor(
 			() => running.api.request('GET', `/shares/${share.id}/browse?path=`).then((r) => r.status),
 			(status) => status === 503,
@@ -117,13 +122,14 @@ test.describe('MSIX 版: NAS の共有', { skip: !SMB && 'WEBLAV_E2E_SMB が無�
 		const roots = await running.api.json('GET', '/admin/roots');
 		assert.equal(roots.find((root) => root.id === share.id).status, 'unreachable');
 
-		await block.release();
+		const releasing = block;
 		block = null;
+		await releasing.release();
 		const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
 			label: '届くようになると、また見られる',
 			timeout: 60_000,
 			interval: 1000
 		});
 		assert.deepEqual(entryNames(browse), [FILE_NAME]);
-	});
-});
+	}
+);

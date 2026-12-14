@@ -147,4 +147,15 @@ export async function stopPowerShell() {
 	await exited;
 }
 
+/**
+ * 立ち上げたままの PowerShell を、待たずに強制的に止める。止まったスクリプトが順番待ちを塞いでいるときに使う。
+ * 待っていた結果はエラーで返り、次の呼び出しは新しい PowerShell を立ち上げる
+ */
+export function killPowerShell() {
+	const current = host;
+	if (!current) return;
+	host = null;
+	current.child.kill();
+}
+
 /** OS のグローバルホットキーとして Ctrl+Shift+Space を送る (SendKeys 経由。RegisterHotKey はフォーカスに関係なく反応する) */
