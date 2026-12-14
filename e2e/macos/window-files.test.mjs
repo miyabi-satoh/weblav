@@ -1,0 +1,234 @@
+// ファイルの選択・保存と Finder・共有シートとの連携を確認する。
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import {
+	choosePath,
+	panelShown,
+	closeFinderWindow,
+	drag,
+	elementCenter,
+	moveFrontWindow,
+	pointInfo,
+	revealInFinder,
+	visibleArea,
+	hasElement,
+	press,
+	pressKey,
+	waitElement
+} from '../lib/macos-web.mjs';
+import { platform, sleep, waitFor } from '../lib/macos.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
+import { withShareWindow, windowActions } from './fixtures.mjs';
+
+const execFileAsync = promisify(execFile);
+const jxaEscape = () =>
+	execFileAsync('osascript', ['-e', 'tell application "System Events" to key code 53']);
+
+const { scenario } = defineScenarios(platform);
+
+scenario(
+	'新しいタブで開く先がダウンロードなら、保存の窓だけが出て、空のウィンドウは残らない',
+	async (ctx) => {
+		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const { folder, shareName, saveDir } = await withShareWindow(ctx, { zip: true });
+		const { windowCount } = windowActions(running, shareName);
+		await press(running.pid, { role: 'AXLink', name: 'archive.zip', contains: true });
+		await choosePath(running.pid, saveDir);
+		await waitFor(
+			() => fs.readdir(saveDir),
+			(names) => names.includes('archive.zip'),
+			{ label: '保存される' }
+		);
+		const saved = await fs.readFile(path.join(saveDir, 'archive.zip'));
+		assert.deepEqual(saved, await fs.readFile(path.join(folder, 'archive.zip')));
+		// 遅れて空のウィンドウが出ないことを一定時間見る。
+		await sleep(1000);
+		assert.equal(await windowCount(), 1);
+	}
+);
+
+scenario('行の操作の「ダウンロード」は、保存の窓で選んだ所に保存する', async (ctx) => {
+	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const { shareName, saveDir } = await withShareWindow(ctx);
+	const { windowCount } = windowActions(running, shareName);
+	const before = (await fs.readdir(saveDir)).sort();
+	const windows = await windowCount();
+	await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
+	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+	await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+	await pressKey(running.pid, 'escape');
+	await waitFor(
+		() => panelShown(running.pid),
+		(shown) => !shown,
+		{ label: '保存を取り消す' }
+	);
+	// 取り消した後に遅れて書き出すことも見るため、少し待ってから読む
+	await new Promise((resolve) => setTimeout(resolve, 1_000));
+	assert.deepEqual((await fs.readdir(saveDir)).sort(), before);
+	assert.equal(await windowCount(), windows);
+	await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
+	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+	await choosePath(running.pid, saveDir);
+	await waitFor(
+		() => fs.readdir(saveDir),
+		(names) => names.includes('note.txt'),
+		{ label: '保存される' }
+	);
+	assert.equal(await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
+});
+
+scenario(
+	'ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する',
+	async (ctx) => {
+		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const { saveDir } = await withShareWindow(ctx, { photo: true });
+
+		const dir = path.join(saveDir, 'from-viewer');
+		await fs.mkdir(dir, { recursive: true });
+		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
+		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
+		await choosePath(running.pid, dir);
+		await waitFor(
+			() => fs.readdir(dir),
+			(names) => names.includes('note.txt'),
+			{ label: '保存される' }
+		);
+		assert.equal(await fs.readFile(path.join(dir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
+		await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		await press(running.pid, { role: 'AXLink', name: 'photo.png', contains: true });
+		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
+		await choosePath(running.pid, dir);
+		await waitFor(
+			() => fs.readdir(dir),
+			(names) => names.includes('photo.png'),
+			{ label: '画像も保存される' }
+		);
+		await pressKey(running.pid, 'escape');
+	}
+);
+
+scenario(
+	'アップロードの「ファイルを選ぶ」で、ファイル選択の窓から選んだファイルを共有に上げる',
+	async (ctx) => {
+		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const { folder, saveDir } = await withShareWindow(ctx);
+
+		const source = path.join(saveDir, 'upload-me.txt');
+		await fs.writeFile(source, 'uploaded from the window');
+		await press(running.pid, { role: 'AXPopUpButton', name: '追加' });
+		await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
+		await press(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+		await choosePath(running.pid, source);
+		await press(running.pid, { role: 'AXButton', name: 'アップロードする' });
+		await waitFor(
+			() => fs.readFile(path.join(folder, 'upload-me.txt'), 'utf8').catch(() => null),
+			(text) => text === 'uploaded from the window',
+			{ label: '共有のフォルダーに上がる', timeout: 20_000 }
+		);
+		await press(running.pid, { role: 'AXButton', name: '閉じる' });
+		await waitElement(running.pid, { role: 'AXLink', name: 'upload-me.txt', contains: true });
+	}
+);
+
+scenario('Finder からアップロードの窓へドラッグしたファイルを、共有に上げる', async (ctx) => {
+	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const { folder } = await withShareWindow(ctx);
+
+	// 掴む行を取り違えないよう、dropped.txt だけを置いたフォルダーを Finder で開く
+	const dropDir = await ctx.work('ops-drop');
+	const source = path.join(dropDir, 'dropped.txt');
+	await fs.writeFile(source, 'dropped from Finder');
+	await press(running.pid, { role: 'AXPopUpButton', name: '追加' });
+	await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
+	await waitElement(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+	// Finder を Dock とメニューバーを除いた範囲の左上に、WebLAV をその右に、重ならずに置く
+	const area = await visibleArea();
+	await moveFrontWindow(running.pid, area.left + 500, area.top + 20);
+	const target = await elementCenter(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+	const item = await revealInFinder(source, { x: area.left + 20, y: area.top + 20 });
+	ctx.defer(() => closeFinderWindow(item.window));
+	ctx.defer(() =>
+		press(running.pid, { role: 'AXButton', name: 'キャンセル' }, { timeout: 2000 }).catch(() => {})
+	);
+	// 掴む点と落とす点が画面の中にあり、それぞれ Finder の dropped.txt の行のアイコン (フォルダーには dropped.txt だけ) と、
+	// WebLAV のアップロードの窓に当たるかを先に見る
+	const finderPid = Number(
+		(await execFileAsync('pgrep', ['-x', 'Finder'])).stdout.trim().split('\n')[0]
+	);
+	const from = await pointInfo(item);
+	const to = await pointInfo(target);
+	const at = JSON.stringify({ item, from, target, to });
+	assert.ok(
+		from.onScreen &&
+			from.pid === finderPid &&
+			from.chain[0].startsWith('AXImage') &&
+			from.chain.some((line) => line.startsWith('AXRow')) &&
+			from.chain.at(-1) === `AXWindow ${item.window}`,
+		`掴む点: ${at}`
+	);
+	assert.ok(
+		to.onScreen &&
+			to.pid === running.pid &&
+			to.chain.some(
+				(line) =>
+					line.includes('ファイルを選ぶか、ここにドロップ') || line.includes('ファイル未選択')
+			),
+		`落とす点: ${at}`
+	);
+	// 合成のドラッグは続けて送ると始まらないことがあるので、届かなければ1回だけ送り直す (haruka と同じ)
+	const dropped = { role: 'AXStaticText', name: 'dropped.txt' };
+	await drag(item, target);
+	if (
+		!(await waitFor(() => hasElement(running.pid, dropped), Boolean, {
+			label: '落としたファイルが並ぶ',
+			timeout: 5000
+		}).catch(() => false))
+	) {
+		await drag(item, target);
+		await waitElement(running.pid, dropped, { label: '落としたファイルが並ぶ' });
+	}
+	await press(running.pid, { role: 'AXButton', name: 'アップロードする' });
+	await waitFor(
+		() => fs.readFile(path.join(folder, 'dropped.txt'), 'utf8').catch(() => null),
+		(text) => text === 'dropped from Finder',
+		{ label: '共有のフォルダーに上がる', timeout: 20_000 }
+	);
+	await press(running.pid, { role: 'AXButton', name: '閉じる' });
+});
+
+scenario('QR コードの窓の「コピー」で、共有するアドレスがクリップボードに入る', async (ctx) => {
+	const running = await ctx.launch({ openSetupOnLaunch: true });
+	await withShareWindow(ctx);
+
+	const before = await execFileAsync('pbpaste').then((r) => r.stdout);
+	ctx.defer(() => execFileAsync('bash', ['-c', 'printf "%s" "$0" | pbcopy', before]));
+	await execFileAsync('bash', ['-c', 'printf "" | pbcopy']);
+	await press(running.pid, { role: 'AXPopUpButton', name: 'このページを共有' });
+	await press(running.pid, { role: 'AXMenuItem', name: 'QR コードを表示...' });
+	await press(running.pid, { role: 'AXButton', name: 'コピー' });
+	const copied = await waitFor(
+		() => execFileAsync('pbpaste').then((r) => r.stdout),
+		(text) => text.startsWith('http'),
+		{ label: 'クリップボードに入る' }
+	);
+	assert.match(copied, new RegExp(`:${running.port}/shares/`));
+	await press(running.pid, { role: 'AXButton', name: 'Close' });
+});
+
+scenario('「ほかのアプリで共有...」で、macOS の共有の窓が出る', async (ctx) => {
+	const running = await ctx.launch({ openSetupOnLaunch: true });
+	await withShareWindow(ctx);
+
+	await press(running.pid, { role: 'AXPopUpButton', name: 'このページを共有' });
+	await press(running.pid, { role: 'AXMenuItem', name: 'ほかのアプリで共有...' });
+	await waitElement(running.pid, { role: 'AXPopover' });
+	await jxaEscape();
+	await waitFor(
+		() => hasElement(running.pid, { role: 'AXPopover' }),
+		(shown) => !shown,
+		{ label: '共有の窓が閉じる' }
+	);
+});

@@ -2,12 +2,12 @@
 //
 // 既定ではビルドして確かめ用の束を作る。--no-build で省き、--prepare ではダイアログを出さず事前確認だけ行う。
 // Terminal.app から流す。エージェントは bash scripts/in-terminal.sh just macos-check ... を使う。
-// 引数でテストファイルを選べる。`tray` のように名前だけなら `macos/tray.test.mjs`
+// 引数でテストファイルを選べる。`menu-bar` のように名前だけなら `macos/menu-bar.test.mjs`
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stripVTControlCharacters } from 'node:util';
+import { runFiles } from './lib/run-files.mjs';
 
 let prepare = false;
 let noBuild = false;
@@ -39,8 +39,15 @@ if (!noBuild) {
 		}
 	}
 }
-const { APP, HOME, assertGuiSession, assertPermissions, assertScreenUnlocked, watchSystemDialogs } =
-	await import('./lib/macos.mjs');
+const {
+	APP,
+	HOME,
+	platform,
+	assertGuiSession,
+	assertPermissions,
+	assertScreenUnlocked,
+	watchSystemDialogs
+} = await import('./lib/macos.mjs');
 const problems = [];
 for (const check of [
 	assertGuiSession,
@@ -82,77 +89,33 @@ const awake = spawn('caffeinate', ['-d', '-i', '-u', '-w', String(process.pid)],
 	stdio: 'ignore'
 });
 
-const failureDir = path.join(e2eDir, 'screenshots', 'macos-failures');
+const failureDir = path.join(e2eDir, 'failures', 'macos');
 const dialogLog = path.join(failureDir, 'system-dialogs.txt');
-// 落ちた回の記録。テストの出力 (どの段で何が返ったか) と、確かめ用の WebLAV のログ (終わるとデータの置き場ごと消える) を残す
-const outputLog = path.join(failureDir, 'test-output.log');
-const appLogs = path.join(failureDir, 'app-logs');
-fs.mkdirSync(failureDir, { recursive: true });
-for (const file of [dialogLog, outputLog, appLogs])
-	fs.rmSync(file, { recursive: true, force: true });
-let dialogSeen = false;
+const dialogLines = [];
 const stopWatching = watchSystemDialogs((windows) => {
-	dialogSeen = true;
 	for (const { owner, name } of windows) {
 		const line = `[macos-check] システムの確認のダイアログが出ています: ${owner}「${name}」。答えないと、テストの操作が届かずに落ちることがあります`;
 		console.error(line);
+		dialogLines.push(line);
 		const sound = spawn('afplay', ['/System/Library/Sounds/Glass.aiff'], { stdio: 'ignore' });
 		sound.on('error', () => {});
-		try {
-			fs.appendFileSync(dialogLog, `${line}\n`);
-		} catch (error) {
-			console.error(`[macos-check] ダイアログを記録できません: ${error.message}`);
-		}
 	}
 });
 try {
-	// 確かめ用の WebLAV は同じデータの置き場を使うので、ファイルを並べて回さない
-	process.exitCode = await new Promise((resolve) => {
-		const child = spawn(
-			process.execPath,
-			[
-				'--test',
-				'--test-concurrency=1',
-				// 画面に出すものと同じ形で、ファイルにも書く
-				'--test-reporter=spec',
-				'--test-reporter-destination=stdout',
-				'--test-reporter=spec',
-				`--test-reporter-destination=${outputLog}`,
-				...files
-			],
-			{ cwd: e2eDir, stdio: 'inherit' }
-		);
-		child.once('error', () => resolve(1));
-		child.once('close', (code) => resolve(code ?? 1));
-	});
+	process.exitCode = await runFiles({ files, cwd: e2eDir, failureDir, label: 'macos-check' });
 } finally {
 	await stopWatching();
 	awake.kill();
-	if (process.exitCode === 0) fs.rmSync(outputLog, { force: true });
-	else {
-		// spec の reporter は色を出し先ごとでなく一度に決めるので、Terminal.app から流すとファイルにも色の符号が入る
-		try {
-			fs.writeFileSync(outputLog, stripVTControlCharacters(fs.readFileSync(outputLog, 'utf8')));
-		} catch (error) {
-			if (error.code !== 'ENOENT')
-				console.error(`[macos-check] テストの出力を整えられません: ${error.message}`);
-		}
-		try {
-			fs.cpSync(path.join(HOME, 'logs'), appLogs, { recursive: true });
-		} catch (error) {
-			if (error.code !== 'ENOENT')
-				console.error(`[macos-check] WebLAV のログを残せません: ${error.message}`);
-		}
-		console.error(
-			'[macos-check] 落ちた回の記録: e2e/screenshots/macos-failures/test-output.log (テストの出力)・app-logs/ (WebLAV のログ。最後に回したファイルの分)'
-		);
+	try {
+		await platform.stopLeftover();
+	} finally {
+		fs.rmSync(HOME, { recursive: true, force: true });
 	}
-	fs.rmSync(HOME, { recursive: true, force: true });
-	if (dialogSeen) {
+	if (dialogLines.length) {
+		fs.mkdirSync(failureDir, { recursive: true });
+		fs.writeFileSync(dialogLog, `${dialogLines.join('\n')}\n`);
 		console.error(
-			process.exitCode === 0
-				? '[macos-check] 実行中にシステムの確認のダイアログが出ました (e2e/screenshots/macos-failures/system-dialogs.txt)'
-				: '[macos-check] 落ちたのは、途中で出たシステムの確認のダイアログのせいかもしれません (e2e/screenshots/macos-failures/system-dialogs.txt)'
+			'[macos-check] 実行中にシステムの確認のダイアログが出ました (e2e/failures/macos/system-dialogs.txt)'
 		);
 	}
 }

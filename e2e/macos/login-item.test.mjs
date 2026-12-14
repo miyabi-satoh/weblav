@@ -1,9 +1,9 @@
-import test from 'node:test';
+// macOS のログイン項目との連携を確認する。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {
 	APP,
-	launch,
+	platform,
 	preferredLanguage,
 	pressIcon,
 	pressMenuItem,
@@ -12,94 +12,68 @@ import {
 	removeFromLoginItems,
 	waitFor
 } from '../lib/macos.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
 
-// 「ログイン時に起動」(src/tray/login_item.rs)。確かめ用の WebLAV の登録を切り替え、元に戻す。
+const { scenario } = defineScenarios(platform);
 
-test.describe('macOS: ログイン時に起動', () => {
-	let running;
-	let labels;
+async function registration(ctx) {
+	let running = ctx.running;
+	const labels = labelsFor(await preferredLanguage());
 	const item = async () =>
 		(await readMenu(running.pid)).find((m) => m.title.startsWith(labels.loginItem));
-	// 起動した直後と押した後は、OS に問い合わせている間押せないので、押せるようになるまで待って読む
 	const settled = (ok = () => true) =>
 		waitFor(item, (m) => m?.enabled && ok(m), { label: '押せるようになる' });
-
-	/**
-	 * 起動して今の登録を読み、`body` を流してから、途中で落ちても確かめ用の WebLAV の登録を元に戻して確かめる。
-	 * 戻らなければ、登録が変わったままだと分かるよう、元の失敗と一緒に伝える
-	 */
-	const keepingRegistration = async (t, body) => {
-		labels = labelsFor(await preferredLanguage());
-		running = await launch();
-		const first = await item();
-		assert.ok(first, 'メニューに「ログイン時に起動」がある');
-		if (first.title === labels.loginItemNeedsApproval) {
-			t.skip('システム設定で許可が要る状態なので、アプリからは切り替えられない');
-			return;
-		}
-		const original = await settled();
-
-		let failure;
-		try {
-			await body(original);
-		} catch (error) {
-			failure = error;
-		}
-		// 動いているほうのメニューは、システム設定で変えた分を読んでいないことがあるので、起動し直して読む
-		let restoreError;
-		const now = await (async () => {
-			await quit(running);
-			running = await launch();
-			return settled();
-		})().catch((error) => {
-			restoreError = error;
-			return null;
-		});
-		if (now && now.checked !== original.checked)
-			await pressMenuItem(running.pid, labels.loginItem).catch((error) => {
-				restoreError = error;
-			});
-		let restored;
-		try {
-			restored = await settled((m) => m.checked === original.checked);
-		} catch (error) {
-			throw new AggregateError(
-				[failure, restoreError, error].filter(Boolean),
-				'確かめ用の WebLAV の「ログイン時に起動」の登録が、元に戻ったと確かめられない。メニューで確かめて戻す'
-			);
-		}
-		if (failure) throw failure;
-		assert.equal(restored.title, labels.loginItem);
-	};
-
-	test.afterEach(async () => {
+	const first = await item();
+	assert.ok(first, 'メニューに「ログイン時に起動」がある');
+	if (first.title === labels.loginItemNeedsApproval) {
+		ctx.t.skip('システム設定で許可が要る状態なので、アプリからは切り替えられない');
+		return null;
+	}
+	const original = await settled();
+	ctx.defer(async () => {
 		await quit(running);
+		running = await ctx.launch({ fresh: false });
+		try {
+			const now = await settled();
+			if (now.checked !== original.checked) await pressMenuItem(running.pid, labels.loginItem);
+			const restored = await settled((m) => m.checked === original.checked);
+			assert.equal(restored.title, labels.loginItem);
+		} finally {
+			await quit(running);
+		}
 	});
+	return { running, labels, original, settled };
+}
 
-	test('押すと OS の登録が切り替わり、もう一度押すと元に戻る', (t) =>
-		keepingRegistration(t, async (original) => {
-			await pressMenuItem(running.pid, labels.loginItem);
-			await settled((m) => m.checked === !original.checked);
-			await pressMenuItem(running.pid, labels.loginItem);
-			await settled((m) => m.checked === original.checked);
-		}));
+scenario('押すと OS の登録が切り替わり、もう一度押すと元に戻る', async (ctx) => {
+	await ctx.launch();
+	const state = await registration(ctx);
+	if (!state) return;
+	const { running, labels, original, settled } = state;
+	await pressMenuItem(running.pid, labels.loginItem);
+	await settled((m) => m.checked === !original.checked);
+	await pressMenuItem(running.pid, labels.loginItem);
+	await settled((m) => m.checked === original.checked);
+});
 
-	// この macOS では、利用者が止められるのは「ログイン時に開く」の一覧から外すことだけで、外すとオフになる
-	// (許可が要る状態にはならない)
-	test('システム設定の一覧から外すと、次にメニューを開いたときはオフで出て、押すと登録し直す', (t) =>
-		keepingRegistration(t, async (original) => {
-			if (!original.checked) {
-				await pressMenuItem(running.pid, labels.loginItem);
-				await settled((m) => m.checked);
-			}
-			await removeFromLoginItems(path.basename(APP));
-			// 動いている間は、メニューを開く前に OS の状態を読み直す。VoiceOver で開くのと同じく、アクセシビリティから押す
-			await pressIcon(running.pid);
-			const off = await settled();
-			assert.equal(off.checked, false);
-			assert.equal(off.title, labels.loginItem);
+scenario(
+	'システム設定の一覧から外すと、次にメニューを開いたときはオフで出て、押すと登録し直す',
+	async (ctx) => {
+		await ctx.launch();
+		const state = await registration(ctx);
+		if (!state) return;
+		const { running, labels, original, settled } = state;
+		if (!original.checked) {
 			await pressMenuItem(running.pid, labels.loginItem);
 			await settled((m) => m.checked);
-		}));
-});
+		}
+		await removeFromLoginItems(path.basename(APP));
+		await pressIcon(running.pid);
+		const off = await settled();
+		assert.equal(off.checked, false);
+		assert.equal(off.title, labels.loginItem);
+		await pressMenuItem(running.pid, labels.loginItem);
+		await settled((m) => m.checked);
+	}
+);

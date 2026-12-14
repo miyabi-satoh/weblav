@@ -498,6 +498,9 @@ pub fn run(server: Running, exited: ServerExited, pick_requests: PickRequests) {
                 if matches!(event, WindowEvent::Focused(false)) && focused == Some(window_id) {
                     focused = None;
                 }
+                if matches!(event, WindowEvent::CloseRequested) {
+                    tracing::info!(window = ?window_id, waiting = pending_leave.is_some(), "app window close requested");
+                }
                 if matches!(event, WindowEvent::CloseRequested) && pending_leave.is_none() {
                     start_leave(
                         &mut pending_leave,

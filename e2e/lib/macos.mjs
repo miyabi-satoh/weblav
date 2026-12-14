@@ -435,16 +435,28 @@ export async function launch({
 	trayLanguage,
 	openSetupOnLaunch = false,
 	reason,
-	firstRun = false
+	firstRun = false,
+	preserveConfig = false
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
 	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
-	if (!firstRun)
+	const config = path.join(HOME, 'config.toml');
+	const configExists = await fs.access(config).then(
+		() => true,
+		() => false
+	);
+	// ADR: 起動し直し (fresh: false) は、前の起動とテストが書き換えた設定 (メニューで選んだ言語など) をそのまま使う。
+	// 設定を変える引数を一緒に渡したら、黙って捨てずに断る
+	if (preserveConfig && (port !== PORT || trayLanguage || openSetupOnLaunch))
+		throw new Error(
+			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openSetupOnLaunch) を渡さない'
+		);
+	if (!firstRun && !(preserveConfig && configExists))
 		await fs.writeFile(
-			path.join(HOME, 'config.toml'),
+			config,
 			`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
 		);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
@@ -728,6 +740,126 @@ export async function assertScreenUnlocked() {
 	if (/<key>CGSSessionScreenIsLocked<\/key>\s*<true\/>/.test(stdout))
 		throw new Error('画面がロックされています。ロックを解いてから回してください');
 }
+
+async function desktopState() {
+	return jxa(
+		`
+		ObjC.import('AppKit');
+		ObjC.import('CoreGraphics');
+		ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
+		const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+		const screens = $.NSScreen.screens;
+		const displays = [];
+		for (let i = 0; i < screens.count; i++) {
+			const screen = screens.objectAtIndex(i);
+			const f = screen.frame;
+			displays.push({ frame: { x: f.origin.x, y: f.origin.y, width: f.size.width, height: f.size.height }, scale: screen.backingScaleFactor });
+		}
+		const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+		if (!Array.isArray(list)) throw new Error('ウィンドウの一覧を読めない');
+		return {
+			frontmost: front.isNil() ? null : { name: ObjC.unwrap(front.localizedName), pid: front.processIdentifier },
+			displays,
+			windows: list.map((w) => ({ owner: w.kCGWindowOwnerName ?? null, pid: w.kCGWindowOwnerPID, name: w.kCGWindowName ?? null, layer: w.kCGWindowLayer, bounds: w.kCGWindowBounds, onScreen: w.kCGWindowIsOnscreen ?? true }))
+		};`,
+		{},
+		{ timeout: 15_000 }
+	);
+}
+
+export const platform = {
+	async preflight() {
+		await stopLeftover();
+		await assertScreenUnlocked();
+		await activateFinder();
+		return desktopState();
+	},
+	async launch(options = {}) {
+		if (options.fresh !== false) {
+			await stopLeftover();
+			for (const name of [
+				'Cookies',
+				'WebKit',
+				'Caches',
+				'HTTPStorages',
+				'Saved Application State'
+			]) {
+				await fs.rm(path.join(CONTAINER, 'Library', name), { recursive: true, force: true });
+			}
+		}
+		return launch({ ...options, preserveConfig: options.fresh === false });
+	},
+	stop: quit,
+	stopLeftover,
+	async captureEvidence(dir, ctx) {
+		const errors = [];
+		const attempt = async (name, action) => {
+			try {
+				return await action();
+			} catch (error) {
+				errors.push(`${name}: ${error.stack || error}`);
+				return null;
+			}
+		};
+		const json = (name, value) =>
+			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
+		// 起動する前に落ちたときは、ログがまだ無い
+		await attempt('app-logs', () =>
+			fs
+				.cp(path.join(HOME, 'logs'), path.join(dir, 'app-logs'), { recursive: true })
+				.catch((error) => {
+					if (error.code !== 'ENOENT') throw error;
+				})
+		);
+		const state = await attempt('windows', desktopState);
+		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
+		await attempt('notes.txt', () =>
+			fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
+		);
+		await attempt('error.txt', () =>
+			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
+		);
+		const screenErrors = [];
+		for (let i = 0; i < (state?.displays.length ?? ctx.startState?.displays.length ?? 0); i++) {
+			try {
+				// 材料を取る間に止まると、後片付けまで止まるので、待つ長さを区切る
+				await execFileAsync(
+					'screencapture',
+					['-x', '-D', String(i + 1), path.join(dir, `screen-${i + 1}.png`)],
+					{ timeout: 15_000 }
+				);
+			} catch (error) {
+				screenErrors.push(`画面 ${i + 1}: ${error.stack || error}`);
+			}
+		}
+		if (screenErrors.length)
+			await attempt('screen-error.txt', () =>
+				fs.writeFile(path.join(dir, 'screen-error.txt'), screenErrors.join('\n'))
+			);
+		await attempt('ax-windows.json', async () => {
+			const { appWindows, describeWindow } = await import('./macos-web.mjs');
+			const live = await weblavPids();
+			const windows = [];
+			for (const app of ctx.apps.filter((app) => live.includes(app.pid))) {
+				const result = { pid: app.pid };
+				for (const [name, read] of [
+					['appWindows', appWindows],
+					['describeWindow', describeWindow]
+				]) {
+					try {
+						result[name] = await read(app.pid);
+					} catch (error) {
+						result[name] = { error: String(error.stack || error) };
+					}
+				}
+				windows.push(result);
+			}
+			await json('ax-windows.json', windows);
+		});
+		if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
+	}
+};
 
 /** 必要な許可を確かめる。フルディスクアクセスはコンテナとネットワークボリュームの読み書きに要る */
 export async function assertPermissions({ ask = true } = {}) {
