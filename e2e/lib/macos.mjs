@@ -368,11 +368,23 @@ export async function createAdmin(running) {
 	const hash = crypto.argon2Sync('argon2id', params);
 	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
 	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
-	await execFileAsync('sqlite3', [
-		path.join(HOME, 'weblav.db'),
+	await runSql(
 		`INSERT INTO users (username, password_hash, role) VALUES ('admin', '${phc}', 'admin')`
-	]);
+	);
 	await running.api.login();
+}
+
+/**
+ * 確かめ用の WebLAV の DB に、`sqlite3` で SQL を1つ流す。アプリが書いている間は、ロックが外れるのを
+ * 待ってから書く (待たないと `database is locked` で落ちる)。
+ */
+export function runSql(statement) {
+	return execFileAsync('sqlite3', [
+		'-cmd',
+		'.timeout 5000',
+		path.join(HOME, 'weblav.db'),
+		statement
+	]);
 }
 
 /**
