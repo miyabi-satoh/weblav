@@ -15,9 +15,10 @@ test('MSIX に入れる exe はトレイの weblav.exe だけ', () => {
 test('.deb に入れるビルドの成果物はトレイの weblav だけ', () => {
 	const cargo = readFileSync('Cargo.toml', 'utf8');
 	// 節の中のビルドの成果物 (target/ の下) をすべて拾う。assets の書き方 (配列・表・引用符) によらず漏らさないため
-	const section = /^\[package\.metadata\.deb\]$([\s\S]*?)(?=^\[)/m.exec(cargo);
+	const section = /^\[package\.metadata\.deb\]\r?$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(cargo);
 	assert.ok(section, 'Cargo.toml に [package.metadata.deb] が無い');
-	const built = [...section[1].matchAll(/["'](target\/[^"']+)["']/g)].map((m) => m[1]);
+	const body = section[1].replace(/^\s*#.*$/gm, '');
+	const built = [...body.matchAll(/["'](target\/[^"']+)["']/g)].map((m) => m[1]);
 	assert.deepEqual(built, ['target/release/weblav']);
 });
 
@@ -41,6 +42,8 @@ test(
 test('.app の Contents/MacOS に書くのは mac-app.mjs だけ', () => {
 	const writers = readdirSync('scripts')
 		.filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs'))
-		.filter((name) => readFileSync(join('scripts', name), 'utf8').includes('Contents/MacOS'));
+		.filter((name) =>
+			readFileSync(join('scripts', name), 'utf8').match(/Contents['"]?\s*[/,]\s*['"]?MacOS/)
+		);
 	assert.deepEqual(writers, ['mac-app.mjs']);
 });
