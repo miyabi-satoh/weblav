@@ -609,7 +609,7 @@ export async function closeStrayWindows() {
 	await desktop.closeOtherWindow();
 	const active = await desktop.activeWindow();
 	// 前のテストが閉じ損ねたフォルダー選択の窓 (portal の GTK の窓か Nautilus) だけを、Esc で閉じる
-	if (active && /xdg-desktop-portal-gtk|org\.gnome\.Nautilus/i.test(active.app))
+	if (active && /xdg-desktop-portal-(gtk|gnome)|org\.gnome\.Nautilus/i.test(active.app))
 		await pressKeys(KEY.esc);
 }
 
