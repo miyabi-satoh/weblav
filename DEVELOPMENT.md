@@ -118,7 +118,7 @@ worktree で `cargo check` などを直に実行するときは `SQLX_OFFLINE=tr
 
 ```sh
 just test        # テスト実行 (cargo test + vitest)
-just e2e-local   # E2E を使い捨ての backend (一時 WEBLAV_HOME・管理者1人) に対して実行する。開発用 DB は使わない
+just e2e-local   # E2E を実行する。テストごとに使い捨ての backend (一時 WEBLAV_HOME・空きポート) を起動する。開発用 DB は使わない
 just ci          # frontend-build → fmt-check → lint → check → api-types-check → test → build → e2e-local を一括実行 (CI が流す)
 ```
 
@@ -131,7 +131,7 @@ CI では、落ちたときの画面と trace を成果物 `test-failure-records
 
 Playwright のワーカーの数は、機械ごとに測った数を `frontend/playwright.config.ts` の `MEASURED_WORKERS` に書いて使う。
 機械のキーは、CI (`CI` がある) なら `ci`、それ以外はホスト名 (最初の `.` より前を小文字にしたもの。macOS ではネットワークによって `.local` などが付くため)。
-対象は手元 (`local`) だけ (e2e はどれも `scripts/run-e2e.ts` が立てる使い捨ての backend に当て、デプロイ先は無い)。
+対象は手元 (`local`) だけ (e2e はどれもテストごとに起動する使い捨ての backend に当て、デプロイ先は無い)。
 機械の大きさから数を出す式にしないのは、1台で測った係数がほかの機械に合わないため (Aero で決めた式では、4 vCPU の CI が 1 になった)。
 
 | 機械                 | ワーカー | 根拠                      |

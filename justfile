@@ -173,7 +173,7 @@ dev:
     cd {{ frontend_dir }} && pnpm exec concurrently -n backend,frontend -c blue,green "just dev-backend" "just dev-frontend"
 
 # 開発用DBを使わないので、途中で落ちても汚さない。`just ci` (CI) から呼ばれる。
-# E2Eブラウザーテストを、使い捨てのbackend (一時WEBLAV_HOME・空きポート・管理者1人) に対して実行する
+# E2Eブラウザーテストを実行する。テストごとに使い捨てのbackend (一時WEBLAV_HOME・空きポート) を起動する
 e2e-local: ensure-frontend-build
     cargo build --bin weblav-service
     cd {{ frontend_dir }} && node scripts/run-e2e.ts

@@ -9,5 +9,5 @@
 		"erasableSyntaxOnly": true
 	},
 	// 型検査 (tsc/svelte-check) の対象。指定しないとフォルダーの全部 (ビルドの出力を含む) になる。
-	"include": ["src", "vite.config.ts", "playwright.config.ts", "scripts/**/*.ts"]
+	"include": ["src", "vite.config.ts", "playwright.config.ts", "scripts/**/*.ts", "e2e/**/*.ts"]
 }

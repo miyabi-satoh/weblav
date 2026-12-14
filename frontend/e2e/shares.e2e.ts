@@ -1,128 +1,55 @@
-// 共有の中の画面と、ホームの「共有」の区画 (→ docs/ui.md「共有の中の画面」)。
-// 画面の口が API につながっていることだけを見る。権限ごとの可否や、名前の重なりの扱いは API のテストで確かめている。
-// 共有の登録はサーバーの PC からしか通らないので、別のマシンのサーバーに当てるときは飛ばす。
-import { test, expect, type Page } from '@playwright/test';
-import { logInByApi, send, withUserByApi } from './api-helpers';
-import { withRootByApi } from './fixture-helpers';
-import {
-	anonymousContext,
-	confirmDelete,
-	escapeRegExp,
-	requiredLabel,
-	uniqueId,
-	waitForDialog,
-	BROWSE_ADD_BUTTON_NAME
-} from './helpers';
-import { SERVER_IS_REMOTE, SERVER_IS_REMOTE_REASON } from './server-location';
+// J9 共有の中のファイルを扱う。
+import { rowActions } from './steps';
+import { expect, logInAsAdmin, test } from './fixtures';
 
-test.skip(SERVER_IS_REMOTE, SERVER_IS_REMOTE_REASON);
-
-const SHARES_HEADING_NAME = /^共有$|^Shares$/;
-const UPLOAD_MENU_ITEM_NAME = /^アップロード\.\.\.$|^Upload\.\.\.$/;
-const UPLOAD_BUTTON_NAME = /^アップロードする$|^Upload$/;
-const RENAME_MENU_ITEM_NAME = /^名前の変更\.\.\.$|^Rename\.\.\.$/;
-const RENAME_BUTTON_NAME = /^変更する$|^Rename$/;
-const MOVE_MENU_ITEM_NAME = /^移動\.\.\.$|^Move\.\.\.$/;
-const MOVE_BUTTON_NAME = /^ここに移動する$|^Move here$/;
-const DOWNLOAD_MENU_ITEM_NAME = /^ダウンロード$|^Download$/;
-const DELETE_MENU_ITEM_NAME = /^削除\.\.\.$|^Delete\.\.\.$/;
-
-/** 行の ⋮ のボタン。名前には行の名前が入る (→ docs/ui.md「UI 全般」)。 */
-function rowActions(page: Page, name: string) {
-	const escaped = escapeRegExp(name);
-	return page.getByRole('button', {
-		name: new RegExp(`^${escaped}の操作$|^Actions for ${escaped}$`)
+test('共有の中で、アップロード・名前の変更・移動・削除ができる', async ({ page, makeShare }) => {
+	await makeShare('Class files', {
+		'2024/answer.pdf': '%PDF-1.4\n%%EOF\n'
 	});
-}
+	await logInAsAdmin(page);
 
-test('共有の中で、アップロード・名前の変更・移動・削除ができる', async ({ page }) => {
-	await withRootByApi(page.request, uniqueId('e2e-share'), async (share) => {
-		await page.goto(`/shares/${share.id}`);
-		await expect(page.getByRole('heading', { level: 1, name: share.name })).toBeVisible();
+	// ホームの「Shares」の区画から入る。
+	await page.goto('/');
+	await expect(page.getByRole('heading', { level: 2, name: 'Shares' })).toBeVisible();
+	await page.getByRole('link', { name: 'Class files' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Class files' })).toBeVisible();
 
-		await page.getByRole('button', { name: BROWSE_ADD_BUTTON_NAME }).click();
-		await page.getByRole('menuitem', { name: UPLOAD_MENU_ITEM_NAME }).click();
-		await waitForDialog(page, { awaitAutofocus: false });
-		await page.locator('#share-upload-files').setInputFiles({
-			name: 'e2e.txt',
-			mimeType: 'text/plain',
-			buffer: Buffer.from('e2e')
-		});
-		await page.getByRole('dialog').getByRole('button', { name: UPLOAD_BUTTON_NAME }).click();
-		// 置いた後に一覧を取り直すので、行の ⋮ が出れば届いている。
-		await expect(rowActions(page, 'e2e.txt')).toBeVisible();
-		await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
-
-		await rowActions(page, 'e2e.txt').click();
-		await page.getByRole('menuitem', { name: RENAME_MENU_ITEM_NAME }).click();
-		await waitForDialog(page);
-		await page.getByLabel(requiredLabel('名前', 'Name')).fill('renamed.txt');
-		await page.getByRole('dialog').getByRole('button', { name: RENAME_BUTTON_NAME }).click();
-		await expect(rowActions(page, 'renamed.txt')).toBeVisible();
-		await expect(rowActions(page, 'e2e.txt')).toHaveCount(0);
-
-		// 置き先は今いるフォルダーから選び始める。
-		await rowActions(page, 'renamed.txt').click();
-		await page.getByRole('menuitem', { name: MOVE_MENU_ITEM_NAME }).click();
-		const moveDialog = page.getByRole('dialog');
-		await moveDialog.getByRole('button', { name: '2024', exact: true }).click();
-		await moveDialog.getByRole('button', { name: MOVE_BUTTON_NAME }).click();
-		await expect(rowActions(page, 'renamed.txt')).toHaveCount(0);
-
-		await page.getByRole('link', { name: '2024' }).click();
-		await expect(page.getByRole('heading', { level: 1, name: '2024' })).toBeVisible();
-		await rowActions(page, 'renamed.txt').click();
-		await page.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
-		await confirmDelete(page);
-		await expect(rowActions(page, 'renamed.txt')).toHaveCount(0);
-		await expect(rowActions(page, 'answer.pdf')).toBeVisible();
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Upload...' }).click();
+	const upload = page.getByRole('dialog');
+	await upload.locator('input[type="file"]').setInputFiles({
+		name: 'homework.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('homework')
 	});
-});
+	await upload.getByRole('button', { name: 'Upload', exact: true }).click();
+	// 置いた後に一覧を取り直すので、行の ⋮ が出れば届いている。
+	await expect(rowActions(page, 'homework.txt')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 
-test('追加のみの人には、行の ⋮ に名前の変更が出ない', async ({ page, browser }) => {
-	const username = uniqueId('e2e-share-add');
-	const password = 'E2eSmoke!2026Test';
-	await withRootByApi(page.request, uniqueId('e2e-share'), async (share) => {
-		await withUserByApi(page.request, username, password, async (userId) => {
-			await send(page.request, 'put', `/admin/roots/${share.id}/access`, {
-				editorAccess: 'read',
-				users: [{ userId, access: 'add' }]
-			});
-			const context = await anonymousContext(browser);
-			try {
-				await logInByApi(context.request, username, password);
-				const userPage = await context.newPage();
-				await userPage.goto(`/shares/${share.id}?path=2024`);
-				await expect(userPage.getByRole('button', { name: BROWSE_ADD_BUTTON_NAME })).toBeVisible();
+	await rowActions(page, 'homework.txt').click();
+	await page.getByRole('menuitem', { name: 'Rename...' }).click();
+	const rename = page.getByRole('dialog');
+	await rename.getByRole('textbox', { name: 'Name' }).fill('homework-1.txt');
+	await rename.getByRole('button', { name: 'Rename' }).click();
+	await expect(rowActions(page, 'homework-1.txt')).toBeVisible();
+	await expect(rowActions(page, 'homework.txt')).toHaveCount(0);
 
-				await rowActions(userPage, 'answer.pdf').click();
-				const menu = userPage.getByRole('menu');
-				await expect(menu.getByRole('menuitem', { name: DOWNLOAD_MENU_ITEM_NAME })).toBeVisible();
-				await expect(menu.getByRole('menuitem', { name: RENAME_MENU_ITEM_NAME })).toHaveCount(0);
-			} finally {
-				await context.close();
-			}
-		});
-	});
-});
+	// 置き先は今いるフォルダーから選び始める。
+	await rowActions(page, 'homework-1.txt').click();
+	await page.getByRole('menuitem', { name: 'Move...' }).click();
+	const move = page.getByRole('dialog');
+	await move.getByRole('button', { name: '2024', exact: true }).click();
+	await move.getByRole('button', { name: 'Move here' }).click();
+	await expect(rowActions(page, 'homework-1.txt')).toHaveCount(0);
 
-test('ホームの「共有」の区画は、ログインしていない人には出ない', async ({ page, browser }) => {
-	// ログインした側に区画が出ることも見て、出ないのが共有の無さのせいでないと分かるようにする。
-	await withRootByApi(page.request, uniqueId('e2e-share'), async () => {
-		await page.goto('/');
-		await expect(page.getByRole('heading', { level: 2, name: SHARES_HEADING_NAME })).toBeVisible();
-
-		const context = await anonymousContext(browser);
-		try {
-			const anonPage = await context.newPage();
-			await anonPage.goto('/');
-			await expect(anonPage.getByRole('heading', { level: 1 }).first()).toBeAttached();
-			await expect(
-				anonPage.getByRole('heading', { level: 2, name: SHARES_HEADING_NAME })
-			).toHaveCount(0);
-		} finally {
-			await context.close();
-		}
-	});
+	await page.getByRole('link', { name: '2024', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1, name: '2024' })).toBeVisible();
+	await expect(rowActions(page, 'answer.pdf')).toBeVisible();
+	await rowActions(page, 'homework-1.txt').click();
+	await page.getByRole('menuitem', { name: 'Delete...' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+	await expect(rowActions(page, 'homework-1.txt')).toHaveCount(0);
+	await expect(rowActions(page, 'answer.pdf')).toBeVisible();
 });

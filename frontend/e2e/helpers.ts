@@ -1,5 +1,5 @@
-// 画面を Playwright で操作する共通の知識。e2e テストと、仕様書のショット撮影
-// (`../scripts/shots.ts`) の両方から読む。
+// 画面を Playwright で操作する共通の知識。仕様書・マニュアルの撮影と動画
+// (`../scripts/shots.ts`・`manual-shots.ts`・`flip-stories.ts`) が読む。e2e のテストは `./steps.ts` を使う。
 //
 // **Node の組み込み以外のランタイムの import を足さないこと**。ショット撮影は
 // `node scripts/generate-spec.ts` の型ストリップ実行で動くため、`import type` なら消えるが、
