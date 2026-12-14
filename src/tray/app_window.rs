@@ -612,7 +612,11 @@ impl AppWindow {
                 .map(|index| extras.remove(index))
         };
         if let Some(window) = &window {
-            tracing::info!(window = ?id, downloading = window.downloading(), "app window closed");
+            if retired.is_some() {
+                tracing::info!(window = ?id, downloading = window.downloading(), "app window closed");
+            } else {
+                tracing::info!(window = ?id, event = %"Destroyed", "app window closed");
+            }
         }
         // 既に一覧から外したウィンドウの破棄通知では、メニューバーの状態を変えない。
         if window.is_none() && retired.is_none() {
