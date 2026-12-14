@@ -44,7 +44,7 @@ async function openConflict(access: ShareAccess) {
 			ondone: () => {}
 		}
 	});
-	await page.getByRole('button', { name: 'ここにコピーする' }).click();
+	await page.getByRole('button', { name: 'ここにコピー' }).click();
 	await expect.element(page.getByText('「控え」には「英検」がすでにあります')).toBeVisible();
 }
 
@@ -58,13 +58,13 @@ describe('ShareTransferDialog', () => {
 		await openConflict('all');
 		await expect.element(page.getByText('元に戻せません', { exact: false })).toBeVisible();
 		await expect.element(page.getByText('英検の音声')).toBeVisible();
-		await expect.element(page.getByRole('button', { name: '上書きする' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: '上書き' })).toBeVisible();
 	});
 
 	it('does not talk about overwriting to someone who cannot overwrite', async () => {
 		await openConflict('add');
 		await expect.element(page.getByText('英検の音声')).not.toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: '上書きする' })).not.toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: '上書き' })).not.toBeInTheDocument();
 	});
 
 	it('does not run the transfer when the destination changes while checking', async () => {
@@ -90,7 +90,7 @@ describe('ShareTransferDialog', () => {
 				ondone: () => {}
 			}
 		});
-		await page.getByRole('button', { name: 'ここにコピーする' }).click();
+		await page.getByRole('button', { name: 'ここにコピー' }).click();
 		await expect.element(page.getByRole('button', { name: 'キャンセル' })).toBeDisabled();
 
 		await page.getByRole('button', { name: '下' }).click();

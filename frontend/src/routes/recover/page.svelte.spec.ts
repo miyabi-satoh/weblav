@@ -39,7 +39,7 @@ async function recover() {
 	]) {
 		await userEvent.fill(field(id), value);
 	}
-	await page.getByRole('button', { name: 'パスワードを再設定する' }).click();
+	await page.getByRole('button', { name: 'パスワードを再設定' }).click();
 	await expect.element(page.getByText('AAAAA-BBBBB-CCCCC-DDDDD')).toBeVisible();
 }
 
@@ -64,7 +64,7 @@ describe('recover page', () => {
 
 		expect(cancel).toHaveBeenCalled();
 		await expect.element(page.getByText('リカバリコードを保管せずに移動しますか？')).toBeVisible();
-		await page.getByRole('button', { name: '移動する' }).click();
+		await page.getByRole('button', { name: '移動' }).click();
 		await expect.poll(() => goto.mock.calls.length).toBe(1);
 		expect(goto).toHaveBeenCalledWith(to);
 	});

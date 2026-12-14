@@ -126,7 +126,7 @@ impl TrayLocale {
 
     fn quit_label(self) -> &'static str {
         match self {
-            TrayLocale::Ja => "終了する",
+            TrayLocale::Ja => "終了",
             TrayLocale::En => "Quit",
         }
     }

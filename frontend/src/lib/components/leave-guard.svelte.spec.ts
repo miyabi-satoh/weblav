@@ -14,7 +14,7 @@ it('defers an action until the active guard confirms and cancels it on dismissal
 	await page.getByRole('button', { name: 'キャンセル' }).click();
 	expect(action).not.toHaveBeenCalled();
 	runWithLeaveConfirm(action);
-	await page.getByRole('button', { name: '移動する' }).click();
+	await page.getByRole('button', { name: '移動' }).click();
 	await expect.poll(() => action.mock.calls.length).toBe(1);
 	expect(discard).toHaveBeenCalledOnce();
 });

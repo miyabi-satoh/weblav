@@ -73,7 +73,7 @@ describe('ShareUploadDialog', () => {
 			ok: true,
 			file: { name: 'a.txt', renamed: false, extensionFixed: false }
 		});
-		await page.getByRole('button', { name: 'アップロードする' }).click();
+		await page.getByRole('button', { name: 'アップロード' }).click();
 		await expect.poll(() => uploadShareFile.mock.calls.length).toBe(1);
 		expect(uploadShareFile.mock.calls[0][1].name).toBe('a.txt');
 	});
@@ -98,7 +98,7 @@ describe('ShareUploadDialog', () => {
 			{ file: new File(['x'], 'a.txt'), isDirectory: false },
 			{ file: new File(['y'], 'b.txt'), isDirectory: false }
 		]);
-		await page.getByRole('button', { name: 'アップロードする' }).click();
+		await page.getByRole('button', { name: 'アップロード' }).click();
 		await expect.poll(() => signal).toBeDefined();
 
 		const guard: (navigation: BeforeNavigate) => void = beforeNavigate.mock.calls[0][0];
@@ -107,7 +107,7 @@ describe('ShareUploadDialog', () => {
 		guard({ type: 'link', to: { url: to }, cancel } as unknown as BeforeNavigate);
 
 		expect(cancel).toHaveBeenCalled();
-		await page.getByRole('button', { name: '中止して移動する' }).click();
+		await page.getByRole('button', { name: '中止して移動' }).click();
 		await expect.poll(() => goto.mock.calls.length).toBe(1);
 		expect(goto).toHaveBeenCalledWith(to);
 		expect(signal?.aborted).toBe(true);

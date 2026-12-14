@@ -14,17 +14,18 @@
 				? m.app_error_forbidden_title()
 				: m.app_error_title()
 	);
-	// どのページにも当たらない URL は、SvelteKit が英語の "Not Found" を載せてくるので使わない。
-	let lead = $derived(
-		page.status === 404 ? m.app_error_not_found_lead() : (page.error?.message ?? '')
-	);
+	// 本文は fetchOrError が渡す訳した文。404 は題で足りるので出さない。どのページにも当たらない URL は、
+	// SvelteKit が英語の "Not Found" を載せてくるため。
+	let lead = $derived(page.status === 404 ? '' : (page.error?.message ?? ''));
 </script>
 
 <svelte:head><title>{pageTitle(heading)}</title></svelte:head>
 
 <div class={docPageClass}>
 	<h1 class={docPageHeadingClass}>{heading}</h1>
-	<p class={docPageLeadClass}>{lead}</p>
+	{#if lead}
+		<p class={docPageLeadClass}>{lead}</p>
+	{/if}
 	<a
 		href={resolve('/')}
 		class="mt-4 inline-flex h-11 items-center text-sm text-primary underline underline-offset-4"

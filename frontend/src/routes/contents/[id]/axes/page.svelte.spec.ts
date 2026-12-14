@@ -85,7 +85,7 @@ it('削除後のテンプレートに分類が残る間は削除を押せない'
 	await page.getByRole('menuitem', { name: '削除...' }).click();
 	await userEvent.fill(page.getByRole('textbox', { name: '削除した後のテンプレート' }), '{種類}');
 	await expect
-		.element(page.getByRole('alertdialog').getByRole('button', { name: '削除する' }))
+		.element(page.getByRole('alertdialog').getByRole('button', { name: '削除' }))
 		.toBeDisabled();
 });
 

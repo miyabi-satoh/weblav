@@ -87,11 +87,17 @@
 - 双方向バインディングは `bind:value` (または `bind:value={getter, setter}`) を使う。
   `value={x} onchange={...}` のような手動同期で代替しない。
 - shadcn-svelte 由来のコンポーネントをラップする場合、`type Props = ButtonProps & {...}` のように既存 Props を拡張し、使わない props は `...restProps` でそのまま下層に渡す。
-- **`placeholder` を使わない**。
-  ラベル代わりにも入力例の提示にも使わない。入力を始めると消えるので、何を入れる欄か・どう書くかが見えなくなる。
-  入力例は補助テキストとして要素の外に出す。
-- 画面の文言の書き方 (長音・括弧・操作の名前の書き分け・英語の大文字・単数と複数・名前の引用) は `ui-preferences` skill に従う。
-  このアプリの差 (「〜する」を付ける範囲・名前を「」で囲まない所) と、`just lint` が見る長音・括弧の検査は `docs/ui.md`「UI 全般」にある。
+- 画面・トレイ・エラー・マニュアルの文言は `ui-preferences` skill に従う。このリポジトリでの差は次のとおり。
+  - 進行中の文言の末尾にも半角の `...` を使う。三点リーダーは書体のベースラインに揃わないため。
+  - 読み上げラベル・見出し・「名前: 中身」の項目・数値の設定値・敬称の付く名前は引用符で囲まない。名前の範囲が明らかなため。
+  - このアプリの用語は `docs/ui.md`「UI 全般」の表にある。
+  `ui-preferences` の合格条件の「機械が見る」項目と、このリポジトリでの検査:
+  - 数字と単位: `frontend/src/lib/messages.spec.ts` が日本語の文言の数字やプレースホルダーの後の普通の空白を見る。
+  - 長音: `scripts/check-long-vowel.mjs`。
+  - 括弧: `scripts/check-parentheses.mjs`。
+  - `text-wrap: balance`・`pretty`、`auto-phrase`、`placeholder`: `scripts/check-ui-text-rules.mjs`。
+  - アイコンと文字の縦のずれ: lint には含めず、該当箇所の作成・変更時に画面を撮って `measure-icon-text.mjs` で測る。
+  - `ja-lint.mjs`: 非公開 skill 内にあり CI から参照できないため lint には含めず、文言変更時に `frontend/messages/ja.json` と `docs/manual/ja/` に手動で実行する。
 
 ### i18n (Paraglide)
 

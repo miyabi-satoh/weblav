@@ -9,7 +9,7 @@ describe('ShareNameDialog', () => {
 			props: {
 				open: true,
 				title: '名前の変更',
-				submitLabel: '変更する',
+				submitLabel: '変更',
 				initialName: 'report.final.pdf',
 				selectStem: true,
 				request: vi.fn(),
@@ -36,11 +36,11 @@ describe('ShareNameDialog', () => {
 		});
 		const ondone = vi.fn();
 		await render(ShareNameDialog, {
-			props: { open: true, title: '新しいフォルダー', submitLabel: '作成する', request, ondone }
+			props: { open: true, title: '新しいフォルダー', submitLabel: '作成', request, ondone }
 		});
 
 		await userEvent.fill(page.getByRole('textbox', { name: '名前' }), ' a ');
-		await userEvent.click(page.getByRole('button', { name: '作成する' }));
+		await userEvent.click(page.getByRole('button', { name: '作成' }));
 
 		await expect
 			.element(page.getByText('「a」という名前のものがすでにあります', { exact: false }))
