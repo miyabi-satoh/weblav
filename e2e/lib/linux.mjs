@@ -608,11 +608,8 @@ export async function closeStrayWindows() {
 	const desktop = await ensureSessionEnv();
 	await desktop.closeOtherWindow();
 	const active = await desktop.activeWindow();
-	if (
-		active &&
-		(/xdg-desktop-portal-gtk|org\.gnome\.Nautilus/i.test(active.app) ||
-			/file chooser|select folder|open folder|フォルダーを選択/i.test(active.title))
-	)
+	// 前のテストが閉じ損ねたフォルダー選択の窓 (portal の GTK の窓か Nautilus) だけを、Esc で閉じる
+	if (active && /xdg-desktop-portal-gtk|org\.gnome\.Nautilus/i.test(active.app))
 		await pressKeys(KEY.esc);
 }
 
@@ -629,9 +626,12 @@ export const platform = {
 	async preflight() {
 		await ensureSessionEnv();
 		await stopLeftover();
-		await closeStrayWindows();
+		// AT-SPI は応えないアプリがあると返らないので、待つ長さを区切る (区切れたら事前条件の失敗になる)
+		await withTimeout(closeStrayWindows(), 30_000, 'ほかのアプリの窓を閉じる');
 		if (desktopName() === 'gnome') await desktop.preflight();
-		const state = await desktopState();
+		// ブラウザーの代わりが受けた URL は、このテストの分だけを材料に残す
+		await fs.rm(BROWSER_LOG, { force: true });
+		const state = await withTimeout(desktopState(), 30_000, 'デスクトップの状態');
 		for (const pid of state.weblavPids) {
 			const env = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
 			if (env.split('\0').includes(`WEBLAV_HOME=${HOME}`))

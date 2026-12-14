@@ -29,7 +29,13 @@ scenario(
 
 		const second = startApp();
 		ctx.defer(async () => {
-			if ((await weblavPids()).includes(second)) process.kill(second, 'SIGTERM');
+			if (!(await weblavPids()).includes(second)) return;
+			try {
+				process.kill(second, 'SIGTERM');
+			} catch (error) {
+				// 見た直後に自分で終わった
+				if (error.code !== 'ESRCH') throw error;
+			}
 		});
 		await waitFor(
 			async () => count(await readLog(), OPENED),

@@ -23,16 +23,19 @@ const MOUNT = () => gvfsSmbPath(HOST, SHARE);
 
 const { scenario } = defineScenarios(platform);
 async function nasFolder(ctx) {
-	await mountSmb(URL);
 	let folder;
+	// 載せるのが落ちても、外す後片付けは流す。載ったまま残すと、次のテストが古い共有を見るため
 	ctx.deferAfterStop(async () => {
-		await mountSmb(URL);
 		try {
-			if (folder) await fs.rm(folder, { recursive: true, force: true });
+			if (folder) {
+				await mountSmb(URL);
+				await fs.rm(folder, { recursive: true, force: true });
+			}
 		} finally {
 			await unmountSmb(URL);
 		}
 	});
+	await mountSmb(URL);
 	// 前のテストが外した直後に載せ直すと、gvfs がしばらく入出力のエラーを返すので、書けるまで待つ
 	folder = await waitFor(
 		() => fs.mkdtemp(path.join(MOUNT(), 'weblav-e2e-')).catch(() => null),
