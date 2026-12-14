@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '..');
 const layout = 'frontend/src/routes/layout.css';
+// 文書の全体を指す要素。`:is(body, h1)` や `html.dark` のように、どこに含まれていても全体に当たる。
+const wholeDocument = /(?:^|[\s,(>+~])(?:html|body|:root|\*)(?![\w-])/;
 
 export function checkText(file, source) {
 	const violations = [];
@@ -36,7 +38,8 @@ export function checkText(file, source) {
 			.trim();
 		if (
 			!/word-break\s*:\s*$/.test(before.slice(open + 1)) ||
-			/(?:^|,)\s*(?:html|body|:root|\*|:lang\([^)]*\))\s*(?:,|$)/.test(selector)
+			wholeDocument.test(selector.replace(/:lang\([^)]*\)/g, ' ')) ||
+			/(?:^|,)\s*:lang\([^)]*\)\s*(?:,|$)/.test(selector)
 		) {
 			report(match.index, 'auto-phrase selector');
 		}

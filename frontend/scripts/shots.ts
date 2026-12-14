@@ -228,7 +228,7 @@ export const shots: Record<string, ShotEntry> = {
 			);
 			await page.locator('#account-username').fill(`${TEST_ADMIN.username}-new`);
 			await page
-				.getByRole('button', { name: /^保存する$/ })
+				.getByRole('button', { name: /^保存$/ })
 				.first()
 				.click();
 			await waitForDialog(page);
