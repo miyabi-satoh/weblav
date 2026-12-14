@@ -104,7 +104,7 @@ it('一覧表示を有効にした後のスキャンに失敗しても保存を�
 		.element(
 			page
 				.getByRole('alertdialog', { name: 'ファイルをスキャンできませんでした' })
-				.getByText('「場所と見せ方」を保存しました。失敗しました。')
+				.getByText('「場所と見せ方」を保存しました。失敗しました。再スキャンしてください。')
 		)
 		.toBeVisible();
 	expect(put).toHaveBeenCalledOnce();
