@@ -332,9 +332,16 @@ process.on('SIGINT', () => {
 		}
 		return;
 	}
-	execFile(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], (error) => {
-		if (error)
-			console.error(`[linux-check-vm] VM の中のテストに止める合図を送れません: ${error.message}`);
+	// 続けて押した Ctrl+C で、合図を送っている途中の ssh が切れないよう、これも端末から切り離す
+	const sender = spawn(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], {
+		stdio: 'ignore',
+		detached: true
+	});
+	const report = (reason) =>
+		console.error(`[linux-check-vm] VM の中のテストに止める合図を送れません: ${reason}`);
+	sender.once('error', (error) => report(error.message));
+	sender.once('close', (code) => {
+		if (code !== 0) report(`終了コード ${code}`);
 	});
 });
 // 起動に失敗しても (中断も含む) qemu は裏で動き出していることがあるので止める
