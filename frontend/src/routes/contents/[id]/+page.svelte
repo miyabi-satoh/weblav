@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { LeaveGuard } from '#lib/leave-guard.svelte.ts';
-	import { adminPageClass, sectionCardClass, sectionGridClass } from '#lib/page-layout.ts';
+	import {
+		sectionHeadingClass,
+		adminPageClass,
+		sectionCardClass,
+		sectionGridClass
+	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -398,7 +403,7 @@
 		aria-labelledby="{part}-section-heading"
 		class={sectionCardClass}
 	>
-		<h2 id="{part}-section-heading" class="text-base font-semibold">{title}</h2>
+		<h2 id="{part}-section-heading" class={sectionHeadingClass}>{title}</h2>
 		<ContentForm
 			{form}
 			variant="edit"

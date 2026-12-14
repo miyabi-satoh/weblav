@@ -14,3 +14,10 @@ export const pickerCrumbButtonClass =
 /** 一覧の1行。選べない行 (`disabled`) は押せないことが見て分かるようにする。 */
 export const pickerRowClass =
 	'flex h-11 w-full items-center gap-3 border-b border-divider px-4 text-left hover:bg-muted/60 disabled:pointer-events-none disabled:text-muted-foreground';
+
+/** 一覧の代わりに出すエラー (読み込めなかった)。 */
+export const pickerErrorClass = 'px-4 py-4 text-sm text-destructive';
+/** 一覧の代わりに出す知らせ (空など)。 */
+export const pickerMessageClass = 'px-4 py-4 text-sm text-muted-foreground';
+/** 「上へ」の行の文字。 */
+export const pickerUpLabelClass = 'flex-1 text-sm text-muted-foreground';

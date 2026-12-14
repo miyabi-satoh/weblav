@@ -141,7 +141,7 @@
 					hiddenCount={page.data.user.hiddenContentCount}
 					isAdmin={isAdmin(page.data.user)}
 					windowSession={page.data.user.windowSession}
-					owner={page.data.user.isOwner}
+					isOwner={page.data.user.isOwner}
 					onlogout={handleLogout}
 				/>
 			{:else}

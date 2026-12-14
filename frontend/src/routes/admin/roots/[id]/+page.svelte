@@ -11,6 +11,7 @@
 	import { SectionSaveState } from '#lib/section-save.svelte.ts';
 	import { masonry } from '#lib/masonry.ts';
 	import {
+		sectionHeadingClass,
 		adminPageClass,
 		pageHeadingTextClass,
 		sectionCardClass,
@@ -220,7 +221,7 @@
 	<!-- 場所・名前・権限・表示しないものを区画に分け、コンテンツの編集ページと同じ石垣に並べる (→ docs/ui.md「編集ページの区画」)。 -->
 	<div class={sectionGridClass} {@attach masonry}>
 		<section aria-labelledby="location-section-heading" class={sectionCardClass}>
-			<h2 id="location-section-heading" class="text-base font-semibold">
+			<h2 id="location-section-heading" class={sectionHeadingClass}>
 				{m.admin_roots_edit_location_title()}
 			</h2>
 			<!-- パスは区切り以外に折り返せる場所が無いので、どこでも折り返す。 -->
@@ -265,7 +266,7 @@
 			aria-labelledby="access-section-heading"
 			class={sectionCardClass}
 		>
-			<h2 id="access-section-heading" class="text-base font-semibold">
+			<h2 id="access-section-heading" class={sectionHeadingClass}>
 				{m.admin_roots_edit_access_title()}
 			</h2>
 			<Field.Field>

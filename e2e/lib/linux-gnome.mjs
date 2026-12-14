@@ -31,7 +31,6 @@ export async function detect(runtime) {
 	return true;
 }
 
-export const name = 'gnome';
 export const tools = [
 	['python3', 'sudo apt install python3-gi gir1.2-atspi-2.0'],
 	['gnome-text-editor', 'sudo apt install gnome-text-editor']

@@ -36,7 +36,6 @@ export async function detect(runtime) {
 	return true;
 }
 
-export const name = 'hyprland';
 export const tools = [
 	['hyprctl', 'Hyprland に含まれる'],
 	['foot', 'sudo pacman -S foot']

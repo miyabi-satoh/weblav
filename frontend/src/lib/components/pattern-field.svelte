@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sectionHeadingClass } from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -53,7 +54,7 @@
 <Field.Field>
 	<!-- 入力欄ではないので label にしない。 -->
 	{#if headingId}
-		<h2 id={headingId} class="text-base font-semibold">{label}</h2>
+		<h2 id={headingId} class={sectionHeadingClass}>{label}</h2>
 	{:else}
 		<Field.FieldTitle>{label}</Field.FieldTitle>
 	{/if}
