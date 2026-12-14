@@ -36,6 +36,7 @@ export async function detect(runtime) {
 	return true;
 }
 
+export const name = 'hyprland';
 export const tools = [
 	['hyprctl', 'Hyprland に含まれる'],
 	['foot', 'sudo pacman -S foot']
@@ -74,3 +75,16 @@ export async function confirmFolder() {}
 
 /** Hyprland の VM は画面を消す仕組みを入れていないので、整えるものは無い */
 export async function preflight() {}
+
+export async function windows() {
+	return (await hyprctlJson('clients')).map((w) => ({
+		app: w.class,
+		title: w.title,
+		pid: w.pid,
+		focused: w.focusHistoryID === 0
+	}));
+}
+
+export async function closeOtherWindow() {
+	await execFileAsync('pkill', ['-f', '--', '--app-id weblav-e2e-other']).catch(() => {});
+}

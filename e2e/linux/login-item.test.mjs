@@ -1,22 +1,19 @@
-import test from 'node:test';
+// ログイン時に起動 (src/tray/login_item.rs)。XDG Autostart の .desktop (~/.config/autostart/weblav.desktop) を書く・消す。
+// デスクトップの設定で止めた印 (Hidden=true) の付いたものは、オフとして出す
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	APP,
 	AUTOSTART_FILE,
-	cleanUp,
 	fileExists,
-	launch,
 	pressMenuItem,
-	quit,
 	readMenu,
-	waitFor
+	waitFor,
+	platform
 } from '../lib/linux.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS } from '../lib/tray-labels.mjs';
-
-// ログイン時に起動 (src/tray/login_item.rs)。XDG Autostart の .desktop (~/.config/autostart/weblav.desktop) を書く・消す。
-// デスクトップの設定で止めた印 (Hidden=true) の付いたものは、オフとして出す
 
 const labels = TRAY_LABELS.ja;
 
@@ -29,61 +26,55 @@ async function loginItem(pid) {
 	);
 }
 
-test.describe('Linux: ログイン時に起動', () => {
-	let running;
-	let held;
-
-	test.before(async () => {
-		held = await fs.readFile(AUTOSTART_FILE, 'utf8').catch(() => null);
-		await fs.rm(AUTOSTART_FILE, { force: true });
+const { scenario } = defineScenarios(platform);
+async function saveAutostart(ctx) {
+	const held = await fs.readFile(AUTOSTART_FILE, 'utf8').catch((error) => {
+		if (error.code === 'ENOENT') return null;
+		throw error;
 	});
-
-	test.afterEach(async () => {
-		await quit(running);
-		running = null;
+	ctx.deferAfterStop(async () => {
+		if (held === null) await fs.rm(AUTOSTART_FILE, { force: true });
+		else {
+			await fs.mkdir(path.dirname(AUTOSTART_FILE), { recursive: true });
+			await fs.writeFile(AUTOSTART_FILE, held);
+		}
 	});
+}
+scenario('押すと、起動する実行ファイルを指す .desktop を置き、もう一度押すと消す', async (ctx) => {
+	await saveAutostart(ctx);
+	await fs.rm(AUTOSTART_FILE, { force: true });
+	const running = await ctx.launch();
+	assert.equal((await loginItem(running.pid)).checked, false);
 
-	test.after(async () => {
-		await cleanUp([
-			async () => {
-				if (held === null) await fs.rm(AUTOSTART_FILE, { force: true });
-				else await fs.writeFile(AUTOSTART_FILE, held);
-			}
-		]);
+	await pressMenuItem(running.pid, labels.loginItem);
+	const text = await waitFor(() => fs.readFile(AUTOSTART_FILE, 'utf8').catch(() => null), Boolean, {
+		label: '.desktop が置かれる'
 	});
+	assert.match(text, new RegExp(`^Exec="${APP}"$`, 'm'));
+	await waitFor(
+		() => loginItem(running.pid),
+		(item) => item.checked,
+		{ label: 'オンで出る' }
+	);
 
-	test('押すと、起動する実行ファイルを指す .desktop を置き、もう一度押すと消す', async () => {
-		running = await launch();
-		assert.equal((await loginItem(running.pid)).checked, false);
+	await pressMenuItem(running.pid, labels.loginItem);
+	await waitFor(
+		() => fileExists(AUTOSTART_FILE),
+		(exists) => !exists,
+		{ label: '.desktop が消える' }
+	);
+});
 
-		await pressMenuItem(running.pid, labels.loginItem);
-		const text = await waitFor(
-			() => fs.readFile(AUTOSTART_FILE, 'utf8').catch(() => null),
-			Boolean,
-			{ label: '.desktop が置かれる' }
-		);
-		assert.match(text, new RegExp(`^Exec="${APP}"$`, 'm'));
-		await waitFor(
-			() => loginItem(running.pid),
-			(item) => item.checked,
-			{ label: 'オンで出る' }
-		);
-
-		await pressMenuItem(running.pid, labels.loginItem);
-		await waitFor(
-			() => fileExists(AUTOSTART_FILE),
-			(exists) => !exists,
-			{ label: '.desktop が消える' }
-		);
-	});
-
-	test('デスクトップの設定で止めた印 (Hidden=true) があると、起動し直したときにオフで出て、押すとオンに戻す', async () => {
+scenario(
+	'デスクトップの設定で止めた印 (Hidden=true) があると、起動し直したときにオフで出て、押すとオンに戻す',
+	async (ctx) => {
+		await saveAutostart(ctx);
 		await fs.mkdir(path.dirname(AUTOSTART_FILE), { recursive: true });
 		await fs.writeFile(
 			AUTOSTART_FILE,
 			`[Desktop Entry]\nType=Application\nName=WebLAV\nExec="${APP}"\nHidden=true\n`
 		);
-		running = await launch();
+		const running = await ctx.launch();
 		assert.equal((await loginItem(running.pid)).checked, false);
 
 		await pressMenuItem(running.pid, labels.loginItem);
@@ -97,5 +88,5 @@ test.describe('Linux: ログイン時に起動', () => {
 			(item) => item.checked,
 			{ label: 'オンで出る' }
 		);
-	});
-});
+	}
+);

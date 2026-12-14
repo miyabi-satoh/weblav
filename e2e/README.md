@@ -69,7 +69,7 @@ just linux-check-vm ubuntu-2604 tray       # VM の GNOME 50 で linux/tray.test
 just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポジトリからのパス) で回す
 ```
 
-見るもの: トレイのメニュー (`tray`)、多重起動 (`launch`)、ログイン時に起動と、デスクトップの設定で止めたとき (`login-item`)、フォルダー選択の窓とごみ箱 (消す・上書き) (`folders`)、NAS の共有と取り外した後のつなぎ直し (`nas`)。
+確認する項目は [テストの構成](../docs/testing.md#linux-の確認の一覧) にある。
 
 - **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は `e2e/vm/vm.sh` が Ubuntu・Arch の cloud image から作る (`e2e/vm/vm.sh <名前> create`。ディスクは `~/VMs/weblav/<名前>`、cloud-init で道具まで入れる。要るのは qemu・KVM と `~/.ssh/id_ed25519.pub`)。
   - `arch-hyprland`: Arch と Hyprland (トレイは waybar、フォルダー選択の窓は xdg-desktop-portal-gtk)。Hyprland は 3D 描画が要るので、virgl を `egl-headless` で使う。
@@ -79,6 +79,9 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 - **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`e2e/`・`justfile`・文書のほか) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
   - 当たる回が無ければ、push してから `gh workflow run release-linux.yml --ref <ブランチ>` で作る (PR で workflow や `packaging/` を変えたときは、PR の回が作る)。
   - .deb に入る変更 (`e2e/`・`justfile`・文書のほかの変更) をコミットしていなければ、.deb と食い違うので止まる。
+- **テストごとの作りは macOS と同じ** (docs/testing.md「OS ごとの確認の作り」)。各テストの前に、残った確かめ用の WebLAV と、前のテストが開いたほかのアプリを止め、フォルダー選択の窓が前面に残っていれば Esc で閉じる。ごみ箱を確かめるフォルダーは `~/weblav-e2e-tmp` に作る。WebLAV は、ホームと別のファイルシステムにあるフォルダーではごみ箱を使わないため。
+- **落ちたテストの材料は手元に写す**。回すたびに手元の `e2e/failures/linux/` を空にし、回し終えたら VM の中の同じ場所のものを写す (別の VM を続けて回すと、前の VM の材料は消える)。docs/testing.md「OS ごとの確認の作り」の材料に加えて、トレイのメニュー・ブラウザーの代わりが受けた URL・ジャーナルを残す。落ちたファイルの出力は `<ファイル>/test-output.log` に残る。画面の撮り方は下の「画面を撮る」。
+- **止める**: Ctrl+C で、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。
 - **確かめ用の WebLAV はデータの置き場を分ける**。データの置き場 (`WEBLAV_HOME`) を `~/weblav-e2e` に、ポートを 18370 にして動かす。トレイの文言は、起動するときの `LANG` で日本語と英語を出し分けて見る。
 - **トレイ**は D-Bus の StatusNotifierItem と dbusmenu で、メニューを読んで項目を押す。
 - **フォルダー選択の窓**は portal が出すので、ほかのアプリの窓 (Hyprland は foot、GNOME はテキストエディター) を前面にしてから窓を出させ、前面がそこから外れることと、ydotool で場所の欄 (Ctrl+L) に打ったパスが選ばれることで、窓がキーを受ける前面に出たことを見る。前面の窓は、Hyprland は hyprctl、GNOME はアクセシビリティ (AT-SPI。`lib/atspi.py`) で読む (GNOME 46 の窓は前面と読めず、前面の窓が読めなくなる)。
@@ -86,5 +89,5 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 - **多重起動**で2つ目が開くブラウザーは、開いた URL をファイルに書くだけの代わりにする (`x-scheme-handler/http` の既定を書き換える)。VM の中に窓が残り、続くテストの前面を乱さないため。
 - **NAS の共有**は、VM の中の samba が出す `smb://localhost/e2e` を、gio (gvfs) でつなぐ。取り外した共有をパスワードを聞かずにつなぎ直せるのは、利用者がパスワードを保存したときなので、Ubuntu の VM は合言葉の無い鍵束にパスワードを保存してある (Arch の gvfs は、保存したものが無くても guest でつなぐ)。
 - **GNOME の画面を消さない**。VM は手で触らないので、回す前に、使われていないときに画面を消す・ロックする設定を切る (`gsettings`)。消えてロックされると、トレイも窓も読めない。
-- **画面を撮る**: `e2e/vm/vm.sh <名前> screenshot <ファイル>` で、QEMU の外から VM の画面を撮れる (GNOME は中から撮らせない)。
+- **画面を撮る**: `e2e/vm/vm.sh <名前> screenshot <ファイル>` で、QEMU の外から VM の画面を撮れる (GNOME は中から撮らせない)。落ちたテストの画面は、GNOME はこれで撮り、Hyprland は VM の中の grim で撮る (画面なしで起動した Hyprland の VM は egl-headless で描くので、外からは撮れない)。
 - **残るもの** (VM の中): ごみ箱に、消したものと上書きしたものが入る。`http`・`https` の既定のブラウザーは代わりのままになり、GNOME は画面を消さない・ロックしない設定のままになる。ログイン時に起動の .desktop は、回す前の状態に戻す。
