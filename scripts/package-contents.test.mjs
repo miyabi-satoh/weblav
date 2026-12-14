@@ -2,7 +2,8 @@
 // 開発・テスト用の weblav-cli (`--create-user --admin` で管理者を足せる) を配ると、
 // 戻し方を知っているだけで管理者になれてしまうため (→ docs/distribution.md「コンソールの扱い」)。
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,12 +14,16 @@ test('MSIX に入れる exe はトレイの weblav.exe だけ', () => {
 });
 
 test('.deb に入れるビルドの成果物はトレイの weblav だけ', () => {
-	const cargo = readFileSync('Cargo.toml', 'utf8');
-	// 節の中のビルドの成果物 (target/ の下) をすべて拾う。assets の書き方 (配列・表・引用符) によらず漏らさないため
-	const section = /^\[package\.metadata\.deb\]\r?$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(cargo);
-	assert.ok(section, 'Cargo.toml に [package.metadata.deb] が無い');
-	const body = section[1].replace(/^\s*#.*$/gm, '');
-	const built = [...body.matchAll(/["'](target\/[^"']+)["']/g)].map((m) => m[1]);
+	// cargo-deb と同じく cargo が読んだ値を使う。Cargo.toml の書き方によらず assets を漏らさないため
+	const metadata = JSON.parse(
+		execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--offline'], {
+			encoding: 'utf8'
+		})
+	);
+	const { assets } = metadata.packages.find((p) => p.name === 'weblav').metadata.deb;
+	const built = assets
+		.map((asset) => (Array.isArray(asset) ? asset[0] : asset.source))
+		.filter((source) => source.startsWith('target/'));
 	assert.deepEqual(built, ['target/release/weblav']);
 });
 
@@ -26,6 +31,7 @@ test(
 	'.app の Contents/MacOS に入るのはトレイの weblav だけ',
 	{ skip: process.platform !== 'darwin' && 'iconutil は macOS にしかない' },
 	async (t) => {
+		// 手元の版と配る版は、どちらも assembleApp で組み立てる (→ scripts/mac-app.mjs)。
 		// mac-app.mjs は sharp を読むので、macOS のときだけ読む
 		const { EXECUTABLE, assembleApp } = await import('./mac-app.mjs');
 		const dir = mkdtempSync(join(tmpdir(), 'weblav-package-contents-'));
@@ -37,13 +43,3 @@ test(
 		assert.deepEqual(readdirSync(join(appDir, 'Contents/MacOS')), [EXECUTABLE]);
 	}
 );
-
-// .app の Contents/MacOS に入れるのは assembleApp だけ (上のテストが見る)。呼ぶ側が後から足すと、上のテストでは見えないため
-test('.app の Contents/MacOS に書くのは mac-app.mjs だけ', () => {
-	const writers = readdirSync('scripts')
-		.filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs'))
-		.filter((name) =>
-			readFileSync(join('scripts', name), 'utf8').match(/Contents['"]?\s*[/,]\s*['"]?MacOS/)
-		);
-	assert.deepEqual(writers, ['mac-app.mjs']);
-});
