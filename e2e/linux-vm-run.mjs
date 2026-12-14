@@ -341,7 +341,8 @@ process.on('SIGINT', () => {
 		console.error(`[linux-check-vm] VM の中のテストに止める合図を送れません: ${reason}`);
 	sender.once('error', (error) => report(error.message));
 	sender.once('close', (code) => {
-		if (code !== 0) report(`終了コード ${code}`);
+		// pkill の 1 は、当たるものが無い (テストがもう終わっている)
+		if (code !== 0 && code !== 1) report(`終了コード ${code}`);
 	});
 });
 // 起動に失敗しても (中断も含む) qemu は裏で動き出していることがあるので止める
