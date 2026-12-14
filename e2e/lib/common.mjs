@@ -230,3 +230,62 @@ export class Api {
 		);
 	}
 }
+
+/**
+ * `promise` が `ms` までに終わらなければ、`label` を添えて投げる。`onTimeout` は切れたときに呼ぶ
+ * (止まった処理が後の呼び出しを塞ぐときに、それを止めるため)
+ */
+export function withTimeout(promise, ms, label, onTimeout) {
+	let timer;
+	return Promise.race([
+		promise,
+		new Promise((_, reject) => {
+			timer = setTimeout(() => {
+				onTimeout?.();
+				reject(new Error(`${label}: ${ms}ms たっても終わらない`));
+			}, ms);
+		})
+	]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * 落ちたテストの材料を `dir` に書く部品 (シナリオの枠の `captureEvidence` が使う)。1つ書けなくても残りは書くよう、
+ * `attempt` は失敗を投げずに `errors` に溜める。`wrap` は手順ごとに包む処理 (待つ長さを区切るなど)
+ */
+export function evidenceWriter(dir, { wrap = (action) => action() } = {}) {
+	const errors = [];
+	const attempt = async (name, action) => {
+		try {
+			return await wrap(action, name);
+		} catch (error) {
+			errors.push(`${name}: ${error.stack || error}`);
+			return null;
+		}
+	};
+	const json = (name, value) =>
+		fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
+	return {
+		errors,
+		attempt,
+		json,
+		/** `from` を `dir` の `name` に写す。無ければ写さない (起動する前に落ちたときは、ログがまだ無い) */
+		copyIfExists: (from, name) =>
+			fs.cp(from, path.join(dir, name), { recursive: true }).catch((error) => {
+				if (error.code !== 'ENOENT') throw error;
+			}),
+		/** どの OS でも残す、開始時の状態・テストのメモ・落ちた理由 */
+		async writeCommon(ctx) {
+			await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
+			await attempt('notes.txt', () =>
+				fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
+			);
+			await attempt('error.txt', () =>
+				fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
+			);
+		},
+		/** 書けなかったものを知らせる */
+		report() {
+			if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
+		}
+	};
+}

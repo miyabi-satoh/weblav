@@ -20,7 +20,9 @@ import {
 	killAndWait,
 	fileExists,
 	sleep,
-	waitFor
+	waitFor,
+	withTimeout,
+	evidenceWriter
 } from './common.mjs';
 import * as gnome from './linux-gnome.mjs';
 import * as hyprland from './linux-hyprland.mjs';
@@ -393,11 +395,16 @@ async function waitReady(pid) {
 	return { pid, port, api };
 }
 
+/** 確かめ用のデータの置き場を使っている WebLAV か (常用のものと見分ける) */
+async function isTestInstance(pid) {
+	const environ = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
+	return environ.split('\0').includes(`WEBLAV_HOME=${HOME}`);
+}
+
 /** 確かめ用のデータの置き場を使っている WebLAV を止める */
 export async function stopLeftover() {
 	for (const pid of await weblavPids()) {
-		const environ = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
-		if (environ.split('\0').includes(`WEBLAV_HOME=${HOME}`)) await quit({ pid });
+		if (await isTestInstance(pid)) await quit({ pid });
 	}
 }
 
@@ -554,15 +561,6 @@ export async function closeStrayWindows() {
 		await pressKeys(KEY.esc);
 }
 
-/** `promise` が `ms` までに終わらなければ投げる */
-function withTimeout(promise, ms, label) {
-	let timer;
-	const timeout = new Promise((_, reject) => {
-		timer = setTimeout(() => reject(new Error(`${label}: ${ms}ms たっても返らない`)), ms);
-	});
-	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
 export const platform = {
 	async preflight() {
 		await ensureSessionEnv();
@@ -574,9 +572,7 @@ export const platform = {
 		await fs.rm(BROWSER_LOG, { force: true });
 		const state = await withTimeout(desktopState(), 30_000, 'デスクトップの状態');
 		for (const pid of state.weblavPids) {
-			const env = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
-			if (env.split('\0').includes(`WEBLAV_HOME=${HOME}`))
-				throw new Error(`WebLAV が残っています: ${pid}`);
+			if (await isTestInstance(pid)) throw new Error(`WebLAV が残っています: ${pid}`);
 		}
 		return state;
 	},
@@ -591,32 +587,14 @@ export const platform = {
 	stop: quit,
 	stopLeftover,
 	async captureEvidence(dir, ctx) {
-		const errors = [];
-		const attempt = async (name, action) => {
-			try {
-				return await action();
-			} catch (error) {
-				errors.push(`${name}: ${error.stack || error}`);
-				return null;
-			}
-		};
-		const json = (name, value) =>
-			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
-		const copy = (from, to, options) =>
-			fs.cp(from, to, options).catch((error) => {
-				if (error.code !== 'ENOENT') throw error;
-			});
-		await attempt('app-logs', () =>
-			copy(path.join(HOME, 'logs'), path.join(dir, 'app-logs'), {
-				recursive: true
-			})
-		);
+		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
+		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));
 		// 材料を取る間に止まると、後片付けまで止まるので、待つ長さを区切る (AT-SPI は応えないアプリがあると返らない)
 		const state = await attempt('windows', () =>
 			withTimeout(desktopState(), 30_000, 'デスクトップの状態')
 		);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
-		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
+		await writeCommon(ctx);
 		await attempt('tray-menus.json', async () => {
 			const pids = await weblavPids();
 			const menus = [];
@@ -632,19 +610,13 @@ export const platform = {
 			}
 			await json('tray-menus.json', menus);
 		});
-		await attempt('browser.log', () => copy(BROWSER_LOG, path.join(dir, 'browser.log')));
+		await attempt('browser.log', () => copyIfExists(BROWSER_LOG, 'browser.log'));
 		await attempt('journal.txt', async () => {
 			const result = await execFileAsync('journalctl', ['--user', '-n', '300', '--no-pager'], {
 				timeout: 15_000
 			}).catch(() => null);
 			if (result) await fs.writeFile(path.join(dir, 'journal.txt'), result.stdout);
 		});
-		await attempt('notes.txt', () =>
-			fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
-		);
-		await attempt('error.txt', () =>
-			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
-		);
 		// 画面は、Hyprland は中から grim で撮る (その VM は egl-headless で描くので、QEMU の外からは撮れない)。
 		// GNOME は中から撮らせないので、VM の外の linux-vm-run.mjs に頼んで QEMU から撮る
 		try {
@@ -667,6 +639,6 @@ export const platform = {
 				fs.writeFile(path.join(dir, 'screen-error.txt'), String(error.stack || error))
 			);
 		}
-		if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
+		report();
 	}
 };
