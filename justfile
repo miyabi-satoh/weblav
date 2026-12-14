@@ -239,8 +239,8 @@ fmt:
     cd {{ frontend_dir }} && pnpm run format
     cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --ignore-path ../.gitignore --ignore-path .prettierignore --write ../e2e ../scripts
 
-# フォーマット崩れがないか確認する (pre-push hook から呼ばれる。書き換えない)
 # ../e2e と ../scripts には root の .gitignore を当てる。既定の --ignore-path は frontend の中しか見ず、OS ごとの確認が e2e/failures/ に残す記録で落ちるため
+# フォーマット崩れがないか確認する (pre-push hook から呼ばれる。書き換えない)
 fmt-check:
     cargo fmt --check
     cd {{ frontend_dir }} && pnpm run format:check
