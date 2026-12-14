@@ -665,7 +665,7 @@
 	"recovery_code_missing_action": "リカバリコードを作成する",
 	"archive_axes_ai_button": "AI に相談...",
 	"archive_axes_ai_dialog_title": "AI に分類の設計を相談",
-	"archive_axes_ai_dialog_description": "お使いの AI サービス (ChatGPT、Claude など) に分類と表示タイトルを設計してもらい、その回答をインポートします。",
+	"archive_axes_ai_dialog_description": "お使いの AI サービス (ChatGPT、Claude など) に設計してもらった分類と表示タイトルのテンプレートを、そのままインポートできます。",
 	"archive_axes_ai_step_copy": "1. プロンプトをコピーして AI サービスに貼り付ける",
 	"archive_axes_ai_privacy_note": "プロンプトにはこのフォルダー内のファイルのパスが含まれます。貼り付け先の AI サービスに、これらのパスが渡ります。",
 	"archive_axes_ai_copy_button": "プロンプトをコピー",
