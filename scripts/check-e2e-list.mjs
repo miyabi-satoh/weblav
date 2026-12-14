@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * テストの題を読む。`name(` の直後の文字列リテラルを題とする (macOS の確認は `scenario`、Playwright は `test`)。
+ * テストの題を読む。`name(` の直後の文字列リテラルを題とする (OS ごとの確認は `scenario`、Playwright は `test`)。
  * `test.use(` などの `.` の続くものは数えない。
  */
 export function parseScenarios(source, file = 'test', name = 'scenario') {
@@ -105,6 +105,12 @@ export const LISTS = [
 	{
 		heading: 'macOS の確認の一覧',
 		directory: 'e2e/macos',
+		suffix: '.test.mjs',
+		name: 'scenario'
+	},
+	{
+		heading: 'Windows の確認の一覧',
+		directory: 'e2e/msix',
 		suffix: '.test.mjs',
 		name: 'scenario'
 	},

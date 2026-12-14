@@ -2,7 +2,8 @@
 //
 // `just msix` で配る形の MSIX (dist/weblav-v<版>.msix。WACK で見る) を作り、同じ exe から確かめ用のパッケージを
 // 2つの版で作る (scripts/msix.mjs の `--e2e`)。`--no-build` を付けると、作らずに前に作ったもので回す。
-// 引数でテストファイルを選べる。`tray` のように名前だけなら `msix/tray.test.mjs`。
+// 引数でテストファイルを選べる。`tray` のように名前だけなら `msix/tray.test.mjs`。落ちたテストの材料は `failures/windows/` に残す
+// (→ docs/testing.md「OS ごとの確認の作り」)。
 //
 // 回している間は常用の WebLAV を止め、終わったら (動いていたなら) 起動し直す。トレイのアイコンの名前が同じで、
 // 確かめ用のものと見分けられないため。
@@ -22,6 +23,7 @@ const {
 	DAILY_PACKAGE_NAME,
 	NEW_REVISION,
 	OLD_REVISION,
+	assertUnlocked,
 	openApp,
 	packagePids,
 	readPackage,
@@ -30,7 +32,8 @@ const {
 	cleanUp,
 	waitFor
 } = await import('./lib/windows.mjs');
-const { runPowerShell, stopPowerShell } = await import('./lib/powershell.mjs');
+const { stopPowerShell } = await import('./lib/powershell.mjs');
+const { runFiles } = await import('./lib/run-files.mjs');
 
 let build = true;
 const names = [];
@@ -51,7 +54,8 @@ const files = (
 	.sort()
 	.map((name) => path.join(msixDir, name));
 
-// 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらが止まる)
+// 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらはシナリオの
+// 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く
 process.on('SIGINT', () => {});
 
 function run(command, commandArgs, options = {}) {
@@ -60,21 +64,6 @@ function run(command, commandArgs, options = {}) {
 		child.once('error', reject);
 		child.once('exit', (code) => resolve(code ?? 1));
 	});
-}
-
-/**
- * ロックの間は前面が LogonUI になり、窓やメニューが前に出ないので、始める前に落とす。
- * 見るのは確認を回すセッションの LogonUI だけにする。RDP でつないでいる間は、コンソールのセッションが
- * ロック画面のまま LogonUI を持つが、確認を回す RDP のセッションはロックされていないため。
- */
-async function assertUnlocked() {
-	const locked = (
-		await runPowerShell(
-			"$session = (Get-Process -Id $PID).SessionId; if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) { 'locked' } else { 'unlocked' }"
-		)
-	).trim();
-	if (locked === 'locked')
-		throw new Error('画面がロックされています。ロックを解いてから回してください');
 }
 
 /** 回している間に画面が消えると、トレイのメニューが出ずに落ちる。終わるまで画面を点けたままにする */
@@ -114,8 +103,13 @@ try {
 		console.log('[msix-check] 常用の WebLAV を止めます (終わったら起動し直します)');
 		await stopAll(DAILY_PACKAGE_NAME);
 	}
-	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない
-	code = await run(process.execPath, ['--test', '--test-concurrency=1', ...files], { cwd: e2eDir });
+	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない (runFiles は1つずつ流す)
+	code = await runFiles({
+		files,
+		cwd: e2eDir,
+		failureDir: path.join(e2eDir, 'failures', 'windows'),
+		label: 'msix-check'
+	});
 } catch (error) {
 	code = 1;
 	console.error(`[msix-check] ${error.message}`);

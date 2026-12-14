@@ -1,8 +1,8 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
-import { cleanUp, installFresh, launch, quit, removePackage, sleep } from '../lib/windows.mjs';
+import { platform, quit, sleep } from '../lib/windows.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 
 // 「他の端末からつなぐ」に出す mDNS の名前 (src/mdns.rs)。Windows はコンピューター名を小文字にして `.local` を付ける。
 // WebLAV は名乗らず OS の名前を案内するだけなので、起動し直しても名前は変わらず、OS の mDNS で引ける
@@ -19,24 +19,21 @@ async function resolveMdns(name) {
 	return JSON.parse(stdout.trim() || '[]');
 }
 
-test.describe('MSIX 版: mDNS の名前', () => {
-	let running;
+const { scenario } = defineScenarios(platform);
 
-	test.after(async () => {
-		await cleanUp([() => quit(running), () => removePackage()]);
-	});
-
-	test('案内する名前はコンピューター名に .local を付けたもので、起動し直して30秒たっても変わらず、mDNS で引ける', async () => {
+scenario(
+	'案内する名前はコンピューター名に .local を付けたもので、起動し直して30秒たっても変わらず、mDNS で引ける',
+	async (ctx) => {
 		const expected = `${os.hostname().toLowerCase()}.local`;
-		const pkg = await installFresh();
-		running = await launch(pkg);
+		let running = await ctx.launch();
 		const first = await running.api.json('GET', '/connection-info');
 		assert.equal(first.mdnsHostname, expected);
 
-		running = await launch(pkg, { fresh: false });
+		await quit(running);
+		running = await ctx.launch({ fresh: false });
 		await sleep(SETTLE_MS);
 		const again = await running.api.json('GET', '/connection-info');
 		assert.equal(again.mdnsHostname, expected);
 		assert.ok((await resolveMdns(expected)).length > 0, `${expected} を mDNS で引ける`);
-	});
-});
+	}
+);

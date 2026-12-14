@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Api, waitFor } from './common.mjs';
 import { runPowerShell } from './powershell.mjs';
+import { closeTrayOverflow } from './windows-tray.mjs';
 
 export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
 
@@ -60,8 +61,8 @@ export async function removePackage() {
 	await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
 }
 
-/** 前の回が残したものを外してから、今の版を入れる */
-export async function installFresh() {
+/** 前のテストが残したものを外してから、今の版を入れる */
+async function installFresh() {
 	await stopAll();
 	await removePackage();
 	return addPackage(msixPath(NEW_REVISION));
@@ -159,13 +160,6 @@ export async function launch(pkg, { fresh = true, port = PORT } = {}) {
 	return { pkg, pid, port: actualPort, api };
 }
 
-/** データを残したまま起動し直し、ログインした状態にする */
-export async function relaunch(running) {
-	const next = await launch(running.pkg, { fresh: false });
-	await next.api.login();
-	return next;
-}
-
 /** 確かめ用の weblav.exe を全部止め、終わるまで待つ */
 export async function stopAll(name = PACKAGE_NAME) {
 	const pkg = await readPackage(name);
@@ -186,9 +180,11 @@ async function stopPids(pids, pkg) {
 	);
 }
 
-/** 確かめ用の WebLAV を止める */
+/** 確かめ用の WebLAV を止める。もう終わっていれば何もしない (番号がほかのプロセスに使い回されていても止めない) */
 export async function quit(running) {
-	if (running) await stopPids([running.pid], running.pkg);
+	if (!running) return;
+	if (!(await packagePids(running.pkg)).includes(running.pid)) return;
+	await stopPids([running.pid], running.pkg);
 }
 
 /** ログのファイルをつないだもの (起動のたびに増えるので、数えて比べる) */
@@ -599,3 +595,240 @@ Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedComman
 	}
 	return { release };
 }
+
+/**
+ * ロックの間は前面が LogonUI になり、窓やメニューが前に出ないので、始める前に落とす。
+ * 見るのは確認を回すセッションの LogonUI だけにする。RDP でつないでいる間は、コンソールのセッションが
+ * ロック画面のまま LogonUI を持つが、確認を回す RDP のセッションはロックされていないため。
+ */
+export async function assertUnlocked() {
+	const locked = (
+		await runPowerShell(
+			"$session = (Get-Process -Id $PID).SessionId; if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) { 'locked' } else { 'unlocked' }"
+		)
+	).trim();
+	if (locked === 'locked')
+		throw new Error('画面がロックされています。ロックを解いてから回してください');
+}
+
+// 落ちたときの材料 (窓の一覧と前面の窓・画面) を読む型。座標を実際の画素で読むよう、DPI を見分ける側にしてから読む。
+// E2EWindows と同じ名前の型を別の中身で定義し直せないので (powershell.mjs)、別の名前にする
+const DESKTOP_TYPE = `
+Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class E2EDesktop {
+    delegate bool EnumProc(IntPtr hWnd, IntPtr param);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr param);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr hWnd, StringBuilder buffer, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr hWnd, StringBuilder buffer, int max);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest, int x, int y, int width, int height, IntPtr src, int srcX, int srcY, uint rop);
+
+    // 画面の (x, y) から幅と高さの分を、dest に写す。SRCCOPY | CAPTUREBLT (重ねる窓も写す)
+    public static bool CopyScreen(IntPtr dest, int x, int y, int width, int height) {
+        var screen = GetDC(IntPtr.Zero);
+        try { return BitBlt(dest, 0, 0, width, height, screen, x, y, 0x00CC0020 | 0x40000000); }
+        finally { ReleaseDC(IntPtr.Zero, screen); }
+    }
+
+    public static void DpiAware() {
+        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4。すでに決まっていれば偽を返すだけ
+        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+    }
+
+    static string Text(IntPtr hWnd, bool cls) {
+        var buffer = new StringBuilder(256);
+        if (cls) GetClassNameW(hWnd, buffer, 256); else GetWindowTextW(hWnd, buffer, 256);
+        return buffer.ToString().Replace("\\t", " ");
+    }
+
+    // 見えているトップレベルの窓を、前にあるものから順に。1行に「ハンドル\\tプロセス番号\\tクラス\\t題\\t左\\t上\\t右\\t下\\tしまったか」
+    public static List<string> Windows() {
+        var found = new List<string>();
+        EnumWindows((hWnd, param) => {
+            if (IsWindowVisible(hWnd)) {
+                uint pid;
+                GetWindowThreadProcessId(hWnd, out pid);
+                RECT r;
+                GetWindowRect(hWnd, out r);
+                found.Add(hWnd.ToInt64() + "\\t" + pid + "\\t" + Text(hWnd, true) + "\\t" + Text(hWnd, false) + "\\t" + r.Left + "\\t" + r.Top + "\\t" + r.Right + "\\t" + r.Bottom + "\\t" + (IsIconic(hWnd) ? "1" : "0"));
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    public static long Foreground() { return GetForegroundWindow().ToInt64(); }
+}
+"@
+[E2EDesktop]::DpiAware()
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+`;
+
+/** 見えているトップレベルの窓 (前から順に。プロセスの名前と位置つき)・前面の窓・ディスプレイ */
+export async function desktopState() {
+	const stdout = await runPowerShell(`${DESKTOP_TYPE}
+$tab = [string][char]9
+$names = @{}
+Get-Process | ForEach-Object { $names[[string]$_.Id] = $_.ProcessName }
+$windows = @([E2EDesktop]::Windows() | ForEach-Object {
+    $f = $_.Split($tab)
+    [ordered]@{ hwnd = $f[0]; pid = [int]$f[1]; process = $names[$f[1]]; className = $f[2]; title = $f[3]; rect = [ordered]@{ left = [int]$f[4]; top = [int]$f[5]; right = [int]$f[6]; bottom = [int]$f[7] }; minimized = ($f[8] -eq '1') }
+})
+$displays = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object {
+    [ordered]@{ name = $_.DeviceName; primary = $_.Primary; bounds = [ordered]@{ x = $_.Bounds.X; y = $_.Bounds.Y; width = $_.Bounds.Width; height = $_.Bounds.Height } }
+})
+ConvertTo-Json -Depth 5 -Compress -InputObject ([ordered]@{ foreground = [string][E2EDesktop]::Foreground(); windows = $windows; displays = $displays })
+`);
+	const state = JSON.parse(stdout.trim());
+	const foreground = state.windows.find((w) => w.hwnd === state.foreground) ?? null;
+	return { at: new Date().toISOString(), ...state, foreground: foreground ?? state.foreground };
+}
+
+/**
+ * デスクトップ全体 (すべてのディスプレイをつないだ範囲) を PNG に撮る。トレイのメニューのような重ねる窓も写るよう、
+ * CAPTUREBLT を付けて写す (.NET Framework の CopyFromScreen は、CAPTUREBLT を組み合わせた値を断るので BitBlt を呼ぶ)
+ */
+export async function captureDesktop(file) {
+	await runPowerShell(
+		`${DESKTOP_TYPE}
+$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+try {
+    $hdc = $g.GetHdc()
+    try { $copied = [E2EDesktop]::CopyScreen($hdc, $b.Left, $b.Top, $b.Width, $b.Height) } finally { $g.ReleaseHdc($hdc) }
+    if (-not $copied) { throw '画面を写せない (BitBlt が失敗した)' }
+    $bmp.Save($args[0], [System.Drawing.Imaging.ImageFormat]::Png)
+} finally {
+    $g.Dispose()
+    $bmp.Dispose()
+}
+`,
+		[file]
+	);
+}
+
+/** `since` (ISO の時刻) から後に、weblav.exe が落ちたときに OS が残した記録 (アプリケーションのイベントログ) */
+async function crashEvents(since) {
+	const stdout = await runPowerShell(
+		`
+$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting', 'Application Hang'); StartTime = [datetime]::Parse($args[0]) } -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -match 'weblav' } |
+    ForEach-Object { [ordered]@{ time = $_.TimeCreated.ToString('o'); provider = $_.ProviderName; id = $_.Id; message = $_.Message } })
+ConvertTo-Json -Depth 3 -Compress -InputObject $events
+`,
+		[since]
+	);
+	return JSON.parse(stdout.trim() || '[]');
+}
+
+/** 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る */
+function withTimeout(promise, ms, label) {
+	let timer;
+	return Promise.race([
+		promise,
+		new Promise((_, reject) => {
+			timer = setTimeout(() => reject(new Error(`${label}: ${ms}ms で終わらない`)), ms);
+		})
+	]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * シナリオの枠 (scenario.mjs) が使う、Windows での起動・止め方・材料の取り方 (→ docs/testing.md「OS ごとの確認の作り」)。
+ * テストごとに確かめ用のパッケージを入れ直すので、データ・StartupTask の状態・LocalCache も前のテストから引き継がない
+ */
+export const platform = {
+	async preflight() {
+		await stopAll();
+		await assertUnlocked();
+		// 前のテストが「非表示のアイコン」を開いたまま残していると、次のテストのトレイの操作が狂う
+		await closeTrayOverflow();
+		await removePackage();
+		return desktopState();
+	},
+	/**
+	 * `fresh` (既定) なら今の版を入れ直して起動する。`pkg` を渡すと、そのパッケージ (テストが入れた古い版など) を
+	 * 新しいデータで起動する。`fresh: false` なら、入っているパッケージをデータを残したまま起動し直す
+	 */
+	async launch({ fresh = true, pkg, port } = {}) {
+		if (!pkg) {
+			if (fresh) pkg = await installFresh();
+			else {
+				pkg = await readPackage();
+				if (!pkg) throw new Error('起動し直す確かめ用のパッケージが入っていない');
+			}
+		}
+		return launch(pkg, { fresh, ...(port === undefined ? {} : { port }) });
+	},
+	stop: quit,
+	stopLeftover: () => stopAll(),
+	async captureEvidence(dir, ctx) {
+		const errors = [];
+		const attempt = async (name, action) => {
+			try {
+				return await withTimeout(action(), 30_000, name);
+			} catch (error) {
+				errors.push(`${name}: ${error.stack || error}`);
+				return null;
+			}
+		};
+		const json = (name, value) =>
+			fs.writeFile(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
+		// 起動する前に落ちたときは、ログがまだ無い。外したパッケージのログは、データごと消えている
+		const pkgs = new Map(ctx.apps.map((app) => [app.pkg.familyName, app.pkg]));
+		for (const pkg of pkgs.values())
+			await attempt('app-logs', () =>
+				fs
+					.cp(path.join(appDirs(pkg).data, 'logs'), path.join(dir, 'app-logs'), {
+						recursive: true
+					})
+					.catch((error) => {
+						if (error.code !== 'ENOENT') throw error;
+					})
+			);
+		await attempt('screen.png', () => captureDesktop(path.join(dir, 'screen.png')));
+		const state = await attempt('windows', desktopState);
+		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		await attempt('processes.json', async () =>
+			json(
+				'processes.json',
+				await Promise.all(
+					ctx.apps.map(async (app) => ({
+						pid: app.pid,
+						port: app.port,
+						version: app.pkg.version,
+						alive: (await packagePids(app.pkg)).includes(app.pid)
+					}))
+				)
+			)
+		);
+		if (ctx.startState?.at)
+			await attempt('crashes.json', async () =>
+				json('crashes.json', await crashEvents(ctx.startState.at))
+			);
+		await attempt('start-state.json', () => json('start-state.json', ctx.startState ?? null));
+		await attempt('notes.txt', () =>
+			fs.writeFile(path.join(dir, 'notes.txt'), ctx.notes.join('\n'))
+		);
+		await attempt('error.txt', () =>
+			fs.writeFile(path.join(dir, 'error.txt'), String(ctx.error?.stack || ctx.error))
+		);
+		if (errors.length) {
+			await fs.writeFile(path.join(dir, 'evidence-error.txt'), errors.join('\n')).catch(() => {});
+			console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
+		}
+	}
+};

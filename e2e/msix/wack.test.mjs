@@ -1,10 +1,11 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readVersion } from '../../scripts/cargo-version.mjs';
+import { platform } from '../lib/windows.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
+import { defineScenarios } from '../lib/scenario.mjs';
 
 // 配る形の MSIX (`just msix` の dist/weblav-v<版>.msix) を WACK (Windows App Certification Kit) にかけ、必須のテストが
 // すべて通ることを見る (docs/distribution.md「MSIX (Windows)」の「実機での確認」)。WACK は管理者の権限が要るので、
@@ -29,8 +30,12 @@ function parseReport(xml) {
 	});
 }
 
-test.describe('MSIX 版: WACK', () => {
-	test('配る形の MSIX で、WACK の必須のテストがすべて通る', { timeout: 30 * 60_000 }, async () => {
+const { scenario } = defineScenarios(platform);
+
+scenario(
+	'配る形の MSIX で、WACK の必須のテストがすべて通る',
+	{ timeout: 30 * 60_000 },
+	async () => {
 		const msix = path.join(repoRoot, 'dist', `weblav-v${readVersion()}.msix`);
 		await fs.access(msix);
 		await fs.mkdir(path.dirname(REPORT), { recursive: true });
@@ -52,5 +57,5 @@ $p = Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedC
 		assert.ok(tests.length > 0, '報告にテストがある');
 		const failed = tests.filter((t) => !t.optional && t.result !== 'PASS');
 		assert.deepEqual(failed, [], `必須のテストが通らない (報告: ${REPORT})`);
-	});
-});
+	}
+);
