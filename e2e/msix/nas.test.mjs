@@ -58,8 +58,9 @@ const skip = !SMB && 'WEBLAV_E2E_SMB が無い';
  * 後片付けは、アプリを止めてから確かめ用のフォルダーを消し、接続を切る
  */
 async function withNasFolder(ctx) {
-	await connectSmb(SMB);
+	// 張る途中で落ちても切れるよう、張る前に登録する (張っていなくても、切るのは失敗しない)
 	ctx.deferAfterStop(() => disconnectSmb(SMB));
+	await connectSmb(SMB);
 	// 前の回が途中で止まって残した確かめ用フォルダー (mkdtemp の名前の形のものだけ) を消す
 	for (const name of await fs.readdir(SMB)) {
 		if (/^weblav-e2e-[A-Za-z0-9]{6}$/.test(name)) await removeLeftover(path.join(SMB, name));

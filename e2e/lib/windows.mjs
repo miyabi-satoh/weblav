@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Api, waitFor } from './common.mjs';
-import { runPowerShell } from './powershell.mjs';
+import { killPowerShell, runPowerShell } from './powershell.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
 export { Api, PASSWORD, assertMissing, cleanUp, entryNames, sleep, waitFor } from './common.mjs';
@@ -735,13 +735,19 @@ ConvertTo-Json -Depth 3 -Compress -InputObject $events
 	return JSON.parse(stdout.trim() || '[]');
 }
 
-/** 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る */
+/**
+ * 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る。PowerShell の呼び出しは1つずつ順に流すので、
+ * 止まったスクリプトが後の呼び出し (後片付けも) を塞がないよう、切れたら立ち上げたままの PowerShell を止める
+ */
 function withTimeout(promise, ms, label) {
 	let timer;
 	return Promise.race([
 		promise,
 		new Promise((_, reject) => {
-			timer = setTimeout(() => reject(new Error(`${label}: ${ms}ms で終わらない`)), ms);
+			timer = setTimeout(() => {
+				killPowerShell();
+				reject(new Error(`${label}: ${ms}ms で終わらない`));
+			}, ms);
 		})
 	]).finally(() => clearTimeout(timer));
 }
