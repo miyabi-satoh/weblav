@@ -24,7 +24,7 @@ test('.deb に入れるビルドの成果物はトレイの weblav だけ', () =
 	assert.ok(Array.isArray(assets), 'Cargo.toml の [package.metadata.deb] に assets が無い');
 	const built = assets
 		.map((asset) => (Array.isArray(asset) ? asset[0] : asset.source))
-		.filter((source) => source.startsWith('target/'));
+		.filter((source) => /(^|\/)target\//.test(source));
 	assert.deepEqual(built, ['target/release/weblav']);
 });
 
