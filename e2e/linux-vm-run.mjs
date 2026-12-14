@@ -193,7 +193,6 @@ const failureDir = path.join(e2eDir, 'failures', 'linux');
 await fs.rm(failureDir, { recursive: true, force: true });
 await fs.mkdir(failureDir, { recursive: true });
 
-/** テストの出力をそのまま流し、画面の要求を順に処理する */
 /**
  * VM の外から画面を撮る。落ちた所で Ctrl+C を押しても撮れるよう、端末の合図を届かせない (execFile は detached を渡さない)。
  * QEMU が応えないときに止まり続けないよう、15 秒で区切ってまとめて止める (VM の中は 20 秒で先へ進む)
@@ -206,7 +205,9 @@ function screenshot(file) {
 		});
 		let stderr = '';
 		child.stderr.on('data', (chunk) => (stderr += chunk));
+		let timedOut = false;
 		const timer = setTimeout(() => {
+			timedOut = true;
 			try {
 				process.kill(-child.pid, 'SIGKILL');
 			} catch {
@@ -220,14 +221,20 @@ function screenshot(file) {
 		child.once('close', (code, signal) => {
 			clearTimeout(timer);
 			if (code === 0) resolve();
-			else reject(new Error(`VM の画面を撮れません: ${stderr.trim() || signal || code}`));
+			else
+				reject(
+					new Error(
+						`VM の画面を撮れません: ${timedOut ? '15 秒たっても撮れない' : stderr.trim() || signal || code}`
+					)
+				);
 		});
 	});
 }
 
-/** 回している、VM の中のテストの ssh。2度目の Ctrl+C で止める */
+/** 回している、VM の中のテストの ssh。3度目の Ctrl+C で止める */
 let testsChild;
 
+/** テストの出力をそのまま流し、画面の要求を順に処理する */
 async function runTests(command) {
 	let pending = Promise.resolve();
 	let partial = '';
