@@ -25,10 +25,6 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 1. On the computer running WebLAV, choose “Open in Browser” from the WebLAV icon in the top right of the screen. This opens `http://localhost:8370`.
 <!-- /os -->
 
-<!-- os: windows -->
-   ![WebLAV icon menu in the system tray on Windows](images/quickstart-tray-menu.webp)
-<!-- /os -->
-
 <!-- os: windows linux -->
 2. Log in as an administrator, select your username at the top right, then choose “Admin”.
 <!-- /os -->
