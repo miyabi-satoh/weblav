@@ -13,7 +13,7 @@ test('MSIX に入れる exe はトレイの weblav.exe だけ', () => {
 	assert.deepEqual(EXES, ['weblav.exe']);
 });
 
-test('.deb に入れるビルドの成果物はトレイの weblav だけ', () => {
+test('.deb に入れる実行ファイルはトレイの weblav だけ', () => {
 	// cargo-deb と同じく cargo が読んだ値を使う。Cargo.toml の書き方によらず assets を漏らさないため
 	const metadata = JSON.parse(
 		execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--offline'], {
@@ -22,10 +22,12 @@ test('.deb に入れるビルドの成果物はトレイの weblav だけ', () =
 	);
 	const assets = metadata.packages.find((p) => p.name === 'weblav')?.metadata?.deb?.assets;
 	assert.ok(Array.isArray(assets), 'Cargo.toml の [package.metadata.deb] に assets が無い');
-	const built = assets
-		.map((asset) => (Array.isArray(asset) ? asset[0] : asset.source).replace(/^\.\//, ''))
-		.filter((source) => source.startsWith('target/'));
-	assert.deepEqual(built, ['target/release/weblav']);
+	// 実行ファイルとして入るもの (実行の権限が付くか、usr/bin に置くもの) を、置き場所によらず拾う
+	const executables = assets
+		.map((asset) => (Array.isArray(asset) ? asset : [asset.source, asset.dest, asset.mode]))
+		.filter(([, dest, mode]) => /[1357]/.test(String(mode ?? '')) || /^\/?usr\/bin\//.test(dest))
+		.map(([source]) => source.replace(/^\.\//, ''));
+	assert.deepEqual(executables, ['target/release/weblav']);
 });
 
 test(
