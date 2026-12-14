@@ -51,6 +51,43 @@ async fn folder_turns_on_the_list_view_later_and_normalizes_patterns(pool: Sqlit
     assert_eq!(updated["includePatterns"], "*.mp3\n*.pdf", "{body}");
 }
 
+#[sqlx::test]
+async fn folder_with_list_view_can_be_browsed_as_a_folder(pool: SqlitePool) {
+    let dir = temp_test_dir("archive-folder-browse");
+    std::fs::write(dir.join("file.txt"), b"content").expect("ファイルを書けなかった");
+    let (app, cookie) = admin_app(&pool).await;
+    let path = json_string(&dir.display().to_string());
+    let (status, body) = send_json(
+        app.clone(),
+        "POST",
+        "/api/v1/contents",
+        &cookie,
+        &format!(r#"{{"type":"folder","title":"教材","path":{path}}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = extract_id(&body);
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        &format!("/api/v1/contents/{id}"),
+        &cookie,
+        &format!(r#"{{"title":"教材","path":{path},"listView":true}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["listView"], true);
+    let (status, body) = send_empty(
+        app,
+        "GET",
+        &format!("/api/v1/contents/{id}/browse"),
+        &cookie,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(entry_names(&body), ["file.txt"]);
+}
+
 /// 自動の再スキャンの時刻は、グループの自動の更新と同じ形で保存し、決め方に合わない値は断る。
 /// 決め方ごとの場合は `src/api/schedule.rs` の単体テストで見る。
 #[sqlx::test]

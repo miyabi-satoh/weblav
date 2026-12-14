@@ -261,7 +261,7 @@ check: ensure-frontend-build
 # テストを実行する (cargo test + vitest)
 test: ensure-frontend-build
     cargo test
-    node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs
+    node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/package-contents.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # e2e は build の後に置き、その時点のフロントで流す。
