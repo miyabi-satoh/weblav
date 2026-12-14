@@ -210,8 +210,12 @@ async function runTests(command) {
 				const dir = path.join(failureDir, rel);
 				await fs.mkdir(dir, { recursive: true });
 				try {
-					if ((await vmSh('screenshot', path.join(dir, 'screen.png'))) !== 0)
-						throw new Error('VM の画面を撮れません');
+					// QEMU が応えないときに、ここで止まり続けないよう区切る (VM の中は 20 秒で先へ進む)
+					await execFileAsync(VM_SH, [vm, 'screenshot', path.join(dir, 'screen.png')], {
+						timeout: 15_000
+					}).catch((error) => {
+						throw new Error(`VM の画面を撮れません: ${error.stderr || error.message}`);
+					});
 				} catch (error) {
 					await fs.writeFile(path.join(dir, 'screen-error.txt'), `${error.message}\n`);
 					throw error;
@@ -224,8 +228,15 @@ async function runTests(command) {
 			.catch((error) => console.error(`[linux-check-vm] ${error.message}`));
 	};
 	const code = await new Promise((resolve, reject) => {
+		// 端末の Ctrl+C を ssh に届かせない。ssh を切っても VM の中のテストは止まらないので、
+		// 止める合図は VM の中のテストへ直に送り、その後片付けが終わって ssh が閉じるのを待つ
 		const child = spawn(VM_SH, [vm, 'ssh', command], {
-			stdio: ['ignore', 'pipe', 'inherit']
+			stdio: ['ignore', 'pipe', 'inherit'],
+			detached: true
+		});
+		testsRunning = true;
+		child.once('close', () => {
+			testsRunning = false;
 		});
 		child.stdout.on('data', (chunk) => {
 			process.stdout.write(chunk);
@@ -268,8 +279,13 @@ const wasRunning = await execFileAsync(VM_SH, [vm, 'ssh', 'true']).then(
 	() => true,
 	() => false
 );
-// Ctrl+C は子 (vm.sh・ssh) にも届いて終わらせるので、こちらは終わらずに後始末 (VM の停止) まで進む
-process.on('SIGINT', () => {});
+// Ctrl+C は子 (vm.sh・ssh) にも届いて終わらせるので、こちらは終わらずに後始末 (VM の停止) まで進む。
+// テストを回している間は、VM の中のテストに止める合図を送る。2度目の合図は、テストの入口 (run-files.mjs) が強制的に止める
+let testsRunning = false;
+process.on('SIGINT', () => {
+	if (!testsRunning) return;
+	execFile(VM_SH, [vm, 'ssh', "pkill -INT -f '^node linux-run.mjs'"], () => {});
+});
 // 起動に失敗しても (中断も含む) qemu は裏で動き出していることがあるので止める
 if (!wasRunning && (await vmSh('start', '--headless')) !== 0) {
 	await vmSh('stop');
