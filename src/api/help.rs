@@ -168,7 +168,7 @@ fn filter_os_blocks(body: &str, target: &str) -> Result<String, &'static str> {
 }
 
 /// このビルドの OS。マニュアルの OS ごとの行を選ぶのに使う。
-fn current_os() -> &'static str {
+pub(super) fn current_os() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
     } else if cfg!(target_os = "macos") {

@@ -3,6 +3,7 @@
 //! 機能ごとのファイルに分け、2つ以上のファイルで使う補助だけをここに置く。
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -16,6 +17,7 @@ use tower_sessions::cookie::Key;
 use weblav::api::TrashPolicy;
 use weblav::config::{AppDirs, Config, LogOutput};
 use weblav::folder_picker::FolderPicker;
+use weblav::owner::{OwnerMode, WindowKeys};
 use weblav::{auth, build_app};
 
 mod anonymous;
@@ -209,6 +211,44 @@ async fn test_app(pool: SqlitePool) -> Router {
     let data_dir = next_app_dir();
     register_content_root(&pool).await;
     app_in(pool, &Config::default(), &data_dir).await
+}
+
+async fn owner_app(pool: SqlitePool, os_name: &str) -> (Router, Arc<WindowKeys>) {
+    let dir = next_app_dir();
+    let keys = Arc::new(WindowKeys::default());
+    let app = build_app(
+        pool,
+        Key::generate(),
+        &Config::default(),
+        &AppDirs {
+            config_dir: dir.clone(),
+            data_dir: dir.clone(),
+        },
+        None,
+        FolderPicker::new(|| Ok(None)),
+        TrashPolicy::Folder(dir.join("trash")),
+        Some(OwnerMode {
+            os_name: os_name.into(),
+            keys: keys.clone(),
+        }),
+    )
+    .await
+    .expect("アプリを組み立てられるはず");
+    (app, keys)
+}
+
+/// ウィンドウでログインし、セッションの Cookie と、鍵の再利用を試すための URI を返す。
+async fn window_login(app: Router, keys: &WindowKeys, next: Option<&str>) -> (String, String) {
+    let key = keys.issue().expect("鍵を発行できるはず");
+    let mut uri = format!("/api/v1/auth/window?key={key}");
+    if let Some(path) = next {
+        uri.push_str("&next=");
+        uri.push_str(&utf8_percent_encode(path, NON_ALPHANUMERIC).to_string());
+    }
+    let response = send_raw(app, from_loopback(build_request("GET", &uri, None, None))).await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(response.headers()[header::LOCATION], next.unwrap_or("/"));
+    (set_cookie(&response), uri)
 }
 
 /// 共有の中のファイル `file` を指すショートカットを直接INSERTし、idを返す。題は `title` にする

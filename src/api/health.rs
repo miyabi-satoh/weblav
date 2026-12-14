@@ -24,8 +24,8 @@ struct HealthResponse {
     get,
     path = "/health",
     responses(
-        (status = OK, body = HealthResponse),
-        (status = 503, body = crate::error::ErrorResponse),
+        (status = OK, body = HealthResponse, description = "サーバーの状態とバージョン"),
+        (status = 503, body = crate::error::ErrorResponse, description = "データベースに接続できない"),
     )
 )]
 async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, AppError> {

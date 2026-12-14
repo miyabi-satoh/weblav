@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { pickerCrumbButtonClass, pickerNavClass, pickerRowClass } from '#lib/dir-picker.ts';
+	import {
+		pickerCrumbButtonClass,
+		pickerNavClass,
+		pickerRowClass,
+		pickerErrorClass,
+		pickerMessageClass,
+		pickerUpLabelClass
+	} from '#lib/dir-picker.ts';
 	import { client } from '#lib/api/client.ts';
 	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -208,7 +215,7 @@
 
 		<div bind:this={listElement} tabindex="-1" class="min-h-0 flex-1 overflow-y-auto">
 			{#if loadError !== ''}
-				<p role="alert" class="px-4 py-4 text-sm text-destructive">{loadError}</p>
+				<p role="alert" class={pickerErrorClass}>{loadError}</p>
 			{/if}
 			{#if loading && listing === null}
 				<div class="px-4 py-4">
@@ -219,7 +226,7 @@
 					{@const parent = listing.parent}
 					<button type="button" class={pickerRowClass} onclick={() => load(parent)}>
 						<ChevronLeftIcon class="size-5 shrink-0 text-muted-foreground" />
-						<span class="flex-1 text-sm text-muted-foreground">{m.dir_picker_up()}</span>
+						<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>
 					</button>
 				{/if}
 				{#each listing.entries as entry (entry.path)}
@@ -229,7 +236,7 @@
 					{@render fileRow(file)}
 				{/each}
 				{#if listing.entries.length === 0 && listing.files.length === 0}
-					<p class="px-4 py-4 text-sm text-muted-foreground">
+					<p class={pickerMessageClass}>
 						{mode === 'dir' ? m.dir_picker_empty() : m.dir_picker_empty_any()}
 					</p>
 				{/if}

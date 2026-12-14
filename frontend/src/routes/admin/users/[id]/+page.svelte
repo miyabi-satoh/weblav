@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
@@ -11,6 +12,7 @@
 	import { SectionSaveState } from '#lib/section-save.svelte.ts';
 	import { masonry } from '#lib/masonry.ts';
 	import {
+		sectionHeadingClass,
 		adminPageClass,
 		pageHeadingInRowClass,
 		sectionCardClass,
@@ -27,8 +29,6 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
-	import PasswordInput from '#lib/components/password-input.svelte';
-	import PasswordMinLengthHint from '#lib/components/password-min-length-hint.svelte';
 	import DeleteSection from '#lib/components/delete-section.svelte';
 	import UserDeleteDialog from '#lib/components/user-delete-dialog.svelte';
 	import BackLink from '#lib/components/back-link.svelte';
@@ -198,7 +198,7 @@
 			aria-labelledby="role-section-heading"
 			class={sectionCardClass}
 		>
-			<h2 id="role-section-heading" class="text-base font-semibold">
+			<h2 id="role-section-heading" class={sectionHeadingClass}>
 				{m.admin_users_role_label()}
 			</h2>
 			<div class="flex flex-col gap-2">
@@ -247,36 +247,19 @@
 		<form onsubmit={handleResetSubmit} class={dialogFormClass}>
 			<Dialog.Body>
 				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="reset-password" required>
-							{m.common_password_label()}
-						</Field.FieldLabel>
-						<!-- 再設定はユーザー名の欄が無く、ブラウザーにログインフォームと判定されない。
+					<!-- 再設定はユーザー名の欄が無く、ブラウザーにログインフォームと判定されない。
 					     `new-password` にすると Chrome のパスワード生成が2つの欄に干渉し、
 					     確認欄が空のまま残ることがあるため、こちらは `off` にする。 -->
-						<PasswordInput
-							id="reset-password"
-							autocomplete="off"
-							bind:value={resetPassword}
-							required
-						/>
-						<PasswordMinLengthHint />
-					</Field.Field>
-					<Field.Field data-invalid={resetPasswordMismatch}>
-						<Field.FieldLabel for="reset-password-confirm" required>
-							{m.common_password_confirm_label()}
-						</Field.FieldLabel>
-						<PasswordInput
-							id="reset-password-confirm"
-							autocomplete="off"
-							aria-invalid={resetPasswordMismatch}
-							bind:value={resetPasswordConfirm}
-							required
-						/>
-						{#if resetPasswordMismatch}
-							<Field.FieldError>{m.common_password_mismatch()}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<NewPasswordFields
+						id="reset-password"
+						confirmId="reset-password-confirm"
+						label={m.common_password_label()}
+						confirmLabel={m.common_password_confirm_label()}
+						bind:value={resetPassword}
+						bind:confirm={resetPasswordConfirm}
+						mismatch={resetPasswordMismatch}
+						autocomplete="off"
+					/>
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>

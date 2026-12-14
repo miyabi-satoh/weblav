@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isWindowSession } from '#lib/window-session.ts';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
@@ -26,6 +27,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
 	import {
+		sectionHeadingClass,
 		adminPageClass,
 		adminPageHeaderClass,
 		pageHeadingTextClass,
@@ -43,8 +45,9 @@
 	const MAX_PORT = 65535;
 	const MAX_UPLOAD_MAX_SIZE_MB = 100 * 1024;
 	const MAX_SESSION_EXPIRY_DAYS = 3650;
+	// サーバーの上限 (`src/api/password_policy.rs` の `MAX_PASSWORD_MIN_LENGTH`) と揃える。
 	const MAX_PASSWORD_MIN_LENGTH = 64;
-	// 3つの欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。
+	// 数の欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。
 	const serverNumberWidthClass = 'w-36';
 	// 「既定値に戻す」を入力欄の右に並べる。狭い幅で収まらなければ下へ回す。
 	const serverInputRowClass = 'flex flex-wrap items-center gap-2';
@@ -56,7 +59,7 @@
 	siteDirty.markPristine();
 
 	// 取れなかったとき (null) は、区画に理由だけを出す。下の 0 は使われない。
-	let passwordPolicy = $state(untrack(() => data.passwordPolicy));
+	const passwordPolicy = untrack(() => data.passwordPolicy);
 	let passwordMinLength = $state(untrack(() => passwordPolicy?.passwordMinLength ?? 0));
 	let passwordMinLengthInput = $state<IntegerInput>();
 	const passwordDirty = new FormDirtyState(() => ({
@@ -283,7 +286,7 @@
 	// 戻すとセッションが消える。アプリのウィンドウは自動でログインし直す。
 	async function handleRestored() {
 		toast.success(
-			page.data.user.windowSession ? m.backup_restored_window_toast() : m.backup_restored_toast()
+			isWindowSession(page.data.user) ? m.backup_restored_window_toast() : m.backup_restored_toast()
 		);
 		// 戻した後は書きかけの値に意味が無いので、離れるときの確認を出さない。
 		await gotoWithoutLeaveConfirm(resolve('login'));
@@ -330,7 +333,7 @@
 			aria-labelledby="home-section-heading"
 			class={sectionCardClass}
 		>
-			<h2 id="home-section-heading" class="text-base font-semibold">
+			<h2 id="home-section-heading" class={sectionHeadingClass}>
 				{m.admin_settings_home_section_heading()}
 			</h2>
 			<Field.FieldGroup>
@@ -355,7 +358,7 @@
 			aria-labelledby="password-section-heading"
 			class={sectionCardClass}
 		>
-			<h2 id="password-section-heading" class="text-base font-semibold">
+			<h2 id="password-section-heading" class={sectionHeadingClass}>
 				{m.admin_settings_password_heading()}
 			</h2>
 			{#if passwordPolicy}
@@ -403,7 +406,7 @@
 			class={sectionCardClass}
 		>
 			<div class="flex flex-col gap-2">
-				<h2 id="server-section-heading" class="text-base font-semibold">
+				<h2 id="server-section-heading" class={sectionHeadingClass}>
 					{m.admin_settings_server_heading()}
 				</h2>
 				<p class="text-sm text-muted-foreground">{m.admin_settings_server_description()}</p>
@@ -515,7 +518,7 @@
 			class={sectionCardClass}
 		>
 			<div class="flex flex-col gap-2">
-				<h2 id="hidden-section-heading" class="text-base font-semibold">
+				<h2 id="hidden-section-heading" class={sectionHeadingClass}>
 					{m.not_shown_title()}
 				</h2>
 				<p class="text-sm text-muted-foreground">{m.admin_settings_hidden_description()}</p>
@@ -576,7 +579,7 @@
 		</form>
 
 		<section aria-labelledby="log-section-heading" class={sectionCardClass}>
-			<h2 id="log-section-heading" class="text-base font-semibold">
+			<h2 id="log-section-heading" class={sectionHeadingClass}>
 				{m.admin_settings_log_heading()}
 			</h2>
 			{#if logSettings}
@@ -615,7 +618,7 @@
 		</section>
 
 		<section aria-labelledby="backup-section-heading" class={sectionCardClass}>
-			<h2 id="backup-section-heading" class="text-base font-semibold">
+			<h2 id="backup-section-heading" class={sectionHeadingClass}>
 				{m.backup_heading()}
 			</h2>
 			<div class="flex flex-col gap-2">
@@ -627,7 +630,7 @@
 			<div class="flex flex-col gap-2">
 				<BackupRestore stage={stageBackup} restore={restoreBackup} onrestored={handleRestored}>
 					{#snippet confirmNote()}
-						{page.data.user.windowSession
+						{isWindowSession(page.data.user)
 							? m.backup_restore_confirm_window_relogin()
 							: m.backup_restore_confirm_relogin()}
 					{/snippet}
@@ -638,7 +641,7 @@
 		<!-- 版は問い合わせのときに読み上げてもらう。取れなければ区画ごと出さない (リンクだけ残しても用が足りないため)。 -->
 		{#if data.health}
 			<section aria-labelledby="about-section-heading" class={sectionCardClass}>
-				<h2 id="about-section-heading" class="text-base font-semibold">
+				<h2 id="about-section-heading" class={sectionHeadingClass}>
 					{m.admin_settings_about_heading()}
 				</h2>
 				<AboutSection version={data.health.version} build={data.health.build ?? null} />

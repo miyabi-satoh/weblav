@@ -210,7 +210,7 @@ pub(super) async fn viewable_urls(
     path = "/contents/{id}/links",
     params(("id" = i64, Path), LinksFileQuery),
     responses(
-        (status = OK, body = LinksFileResponse),
+        (status = OK, body = LinksFileResponse, description = "リンクの一覧と保存済みのカードの情報"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、または一覧のファイルでない"),
     )

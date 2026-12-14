@@ -1,5 +1,12 @@
 <script lang="ts" module>
-	import { pickerCrumbButtonClass, pickerNavClass, pickerRowClass } from '#lib/dir-picker.ts';
+	import {
+		pickerCrumbButtonClass,
+		pickerNavClass,
+		pickerRowClass,
+		pickerErrorClass,
+		pickerMessageClass,
+		pickerUpLabelClass
+	} from '#lib/dir-picker.ts';
 	import type { components } from '#lib/api/schema.js';
 
 	type ShareAccess = components['schemas']['ShareAccess'];
@@ -138,7 +145,7 @@
 
 <div class="min-h-48 flex-1 overflow-y-auto">
 	{#if loadError !== ''}
-		<p role="alert" class="px-4 py-4 text-sm text-destructive">{loadError}</p>
+		<p role="alert" class={pickerErrorClass}>{loadError}</p>
 	{:else if loading && listing === null}
 		<div class="px-4 py-4"><Spinner aria-label={m.common_loading()} /></div>
 	{:else if listing === null}
@@ -150,7 +157,7 @@
 			</button>
 		{/each}
 		{#if addable.length === 0}
-			<p class="px-4 py-4 text-sm text-muted-foreground">{m.shares_picker_no_shares()}</p>
+			<p class={pickerMessageClass}>{m.shares_picker_no_shares()}</p>
 		{/if}
 	{:else}
 		{@const current = listing}
@@ -161,7 +168,7 @@
 				current.parent == null ? showShares() : load(current.share.id, current.parent)}
 		>
 			<ChevronLeftIcon class="size-5 shrink-0 text-muted-foreground" />
-			<span class="flex-1 text-sm text-muted-foreground">{m.dir_picker_up()}</span>
+			<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>
 		</button>
 		{#each current.entries as entry (entry.path)}
 			{@const disabled = isDisabled(current.share.id, entry.path)}
@@ -179,7 +186,7 @@
 			</button>
 		{/each}
 		{#if current.entries.length === 0}
-			<p class="px-4 py-4 text-sm text-muted-foreground">{m.dir_picker_empty()}</p>
+			<p class={pickerMessageClass}>{m.dir_picker_empty()}</p>
 		{/if}
 	{/if}
 </div>

@@ -27,6 +27,9 @@ const listRowClass = `relative flex min-h-18 w-full items-center gap-4 py-3 text
 /** 行の1段目 (タイトル・名前)。 */
 const listRowTitleClass = 'block text-lg leading-6';
 
+/** タイルの行の1段目。幅が狭いので一段小さくし、2行を超えた分は切る。区切りの無いファイル名も折り返す。 */
+export const tileRowTitleClass = 'line-clamp-2 text-base leading-6 wrap-anywhere';
+
 /** フォルダー一覧用のタイトル。行と同じく、スマートフォン幅では一段小さくする (→ docs/ui.md「UI 全般」)。 */
 const compactListRowTitleClass = 'block truncate text-base leading-6 sm:text-lg';
 
@@ -140,7 +143,7 @@ export function browseRowTextClass(): string {
 
 /** 行の1段目。タイルは幅が狭いので一段小さくし、2行を超えた分は切る。区切りの無いファイル名も折り返す。 */
 export function browseRowTitleClass(compact = false): string {
-	if (browseLayout.tile) return 'line-clamp-2 text-base leading-6 wrap-anywhere';
+	if (browseLayout.tile) return tileRowTitleClass;
 	return compact ? compactListRowTitleClass : listRowTitleClass;
 }
 

@@ -1,5 +1,6 @@
 // ウィンドウ内の動画再生と全画面表示を確認する。
 import assert from 'node:assert/strict';
+import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import {
 	platform,
@@ -50,7 +51,7 @@ scenario('ウィンドウをしまっている間も、動画の再生は続く'
 	// しまっている間の再生時間を測る。
 	await sleep(6000);
 	await jxa(
-		`const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+		`${MAIN_MENU_PROCESS}
 		process.windows[0].attributes['AXMinimized'].value = false;`,
 		{ pid: running.pid }
 	);

@@ -1522,6 +1522,16 @@
               }
             }
           },
+          "409": {
+            "description": "このコンピューターのユーザーは削除できない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "最後のadminを削除しようとした",
             "content": {
@@ -1585,6 +1595,16 @@
           },
           "404": {
             "description": "存在しないユーザー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "このコンピューターのユーザーのパスワードは再設定できない",
             "content": {
               "application/json": {
                 "schema": {
@@ -1663,6 +1683,16 @@
           },
           "404": {
             "description": "存在しないユーザー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "このコンピューターのユーザーのロールは変更できない",
             "content": {
               "application/json": {
                 "schema": {
@@ -1750,6 +1780,16 @@
               }
             }
           },
+          "409": {
+            "description": "このコンピューターのユーザーのユーザー名は変更できない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ユーザー名が空、またはほかのユーザーが使っている",
             "content": {
@@ -1782,6 +1822,16 @@
           },
           "403": {
             "description": "パスワードの確かめ直しが要る",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "このコンピューターのユーザーは削除できない",
             "content": {
               "application/json": {
                 "schema": {
@@ -1849,7 +1899,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "ログインしたユーザー",
             "content": {
               "application/json": {
                 "schema": {
@@ -1869,7 +1919,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "ユーザー名またはパスワードが正しくない",
             "content": {
               "application/json": {
                 "schema": {
@@ -1899,7 +1949,7 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "ログインの試行回数が上限に達した",
             "content": {
               "application/json": {
                 "schema": {
@@ -1916,7 +1966,7 @@
         "operationId": "logout",
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "ログアウトした"
           }
         }
       }
@@ -1926,7 +1976,7 @@
         "operationId": "me",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "ログイン中のユーザーの情報",
             "content": {
               "application/json": {
                 "schema": {
@@ -1936,7 +1986,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "未ログイン",
             "content": {
               "application/json": {
                 "schema": {
@@ -2161,6 +2211,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "このコンピューターのユーザーにはリカバリコードを発行できない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2224,6 +2284,7 @@
           {
             "name": "key",
             "in": "query",
+            "description": "アプリが発行した使い切りの鍵",
             "required": false,
             "schema": {
               "type": "string"
@@ -2232,6 +2293,7 @@
           {
             "name": "next",
             "in": "query",
+            "description": "ログイン後に開くサイト内のパス",
             "required": false,
             "schema": {
               "type": "string"
@@ -2292,7 +2354,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "閲覧できるコンテンツの一覧",
             "content": {
               "application/json": {
                 "schema": {
@@ -2320,7 +2382,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created",
+            "description": "作成したコンテンツ",
             "content": {
               "application/json": {
                 "schema": {
@@ -2330,7 +2392,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "未ログイン",
             "content": {
               "application/json": {
                 "schema": {
@@ -2340,7 +2402,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "作成する権限が無い",
             "content": {
               "application/json": {
                 "schema": {
@@ -2350,7 +2412,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "コンテンツの指定が正しくない",
             "content": {
               "application/json": {
                 "schema": {
@@ -2382,7 +2444,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "非表示のコンテンツの一覧",
             "content": {
               "application/json": {
                 "schema": {
@@ -2423,7 +2485,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "リンク先のタイトルと説明",
             "content": {
               "application/json": {
                 "schema": {
@@ -2433,7 +2495,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "未ログイン",
             "content": {
               "application/json": {
                 "schema": {
@@ -2443,7 +2505,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "URL が正しくない",
             "content": {
               "application/json": {
                 "schema": {
@@ -2461,7 +2523,7 @@
         "operationId": "list_admin_contents",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "管理画面のコンテンツの一覧",
             "content": {
               "application/json": {
                 "schema": {
@@ -2474,7 +2536,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "未ログイン",
             "content": {
               "application/json": {
                 "schema": {
@@ -2512,7 +2574,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "更新後のコンテンツ",
             "content": {
               "application/json": {
                 "schema": {
@@ -2522,7 +2584,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "未ログイン",
             "content": {
               "application/json": {
                 "schema": {
@@ -2542,7 +2604,7 @@
             }
           },
           "404": {
-            "description": "Not Found",
+            "description": "存在しないコンテンツ",
             "content": {
               "application/json": {
                 "schema": {
@@ -2552,7 +2614,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "コンテンツの指定が正しくない",
             "content": {
               "application/json": {
                 "schema": {
@@ -2578,10 +2640,10 @@
         ],
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "削除した"
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "未ログイン",
             "content": {
               "application/json": {
                 "schema": {
@@ -2601,7 +2663,7 @@
             }
           },
           "404": {
-            "description": "Not Found",
+            "description": "存在しないコンテンツ",
             "content": {
               "application/json": {
                 "schema": {
@@ -3648,7 +3710,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "フォルダーの中身",
             "content": {
               "application/json": {
                 "schema": {
@@ -3658,7 +3720,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "閲覧にログインが必要",
             "content": {
               "application/json": {
                 "schema": {
@@ -3668,7 +3730,7 @@
             }
           },
           "404": {
-            "description": "Not Found",
+            "description": "見えない・存在しない、またはフォルダーでない",
             "content": {
               "application/json": {
                 "schema": {
@@ -3708,7 +3770,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "作成者を変更したコンテンツ",
             "content": {
               "application/json": {
                 "schema": {
@@ -3850,10 +3912,10 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "ファイルの内容"
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "閲覧にログインが必要",
             "content": {
               "application/json": {
                 "schema": {
@@ -3863,7 +3925,7 @@
             }
           },
           "404": {
-            "description": "Not Found",
+            "description": "ファイルが無い、または見られない",
             "content": {
               "application/json": {
                 "schema": {
@@ -4132,7 +4194,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "グループとその中のコンテンツの一覧",
             "content": {
               "application/json": {
                 "schema": {
@@ -4142,7 +4204,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "閲覧にログインが必要",
             "content": {
               "application/json": {
                 "schema": {
@@ -4152,7 +4214,7 @@
             }
           },
           "404": {
-            "description": "Not Found",
+            "description": "見えない・存在しない、またはグループでない",
             "content": {
               "application/json": {
                 "schema": {
@@ -4410,7 +4472,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "リンクの一覧と保存済みのカードの情報",
             "content": {
               "application/json": {
                 "schema": {
@@ -5132,7 +5194,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "パターンの変更で表示されるファイルと非表示になるファイルの件数",
             "content": {
               "application/json": {
                 "schema": {
@@ -5330,7 +5392,7 @@
         "operationId": "health",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "サーバーの状態とバージョン",
             "content": {
               "application/json": {
                 "schema": {
@@ -5340,7 +5402,7 @@
             }
           },
           "503": {
-            "description": "Service Unavailable",
+            "description": "データベースに接続できない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6536,7 +6598,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "ファイルの内容"
           },
           "401": {
             "description": "未ログイン",

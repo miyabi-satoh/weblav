@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isWindowSession } from '#lib/window-session.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -41,7 +42,7 @@
 	// Mac のアプリウィンドウには印刷や保存のメニューが無く、新しいタブの代わりに開く2つ目のウィンドウでも
 	// できないので、保存のボタンを出す。保存したファイルをほかのアプリで開いて印刷する。
 	// 動画サイトの埋め込みは WebLAV の外のページなので出さない (押すとウィンドウがそのページへ移る)。
-	let windowSession = $derived(page.data.user?.windowSession === true);
+	let windowSession = $derived(isWindowSession(page.data.user));
 
 	// 戻るなどで画面を移ったら閉じる。移った先の上に、前の画面のファイルを残さない。
 	// 開いているものを URL に写す shallow routing の履歴 (→ #lib/preview-url.svelte.ts) は、画面の移動にならないので、ここは通らない。
@@ -145,7 +146,7 @@
 										disabled={!source && previewUnavailable}
 										onclick={() => (markdownSource = source)}
 									>
-										{source ? m.file_viewer_markdown_source() : m.file_viewer_markdown_preview()}
+										{source ? m.common_source() : m.file_viewer_markdown_preview()}
 									</button>
 								{/each}
 							</div>
@@ -156,7 +157,7 @@
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 						<a href={current.src} download={current.fileName} class={viewerButtonClass}>
 							<DownloadIcon class="size-5" />
-							<span class="sr-only">{m.file_viewer_download_button()}</span>
+							<span class="sr-only">{m.action_download()}</span>
 						</a>
 					{/if}
 					<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->

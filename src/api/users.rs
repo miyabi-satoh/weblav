@@ -173,6 +173,17 @@ struct UpdateRoleRequest {
     role: Role,
 }
 
+pub(super) async fn admin_count(
+    executor: impl sqlx::SqliteExecutor<'_>,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT COUNT(*) as "count!: i64" FROM users WHERE role = ?"#,
+        Role::Admin
+    )
+    .fetch_one(executor)
+    .await
+}
+
 /// `id`が最後の1人のadminで、かつ`admin`以外へ変えようとしている場合は拒否する
 /// (→ docs/access.md「admin の最後の1人」)。呼び出し側のトランザクション内で使うこと
 /// (カウントと更新の間に別リクエストの変更が割り込むと、admin不在の状態が
@@ -185,13 +196,7 @@ async fn reject_if_last_admin(
     if current_role != Role::Admin || new_role == Role::Admin {
         return Ok(());
     }
-    let admin_count = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) as "count!: i64" FROM users WHERE role = ?"#,
-        Role::Admin
-    )
-    .fetch_one(tx)
-    .await?;
-    if admin_count <= 1 {
+    if admin_count(tx).await? <= 1 {
         return Err(AppError::ValidationDetailed {
             message: "cannot demote or delete the last admin".to_string(),
             detail: ValidationDetail::LastAdmin,
@@ -211,6 +216,8 @@ async fn reject_self_then_confirm(admin: &AuthUser, id: i64) -> Result<(), AppEr
     admin.require_confirmation().await
 }
 
+/// このコンピューターのユーザーの行は変えさせない (→ docs/access.md「このコンピューターのユーザー (macOS)」)。
+/// 本人が自分の行を操作しても、`reject_self_then_confirm` の 403 より先にこの 409 を返す。
 pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(), AppError> {
     if sqlx::query_scalar!(
         r#"SELECT is_owner as "is_owner!: bool" FROM users WHERE id = ?"#,
@@ -235,6 +242,7 @@ pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
+        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーのロールは変更できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "最後のadminを降格しようとした"),
     )
 )]
@@ -244,11 +252,11 @@ async fn update_role(
     Path(id): Path<i64>,
     AppJson(payload): AppJson<UpdateRoleRequest>,
 ) -> Result<Json<UserListItem>, AppError> {
+    // カウントと更新の間を`users_write_lock`で直列化する
+    // (`AppState::users_write_lock`のドキュメント参照)。
     let _write_guard = state.users_write_lock.lock().await;
     reject_owner(&state.pool, id).await?;
     reject_self_then_confirm(&admin, id).await?;
-    // カウントと更新の間を`users_write_lock`で直列化する
-    // (`AppState::users_write_lock`のドキュメント参照)。
     let mut tx = crate::db::begin_write(&state.pool).await?;
 
     let current_role = current_role(&mut tx, id).await?;
@@ -293,6 +301,7 @@ struct ResetPasswordRequest {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
+        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーのパスワードは再設定できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "パスワードが下限より短い"),
     )
 )]
@@ -348,6 +357,7 @@ struct RenameUserRequest {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
+        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーのユーザー名は変更できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "ユーザー名が空、またはほかのユーザーが使っている"),
     )
 )]
@@ -389,6 +399,7 @@ async fn update_username(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
+        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーは削除できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "最後のadminを削除しようとした"),
     )
 )]
@@ -397,11 +408,11 @@ async fn delete_user(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
+    // update_roleと同じ理由で直列化する(`AppState::users_write_lock`のドキュメント参照)。
+    // 作成者の記録を消すため`contents_write_lock`も取る。取る順は`users_write_lock`が先。
     let _users_guard = state.users_write_lock.lock().await;
     reject_owner(&state.pool, id).await?;
     reject_self_then_confirm(&admin, id).await?;
-    // update_roleと同じ理由で直列化する(`AppState::users_write_lock`のドキュメント参照)。
-    // 作成者の記録を消すため`contents_write_lock`も取る。取る順は`users_write_lock`が先。
     let _contents_guard = state.contents_write_lock.lock().await;
     let mut tx = crate::db::begin_write(&state.pool).await?;
 
@@ -466,22 +477,26 @@ mod tests {
     #[sqlx::test]
     async fn deleting_user_preserves_contents_without_creator(pool: sqlx::SqlitePool) {
         sqlx::query("INSERT INTO users (id, username, password_hash) VALUES (1, 'alice', 'hash'); INSERT INTO contents (type, title, visibility, created_by) VALUES ('link', 'private', 'private', 1), ('link', 'public', 'public', 1)")
-            .execute(&pool).await.expect("insert test data");
+            .execute(&pool).await.expect("テストデータを登録できなかった");
         let mut tx = crate::db::begin_write(&pool)
             .await
-            .expect("begin transaction");
-        delete_user_data(&mut tx, 1).await.expect("delete user");
-        tx.commit().await.expect("commit transaction");
+            .expect("トランザクションを開始できなかった");
+        delete_user_data(&mut tx, 1)
+            .await
+            .expect("ユーザーを削除できなかった");
+        tx.commit()
+            .await
+            .expect("トランザクションをコミットできなかった");
         let rows: Vec<(String, Option<i64>)> =
             sqlx::query_as("SELECT visibility, created_by FROM contents ORDER BY id")
                 .fetch_all(&pool)
                 .await
-                .expect("read contents");
+                .expect("コンテンツを取得できなかった");
         assert_eq!(rows, vec![("hidden".into(), None), ("public".into(), None)]);
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = 1")
             .fetch_one(&pool)
             .await
-            .expect("read users");
+            .expect("ユーザー数を取得できなかった");
         assert_eq!(count, 0);
     }
 }

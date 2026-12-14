@@ -3,14 +3,14 @@
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
 import { execFile } from 'node:child_process';
 import { jxa, waitFor } from './macos.mjs';
+import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
 // 役割 (`q.role`・`q.subrole`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む。`q.pattern` は正規表現) で探す
 const WEB = `
-	ObjC.import('AppKit');
-	ObjC.import('ApplicationServices');
+${AX_IMPORTS}
 	ObjC.import('CoreGraphics');
-	const get = (el, n) => { const r = Ref(); return el && $.AXUIElementCopyAttributeValue(el, $(n), r) === 0 ? ObjC.castRefToObject(r[0]) : null; };
+${axGet('get')}
 	const str = (el, n) => { const v = get(el, n); try { return v && v.isKindOfClass($.NSString) ? v.js : null; } catch { return null; } };
 	const kids = (el) => { const v = get(el, 'AXChildren'); const o = []; for (let i = 0; v && i < v.count; i++) o.push(v.objectAtIndex(i)); return o; };
 	const app = $.AXUIElementCreateApplication(args.pid);
@@ -111,8 +111,8 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 	const el = find(args.query);
 	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
 	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	for (let i = 0; i < 30 && $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== args.pid; i++) delay(0.1);
-	if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== args.pid) throw new Error('WebLAV が前面でないので押さない');
+	for (let i = 0; i < 30 && ${FRONT_PID} !== args.pid; i++) delay(0.1);
+	if (${FRONT_PID} !== args.pid) throw new Error('WebLAV が前面でないので押さない');
 	// FIX: JXA から AXValueGetValue を呼ぶと osascript が落ちる。AXValue の説明の文字列 ({value = x:10 y:20 ...}) から読む
 	const value = (name, a, b) => {
 		const text = get(el, name).description.js;
@@ -141,7 +141,7 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 /** アプリのメニュー (メニューバー) の `menu` の `title` の項目を押す */
 export function pressAppMenuItem(pid, menu, title) {
 	return jxa(
-		`const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+		`${MAIN_MENU_PROCESS}
 	process.menuBars[0].menuBarItems.byName(args.menu).menus[0].menuItems.byName(args.title).click();`,
 		{ pid, menu, title }
 	);
@@ -183,7 +183,7 @@ export async function choosePath(pid, location) {
 		`ObjC.import('AppKit');
 	ObjC.import('Carbon');
 	const se = Application('System Events');
-	const front = () => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier === args.pid;
+	const front = () => ${FRONT_PID} === args.pid;
 	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
 	for (let i = 0; i < 30 && !front(); i++) delay(0.1);
 	delay(0.5);
@@ -192,9 +192,7 @@ export async function choosePath(pid, location) {
 	try {
 		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
 		delay(0.3);
-		guard('始める前');
-		se.keystroke('g', { using: ['command down', 'shift down'] });
-		delay(1);
+${GO_TO_PATH}
 		for (let i = 0; i < args.location.length; i += 8) {
 			guard('場所を打つ前');
 			se.keystroke(args.location.slice(i, i + 8));
@@ -226,7 +224,7 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	const el = find(args.query);
 	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
 	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	const mine = () => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier === args.pid;
+	const mine = () => ${FRONT_PID} === args.pid;
 	for (let i = 0; i < 30 && !mine(); i++) delay(0.1);
 	$.AXUIElementSetAttributeValue(el, $('AXFocused'), $.kCFBooleanTrue);
 	delay(0.3);
@@ -267,9 +265,9 @@ export function pressKey(pid, key) {
 	return jxa(
 		`ObjC.import('AppKit');
 	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	for (let i = 0; i < 30 && $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== args.pid; i++) delay(0.1);
+	for (let i = 0; i < 30 && ${FRONT_PID} !== args.pid; i++) delay(0.1);
 	delay(0.3);
-	if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== args.pid) throw new Error('WebLAV が前面でないので打たない');
+	if (${FRONT_PID} !== args.pid) throw new Error('WebLAV が前面でないので打たない');
 	Application('System Events').keyCode(args.key === 'return' ? 36 : 53);`,
 		{ pid, key }
 	);
@@ -378,7 +376,7 @@ export function closeFinderWindow(name) {
 /** WebLAV の前面のウィンドウを、画面の `x`・`y` に動かす (System Events) */
 export function moveFrontWindow(pid, x, y) {
 	return jxa(
-		`const process = Application('System Events').processes.whose({ unixId: args.pid })[0];
+		`${MAIN_MENU_PROCESS}
 	process.windows[0].position = [args.x, args.y];`,
 		{ pid, x, y }
 	);
