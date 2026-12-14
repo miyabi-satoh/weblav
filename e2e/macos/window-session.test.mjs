@@ -1,24 +1,18 @@
 // ウィンドウ内のログインの再取得を確認する。
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import path from 'node:path';
-import { promisify } from 'node:util';
 import { hasElement, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import {
 	platform,
-	HOME,
 	preferredLanguage,
 	pressMenuItem,
 	readLog,
+	runSql,
 	sleep,
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
-
-const execFileAsync = promisify(execFile);
-const sql = (statement) => execFileAsync('sqlite3', [path.join(HOME, 'weblav.db'), statement]);
 
 /** 確かめ用の WebLAV のログのうち、`texts` を全部含む行の数 */
 const logCount = async (...texts) =>
@@ -37,7 +31,7 @@ scenario('ログインが切れると、ウィンドウの中で入り直し、�
 	const shareHeading = () => ({ role: 'AXHeading', name: shareName });
 	const loginButton = { role: 'AXButton', name: 'ログインする' };
 	const expireOwnerSessions = () =>
-		sql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
+		runSql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
 	await expireOwnerSessions();
 	await reload();
 	await waitElement(running.pid, shareHeading(), { label: '入り直して共有のページに戻る' });
@@ -54,8 +48,8 @@ scenario(
 		const shareHeading = () => ({ role: 'AXHeading', name: shareName });
 		const loginButton = { role: 'AXButton', name: 'ログインする' };
 		const expireOwnerSessions = () =>
-			sql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
-		ctx.defer(() => sql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));
+			runSql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
+		ctx.defer(() => runSql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));
 		const tray = labelsFor(await preferredLanguage());
 		const stuck = 'window login did not stick';
 		// 入り直しの間隔はウィンドウごとに持つので、開き直したウィンドウで、初めに開いたときの入り直しの影響を受けずに見る
@@ -66,7 +60,7 @@ scenario(
 		await openShare();
 		const before = await logCount(stuck);
 		// Cookie を残せないときと同じく、入り直して作ったセッションをすぐ消す
-		await sql(
+		await runSql(
 			'CREATE TRIGGER e2e_drop_new_sessions AFTER INSERT ON tower_sessions BEGIN DELETE FROM tower_sessions WHERE id = NEW.id; END'
 		);
 		await expireOwnerSessions();
@@ -84,7 +78,7 @@ scenario(
 		assert.ok(await hasElement(running.pid, loginButton), 'ログインの画面のまま');
 		assert.equal(await logCount(stuck), before + 1, '入り直しを繰り返さない');
 
-		await sql('DROP TRIGGER e2e_drop_new_sessions');
+		await runSql('DROP TRIGGER e2e_drop_new_sessions');
 		await sleep(Math.max(0, shownAt + LOGIN_RETRY_INTERVAL + 500 - Date.now()));
 		await reload();
 		await waitElement(running.pid, shareHeading(), {
