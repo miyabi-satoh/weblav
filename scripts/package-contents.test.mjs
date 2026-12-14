@@ -25,7 +25,10 @@ test('.deb に入れる実行ファイルはトレイの weblav だけ', () => {
 	// 実行ファイルとして入るもの (実行の権限が付くか、usr/bin に置くもの) を、置き場所によらず拾う
 	const executables = assets
 		.map((asset) => (Array.isArray(asset) ? asset : [asset.source, asset.dest, asset.mode]))
-		.filter(([, dest, mode]) => /[1357]/.test(String(mode ?? '')) || /^\/?usr\/bin\//.test(dest))
+		.filter(
+			([, dest, mode]) =>
+				(parseInt(String(mode ?? '0'), 8) & 0o111) !== 0 || /^\/?usr\/bin\//.test(dest)
+		)
 		.map(([source]) => source.replace(/^\.\//, ''));
 	assert.deepEqual(executables, ['target/release/weblav']);
 });
