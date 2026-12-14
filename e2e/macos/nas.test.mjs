@@ -5,7 +5,6 @@ import path from 'node:path';
 import {
 	platform,
 	createAdmin,
-	cancelDialog,
 	entryNames as names,
 	mountSmb,
 	pickAndAddRoot,
@@ -15,6 +14,7 @@ import {
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
+import { closeDialogOnCleanup } from './fixtures.mjs';
 
 // NAS (SMB の共有) の中のフォルダーを共有にしたとき (docs/folders.md「NAS と外付けのディスク」)。ごみ箱を使えない場所の
 // 判定 (src/api/shares/fsops.rs) と、取り出された共有をブックマークからつなぎ直すこと (src/folder_reach.rs・src/folder_access.rs)。
@@ -32,17 +32,18 @@ scenario(
 		const running = await ctx.launch();
 		await createAdmin(running);
 		const wasMounted = (await smbMountPoint(SMB)) !== null;
-		ctx.defer(async () => {
+		// アプリが共有を開いているので、止めてから外す
+		ctx.deferAfterStop(async () => {
 			const mount = !wasMounted && (await smbMountPoint(SMB));
 			if (mount) await unmount(mount);
 		});
 		const mount = await mountSmb(SMB);
 		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-		ctx.defer(async () => {
+		ctx.deferAfterStop(async () => {
 			const current = await mountSmb(SMB);
 			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
 		});
-		ctx.defer(() => cancelDialog(ctx.running.pid));
+		closeDialogOnCleanup(ctx);
 		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
 
 		const share = await pickAndAddRoot(running, path.join(await smbMountPoint(SMB), folderName));
@@ -61,17 +62,18 @@ scenario(
 		const running = await ctx.launch();
 		await createAdmin(running);
 		const wasMounted = (await smbMountPoint(SMB)) !== null;
-		ctx.defer(async () => {
+		// アプリが共有を開いているので、止めてから外す
+		ctx.deferAfterStop(async () => {
 			const mount = !wasMounted && (await smbMountPoint(SMB));
 			if (mount) await unmount(mount);
 		});
 		const mount = await mountSmb(SMB);
 		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-		ctx.defer(async () => {
+		ctx.deferAfterStop(async () => {
 			const current = await mountSmb(SMB);
 			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
 		});
-		ctx.defer(() => cancelDialog(ctx.running.pid));
+		closeDialogOnCleanup(ctx);
 		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
 
 		const share = await pickAndAddRoot(running, path.join(mount, folderName));
@@ -95,17 +97,18 @@ scenario(
 		let running = await ctx.launch();
 		await createAdmin(running);
 		const wasMounted = (await smbMountPoint(SMB)) !== null;
-		ctx.defer(async () => {
+		// アプリが共有を開いているので、止めてから外す
+		ctx.deferAfterStop(async () => {
 			const mount = !wasMounted && (await smbMountPoint(SMB));
 			if (mount) await unmount(mount);
 		});
 		const mount = await mountSmb(SMB);
 		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-		ctx.defer(async () => {
+		ctx.deferAfterStop(async () => {
 			const current = await mountSmb(SMB);
 			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
 		});
-		ctx.defer(() => cancelDialog(ctx.running.pid));
+		closeDialogOnCleanup(ctx);
 		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
 
 		const share = await pickAndAddRoot(running, path.join(mount, folderName));

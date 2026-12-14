@@ -17,7 +17,11 @@ it('パスワードが違うとエラーダイアログを表示する', async (
 	await userEvent.fill(page.getByLabelText('ユーザー名'), 'alice');
 	await userEvent.fill(page.getByLabelText('パスワード'), 'wrong');
 	await page.getByRole('button', { name: 'ログインする' }).click();
-	await expect.element(page.getByRole('alertdialog')).toBeVisible();
+	await expect
+		.element(
+			page.getByRole('alertdialog').getByText('ユーザー名またはパスワードが正しくありません。')
+		)
+		.toBeVisible();
 	expect(post).toHaveBeenCalledWith('/api/v1/auth/login', {
 		body: { username: 'alice', password: 'wrong' }
 	});

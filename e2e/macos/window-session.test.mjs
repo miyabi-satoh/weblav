@@ -24,8 +24,6 @@ const sql = (statement) => execFileAsync('sqlite3', [path.join(HOME, 'weblav.db'
 const logCount = async (...texts) =>
 	(await readLog()).split('\n').filter((line) => texts.every((text) => line.includes(text))).length;
 
-/** フォルダーの中の、名前が `.` で始まらないもの (保存の窓や Finder が置く `.DS_Store` を数えない) */
-
 /** 鍵でのログインが効かなかったとみなす間 (src/tray/app_window.rs の LOGIN_RETRY_INTERVAL) */
 const LOGIN_RETRY_INTERVAL = 10_000;
 
@@ -40,7 +38,6 @@ scenario('ログインが切れると、ウィンドウの中で入り直し、�
 	const loginButton = { role: 'AXButton', name: 'ログインする' };
 	const expireOwnerSessions = () =>
 		sql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
-	ctx.defer(() => sql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));
 	await expireOwnerSessions();
 	await reload();
 	await waitElement(running.pid, shareHeading(), { label: '入り直して共有のページに戻る' });
@@ -61,7 +58,7 @@ scenario(
 		ctx.defer(() => sql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));
 		const tray = labelsFor(await preferredLanguage());
 		const stuck = 'window login did not stick';
-		// FIX: 入り直しの間隔はウィンドウごとに持つので、初期表示時の入り直しの影響を避ける。
+		// 入り直しの間隔はウィンドウごとに持つので、開き直したウィンドウで、初めに開いたときの入り直しの影響を受けずに見る
 		await pressAppMenuItem(running.pid, 'ウインドウ', 'ウインドウを閉じる');
 		await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 		await pressMenuItem(running.pid, tray.appOpen);

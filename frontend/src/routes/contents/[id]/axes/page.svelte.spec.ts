@@ -143,4 +143,9 @@ it('辞書の行を上へ移すとその行の操作ボタンへフォーカス�
 	await menu.click();
 	await page.getByRole('menuitem', { name: '上へ移動' }).click();
 	await expect.element(menu).toHaveFocus();
+	// 並べ替えは保存するまで画面の中だけで変わる
+	const moved = menu.element();
+	const other = page.getByRole('button', { name: '2024 の操作' }).element();
+	expect(moved.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	expect(put).not.toHaveBeenCalled();
 });
