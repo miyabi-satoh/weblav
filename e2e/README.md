@@ -79,7 +79,7 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 - **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`e2e/`・`justfile`・文書のほか) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
   - 当たる回が無ければ、push してから `gh workflow run release-linux.yml --ref <ブランチ>` で作る (PR で workflow や `packaging/` を変えたときは、PR の回が作る)。
   - .deb に入る変更 (`e2e/`・`justfile`・文書のほかの変更) をコミットしていなければ、.deb と食い違うので止まる。
-- **テスト1本ごとに起動し直す** (docs/testing.md「OS ごとの確認の作り」)。各テストの前に、残った確かめ用の WebLAV と、テストが開いたほかのアプリの窓を閉じ、そのときの状態を記録する。共有にするフォルダーはホームの下 (`~/weblav-e2e-tmp`) に作る。/tmp の下では、利用者と同じホームのごみ箱を使わないため。
+- **テスト1本ごとに起動し直す** (docs/testing.md「OS ごとの確認の作り」)。各テストの前に、残った確かめ用の WebLAV と、テストが開いたほかのアプリの窓を閉じ、そのときの状態を記録する。共有にするフォルダーはホームの下 (`~/weblav-e2e-tmp`) に作る。/tmp の下では、利用者と同じホームのごみ箱を使わないため。Ctrl+C で止めると、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。
 - **落ちたテストの材料は手元に写す**。VM の中の `e2e/failures/linux/<ファイル>/<テスト>/` を、回し終えたら手元の同じ場所に写す。アプリのログ・事前と失敗したときの窓とプロセスとトレイの状態・トレイのメニュー・ブラウザーの代わりが受けた URL・ジャーナル・エラー・画面を残す。画面は、Hyprland は中の grim で撮り、GNOME は中から撮らせないので VM の外から QEMU で撮る (Hyprland の VM は egl-headless で描くので、外からは撮れない)。
 - **確かめ用の WebLAV はデータの置き場を分ける**。データの置き場 (`WEBLAV_HOME`) を `~/weblav-e2e` に、ポートを 18370 にして動かす。トレイの文言は、起動するときの `LANG` で日本語と英語を出し分けて見る。
 - **トレイ**は D-Bus の StatusNotifierItem と dbusmenu で、メニューを読んで項目を押す。
