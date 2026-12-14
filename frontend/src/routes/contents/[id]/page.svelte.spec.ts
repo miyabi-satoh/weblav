@@ -61,10 +61,7 @@ it('空白のタイトルを保存するとエラーを示し入力を残す', a
 	});
 	await showPage();
 	await userEvent.fill(field('content-title'), '   ');
-	await page
-		.getByRole('form', { name: '基本情報' })
-		.getByRole('button', { name: '保存' })
-		.click();
+	await page.getByRole('form', { name: '基本情報' }).getByRole('button', { name: '保存' }).click();
 	await expect
 		.element(page.getByRole('alertdialog').getByText('入力内容を確認してください。'))
 		.toBeVisible();
