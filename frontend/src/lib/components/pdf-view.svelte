@@ -100,6 +100,10 @@
 				// pdf.js の完成品のビューアー (`web/app.js` の `touchPinchCallback`) と同じく、`TouchManager` で受けて描き直す。
 				// ブラウザーの拡大に任せると、帯ごと大きくなり、描いた画像を引き伸ばすので字がぼやける。
 				let unusedFactor = 1;
+				let lastTap: { time: number; x: number; y: number } | undefined;
+				let tapTimer: ReturnType<typeof setTimeout> | undefined;
+				let down: { time: number; x: number; y: number } | undefined;
+				let lastScroll = -Infinity;
 				new pdfjs.TouchManager({
 					container,
 					signal: abort.signal,
@@ -126,20 +130,28 @@
 						});
 						onzoom(pdfViewer.currentScale);
 					},
+					// 2本目の指が触れたら、1本目の指を離してもタップにしない。
+					onPinchStart: () => {
+						down = undefined;
+					},
 					onPinchEnd: () => {
 						unusedFactor = 1;
+						// 幅に合わせた大きさの近くで止めたら、幅に合わせた状態に戻す (窓の幅が変わったら合わせ直す)。
+						if (Math.abs(pdfViewer.currentScale - fitScale) < 0.01) onzoom(null);
 					},
 					onPanning: (dx: number, dy: number) => pdfViewer.panBy(dx, dy)
 				});
-				let lastTap: { time: number; x: number; y: number } | undefined;
-				let tapTimer: ReturnType<typeof setTimeout> | undefined;
-				let down: { time: number; x: number; y: number } | undefined;
 				abort.signal.addEventListener('abort', () => clearTimeout(tapTimer));
+				container.addEventListener('scroll', (event) => (lastScroll = event.timeStamp), {
+					passive: true,
+					signal: abort.signal
+				});
 				container.addEventListener(
 					'pointerdown',
 					(event) => {
+						// 慣性のスクロールを止めるために触れたときは、タップにしない。
 						down =
-							event.pointerType === 'touch' && event.isPrimary
+							event.pointerType === 'touch' && event.isPrimary && event.timeStamp - lastScroll > 150
 								? { time: event.timeStamp, x: event.clientX, y: event.clientY }
 								: undefined;
 					},

@@ -41,7 +41,7 @@
 		const steps = direction === 1 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
 		zoom =
 			steps.find((step) => (direction === 1 ? step > scale + 0.00001 : step < scale - 0.00001)) ??
-			(direction === 1 ? 5 : 0.25);
+			(direction === 1 ? ZOOM_STEPS[ZOOM_STEPS.length - 1] : ZOOM_STEPS[0]);
 	}
 	/** 指でタップして、PDF に重ねた帯と前後のボタンを隠している (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
 	let barHidden = $state(false);
@@ -140,7 +140,7 @@
 						<button
 							type="button"
 							class={[viewerButtonClass, 'max-sm:hidden']}
-							disabled={scale <= 0.25}
+							disabled={scale <= ZOOM_STEPS[0]}
 							onclick={() => changeZoom(-1)}
 						>
 							<ZoomOutIcon class="size-5" />
@@ -156,7 +156,7 @@
 						<button
 							type="button"
 							class={[viewerButtonClass, 'max-sm:hidden']}
-							disabled={scale >= 5}
+							disabled={scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
 							onclick={() => changeZoom(1)}
 						>
 							<ZoomInIcon class="size-5" />

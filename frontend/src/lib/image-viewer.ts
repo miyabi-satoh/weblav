@@ -14,8 +14,6 @@ import type { ViewerItem } from '#lib/viewer-items.ts';
 export type ViewerImage = {
 	/** 元の画像 (ダウンロードの URL)。 */
 	src: string;
-	/** URL のファイルの元の URL。「新しいタブで開く」はこちらを開く (ファイルのビューアーと同じ)。 */
-	originalUrl?: string;
 	/** 行に出す縮小画像。開く前の仮の表示と、開閉のアニメーションの起点に使う。 */
 	thumbnailSrc: string;
 	/** 表示するときの大きさ (px)。PhotoSwipe は開く前に大きさを知っている必要がある。 */
@@ -311,12 +309,7 @@ export async function openImageViewer(
 			onInit: (element) => {
 				element.setAttribute('target', '_blank');
 				element.setAttribute('rel', 'external noopener noreferrer');
-				viewer.on('change', () =>
-					element.setAttribute(
-						'href',
-						images[viewer.currIndex]?.originalUrl ?? viewer.currSlide?.data.src ?? ''
-					)
-				);
+				viewer.on('change', () => element.setAttribute('href', viewer.currSlide?.data.src ?? ''));
 			}
 		});
 		ui.registerElement({

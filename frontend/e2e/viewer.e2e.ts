@@ -117,6 +117,8 @@ test.describe('スマートフォンの幅', () => {
 		await expect.poll(width).toBeGreaterThan(fitWidth * 1.5);
 
 		// タップで帯と前後のボタンを隠し、もう一度のタップで戻す。
+		// スクロールの直後のタッチは慣性を止める操作としてタップにしないので、拡大の後の描き直しのスクロールが収まるのを待つ。
+		await page.waitForTimeout(600);
 		const close = viewer.getByRole('button', { name: 'Close' });
 		await page.touchscreen.tap(20, 700);
 		await expect(close).toBeHidden();
