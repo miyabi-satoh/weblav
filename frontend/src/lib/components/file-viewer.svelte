@@ -43,6 +43,8 @@
 			steps.find((step) => (direction === 1 ? step > scale + 0.00001 : step < scale - 0.00001)) ??
 			(direction === 1 ? 5 : 0.25);
 	}
+	/** 指でタップして、PDF に重ねた帯と前後のボタンを隠している (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
+	let barHidden = $state(false);
 	let failed = $state(false);
 	/** Markdown をソースのまま見せる。開いたときはプレビュー (GitHub のファイルの表示と同じ)。 */
 	let markdownSource = $state(false);
@@ -78,6 +80,7 @@
 		zoom = null;
 		scale = 1;
 		fitScale = 1;
+		barHidden = false;
 		failed = false;
 		markdownSource = false;
 		previewUnavailable = false;
@@ -108,7 +111,16 @@
 			onkeydown={handleKeydown}
 		>
 			{#if current}
-				<div class="flex min-h-13 shrink-0 flex-wrap items-center gap-x-1 px-1 md:min-h-14 md:px-2">
+				<!-- PDF では帯を PDF に重ね、タップで隠せるようにする (写真・Acrobat と同じ)。隠しても PDF の位置が動かないため。 -->
+				<div
+					class={[
+						'flex min-h-13 shrink-0 flex-wrap items-center gap-x-1 px-1 md:min-h-14 md:px-2',
+						current.kind === 'pdf' &&
+							!failed &&
+							'absolute inset-x-0 top-0 z-10 bg-black/80 transition-opacity',
+						current.kind === 'pdf' && !failed && barHidden && 'invisible opacity-0'
+					]}
+				>
 					{#if fileViewer.count > 1}
 						<span class="shrink-0 px-2 text-sm text-white/80">
 							{fileViewer.index + 1} / {fileViewer.count}
@@ -122,9 +134,12 @@
 						<Spinner class="mx-2 size-5 text-white/80" aria-label={m.common_loading()} />
 					{/if}
 					{#if current.kind === 'pdf' && !failed}
+						<!-- ADR: スマートフォンの幅では、拡大・縮小の操作を出さずピンチとダブルタップに任せる。
+						     タッチ向けのビューアーはどれもボタンと倍率を持たず、Chrome の PDF ビューアーも狭い幅では消すため。
+						     ファイル名の幅も空く。 -->
 						<button
 							type="button"
-							class={viewerButtonClass}
+							class={[viewerButtonClass, 'max-sm:hidden']}
 							disabled={scale <= 0.25}
 							onclick={() => changeZoom(-1)}
 						>
@@ -132,12 +147,15 @@
 							<span class="sr-only">{m.file_viewer_zoom_out()}</span>
 						</button>
 						<!-- 倍率が変わったら読み上げる (`<output>` は role="status")。 -->
-						<output aria-label={m.file_viewer_zoom()} class="px-1 text-sm tabular-nums">
+						<output
+							aria-label={m.file_viewer_zoom()}
+							class="px-1 text-sm tabular-nums max-sm:hidden"
+						>
 							{Math.round(scale * 100)}%
 						</output>
 						<button
 							type="button"
-							class={viewerButtonClass}
+							class={[viewerButtonClass, 'max-sm:hidden']}
 							disabled={scale >= 5}
 							onclick={() => changeZoom(1)}
 						>
@@ -146,7 +164,7 @@
 						</button>
 						<button
 							type="button"
-							class={viewerButtonClass}
+							class={[viewerButtonClass, 'max-sm:hidden']}
 							disabled={zoom === null}
 							onclick={() => (zoom = null)}
 						>
@@ -233,6 +251,8 @@
 									scale = value;
 									fitScale = fit;
 								}}
+								onzoom={(value) => (zoom = value)}
+								ontap={() => (barHidden = !barHidden)}
 								onerror={() => (failed = true)}
 							/>
 						{:else if current.kind === 'text'}
@@ -277,7 +297,7 @@
 						{/if}
 					{/key}
 
-					{#if fileViewer.count > 1}
+					{#if fileViewer.count > 1 && !(current.kind === 'pdf' && barHidden)}
 						<!-- 前後のファイルへ。画像のビューアーと同じく、左右の端の中ほどに置く。 -->
 						<button
 							type="button"

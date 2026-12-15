@@ -9,11 +9,19 @@
 		src,
 		zoom,
 		onscale,
+		onzoom,
+		ontap,
 		onerror
 	}: {
 		src: string;
+		/** 倍率。`null` は幅に合わせる。 */
 		zoom: number | null;
+		/** 表示している倍率と、幅に合わせた倍率が変わった。 */
 		onscale: (scale: number, fit: number) => void;
+		/** ピンチかダブルタップで倍率を変えた。`null` は幅に合わせた。 */
+		onzoom: (scale: number | null) => void;
+		/** 指で1回タップした (帯の出し入れ)。 */
+		ontap: () => void;
 		onerror: () => void;
 	} = $props();
 	let container: HTMLDivElement;
@@ -21,6 +29,17 @@
 	let viewer = $state.raw<PDFViewer>();
 	let fitScale = $state(1);
 	let ready = $state(false);
+
+	/** 倍率の範囲。ボタンの段 (→ file-viewer.svelte の `ZOOM_STEPS`) の両端と同じ。 */
+	const MIN_SCALE = 0.25;
+	const MAX_SCALE = 5;
+	/** ピンチの間、描き直しを待つ時間 (ms)。pdf.js のビューアーの `defaultZoomDelay` と同じ。 */
+	const DRAWING_DELAY = 400;
+	/** 2回のタップをダブルタップとみなす間隔 (ms) と、指の位置のずれ (px)。 */
+	const DOUBLE_TAP_MS = 300;
+	const DOUBLE_TAP_SLOP = 30;
+	/** ダブルタップで拡大する倍率 (幅に合わせた倍率に対して)。PhotoSwipe の `secondary` と同じ 2.5 倍。 */
+	const DOUBLE_TAP_ZOOM = 2.5;
 
 	$effect(() => {
 		const url = src;
@@ -65,6 +84,100 @@
 				instance = new web.PDFViewer(options);
 				linkService.setViewer(instance);
 				const pdfViewer = instance;
+				eventBus.on('scalechanging', ({ scale }: { scale: number }) => onscale(scale, fitScale));
+				// ADR: タッチ向けのビューアー (写真・Acrobat・Chrome の Android 版) と同じく、ピンチとダブルタップで倍率を変える
+				// (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
+				// pdf.js の完成品のビューアー (`web/app.js` の `touchPinchCallback`) と同じく、`TouchManager` で受けて描き直す。
+				// ブラウザーの拡大に任せると、帯ごと大きくなり、描いた画像を引き伸ばすので字がぼやける。
+				let unusedFactor = 1;
+				new pdfjs.TouchManager({
+					container,
+					signal: abort.signal,
+					onPinching: (
+						origin: [number, number],
+						previousDistance: number,
+						distance: number,
+						panX: number,
+						panY: number
+					) => {
+						const previous = pdfViewer.currentScale;
+						// 丸めた分を次に持ち越す (`app.js` の `_accumulateFactor` と同じ)。
+						const target = Math.min(
+							Math.max(previous * (distance / previousDistance) * unusedFactor, MIN_SCALE),
+							MAX_SCALE
+						);
+						const next = Math.round(target * 100) / 100;
+						unusedFactor = target / next;
+						pdfViewer.updateScale({
+							drawingDelay: DRAWING_DELAY,
+							scaleFactor: next / previous,
+							origin,
+							pan: [panX, panY]
+						});
+						onzoom(pdfViewer.currentScale);
+					},
+					onPinchEnd: () => {
+						unusedFactor = 1;
+					},
+					onPanning: (dx: number, dy: number) => pdfViewer.panBy(dx, dy)
+				});
+				let lastTap: { time: number; x: number; y: number } | undefined;
+				let tapTimer: ReturnType<typeof setTimeout> | undefined;
+				let down: { time: number; x: number; y: number } | undefined;
+				abort.signal.addEventListener('abort', () => clearTimeout(tapTimer));
+				container.addEventListener(
+					'pointerdown',
+					(event) => {
+						down =
+							event.pointerType === 'touch' && event.isPrimary
+								? { time: event.timeStamp, x: event.clientX, y: event.clientY }
+								: undefined;
+					},
+					{ signal: abort.signal }
+				);
+				container.addEventListener(
+					'pointerup',
+					(event) => {
+						const start = down;
+						down = undefined;
+						if (!start || event.pointerType !== 'touch') return;
+						// 指を動かした (スクロール) ・長く押した・リンクを押したときは、タップにしない。
+						if (
+							Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 ||
+							event.timeStamp - start.time > 500 ||
+							(event.target instanceof Element && event.target.closest('a'))
+						)
+							return;
+						const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY };
+						if (
+							lastTap &&
+							tap.time - lastTap.time < DOUBLE_TAP_MS &&
+							Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_TAP_SLOP
+						) {
+							clearTimeout(tapTimer);
+							lastTap = undefined;
+							// 幅に合わせた大きさなら押した所を中心に拡大し、拡大していれば幅に合わせた大きさに戻す (PhotoSwipe と同じ)。
+							if (pdfViewer.currentScale > fitScale + 0.01) {
+								// `updateScale` は倍率を小数2桁に丸めるので、幅に合わせるときは倍率をそのまま入れる。
+								pdfViewer.currentScale = fitScale;
+								onzoom(null);
+							} else {
+								pdfViewer.updateScale({
+									scaleFactor:
+										Math.min(fitScale * DOUBLE_TAP_ZOOM, MAX_SCALE) / pdfViewer.currentScale,
+									origin: [tap.x, tap.y]
+								});
+								onzoom(pdfViewer.currentScale);
+							}
+							return;
+						}
+						lastTap = tap;
+						// ダブルタップの2回目を待ってから、帯を出し入れする。
+						clearTimeout(tapTimer);
+						tapTimer = setTimeout(ontap, DOUBLE_TAP_MS);
+					},
+					{ signal: abort.signal }
+				);
 				const updateFit = () => {
 					if (!initialized || !firstPageWidth) return;
 					fitScale = Math.min(Math.max(container.clientWidth - 32, 1), 896) / firstPageWidth;
@@ -110,14 +223,19 @@
 			void task?.destroy();
 		};
 	});
+	// ボタンで選んだ倍率と、幅に合わせた倍率を写す。ピンチで変えた倍率は、もう表示と同じなので何もしない。
 	$effect(() => {
 		if (!viewer) return;
-		viewer.currentScale = zoom ?? fitScale;
-		onscale(viewer.currentScale, fitScale);
+		const target = zoom ?? fitScale;
+		if (Math.abs(viewer.currentScale - target) > 0.001) viewer.currentScale = target;
 	});
 </script>
 
-<div class="pdf-container absolute inset-0 overflow-auto" bind:this={container}>
+<!-- ブラウザーのピンチの拡大とダブルタップの拡大を止め、上のピンチの処理で倍率を変える。 -->
+<div
+	class="pdf-container absolute inset-0 touch-pan-x touch-pan-y overflow-auto"
+	bind:this={container}
+>
 	<div class="pdfViewer" bind:this={viewerElement}></div>
 </div>
 {#if !ready}
@@ -127,8 +245,14 @@
 {/if}
 
 <style>
+	/* 上の帯は PDF に重ねて置き、タップで隠す (→ file-viewer.svelte)。開いたときに帯の下から見せるよう、帯の高さを空ける。 */
 	.pdf-container :global(.pdfViewer) {
-		padding: 16px;
+		padding: calc(3.25rem + 16px) 16px 16px;
+	}
+	@media (min-width: 48rem) {
+		.pdf-container :global(.pdfViewer) {
+			padding-top: calc(3.5rem + 16px);
+		}
 	}
 	.pdf-container :global(.pdfViewer.removePageBorders .page) {
 		margin: 0 auto 16px;

@@ -67,3 +67,68 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	await expect(heading).toBeVisible();
 	await expect(page).not.toHaveURL(/preview=/);
 });
+
+test.describe('スマートフォンの幅', () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test('PDF はピンチとダブルタップで拡大縮小し、タップで帯を出し入れする', async ({
+		page,
+		adminApi,
+		makeShare,
+		browserName
+	}) => {
+		// 2本指のタッチは CDP (`Input.dispatchTouchEvent`) でしか送れない。
+		test.skip(browserName !== 'chromium', '2本指のタッチを送れるのは Chromium だけ');
+		const share = await makeShare('Handouts', { 'handout.pdf': pdfDocument('Handout') });
+		const folder = await createContent(adminApi, {
+			type: 'folder',
+			title: 'Week 1',
+			path: share.path,
+			visibility: 'public'
+		});
+		await page.goto(`/folders/${folder.id}?preview=handout.pdf`);
+		const viewer = page.getByRole('dialog', { name: 'handout.pdf' });
+		const pdfPage = viewer.getByLabel('Page 1');
+		await expect(pdfPage).toBeVisible();
+		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
+		const fitWidth = await width();
+		// 狭い幅では、拡大・縮小のボタンと倍率を出さない。
+		await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeHidden();
+		await expect(viewer.getByLabel('Zoom', { exact: true })).toBeHidden();
+
+		const box = (await pdfPage.boundingBox())!;
+		const y = box.y + box.height / 2;
+		const center = box.x + box.width / 2;
+		const cdp = await page.context().newCDPSession(page);
+		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', spread?: number) =>
+			cdp.send('Input.dispatchTouchEvent', {
+				type,
+				touchPoints:
+					spread === undefined
+						? []
+						: [
+								{ x: center - spread, y, id: 0 },
+								{ x: center + spread, y, id: 1 }
+							]
+			});
+		await touch('touchStart', 30);
+		for (let spread = 40; spread <= 120; spread += 10) await touch('touchMove', spread);
+		await touch('touchEnd');
+		await expect.poll(width).toBeGreaterThan(fitWidth * 1.5);
+
+		// タップで帯と前後のボタンを隠し、もう一度のタップで戻す。
+		const close = viewer.getByRole('button', { name: 'Close' });
+		await page.touchscreen.tap(20, 700);
+		await expect(close).toBeHidden();
+		await page.touchscreen.tap(20, 700);
+		await expect(close).toBeVisible();
+
+		// 拡大しているときのダブルタップは、幅に合わせた大きさに戻す。
+		await page.touchscreen.tap(195, 400);
+		await page.touchscreen.tap(195, 400);
+		await expect.poll(width).toBeCloseTo(fitWidth, 0);
+		// ダブルタップでは帯を隠さない。
+		await page.waitForTimeout(400);
+		await expect(close).toBeVisible();
+	});
+});
