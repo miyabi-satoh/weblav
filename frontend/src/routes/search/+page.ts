@@ -21,18 +21,29 @@ export const load: PageLoad = async ({ parent, url }) => {
 	// 語が空でも範囲があれば問い合わせる。チップに出す名前が要るため。
 	let response = await fetchOrNull(searchRequest(q, scopes));
 	// 範囲の場所が開けない (消えた・ログインが切れた) ときは、どれが開けないかを1つずつ確かめて外し、探し直す。
-	// 範囲を持ったままだと、どの語でも失敗し続けるため。
+	// 範囲を持ったままだと、どの語でも失敗し続けるため。外すのは、開けないと返った (401・403・404) 場所だけにする。
+	// つながらない・サーバーのエラーで外すと、一時の失敗で利用者の選んだ範囲が消えるため。
+	let scopeTitles = response?.scopeTitles ?? [];
 	if (response === null && scopes.length > 0) {
-		const valid = await Promise.all(scopes.map((scope) => fetchOrNull(searchRequest('', [scope]))));
-		scopes = scopes.filter((_, index) => valid[index] !== null);
-		response =
-			q.trim() === '' && scopes.length === 0 ? null : await fetchOrNull(searchRequest(q, scopes));
+		const probes = await Promise.all(scopes.map((scope) => probeScope(scope)));
+		const kept = scopes.flatMap((scope, index) =>
+			probes[index] === 'gone' ? [] : [{ scope, probe: probes[index] }]
+		);
+		scopes = kept.map(({ scope }) => scope);
+		scopeTitles = kept.map(({ probe }) =>
+			typeof probe === 'string' && probe !== 'gone' ? probe : ''
+		);
+		if (kept.length < probes.length) {
+			response =
+				q.trim() === '' && scopes.length === 0 ? null : await fetchOrNull(searchRequest(q, scopes));
+			scopeTitles = response?.scopeTitles ?? scopeTitles;
+		}
 	}
 	return {
 		q,
 		scopes,
 		from,
-		scopeTitles: response?.scopeTitles ?? [],
+		scopeTitles,
 		result: q.trim() === '' ? null : response,
 		failed: q.trim() !== '' && response === null
 	};
@@ -42,4 +53,15 @@ function searchRequest(q: string, scopes: SearchScope[]) {
 	return client.GET('/api/v1/search', {
 		params: { query: { q, scope: scopes.map(encodeSearchScope) } }
 	});
+}
+
+/** 範囲の1つを確かめる。開ければその名前、開けないと返れば `'gone'`、ほかの失敗は `null`。 */
+async function probeScope(scope: SearchScope): Promise<string | 'gone' | null> {
+	try {
+		const { data, response } = await searchRequest('', [scope]);
+		if (response.ok && data != null) return data.scopeTitles[0] ?? '';
+		return [401, 403, 404].includes(response.status) ? 'gone' : null;
+	} catch {
+		return null;
+	}
 }
