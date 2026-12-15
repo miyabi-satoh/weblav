@@ -1,52 +1,67 @@
 import { client } from '#lib/api/client.ts';
 import { fetchOrNull } from '#lib/api/load.ts';
-import { searchScopeFromQuery, type SearchScopeQuery } from '#lib/search-scope.ts';
+import {
+	decodeSearchScope,
+	encodeSearchScope,
+	searchScopesFromQuery,
+	type SearchScope
+} from '#lib/search-scope.ts';
 import type { PageLoad } from './$types';
 
 // 語と範囲は URL に持つ (→ docs/search.md)。打ちながら探すので、取れなくても画面ごとエラーにはせず、
-// 結果の場所に理由を出す。
+// 結果の場所に理由を出す。`from` は検索を開く前にいた場所で、そのチップを外しても「＋ 場所」の一覧に出すため。
 export const load: PageLoad = async ({ parent, url }) => {
 	await parent();
-
 	const q = url.searchParams.get('q') ?? '';
-	let scope = searchScopeFromQuery(url);
-	const all = scope !== null && url.searchParams.get('all') === '1';
-	// 語が空でも範囲があれば問い合わせる。切り替えに出す範囲の名前が要るため。
-	if (q.trim() === '' && scope === null) {
-		return { q, scope, all, scopeTitle: null, result: null, failed: false };
+	let scopes = searchScopesFromQuery(url);
+	const from = decodeSearchScope(url.searchParams.get('from') ?? '');
+	if (q.trim() === '' && scopes.length === 0) {
+		return { q, scopes, from, scopeTitles: [], result: null, failed: false };
 	}
-	let response = await fetchOrNull(searchRequest(q, scope, all));
-	// 範囲の場所が開けない (消えた・ログインが切れた) ときは、範囲を外して全体を探す。
-	// 範囲を持ったままだと切り替えも出せず、どの語でも失敗し続けるため。
-	if (response === null && scope !== null) {
-		scope = null;
-		response = q.trim() === '' ? null : await fetchOrNull(searchRequest(q, null, false));
+	// 語が空でも範囲があれば問い合わせる。チップに出す名前が要るため。
+	let response = await fetchOrNull(searchRequest(q, scopes));
+	// 範囲の場所が開けない (消えた・ログインが切れた) ときは、どれが開けないかを1つずつ確かめて外し、探し直す。
+	// 範囲を持ったままだと、どの語でも失敗し続けるため。外すのは、開けないと返った (401・403・404) 場所だけにする。
+	// つながらない・サーバーのエラーで外すと、一時の失敗で利用者の選んだ範囲が消えるため。
+	let scopeTitles = response?.scopeTitles ?? [];
+	if (response === null && scopes.length > 0) {
+		const probes = await Promise.all(scopes.map((scope) => probeScope(scope)));
+		const kept = scopes.flatMap((scope, index) =>
+			probes[index].kind === 'gone' ? [] : [{ scope, probe: probes[index] }]
+		);
+		scopes = kept.map(({ scope }) => scope);
+		scopeTitles = kept.map(({ probe }) => (probe.kind === 'ok' ? probe.title : ''));
+		if (kept.length < probes.length) {
+			response =
+				q.trim() === '' && scopes.length === 0 ? null : await fetchOrNull(searchRequest(q, scopes));
+			scopeTitles = response?.scopeTitles ?? scopeTitles;
+		}
 	}
 	return {
 		q,
-		scope,
-		all: scope !== null && all,
-		scopeTitle: response?.scopeTitle ?? null,
+		scopes,
+		from,
+		scopeTitles,
 		result: q.trim() === '' ? null : response,
 		failed: q.trim() !== '' && response === null
 	};
 };
 
-function searchRequest(q: string, scope: SearchScopeQuery | null, all: boolean) {
+function searchRequest(q: string, scopes: SearchScope[]) {
 	return client.GET('/api/v1/search', {
-		params: {
-			query: {
-				q,
-				...(scope
-					? {
-							...('within' in scope
-								? { within: Number(scope.within) }
-								: { share: Number(scope.share) }),
-							path: scope.path ?? '',
-							all
-						}
-					: {})
-			}
-		}
+		params: { query: { q, scope: scopes.map(encodeSearchScope) } }
 	});
+}
+
+type Probe = { kind: 'ok'; title: string } | { kind: 'gone' } | { kind: 'failed' };
+
+/** 範囲の1つを確かめる。開ければその名前、開けないと返れば `gone`、ほかの失敗は `failed`。 */
+async function probeScope(scope: SearchScope): Promise<Probe> {
+	try {
+		const { data, response } = await searchRequest('', [scope]);
+		if (response.ok && data != null) return { kind: 'ok', title: data.scopeTitles[0] ?? '' };
+		return { kind: [401, 403, 404].includes(response.status) ? 'gone' : 'failed' };
+	} catch {
+		return { kind: 'failed' };
+	}
 }

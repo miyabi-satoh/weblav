@@ -1541,7 +1541,7 @@ export interface paths {
         /**
          * 閲覧者がホームからたどって一覧で見られるコンテンツ・アーカイブの公開アイテム・フォルダーの中・
          *     リンクの一覧のファイルの中のリンクと、ログインした人が見られる共有の中を、タイトルの文字列で探す (→ docs/search.md)。
-         *     語が空なら空の結果を返す。`within`・`share` を渡すと、その場所の中だけを探す (→ docs/search.md「範囲」)。
+         *     語が空なら空の結果を返す。`scope` を渡すと、その場所の中だけを探す (→ docs/search.md「範囲」)。
          */
         get: operations["search"];
         put?: never;
@@ -3114,8 +3114,8 @@ export interface components {
             links: components["schemas"]["SearchLinkHit"][];
             /** @description `links` を打ち切ったか。 */
             linksTruncated: boolean;
-            /** @description `within` のコンテンツのタイトルか、`share` の共有の名前。切り替えの「『…』の中」に出す。どちらも無ければ `None`。 */
-            scopeTitle?: string | null;
+            /** @description 範囲ごとのタイトル。指定された順に返す。 */
+            scopeTitles: string[];
             /**
              * @description ログインした人が見られる共有の中のファイルとディレクトリ。`files` に出したものは除く。
              *     当たりのよい順 (同じ程度なら名前の順)。区画ごとの上限 (100 件) で打ち切る。
@@ -8227,14 +8227,11 @@ export interface operations {
             query?: {
                 /** @description 検索語。空白で区切ると、どの語も含むものに絞る。 */
                 q?: string;
-                /** @description 探す場所のグループ・フォルダー・アーカイブの id。無ければ全体を探す。 */
-                within?: number | null;
-                /** @description 探す場所の共有の id。`within` とは一緒に渡せない。ログインが要る。 */
-                share?: number | null;
-                /** @description `within` がフォルダーのとき、その中の階層 (登録パスからの相対パス)。`share` のときは共有からの相対パス。 */
-                path?: string;
-                /** @description `true` なら `within`・`share` で絞らず全体を探す。範囲の名前は返すので、画面は切り替えを出したままにできる。 */
-                all?: boolean;
+                /**
+                 * @description 探す場所。繰り返して複数を渡す。コンテンツは `c12`、フォルダーの中の階層は `c5:2024/2`、
+                 *     共有の中は `s3:資料/2024`。無ければ、共有を除くすべてのコンテンツを探す。
+                 */
+                scope?: string[];
             };
             header?: never;
             path?: never;

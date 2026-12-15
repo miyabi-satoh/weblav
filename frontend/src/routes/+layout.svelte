@@ -127,11 +127,15 @@
 		<div class="flex min-w-0 items-center gap-0.5">
 			<!-- どの画面からでも探せるよう、ヘッダーに置く (→ docs/search.md)。 -->
 			<!-- 閲覧ページから開いたときは、そのページの中を範囲にする (→ docs/search.md「範囲」)。 -->
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-			<a href={searchHref('', searchScope)} class={headerIconActionClass}>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
+			<a
+				href={searchHref('', searchScope ? [searchScope] : [], searchScope)}
+				class={headerIconActionClass}
+			>
 				<SearchIcon class="size-5" />
 				<span class="sr-only">{m.search_nav_label()}</span>
 			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			<ShareButton />
 			<LanguageToggle />
 			<ModeToggle />

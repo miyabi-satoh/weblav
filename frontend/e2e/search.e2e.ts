@@ -60,3 +60,19 @@ test('ヘッダーの検索から語を打つと、ライブラリのファイ�
 	// 検索の画面に留まったまま鳴る。
 	await expect(page).toHaveURL(/\/search\?/);
 });
+
+test('検索の場所を外して開いていた場所から追加できる', async ({ page, adminApi }) => {
+	const group = await createContent(adminApi, {
+		type: 'group',
+		title: 'Study',
+		visibility: 'public'
+	});
+	await page.goto(`/groups/${group.id}`);
+	await page.getByRole('link', { name: 'Search' }).click();
+	await page.getByRole('button', { name: 'Remove Study' }).click();
+	await expect(page.getByText('All content', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Location' }).click();
+	await expect(page.getByText('Where you were')).toBeVisible();
+	await page.getByRole('menuitem', { name: 'Study' }).click();
+	await expect(page.getByRole('button', { name: 'Remove Study' })).toBeVisible();
+});

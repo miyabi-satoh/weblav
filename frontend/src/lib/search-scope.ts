@@ -3,32 +3,46 @@ import { resolve } from '$app/paths';
 import { withQuery } from '#lib/href.ts';
 
 /**
- * 検索の範囲のクエリ (→ docs/search.md「範囲」)。`within` はグループ・フォルダー・アーカイブの id、`share` は共有の id。
- * `path` はフォルダーか共有の中の階層。
+ * 検索の範囲の場所 (→ docs/search.md「範囲」)。`content` はグループ・フォルダー・アーカイブ・リンクの一覧の id、
+ * `share` は共有の id。`path` はフォルダーか共有の中の階層で、全体なら空。
  */
-export type SearchScopeQuery = { within: string; path?: string } | { share: string; path?: string };
+export type SearchScope = { kind: 'content' | 'share'; id: string; path: string };
+
+/** URL と API の `scope` の値。`c12`・`c5:2024/2`・`s3:資料/2024` の形。 */
+export function encodeSearchScope(scope: SearchScope): string {
+	return `${scope.kind === 'content' ? 'c' : 's'}${scope.id}${scope.path ? `:${scope.path}` : ''}`;
+}
+
+/** `scope` の値を読む。手で書き換えた URL などで形が違えば `null`。 */
+export function decodeSearchScope(value: string): SearchScope | null {
+	const match = /^([cs])(\d+)(?::([\s\S]+))?$/.exec(value);
+	return match
+		? { kind: match[1] === 'c' ? 'content' : 'share', id: match[2], path: match[3] ?? '' }
+		: null;
+}
 
 /**
  * 今開いている閲覧ページを、検索の範囲にしたもの。範囲にならない画面 (ホームなど) は `null`。
- * リンクの一覧のページは、その一覧を入れているフォルダーの階層かアーカイブにする。
+ * フォルダーやアーカイブの中のリンクの一覧のページは、その一覧を入れているフォルダーの階層かアーカイブにする。
  */
 export function searchScopeOf(
 	routeId: string | null,
 	params: Record<string, string>,
 	url: ReadonlyURL
-): SearchScopeQuery | null {
+): SearchScope | null {
 	switch (routeId) {
 		case '/groups/[id]':
 		case '/archives/[id]':
-			return { within: params.id };
+			return { kind: 'content', id: params.id, path: '' };
 		case '/folders/[id]':
 			return withPath(params.id, url.searchParams.get('path') ?? '');
 		case '/shares/[id]':
 			return withSharePath(params.id, url.searchParams.get('path') ?? '');
 		case '/links/[id]': {
-			if (url.searchParams.has('item')) return { within: params.id };
+			if (url.searchParams.has('item')) return { kind: 'content', id: params.id, path: '' };
+			// ホームなどに置いたショートカットの一覧は、その一覧自身を範囲にする。
 			const path = url.searchParams.get('path');
-			if (path === null) return null;
+			if (path === null) return { kind: 'content', id: params.id, path: '' };
 			return withPath(params.id, path.split('/').slice(0, -1).join('/'));
 		}
 		default:
@@ -52,29 +66,30 @@ export function searchScopeLevels(path: string | undefined): { upper: string; la
 }
 
 /** 検索の画面の URL に載っている範囲。 */
-export function searchScopeFromQuery(url: ReadonlyURL): SearchScopeQuery | null {
-	const path = url.searchParams.get('path') ?? '';
-	// 手で書き換えた URL などで id でなければ、範囲を持たない。
-	const within = url.searchParams.get('within');
-	if (within !== null) return /^\d+$/.test(within) ? withPath(within, path) : null;
-	const share = url.searchParams.get('share');
-	if (share === null || !/^\d+$/.test(share)) return null;
-	return withSharePath(share, path);
+export function searchScopesFromQuery(url: ReadonlyURL): SearchScope[] {
+	return [...new Set(url.searchParams.getAll('scope'))].flatMap((value) => {
+		const scope = decodeSearchScope(value);
+		return scope ? [scope] : [];
+	});
 }
 
-function withPath(within: string, path: string): SearchScopeQuery {
-	return path === '' ? { within } : { within, path };
+function withPath(id: string, path: string): SearchScope {
+	return { kind: 'content', id, path };
 }
 
-function withSharePath(share: string, path: string): SearchScopeQuery {
-	return path === '' ? { share } : { share, path };
+function withSharePath(id: string, path: string): SearchScope {
+	return { kind: 'share', id, path };
 }
 
-/** 検索の画面への href。`all` は、範囲を持ったまま全体を探すときに立てる。 */
-export function searchHref(q: string, scope: SearchScopeQuery | null, all = false): string {
+/** 検索の画面への href。`from` は検索を開く前にいた場所 (ヘッダーの虫眼鏡で開いたときだけ)。 */
+export function searchHref(
+	q: string,
+	scopes: SearchScope[],
+	from: SearchScope | null = null
+): string {
 	return withQuery(resolve('search'), {
 		...(q === '' ? {} : { q }),
-		...(scope ?? {}),
-		...(scope && all ? { all: '1' } : {})
+		scope: scopes.map(encodeSearchScope),
+		...(from ? { from: encodeSearchScope(from) } : {})
 	});
 }

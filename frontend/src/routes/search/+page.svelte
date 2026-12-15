@@ -17,28 +17,33 @@
 		type ScopePlace
 	} from '#lib/row-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import XIcon from '@lucide/svelte/icons/x';
+	import { client } from '#lib/api/client.ts';
+	import { fetchOrNull } from '#lib/api/load.ts';
+	import { isLinksFileName } from '#lib/file-kind.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import BrowseLayoutToggle from '#lib/components/browse-layout-toggle.svelte';
 	import ContentList from '#lib/components/content-list.svelte';
 	import FolderEntryList, { type FolderEntryRow } from '#lib/components/folder-entry-list.svelte';
 	import LinksEntryList, { type LinksEntryRow } from '#lib/components/links-entry-list.svelte';
 	import type { components } from '#lib/api/schema.js';
-	import { browseGutterClass, browseToggleItemClass } from '#lib/list-row.ts';
+	import { browseGutterClass } from '#lib/list-row.ts';
 	import { pageEmptyTextClass, pageHeadingClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
-	import { searchHref, searchScopeLevels } from '#lib/search-scope.ts';
+	import {
+		encodeSearchScope,
+		searchHref,
+		searchScopeLevels,
+		type SearchScope
+	} from '#lib/search-scope.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	type ContentEntry = components['schemas']['ContentResponse'];
 	type GroupAncestor = components['schemas']['GroupAncestor'];
-
-	// 範囲の名前は、幅が足りなければフォルダーの名前だけを切り詰める。訳の語順を崩さないよう、
-	// 文言を目印で組んでから、名前の前と後ろに分ける。
-	const SCOPE_TITLE_MARK = '\u0000';
-	let scopeLabelParts = $derived(
-		m.search_scope_within({ title: SCOPE_TITLE_MARK }).split(SCOPE_TITLE_MARK)
-	);
 
 	/** 打ち止めてから探すまでの間。1文字ごとに問い合わせず、打っている間に結果が揺れないようにする。 */
 	const SEARCH_DELAY_MS = 300;
@@ -71,22 +76,64 @@
 	function search(q: string) {
 		sent = q;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」)
-		void goto(searchHref(q, data.scope, data.all), {
+		void goto(searchHref(q, data.scopes, data.from), {
 			replace: true,
 			reset: false
 		});
 	}
 
-	/** 範囲の切り替え。語はまだ URL に送っていない打ちかけの分も含めて、そのまま探し直す。 */
-	function switchScope(all: boolean) {
+	/** 範囲の場所を足す・外す。語はまだ URL に送っていない打ちかけの分も含めて、そのまま探し直す。 */
+	function switchScope(scopes: SearchScope[]) {
 		const q = query.trim();
 		sent = q;
 		clearTimeout(pendingSearch);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」)
-		void goto(searchHref(q, data.scope, all), {
-			replace: true,
-			reset: false
-		});
+		void goto(searchHref(q, scopes, data.from), { replace: true, reset: false });
+	}
+
+	// 「＋ 場所」の一覧に出す場所。並ぶのはホームの1段目と共有だけで数が限られるので、開くたびに取り直す
+	// (→ docs/search.md「範囲」)。
+	let menuOpen = $state(false);
+	let loadingPlaces = $state(false);
+	let homePlaces = $state<ContentEntry[]>([]);
+	let sharePlaces = $state<components['schemas']['ShareResponse'][]>([]);
+	/** 検索を開く前にいた場所 (`from`) の題。その場所のチップを外したときだけ一覧に出す。 */
+	let fromTitle = $state<string | null>(null);
+	function hasScope(scope: SearchScope): boolean {
+		return data.scopes.some((item) => encodeSearchScope(item) === encodeSearchScope(scope));
+	}
+	async function loadPlaces() {
+		loadingPlaces = true;
+		const from = data.from;
+		const [contents, shares, origin] = await Promise.all([
+			fetchOrNull(client.GET('/api/v1/contents')),
+			data.user ? fetchOrNull(client.GET('/api/v1/shares')) : null,
+			from && !hasScope(from)
+				? fetchOrNull(
+						client.GET('/api/v1/search', {
+							params: { query: { q: '', scope: [encodeSearchScope(from)] } }
+						})
+					)
+				: null
+		]);
+		// ホームと同じ順 (並び順の既定) で、中を探せるものだけ。
+		homePlaces = (contents ?? []).filter(
+			(item) =>
+				item.type === 'group' ||
+				item.type === 'folder' ||
+				(item.type === 'file' && isLinksFileName(item.fileName))
+		);
+		sharePlaces = shares ?? [];
+		fromTitle = origin?.scopeTitles[0] ?? null;
+		loadingPlaces = false;
+	}
+	function addScope(scope: SearchScope) {
+		switchScope([...data.scopes, scope]);
+	}
+	/** チップの名前。フォルダーの中の階層は、最後の2段までを付ける。 */
+	function titleWithPath(title: string, path: string): string {
+		const levels = searchScopeLevels(path);
+		return title + levels.upper + levels.last;
 	}
 
 	$effect(() => {
@@ -114,17 +161,16 @@
 	// 2段目に出す、どこにあるか。上のグループから順に並べ、押すと選んだ段の画面を開く (→ docs/search.md「画面」)。
 
 	/** 範囲にしている場所。その中を探している間は、範囲より上はどの行も同じなので、行には範囲から下だけを出す。 */
-	let scopePlace = $derived<ScopePlace | null>(
-		data.scope && 'within' in data.scope && !data.all
-			? { contentId: Number(data.scope.within), depth: scopeDepth(data.scope.path) }
-			: null
+	let scopePlaces = $derived<ScopePlace[]>(
+		data.scopes
+			.filter((scope) => scope.kind === 'content')
+			.map((scope) => ({
+				contentId: Number(scope.id),
+				depth: scopeDepth(scope.path),
+				path: scope.path
+			}))
 	);
-	/** 共有の中を範囲にしているときの、その共有の id と階層の深さ。 */
-	let shareScope = $derived(
-		data.scope && 'share' in data.scope && !data.all
-			? { shareId: Number(data.scope.share), depth: scopeDepth(data.scope.path) }
-			: null
-	);
+	let shareScopes = $derived(data.scopes.filter((scope) => scope.kind === 'share'));
 
 	function scopeDepth(path: string | undefined): number {
 		return path ? path.split('/').length : 0;
@@ -137,7 +183,8 @@
 	function locationOf(
 		ancestors: GroupAncestor[],
 		own: RowLocationLevel[] = [],
-		ownId?: number
+		ownId?: number,
+		path?: string
 	): RowLocation {
 		const levels: RowLocationLevel[] = [
 			...ancestors.map((group) => ({
@@ -151,9 +198,10 @@
 			return { levels: [{ label: m.breadcrumb_home(), href: resolve('/'), icon: HouseIcon }] };
 		}
 		const from = scopeStart(
-			scopePlace,
+			scopePlaces,
 			ancestors.map((group) => group.id),
-			ownId
+			ownId,
+			path
 		);
 		return from === undefined ? { levels } : { levels, from };
 	}
@@ -217,7 +265,8 @@
 				hit.listed
 					? [archiveLevel(hit.contentId, hit.folderTitle)]
 					: folderLevels(hit.contentId, hit.folderTitle, hit.path),
-				hit.contentId
+				hit.contentId,
+				hit.path
 			)
 		}))
 	);
@@ -239,12 +288,19 @@
 				hit.path,
 				(dirPath) => shareHref(hit.shareId, dirPath)
 			);
+			const matching = shareScopes.filter(
+				(scope) =>
+					Number(scope.id) === hit.shareId &&
+					(scope.path === '' || hit.path.startsWith(scope.path + '/'))
+			);
+			const depth = matching.length
+				? Math.min(...matching.map((scope) => scopeDepth(scope.path)))
+				: undefined;
 			return {
 				source: { kind: 'share', id: hit.shareId },
 				path: hit.path,
 				entry: hit.entry,
-				location:
-					shareScope?.shareId === hit.shareId ? { levels, from: shareScope.depth } : { levels }
+				location: depth !== undefined ? { levels, from: depth } : { levels }
 			};
 		})
 	);
@@ -299,7 +355,8 @@
 				location: locationOf(
 					hit.ancestors,
 					[...container, file],
-					hit.containerTitle == null ? undefined : hit.contentId
+					hit.containerTitle == null ? undefined : hit.contentId,
+					hit.path ?? undefined
 				)
 			};
 		})
@@ -357,51 +414,99 @@
 			{/if}
 		</div>
 
-		{#if data.scopeTitle !== null}
-			<div class="mt-2.5 flex">
-				<!-- 閲覧ページから開いたときだけ出す。最初はそのページの中を選んでおく (→ docs/search.md「範囲」)。 -->
-				<ToggleGroup.Root
-					type="single"
-					variant="outline"
-					class="min-w-0"
-					aria-label={m.search_scope_label()}
-					bind:value={
-						() => (data.all ? 'all' : 'within'),
-						// 選んでいる側をもう一度押すと選択が外れる (空の値が来る) が、どちらかは常に選んでおく。
-						(next) => {
-							if (next === 'within' || next === 'all') switchScope(next === 'all');
-						}
-					}
-				>
-					<!-- 部品の既定の shrink-0 を外し、幅が足りなければこちらを縮める。 -->
-					<ToggleGroup.Item value="within" class={['min-w-0 shrink px-4', browseToggleItemClass]}>
-						{@const [before, after] = scopeLabelParts}
-						{@const levels = searchScopeLevels(data.scope?.path)}
-						<!-- 幅が足りなければフォルダーの名前 (頭の1字は残す) だけを縮める。階層は見分けるのに要るので縮めず、 -->
-						<!-- スマートフォンの幅では、切り替えが1段に収まるよう上限を決めて、超えた分だけを切り詰める。 -->
-						<span class="flex min-w-0">
-							<span class="shrink-0">{before}</span>
-							<span class="min-w-7 truncate">{data.scopeTitle}</span>
-							<!-- 先頭の空白 (` / 2025`) が flex の項目の端で詰められないよう、空白をそのまま残す。 -->
-							<span
-								class="max-w-16 shrink-0 overflow-hidden text-ellipsis whitespace-pre sm:max-w-none"
-							>
-								{levels.upper}
-							</span>
-							<span
-								class="max-w-24 shrink-0 overflow-hidden text-ellipsis whitespace-pre sm:max-w-none"
-							>
-								{levels.last}
-							</span>
-							<span class="shrink-0">{after}</span>
+		<!-- 範囲の場所のチップ。開いていた場所のチップが最初に入っている (→ docs/search.md「範囲」)。 -->
+		<div class="mt-2.5 flex flex-wrap items-center gap-2">
+			{#each data.scopes as scope, index (encodeSearchScope(scope))}
+				{@const title = data.scopeTitles[index] ?? ''}
+				{@const levels = searchScopeLevels(scope.path)}
+				<!-- 幅が足りなければフォルダーの名前 (頭の1字は残す) だけを縮める。階層は見分けるのに要るので縮めず、 -->
+				<!-- スマートフォンの幅でだけ上限を決めて、超えた分を切り詰める。先頭の空白 (` / 2025`) は詰めずに残す。 -->
+				<div class="flex h-9 min-w-0 items-center rounded-full border bg-background text-sm">
+					<span class="flex min-w-0 pl-3">
+						<span class="min-w-7 truncate">{title}</span>
+						<span
+							class="max-w-16 shrink-0 overflow-hidden text-ellipsis whitespace-pre sm:max-w-none"
+						>
+							{levels.upper}
 						</span>
-					</ToggleGroup.Item>
-					<ToggleGroup.Item value="all" class={['shrink-0 px-4', browseToggleItemClass]}>
-						{m.search_scope_all()}
-					</ToggleGroup.Item>
-				</ToggleGroup.Root>
-			</div>
-		{/if}
+						<span
+							class="max-w-24 shrink-0 overflow-hidden text-ellipsis whitespace-pre sm:max-w-none"
+						>
+							{levels.last}
+						</span>
+					</span>
+					<button
+						type="button"
+						class="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-muted"
+						aria-label={m.search_scope_remove_label({ title: titleWithPath(title, scope.path) })}
+						onclick={() => switchScope(data.scopes.filter((_, i) => i !== index))}
+					>
+						<XIcon class="size-4" />
+					</button>
+				</div>
+			{:else}
+				<span class="text-sm text-muted-foreground">{m.search_scope_all_contents()}</span>
+			{/each}
+			<!-- 部品はマウスでは押し下げ・キーボードでは keydown で開き、click で開くとは限らないので、開いた通知で取りに行く。 -->
+			<DropdownMenu.Root
+				bind:open={menuOpen}
+				onOpenChange={(open) => {
+					if (open) void loadPlaces();
+				}}
+			>
+				<DropdownMenu.Trigger class={buttonVariants({ variant: 'outline', size: 'lg' })}>
+					<PlusIcon class="size-4" />{m.search_scope_add_button()}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="start">
+					{#if loadingPlaces}
+						<DropdownMenu.Item disabled>
+							<Spinner aria-label={m.common_loading()} />
+						</DropdownMenu.Item>
+					{:else}
+						{@const opened = data.from && !hasScope(data.from) && fromTitle}
+						<!-- 開いていた場所として出したものは、ホーム・共有の区画に重ねて出さない。 -->
+						{@const listed = (scope: SearchScope) =>
+							hasScope(scope) ||
+							(opened && encodeSearchScope(scope) === encodeSearchScope(data.from!))}
+						{@const homes = homePlaces.filter(
+							(item) => !listed({ kind: 'content', id: String(item.id), path: '' })
+						)}
+						{@const shares = sharePlaces.filter(
+							(item) => !listed({ kind: 'share', id: String(item.id), path: '' })
+						)}
+						{#if opened && data.from}
+							<DropdownMenu.Label>{m.search_scope_opened_heading()}</DropdownMenu.Label>
+							<DropdownMenu.Item onSelect={() => data.from && addScope(data.from)}>
+								{titleWithPath(fromTitle ?? '', data.from.path)}
+							</DropdownMenu.Item>
+						{/if}
+						{#if homes.length}
+							{#if opened}<DropdownMenu.Separator />{/if}
+							<DropdownMenu.Label>{m.breadcrumb_home()}</DropdownMenu.Label>
+							{#each homes as item (item.id)}
+								{@const Icon = item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type)}
+								<DropdownMenu.Item
+									onSelect={() => addScope({ kind: 'content', id: String(item.id), path: '' })}
+								>
+									<Icon class="size-4" />{item.title}
+								</DropdownMenu.Item>
+							{/each}
+						{/if}
+						{#if shares.length}
+							{#if opened || homes.length}<DropdownMenu.Separator />{/if}
+							<DropdownMenu.Label>{m.shares_heading()}</DropdownMenu.Label>
+							{#each shares as item (item.id)}
+								<DropdownMenu.Item
+									onSelect={() => addScope({ kind: 'share', id: String(item.id), path: '' })}
+								>
+									<HardDriveIcon class="size-4" />{item.name}
+								</DropdownMenu.Item>
+							{/each}
+						{/if}
+					{/if}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		</div>
 	</div>
 
 	{#if data.failed}

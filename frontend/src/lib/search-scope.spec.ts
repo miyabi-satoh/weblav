@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { searchScopeFromQuery, searchScopeLevels } from './search-scope';
+import {
+	decodeSearchScope,
+	encodeSearchScope,
+	searchScopesFromQuery,
+	searchScopeLevels
+} from './search-scope';
 
 describe('searchScopeLevels', () => {
 	it('is empty outside folder levels', () => {
@@ -17,16 +22,20 @@ describe('searchScopeLevels', () => {
 	});
 });
 
-describe('searchScopeFromQuery', () => {
-	const scopeOf = (query: string) => searchScopeFromQuery(new URL(`http://x/search?${query}`));
-
-	it('reads a share and its level', () => {
-		expect(scopeOf('share=3&path=2024')).toEqual({ share: '3', path: '2024' });
-		expect(scopeOf('share=3')).toEqual({ share: '3' });
+describe('search scopes', () => {
+	it('reads repeated scopes and drops malformed and duplicate values', () => {
+		expect(
+			searchScopesFromQuery(
+				new URL('http://x/search?scope=s3:2024&scope=c9&scope=s3:2024&scope=c5:')
+			)
+		).toEqual([
+			{ kind: 'share', id: '3', path: '2024' },
+			{ kind: 'content', id: '9', path: '' }
+		]);
 	});
-
-	it('ignores ids that are not numbers', () => {
-		expect(scopeOf('share=x')).toBeNull();
-		expect(scopeOf('within=x&share=3')).toBeNull();
+	it('round trips paths containing colons', () => {
+		const scope = { kind: 'content' as const, id: '5', path: 'a:b' };
+		expect(decodeSearchScope(encodeSearchScope(scope))).toEqual(scope);
+		for (const value of ['c', 'cx', 'x3', 'c5:']) expect(decodeSearchScope(value)).toBeNull();
 	});
 });

@@ -895,9 +895,10 @@
 	"search_title": "Search",
 	"search_query_label": "Search for",
 	"search_query_clear_button": "Clear search",
-	"search_scope_label": "Where to search",
-	"search_scope_within": "In “{title}”",
-	"search_scope_all": "Everywhere",
+	"search_scope_remove_label": "Remove {title}",
+	"search_scope_add_button": "Location",
+	"search_scope_all_contents": "All content",
+	"search_scope_opened_heading": "Where you were",
 	"search_section_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

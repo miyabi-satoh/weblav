@@ -2576,7 +2576,15 @@ pub(super) async fn search_scope(
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::NotFound)?;
-    check_scope_target(row.content_type, path)?;
+    let links_shortcut = row.content_type == ContentType::Shortcut
+        && path.is_empty()
+        && row
+            .path
+            .as_deref()
+            .is_some_and(super::links_file::is_links_file_name);
+    if !links_shortcut {
+        check_scope_target(row.content_type, path)?;
+    }
     // ファイルシステムに触る前に確かめる (理由は `folder_root` と同じ)。
     ensure_viewable(&state.pool, viewer, id).await?;
     // フォルダーは、階層が無くても登録先を確かめる。消えた登録先を範囲にすると、どの語でも空になるため。
@@ -2633,13 +2641,12 @@ pub(super) struct ContentSearch {
 }
 
 /// 閲覧者が一覧で見られるコンテンツを、タイトルと説明で探す。
-/// `scope` がグループならその子孫だけを探す。フォルダー・アーカイブなら、コンテンツは探さず、
-/// 中を探す対象をそれ1つにする。
+/// グループの範囲は子孫を探す。フォルダーやリンク一覧の範囲は、その中を探す。
 pub(super) async fn search_contents(
     state: &AppState,
     viewer: &Viewer,
     terms: &super::search::Terms,
-    scope: Option<&SearchScope>,
+    scopes: &[SearchScope],
 ) -> Result<ContentSearch, AppError> {
     // 祖先をたどるため全行を読む。数千件の規模なら足りる。
     let rows = sqlx::query_as!(
@@ -2661,29 +2668,40 @@ pub(super) async fn search_contents(
         .map(|row| (row.id, (row.title.clone(), row.parent_id, row.visibility)))
         .collect();
 
-    let (rows, match_contents) = match scope {
-        Some(scope) if scope.content_type != ContentType::Group => (
-            rows.into_iter()
-                .filter(|row| row.id == scope.id)
-                .collect::<Vec<_>>(),
-            false,
-        ),
-        _ => {
-            let listable = listable_ids(viewer, &rows, scope.map(|scope| scope.id));
-            let rows = rows
-                .into_iter()
-                .filter(|row| listable.contains(&row.id))
-                .collect();
-            (rows, true)
-        }
+    let listable: HashSet<i64> = if scopes.is_empty() {
+        listable_ids(viewer, &rows, None)
+    } else {
+        scopes
+            .iter()
+            .filter(|scope| scope.content_type == ContentType::Group)
+            .flat_map(|scope| listable_ids(viewer, &rows, Some(scope.id)))
+            .collect()
     };
-    // フォルダーの中の階層に絞るときの、その階層。
-    let folder_sub_path = scope
-        .filter(|scope| scope.content_type == ContentType::Folder)
-        .map(|scope| scope.path.clone())
-        .unwrap_or_default();
+    let mut paths: HashMap<i64, Vec<String>> = HashMap::new();
+    for scope in scopes
+        .iter()
+        .filter(|scope| scope.content_type == ContentType::Folder && !listable.contains(&scope.id))
+    {
+        let entries = paths.entry(scope.id).or_default();
+        let path = std::path::Path::new(&scope.path);
+        if entries.iter().any(|existing| path.starts_with(existing)) {
+            continue;
+        }
+        entries.retain(|existing| !std::path::Path::new(existing).starts_with(path));
+        entries.push(scope.path.clone());
+    }
+    let shortcuts: HashSet<i64> = scopes
+        .iter()
+        .filter(|scope| scope.content_type == ContentType::Shortcut)
+        .map(|scope| scope.id)
+        .collect();
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|row| {
+            listable.contains(&row.id) || paths.contains_key(&row.id) || shortcuts.contains(&row.id)
+        })
+        .collect();
 
-    let scoped_to_sub_path = !folder_sub_path.is_empty();
     // 照らすのは全行の文字列を揃える計算で、件数に比例して重くなる。
     let mut terms_owned = terms.clone();
     let (mut hits, archives, folders, links_files, groups) = run_blocking(move || {
@@ -2692,35 +2710,44 @@ pub(super) async fn search_contents(
         let mut folders = Vec::new();
         let mut links_files = Vec::new();
         for row in rows {
-            match row.content_type {
-                // 一覧の表示を使うフォルダーは、索引から探す。フォルダーの表示の中の階層に絞るときは、
-                // その階層を辿る (索引は階層で絞らないため)。
-                ContentType::Folder if row.list_view && !scoped_to_sub_path => archives.push((
-                    row.id,
-                    row.title.clone(),
-                    row.path.clone(),
-                    row.title_template.clone(),
-                    group_lineage(&groups, row.parent_id),
-                )),
-                ContentType::Folder => folders.push((
-                    row.id,
-                    row.title.clone(),
-                    row.path.clone(),
-                    group_lineage(&groups, row.parent_id),
-                )),
-                ContentType::Shortcut
-                    if row
-                        .path
-                        .as_deref()
-                        .is_some_and(super::links_file::is_links_file_name) =>
-                {
-                    links_files.push(super::folder_search::LinksFileContent {
-                        id: row.id,
-                        title: row.title.clone(),
-                        ancestors: group_lineage(&groups, row.parent_id),
-                    });
+            let match_contents = listable.contains(&row.id);
+            let folder_paths = paths
+                .get(&row.id)
+                .cloned()
+                .unwrap_or_else(|| vec![String::new()]);
+            for folder_sub_path in folder_paths {
+                let scoped_to_sub_path = !folder_sub_path.is_empty();
+                match row.content_type {
+                    // 一覧の表示を使うフォルダーは、索引から探す。フォルダーの表示の中の階層に絞るときは、
+                    // その階層を辿る (索引は階層で絞らないため)。
+                    ContentType::Folder if row.list_view && !scoped_to_sub_path => archives.push((
+                        row.id,
+                        row.title.clone(),
+                        row.path.clone(),
+                        row.title_template.clone(),
+                        group_lineage(&groups, row.parent_id),
+                    )),
+                    ContentType::Folder => folders.push((
+                        row.id,
+                        row.title.clone(),
+                        row.path.clone(),
+                        group_lineage(&groups, row.parent_id),
+                        folder_sub_path,
+                    )),
+                    ContentType::Shortcut
+                        if row
+                            .path
+                            .as_deref()
+                            .is_some_and(super::links_file::is_links_file_name) =>
+                    {
+                        links_files.push(super::folder_search::LinksFileContent {
+                            id: row.id,
+                            title: row.title.clone(),
+                            ancestors: group_lineage(&groups, row.parent_id),
+                        });
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
             if !match_contents {
                 continue;
@@ -2787,12 +2814,12 @@ pub(super) async fn search_contents(
         .collect::<Result<Vec<_>, AppError>>()?;
     let folders = folders
         .into_iter()
-        .map(|(id, title, path, ancestors)| {
+        .map(|(id, title, path, ancestors, sub_path)| {
             Ok(super::folder_search::SearchableFolder {
                 id,
                 title,
                 path: folder_path(path)?,
-                sub_path: folder_sub_path.clone(),
+                sub_path,
                 ancestors,
             })
         })

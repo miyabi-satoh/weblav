@@ -150,7 +150,7 @@ fn search_uri(query: &str, scope: &str) -> String {
     )
 }
 
-/// グループを範囲にすると、その子孫だけを探す。`all` で全体に戻しても、範囲の名前は返す。
+/// グループを範囲にすると、その子孫だけを探す。範囲がなければ全体を探す。
 #[sqlx::test]
 async fn search_within_a_group_finds_only_its_descendants(pool: SqlitePool) {
     let group_id = insert_group_under(&pool, "教材", "public", None).await;
@@ -162,7 +162,7 @@ async fn search_within_a_group_finds_only_its_descendants(pool: SqlitePool) {
     let (status, body) = send_anon(
         app.clone(),
         "GET",
-        &search_uri("リスニング", &format!("within={group_id}")),
+        &search_uri("リスニング", &format!("scope=c{group_id}")),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -174,14 +174,9 @@ async fn search_within_a_group_finds_only_its_descendants(pool: SqlitePool) {
         .map(|hit| &hit["content"]["id"])
         .collect();
     assert_eq!(ids, vec![&serde_json::json!(inside)], "{found}");
-    assert_eq!(found["scopeTitle"], "教材", "{found}");
+    assert_eq!(found["scopeTitles"][0], "教材", "{found}");
 
-    let (status, body) = send_anon(
-        app,
-        "GET",
-        &search_uri("リスニング", &format!("within={group_id}&all=true")),
-    )
-    .await;
+    let (status, body) = send_anon(app, "GET", &search_uri("リスニング", "")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let found = parse_json(&body);
     assert_eq!(
@@ -190,7 +185,7 @@ async fn search_within_a_group_finds_only_its_descendants(pool: SqlitePool) {
         "{found}"
     );
     assert_eq!(found["contents"][1]["content"]["id"], outside, "{found}");
-    assert_eq!(found["scopeTitle"], "教材", "{found}");
+    assert_eq!(found["scopeTitles"], serde_json::json!([]), "{found}");
 }
 
 /// フォルダーの中の階層を範囲にすると、その下だけを辿り、パスは登録パスからの相対で返す。
@@ -216,7 +211,7 @@ async fn search_within_a_folder_level_walks_only_below_it(pool: SqlitePool) {
     let (status, body) = send_anon(
         app,
         "GET",
-        &search_uri("リスニング", &format!("within={folder_id}&path=2024")),
+        &search_uri("リスニング", &format!("scope=c{folder_id}:2024")),
     )
     .await;
 
@@ -230,7 +225,7 @@ async fn search_within_a_folder_level_walks_only_below_it(pool: SqlitePool) {
         .map(|hit| hit["path"].as_str().expect("path は文字列"))
         .collect();
     assert_eq!(paths, vec!["2024/リスニング.pdf"], "{found}");
-    assert_eq!(found["scopeTitle"], "リスニング教材", "{found}");
+    assert_eq!(found["scopeTitles"][0], "リスニング教材", "{found}");
 }
 
 /// 範囲の階層を大文字小文字の違う綴りで渡しても、外したフォルダーの中は出さない (名前の大文字小文字を区別しない OS)。
@@ -263,7 +258,7 @@ async fn search_within_a_differently_cased_level_still_applies_exclusions(pool: 
     let (status, body) = send_anon(
         app,
         "GET",
-        &search_uri("リスニング", &format!("within={folder_id}&path=report")),
+        &search_uri("リスニング", &format!("scope=c{folder_id}:report")),
     )
     .await;
 
@@ -289,11 +284,11 @@ async fn search_within_rejects_places_that_cannot_be_opened(pool: SqlitePool) {
     let (status, body) = send_anon(
         app.clone(),
         "GET",
-        &search_uri("a", &format!("within={members}")),
+        &search_uri("a", &format!("scope=c{members}")),
     )
     .await;
     assert_error(status, &body, StatusCode::UNAUTHORIZED, "unauthorized");
-    let (status, body) = send_anon(app, "GET", &search_uri("a", &format!("within={link}"))).await;
+    let (status, body) = send_anon(app, "GET", &search_uri("a", &format!("scope=c{link}"))).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
 
@@ -353,13 +348,14 @@ async fn search_finds_entries_in_readable_shares_for_logged_in_users(pool: Sqlit
     std::fs::write(share.join("教材/公開/リスニング公開.pdf"), b"")
         .expect("ファイルを作れなかった");
     let (share_id, share_name) = register_search_share(&pool, &share).await;
+    let group_id = insert_group_under(&pool, "group", "public", None).await;
     let folder_id = insert_folder_by(
         &pool,
         "公開",
         share.join("教材/公開").display().to_string(),
         "public",
         None,
-        None,
+        Some(group_id),
     )
     .await;
     insert_user(&pool, "taro", "password").await;
@@ -367,8 +363,16 @@ async fn search_finds_entries_in_readable_shares_for_logged_in_users(pool: Sqlit
     only_share_readable(&pool, share_id).await;
     let cookie = login(app.clone(), "taro", "password").await;
 
-    let (status, body) =
-        send_empty(app.clone(), "GET", &search_uri("リスニング", ""), &cookie).await;
+    let (status, body) = send_empty(
+        app.clone(),
+        "GET",
+        &search_uri(
+            "リスニング",
+            &format!("scope=c{group_id}&scope=s{share_id}"),
+        ),
+        &cookie,
+    )
+    .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let found = parse_json(&body);
@@ -380,11 +384,21 @@ async fn search_finds_entries_in_readable_shares_for_logged_in_users(pool: Sqlit
     assert_eq!(shares[0]["path"], "教材/リスニング.pdf", "{found}");
     assert_eq!(found["sharesTruncated"], false, "{found}");
     // コンテンツの区画に出したフォルダーそのものも重ねない。
-    let (status, body) = send_empty(app.clone(), "GET", &search_uri("公開", ""), &cookie).await;
+    let (status, body) = send_empty(
+        app.clone(),
+        "GET",
+        &search_uri("公開", &format!("scope=c{group_id}&scope=s{share_id}")),
+        &cookie,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let found = parse_json(&body);
     assert_eq!(found["contents"][0]["content"]["id"], folder_id, "{found}");
     assert!(!body.contains("\"path\":\"教材/公開\""), "{found}");
+    let (status, body) =
+        send_empty(app.clone(), "GET", &search_uri("リスニング", ""), &cookie).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["shares"], serde_json::json!([]));
     // ログインしていなければ、共有の中は探さない。
     let found = search(app, "リスニング").await;
     assert_eq!(found["shares"], serde_json::json!([]), "{found}");
@@ -409,7 +423,7 @@ async fn search_within_a_share_walks_only_below_it(pool: SqlitePool) {
     let (status, body) = send_empty(
         app.clone(),
         "GET",
-        &search_uri("リスニング", &format!("share={share_id}&path=2024")),
+        &search_uri("リスニング", &format!("scope=s{share_id}:2024")),
         &cookie,
     )
     .await;
@@ -424,7 +438,7 @@ async fn search_within_a_share_walks_only_below_it(pool: SqlitePool) {
         .map(|hit| hit["path"].as_str().expect("path は文字列"))
         .collect();
     assert_eq!(paths, vec!["2024/リスニング.pdf"], "{found}");
-    assert_eq!(found["scopeTitle"], share_name.as_str(), "{found}");
+    assert_eq!(found["scopeTitles"][0], share_name.as_str(), "{found}");
 
     let hidden: i64 = sqlx::query_scalar("SELECT id FROM roots WHERE id != ?")
         .bind(share_id)
@@ -434,13 +448,13 @@ async fn search_within_a_share_walks_only_below_it(pool: SqlitePool) {
     let (status, body) = send_empty(
         app.clone(),
         "GET",
-        &search_uri("a", &format!("share={hidden}")),
+        &search_uri("a", &format!("scope=s{hidden}")),
         &cookie,
     )
     .await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
     let (status, body) =
-        send_anon(app, "GET", &search_uri("a", &format!("share={share_id}"))).await;
+        send_anon(app, "GET", &search_uri("a", &format!("scope=s{share_id}"))).await;
     assert_error(status, &body, StatusCode::UNAUTHORIZED, "unauthorized");
 }
 
@@ -478,9 +492,93 @@ async fn search_finds_links_in_a_shortcut_links_file(pool: SqlitePool) {
     .expect("書けなかった");
     let id = insert_shortcut(&pool, "My shortcut", &file, "public", None).await;
     let app = test_app(pool).await;
-    let found = search(app, "needle").await;
+    let found = search(app.clone(), "needle").await;
     let links = found["links"].as_array().expect("links は配列");
     assert_eq!(links.len(), 1, "{found}");
     assert_eq!(links[0]["contentId"], id, "{found}");
     assert_eq!(links[0]["fileTitle"], "My shortcut", "{found}");
+    let (status, body) =
+        send_anon(app, "GET", &search_uri("needle", &format!("scope=c{id}"))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let scoped = parse_json(&body);
+    assert_eq!(scoped["scopeTitles"], serde_json::json!(["My shortcut"]));
+    assert_eq!(
+        scoped["links"].as_array().expect("links is an array").len(),
+        1
+    );
+}
+
+#[sqlx::test]
+async fn search_unions_groups_and_returns_scope_titles_in_request_order(pool: SqlitePool) {
+    let first = insert_group_under(&pool, "first", "public", None).await;
+    let second = insert_group_under(&pool, "second", "public", None).await;
+    insert_link_by(&pool, "match one", "public", None, Some(first)).await;
+    insert_link_by(&pool, "match two", "public", None, Some(second)).await;
+    let app = test_app(pool).await;
+    let (status, body) = send_anon(
+        app,
+        "GET",
+        &search_uri(
+            "match",
+            &format!("scope=c{second}&scope=c{first}&scope=c{second}"),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let found = parse_json(&body);
+    assert_eq!(found["scopeTitles"], serde_json::json!(["second", "first"]));
+    assert_eq!(
+        found["contents"]
+            .as_array()
+            .expect("contents is an array")
+            .len(),
+        2
+    );
+}
+
+#[sqlx::test]
+async fn search_rejects_malformed_scopes(pool: SqlitePool) {
+    let app = test_app(pool).await;
+    for scope in ["c", "cx", "x3", "c5:"] {
+        let (status, _) = send_anon(
+            app.clone(),
+            "GET",
+            &search_uri("", &format!("scope={scope}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{scope}");
+    }
+}
+
+#[sqlx::test]
+async fn search_walks_nested_folder_scopes_only_once(pool: SqlitePool) {
+    let dir = temp_test_dir("search-overlapping-scopes");
+    std::fs::create_dir_all(dir.join("2024/2")).expect("create nested folder");
+    std::fs::write(dir.join("2024/2/match.txt"), b"").expect("create test file");
+    let group = insert_group_under(&pool, "group", "public", None).await;
+    let folder = insert_folder_by(
+        &pool,
+        "folder",
+        dir.display().to_string(),
+        "public",
+        None,
+        Some(group),
+    )
+    .await;
+    let app = test_app(pool).await;
+    for scopes in [
+        format!("scope=c{group}&scope=c{folder}:2024"),
+        format!("scope=c{folder}:2024&scope=c{folder}:2024/2"),
+    ] {
+        let (status, body) = send_anon(app.clone(), "GET", &search_uri("match", &scopes)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            parse_json(&body)["files"]
+                .as_array()
+                .expect("files is an array")
+                .len(),
+            1,
+            "{body}"
+        );
+    }
 }

@@ -20,6 +20,12 @@ describe('withQuery', () => {
 		expect(new URL(href, 'http://x').searchParams.get('path')).toBe('a b/c&d');
 	});
 
+	it('配列の値はキーを繰り返し、空の配列は省く', () => {
+		expect(withQuery('/search', { scope: ['c1', 's2:a/b'], empty: [] })).toBe(
+			'/search?scope=c1&scope=s2%3Aa%2Fb'
+		);
+	});
+
 	it('複数の項目を & でつなぐ', () => {
 		expect(withQuery('/', { sort: 'new', lang: 'en' })).toBe('/?sort=new&lang=en');
 	});

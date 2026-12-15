@@ -41,7 +41,7 @@ export function rowLocationText(location: RowLocation): {
 }
 
 /** 検索の範囲にしている場所。`depth` は、フォルダーの中の階層を範囲にしているときの、その深さ。 */
-export type ScopePlace = { contentId: number; depth: number };
+export type ScopePlace = { contentId: number; depth: number; path?: string };
 
 /**
  * 範囲の中を探しているときの、行に出し始める段 (`RowLocation.from`)。範囲の外の行と、範囲が無いときは `undefined`。
@@ -49,12 +49,18 @@ export type ScopePlace = { contentId: number; depth: number };
  * 範囲がグループならそのグループから、フォルダーの階層ならその階層から出す。
  */
 export function scopeStart(
-	scope: ScopePlace | null,
+	scopes: ScopePlace[],
 	ancestorIds: number[],
-	ownId?: number
+	ownId?: number,
+	path?: string
 ): number | undefined {
-	if (!scope) return undefined;
-	const group = ancestorIds.indexOf(scope.contentId);
-	if (group >= 0) return group;
-	return ownId === scope.contentId ? ancestorIds.length + scope.depth : undefined;
+	const starts = scopes.flatMap((scope) => {
+		const group = ancestorIds.indexOf(scope.contentId);
+		if (group >= 0) return [group];
+		return ownId === scope.contentId &&
+			(!scope.path || (path != null && path.startsWith(scope.path + '/')))
+			? [ancestorIds.length + scope.depth]
+			: [];
+	});
+	return starts.length ? Math.min(...starts) : undefined;
 }
