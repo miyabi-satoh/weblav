@@ -71,6 +71,7 @@ function keepDisplayOn() {
 }
 
 let code = 1;
+let dailyStopped = false;
 const release = keepDisplayOn();
 try {
 	await assertUnlocked();
@@ -86,6 +87,7 @@ try {
 	if (daily !== null && (await packagePids(daily)).length > 0) {
 		console.log('[msix-check] 常用の WebLAV を止めます (終わっても起動し直しません)');
 		await stopAll(DAILY_PACKAGE_NAME);
+		dailyStopped = true;
 	}
 	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない (runFiles は1つずつ流す)
 	code = await runFiles({
@@ -106,5 +108,8 @@ try {
 	});
 	release();
 	await stopPowerShell();
+	// 始めに出した知らせは流れて見えなくなるので、終わりにもう一度出す
+	if (dailyStopped)
+		console.log('[msix-check] 常用の WebLAV は止めたままです。使うときは起動してください');
 }
 process.exit(code);

@@ -176,6 +176,7 @@ function install(output) {
 		"$ErrorActionPreference = 'Stop'",
 		`Add-AppxPackage -Path '${output}' -ForceApplicationShutdown -ForceUpdateFromAnyVersion`,
 		`$p = Get-AppxPackage -Name ${DAILY_PACKAGE_NAME} | Where-Object Publisher -eq '${TEST_PUBLISHER}'`,
+		"if (-not $p) { throw '入れたはずのパッケージが見つかりません' }",
 		'Write-Output "installed $($p.Version)"'
 	].join('; ');
 	execFileSync('pwsh', ['-NoProfile', '-Command', script], { stdio: 'inherit' });
