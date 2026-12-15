@@ -413,10 +413,13 @@
 {/if}
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
-<ContentCreateDialog bind:this={createDialog} {contents} {hasSharedFolders} />
-<ContentDeleteDialog
-	bind:content={deletingContent}
-	{contents}
-	{contentById}
-	ondeleted={refreshAll}
-/>
+<!-- 窓は行の⋮からしか開かないので、⋮を出さない一覧 (検索の結果など) には置かない。 -->
+{#if actions}
+	<ContentCreateDialog bind:this={createDialog} {contents} {hasSharedFolders} />
+	<ContentDeleteDialog
+		bind:content={deletingContent}
+		{contents}
+		{contentById}
+		ondeleted={refreshAll}
+	/>
+{/if}
