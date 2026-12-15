@@ -99,12 +99,6 @@
 }
 
 /* 管理画面の表で、タイトルの次に長い値 (親・場所・パス) の幅の上限 (→ table-columns.ts の cappedValueClass)。 */
-/* 和文の補助の文字と並べた小さなアイコンを、字面の中心に揃える。和文の字面は行の箱の中心より 0.75px ほど上にあり、
-   items-center だけではアイコンが下に見える (ui-preferences の measure-icon-text.mjs で測った値)。 */
-@utility icon-ja-align {
-	translate: 0 -0.75px;
-}
-
 @utility capped-value-width {
 	max-width: min(16rem, 15vw);
 }
@@ -526,4 +520,10 @@
 		border-radius: 0.25rem;
 		background: var(--muted);
 	}
+}
+
+/* 和文の補助の文字と並べた小さなアイコンを、字面の中心に揃える。和文の字面は行の箱の中心より 0.75px ほど上にあり、
+   items-center だけではアイコンが下に見える (ui-preferences の measure-icon-text.mjs で測った値)。 */
+@utility icon-ja-align {
+	translate: 0 -0.75px;
 }
