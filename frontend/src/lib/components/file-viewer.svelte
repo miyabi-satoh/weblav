@@ -6,6 +6,7 @@
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import DownloadIcon from '@lucide/svelte/icons/download';
+	import FitIcon from '@lucide/svelte/icons/move-horizontal';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
 	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
@@ -14,7 +15,7 @@
 	import { isMarkdownFileName } from '#lib/markdown-preview.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import OfficeView from '#lib/components/office-view.svelte';
-	import PdfView from '#lib/components/pdf-view.svelte';
+	import PdfView, { ZOOM_STEPS } from '#lib/components/pdf-view.svelte';
 	import TextView from '#lib/components/text-view.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import VideoPlayer from '#lib/components/video-player.svelte';
@@ -26,10 +27,17 @@
 	// PDF・動画・テキストなどをページの上に重ねて表示するビューアー (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
 	// 画面に1つだけ置き (→ routes/+layout.svelte)、一覧の行は `#lib/viewer-items.ts` を通して開く。
 
-	/** PDF の倍率の段階。1 はページを幅に合わせた大きさ。 */
-	const ZOOM_STEPS = [1, 1.5, 2, 3];
-
-	let zoomStep = $state(0);
+	let zoom = $state<number | null>(null);
+	let scale = $state(1);
+	let fitScale = $state(1);
+	function changeZoom(direction: 1 | -1) {
+		const steps = direction === 1 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
+		zoom =
+			steps.find((step) => (direction === 1 ? step > scale + 0.00001 : step < scale - 0.00001)) ??
+			(direction === 1 ? ZOOM_STEPS[ZOOM_STEPS.length - 1] : ZOOM_STEPS[0]);
+	}
+	/** 指でタップして、PDF に重ねた帯と前後のボタンを隠している (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
+	let barHidden = $state(false);
 	let failed = $state(false);
 	/** Markdown をソースのまま見せる。開いたときはプレビュー (GitHub のファイルの表示と同じ)。 */
 	let markdownSource = $state(false);
@@ -62,7 +70,10 @@
 	// 別のファイルに移ったら、倍率と読めなかった印を戻す。
 	$effect.pre(() => {
 		void current?.src;
-		zoomStep = 0;
+		zoom = null;
+		scale = 1;
+		fitScale = 1;
+		barHidden = false;
 		failed = false;
 		markdownSource = false;
 		previewUnavailable = false;
@@ -70,7 +81,11 @@
 
 	function handleKeydown(event: KeyboardEvent) {
 		// 動画のシークバーの左右キーと、拡大した PDF の横のスクロールと重ねない。
-		if (event.target instanceof HTMLInputElement || zoomStep > 0) return;
+		if (
+			event.target instanceof HTMLInputElement ||
+			(current?.kind === 'pdf' && scale > fitScale + 0.00001)
+		)
+			return;
 		// Markdown のプレビューの表は、フォーカスを当てて左右キーで横に送る (→ #lib/manual-markdown.ts)。
 		if (event.target instanceof Element && event.target.closest('.table-scroll')) return;
 		// Excel の表 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
@@ -89,7 +104,16 @@
 			onkeydown={handleKeydown}
 		>
 			{#if current}
-				<div class="flex min-h-13 shrink-0 flex-wrap items-center gap-x-1 px-1 md:min-h-14 md:px-2">
+				<!-- PDF では帯を PDF に重ね、タップで隠せるようにする (写真・Acrobat と同じ)。隠しても PDF の位置が動かないため。 -->
+				<div
+					class={[
+						'flex min-h-13 shrink-0 flex-wrap items-center gap-x-1 px-1 md:min-h-14 md:px-2',
+						current.kind === 'pdf' &&
+							!failed &&
+							'absolute inset-x-0 top-0 z-10 bg-black/80 transition-opacity',
+						current.kind === 'pdf' && !failed && barHidden && 'invisible opacity-0'
+					]}
+				>
 					{#if fileViewer.count > 1}
 						<span class="shrink-0 px-2 text-sm text-white/80">
 							{fileViewer.index + 1} / {fileViewer.count}
@@ -103,23 +127,42 @@
 						<Spinner class="mx-2 size-5 text-white/80" aria-label={m.common_loading()} />
 					{/if}
 					{#if current.kind === 'pdf' && !failed}
+						<!-- ADR: スマートフォンの幅では、拡大・縮小の操作を出さずピンチとダブルタップに任せる。
+						     タッチ向けのビューアーはどれもボタンと倍率を持たず、Chrome の PDF ビューアーも狭い幅では消すため。
+						     ファイル名の幅も空く。 -->
 						<button
 							type="button"
-							class={viewerButtonClass}
-							disabled={zoomStep === 0}
-							onclick={() => (zoomStep -= 1)}
+							class={[viewerButtonClass, 'max-sm:hidden']}
+							disabled={scale <= ZOOM_STEPS[0]}
+							onclick={() => changeZoom(-1)}
 						>
 							<ZoomOutIcon class="size-5" />
 							<span class="sr-only">{m.file_viewer_zoom_out()}</span>
 						</button>
+						<!-- 倍率が変わったら読み上げる (`<output>` は role="status")。 -->
+						<output
+							aria-label={m.file_viewer_zoom()}
+							class="px-1 text-sm tabular-nums max-sm:hidden"
+						>
+							{Math.round(scale * 100)}%
+						</output>
 						<button
 							type="button"
-							class={viewerButtonClass}
-							disabled={zoomStep === ZOOM_STEPS.length - 1}
-							onclick={() => (zoomStep += 1)}
+							class={[viewerButtonClass, 'max-sm:hidden']}
+							disabled={scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+							onclick={() => changeZoom(1)}
 						>
 							<ZoomInIcon class="size-5" />
 							<span class="sr-only">{m.file_viewer_zoom_in()}</span>
+						</button>
+						<button
+							type="button"
+							class={[viewerButtonClass, 'max-sm:hidden']}
+							disabled={zoom === null}
+							onclick={() => (zoom = null)}
+						>
+							<FitIcon class="size-5" />
+							<span class="sr-only">{m.file_viewer_fit_width()}</span>
 						</button>
 					{/if}
 					{#if current.kind === 'text' && isMarkdownFileName(current.fileName) && !failed}
@@ -196,7 +239,13 @@
 						{:else if current.kind === 'pdf'}
 							<PdfView
 								src={current.src}
-								zoom={ZOOM_STEPS[zoomStep]}
+								{zoom}
+								onscale={(value, fit) => {
+									scale = value;
+									fitScale = fit;
+								}}
+								onzoom={(value) => (zoom = value)}
+								ontap={() => (barHidden = !barHidden)}
 								onerror={() => (failed = true)}
 							/>
 						{:else if current.kind === 'text'}
@@ -241,7 +290,7 @@
 						{/if}
 					{/key}
 
-					{#if fileViewer.count > 1}
+					{#if fileViewer.count > 1 && !(current.kind === 'pdf' && barHidden)}
 						<!-- 前後のファイルへ。画像のビューアーと同じく、左右の端の中ほどに置く。 -->
 						<button
 							type="button"

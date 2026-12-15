@@ -154,6 +154,7 @@ export async function openImageViewer(
 		index: at,
 		// 連なりの端は、ループせずに隣のファイルへ渡す。
 		loop: false,
+		maxZoomLevel: 5,
 		showHideAnimationType: animate ? 'zoom' : 'none',
 		// 何件目かは、ファイルも含めた並びで数える (下の `position`)。
 		counter: false,
@@ -285,8 +286,8 @@ export async function openImageViewer(
 				html: icon(
 					'<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'
 				),
-				// 回転 (9) の手前。
-				order: 8,
+				// 拡大 (10) の後ろ。
+				order: 11,
 				onInit: (element) => {
 					// 名前はサーバーが返すファイル名に任せる。
 					element.setAttribute('download', '');
@@ -296,6 +297,21 @@ export async function openImageViewer(
 				}
 			});
 		}
+		ui.registerElement({
+			name: 'openInNewTab',
+			title: m.contents_opens_in_new_tab(),
+			tagName: 'a',
+			isButton: true,
+			html: icon(
+				'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>'
+			),
+			order: 12,
+			onInit: (element) => {
+				element.setAttribute('target', '_blank');
+				element.setAttribute('rel', 'external noopener noreferrer');
+				viewer.on('change', () => element.setAttribute('href', viewer.currSlide?.data.src ?? ''));
+			}
+		});
 		ui.registerElement({
 			name: 'position',
 			// PhotoSwipe の数字 (`.pswp__counter`) と同じ見た目。画像が1枚でも、並びにファイルがあれば出す。
