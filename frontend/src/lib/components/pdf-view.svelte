@@ -140,7 +140,10 @@
 						onzoom(pdfViewer.currentScale);
 					},
 					// タップの後すぐにピンチを始めたら、帯を出し入れしない。
-					onPinchStart: () => clearTimeout(tapTimer),
+					onPinchStart: () => {
+						clearTimeout(tapTimer);
+						lastTap = undefined;
+					},
 					onPinchEnd: () => {
 						unusedFactor = 1;
 						// 幅に合わせた大きさの近くで止めたら、幅に合わせた状態に戻す (窓の幅が変わったら合わせ直す)。
@@ -157,9 +160,11 @@
 					'click',
 					(event) => {
 						// 指でないとき (マウスのクリック・キーボード) と、リンクやフォームの部品を押したときは何もしない。
+						// キーボードで押した click は `detail` が 0。
 						const type = event instanceof PointerEvent ? event.pointerType : pointerType;
 						if (
 							type !== 'touch' ||
+							event.detail === 0 ||
 							(event.target instanceof Element &&
 								event.target.closest('a, button, input, select, textarea, label'))
 						)
