@@ -41,20 +41,18 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 ## 開発
 
 ```sh
-just dev           # backend + frontend をまとめて起動 (ラベル付きで1ターミナルに出力を集約)
-just dev-backend   # backend だけ起動 (サーバーだけの exe `weblav-service` で動かし、トレイは出さない。初回のみ frontend をビルド)
-just dev-frontend  # frontend だけ起動 (HMR 付き、/api は backend にプロキシ)
+just dev-backend   # サーバーを起動する (サーバーだけの exe `weblav-service` で動かし、トレイは出さない。初回のみ frontend をビルド。画面は frontend/build/ のものを配る)
 ```
 
 - `WEBLAV_HOME` に元の clone の `data/dev-runtime/` がセットされる。
   git worktree の中でも、`just` のコマンドは元の clone の `data/` を使う (`justfile` の `data_dir`)。
 - CLI は `just dev-cli <引数>` で開発版の `weblav-cli` に渡す (例: `just dev-cli --create-user admin --admin`)。
-- clone・pull したら、`just check`・`just ci` の前に一度 `just dev` で起動できることを確認する。
+- clone・pull したら、`just check`・`just ci` の前に一度 `just dev-backend` で起動できることを確認する。
   依存の入れ忘れにも気づけるうえ、paraglide の生成物 (`frontend/src/lib/paraglide`、Git 管理外) が作成し直される。
-  この生成物は vite が起動したときにしか作成されず、古いままだと、足したメッセージのキーが見つからず `check` が止まる。
+  この生成物は vite のビルドのときにしか作成されず (`just dev-backend` は `frontend/build/` がなければビルドする。あれば飛ばすので、作成し直すには `just frontend-build`)、古いままだと、足したメッセージのキーが見つからず `check` が止まる。
 - 開発用 DB を作成してある元の clone では、pull・rebase の後に lefthook (post-merge・post-rewrite) が `just dev-db-migrate` で増えたマイグレーションを当てる (要 sqlx-cli。→ 下の「sqlx (コンパイル時クエリチェック)」)。
   `sqlx::query!` はビルドの時点で開発用 DB を見るので、未適用のマイグレーションがあると `no such table` でビルドが止まる。
-  起動時のマイグレーションはビルドの後なので、`just dev` では当たらない。それ以外で `migrations/` が増えたとき (ブランチを切り替えたとき・衝突を解いて完了したマージなど) は、`just dev-db-migrate` を手で実行する。
+  起動時のマイグレーションはビルドの後なので、`just dev-backend` では当たらない。それ以外で `migrations/` が増えたとき (ブランチを切り替えたとき・衝突を解いて完了したマージなど) は、`just dev-db-migrate` を手で実行する。
 
 ### sqlx (コンパイル時クエリチェック)
 
@@ -172,8 +170,7 @@ CI では測っておらず、ランナーの既定の 2 (4 vCPU) で長く崩�
 ## ビルド
 
 ```sh
-just build  # frontend をビルドしてから release バイナリをビルド
-just run    # build してバイナリを起動
+just build  # frontend をビルドしてから release バイナリをビルド (`just --list` には出ない内部用。打てば動く)
 ```
 
 サインアップ UI はない。最初の管理者は、トレイの「セットアップ」で開く画面 (`/setup`) で作成する (開発中は `just dev-cli --create-user <name> --admin` でもよい)。以降のユーザーは管理画面 (`/admin/users`) から足す。
