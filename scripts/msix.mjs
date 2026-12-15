@@ -1,7 +1,7 @@
 // Windows版の MSIX を作る。`just build`(release exe)の後に呼び、Windows SDK の makeappx で
 // dist/weblav-v<version>.msix を作り、試しに入れるための自己署名の証明書で署名する (→ docs/distribution.md「MSIX (Windows)」)。
 // `--store` を付けると、Store に上げる dist/weblav-v<version>-store.msix を、Store の発行元で署名せずに作る。
-// `--install` を付けると、作った試しの版をこの PC に入れ直して起動し直す (`just install-windows`)。
+// `--install` を付けると、作った試しの版をこの PC に入れ直す (起動はしない) (`just install-windows`)。
 // `--e2e --revision=<n>` は、MSIX 版の確認 (`just msix-check`) が入れる版を target/msix-e2e/ に作る。
 // 常用の版と並べて入れられるよう、パッケージの名前と表示名だけを替える (→ e2e/README.md「MSIX 版の確認」)。
 // 中身と宣言は installer/msix/AppxManifest.xml に書いてある。
@@ -167,7 +167,7 @@ function installRevision() {
 	return String(commits === installedRevision ? commits + 1 : commits);
 }
 
-// 上から入れる (外さないので、データとログイン時の起動の設定が残る)。動いている WebLAV は止め、入れた後に起動し直す。
+// 上から入れる (外さないので、データとログイン時の起動の設定が残る)。動いている WebLAV は止め、入れた後も起動しない (起動は使う人がする。自動の確認などを回している間に窓のフォーカスを奪わないため)。
 // 版の最後の番号はコミットの数なので、作業中のブランチの版を入れた後にスカッシュマージした main を入れると番号が下がる。
 // Windows は番号の下がる入れ直しを断るので、-ForceUpdateFromAnyVersion で下がる向きも許す。
 // 入れられなかったときに、前から入っている版を「入れた」と出して成功で終わらないよう、失敗で止める。
@@ -176,8 +176,7 @@ function install(output) {
 		"$ErrorActionPreference = 'Stop'",
 		`Add-AppxPackage -Path '${output}' -ForceApplicationShutdown -ForceUpdateFromAnyVersion`,
 		`$p = Get-AppxPackage -Name ${DAILY_PACKAGE_NAME} | Where-Object Publisher -eq '${TEST_PUBLISHER}'`,
-		'$id = ($p | Get-AppxPackageManifest).Package.Applications.Application.Id',
-		'Start-Process "shell:AppsFolder\\$($p.PackageFamilyName)!$id"',
+		"if (-not $p) { throw '入れたはずのパッケージが見つかりません' }",
 		'Write-Output "installed $($p.Version)"'
 	].join('; ');
 	execFileSync('pwsh', ['-NoProfile', '-Command', script], { stdio: 'inherit' });
