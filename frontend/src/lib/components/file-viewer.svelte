@@ -15,7 +15,7 @@
 	import { isMarkdownFileName } from '#lib/markdown-preview.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import OfficeView from '#lib/components/office-view.svelte';
-	import PdfView from '#lib/components/pdf-view.svelte';
+	import PdfView, { ZOOM_STEPS } from '#lib/components/pdf-view.svelte';
 	import TextView from '#lib/components/text-view.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import VideoPlayer from '#lib/components/video-player.svelte';
@@ -27,13 +27,6 @@
 	// PDF・動画・テキストなどをページの上に重ねて表示するビューアー (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
 	// 画面に1つだけ置き (→ routes/+layout.svelte)、一覧の行は `#lib/viewer-items.ts` を通して開く。
 
-	/**
-	 * PDF の倍率の段階 (1 が実寸の 100%)。Chrome の PDF ビューアーと同じ Blink の段
-	 * (`third_party/blink/common/page/page_zoom.cc` の `kPresetBrowserZoomFactors`。→ docs/ui.md「PDF・動画・テキストのビューアー」)。
-	 */
-	const ZOOM_STEPS = [
-		0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5
-	];
 	let zoom = $state<number | null>(null);
 	let scale = $state(1);
 	let fitScale = $state(1);

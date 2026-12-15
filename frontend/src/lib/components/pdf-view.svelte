@@ -1,3 +1,14 @@
+<script lang="ts" module>
+	/**
+	 * 倍率の段階 (1 が実寸の 100%)。Chrome の PDF ビューアーと同じ Blink の段
+	 * (`third_party/blink/common/page/page_zoom.cc` の `kPresetBrowserZoomFactors`。→ docs/ui.md「PDF・動画・テキストのビューアー」)。
+	 * ボタンはこの段を1つずつ移り、ピンチとダブルタップは両端の間で変える。
+	 */
+	export const ZOOM_STEPS = [
+		0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5
+	];
+</script>
+
 <script lang="ts">
 	import type { PDFDocumentLoadingTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 	import type { PDFViewer } from 'pdfjs-dist/types/web/pdf_viewer';
@@ -34,15 +45,17 @@
 	 * 倍率を変える。先頭を見ていれば、先頭のまま保つ。
 	 * FIX: pdf.js は倍率を変えるとページの上端までスクロールし、帯の分の余白 (下の `padding`) を飛ばして帯の下に隠すため。
 	 */
+	/** 最後に倍率を変えた時刻。描き直しに伴うスクロールを、指のスクロールと見分けるため。 */
+	let zoomedAt = -Infinity;
 	function setScale(target: PDFViewer, scale: number) {
 		const atTop = container.scrollTop <= 0;
+		zoomedAt = performance.now();
 		target.currentScale = scale;
 		if (atTop) container.scrollTop = 0;
 	}
 
-	/** 倍率の範囲。ボタンの段 (→ file-viewer.svelte の `ZOOM_STEPS`) の両端と同じ。 */
-	const MIN_SCALE = 0.25;
-	const MAX_SCALE = 5;
+	const MIN_SCALE = ZOOM_STEPS[0];
+	const MAX_SCALE = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 	/** ピンチの間、描き直しを待つ時間 (ms)。pdf.js のビューアーの `defaultZoomDelay` と同じ。 */
 	const DRAWING_DELAY = 400;
 	/** 2回のタップをダブルタップとみなす間隔 (ms) と、指の位置のずれ (px)。 */
@@ -122,6 +135,7 @@
 						);
 						const next = Math.round(target * 100) / 100;
 						unusedFactor = target / next;
+						zoomedAt = performance.now();
 						pdfViewer.updateScale({
 							drawingDelay: DRAWING_DELAY,
 							scaleFactor: next / previous,
@@ -142,8 +156,15 @@
 					onPanning: (dx: number, dy: number) => pdfViewer.panBy(dx, dy)
 				});
 				abort.signal.addEventListener('abort', () => clearTimeout(tapTimer));
-				container.addEventListener('scroll', (event) => (lastScroll = event.timeStamp), {
-					passive: true,
+				// 倍率を変えた後の描き直しのスクロールは数えない (描き直しを待つ `DRAWING_DELAY` の後まで)。
+				container.addEventListener(
+					'scroll',
+					(event) => {
+						if (event.timeStamp - zoomedAt > DRAWING_DELAY + 200) lastScroll = event.timeStamp;
+					},
+					{ passive: true, signal: abort.signal }
+				);
+				container.addEventListener('pointercancel', () => (down = undefined), {
 					signal: abort.signal
 				});
 				container.addEventListener(
@@ -184,6 +205,7 @@
 								pdfViewer.currentScale = fitScale;
 								onzoom(null);
 							} else {
+								zoomedAt = performance.now();
 								pdfViewer.updateScale({
 									scaleFactor:
 										Math.min(fitScale * DOUBLE_TAP_ZOOM, MAX_SCALE) / pdfViewer.currentScale,
