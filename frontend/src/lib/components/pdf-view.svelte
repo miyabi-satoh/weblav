@@ -45,11 +45,8 @@
 	 * 倍率を変える。先頭を見ていれば、先頭のまま保つ。
 	 * FIX: pdf.js は倍率を変えるとページの上端までスクロールし、帯の分の余白 (下の `padding`) を飛ばして帯の下に隠すため。
 	 */
-	/** 最後に倍率を変えた時刻。描き直しに伴うスクロールを、指のスクロールと見分けるため。 */
-	let zoomedAt = -Infinity;
 	function setScale(target: PDFViewer, scale: number) {
 		const atTop = container.scrollTop <= 0;
-		zoomedAt = performance.now();
 		target.currentScale = scale;
 		if (atTop) container.scrollTop = 0;
 	}
@@ -115,8 +112,7 @@
 				let unusedFactor = 1;
 				let lastTap: { time: number; x: number; y: number } | undefined;
 				let tapTimer: ReturnType<typeof setTimeout> | undefined;
-				let down: { time: number; x: number; y: number } | undefined;
-				let lastScroll = -Infinity;
+				let pointerType = '';
 				new pdfjs.TouchManager({
 					container,
 					signal: abort.signal,
@@ -135,7 +131,6 @@
 						);
 						const next = Math.round(target * 100) / 100;
 						unusedFactor = target / next;
-						zoomedAt = performance.now();
 						pdfViewer.updateScale({
 							drawingDelay: DRAWING_DELAY,
 							scaleFactor: next / previous,
@@ -143,10 +138,6 @@
 							pan: [panX, panY]
 						});
 						onzoom(pdfViewer.currentScale);
-					},
-					// 2本目の指が触れたら、1本目の指を離してもタップにしない。
-					onPinchStart: () => {
-						down = undefined;
 					},
 					onPinchEnd: () => {
 						unusedFactor = 1;
@@ -156,38 +147,16 @@
 					onPanning: (dx: number, dy: number) => pdfViewer.panBy(dx, dy)
 				});
 				abort.signal.addEventListener('abort', () => clearTimeout(tapTimer));
-				// 倍率を変えた後の描き直しのスクロールは数えない (描き直しを待つ `DRAWING_DELAY` の後まで)。
-				container.addEventListener(
-					'scroll',
-					(event) => {
-						if (event.timeStamp - zoomedAt > DRAWING_DELAY + 200) lastScroll = event.timeStamp;
-					},
-					{ passive: true, signal: abort.signal }
-				);
-				container.addEventListener('pointercancel', () => (down = undefined), {
+				container.addEventListener('pointerdown', (event) => (pointerType = event.pointerType), {
 					signal: abort.signal
 				});
+				// タップの判定はブラウザーの `click` に任せる。スクロール・ピンチ・慣性のスクロールを止めたタッチでは出ないため。
 				container.addEventListener(
-					'pointerdown',
+					'click',
 					(event) => {
-						// 慣性のスクロールを止めるために触れたときは、タップにしない。
-						down =
-							event.pointerType === 'touch' && event.isPrimary && event.timeStamp - lastScroll > 150
-								? { time: event.timeStamp, x: event.clientX, y: event.clientY }
-								: undefined;
-					},
-					{ signal: abort.signal }
-				);
-				container.addEventListener(
-					'pointerup',
-					(event) => {
-						const start = down;
-						down = undefined;
-						if (!start || event.pointerType !== 'touch') return;
-						// 指を動かした (スクロール) ・長く押した・リンクを押したときは、タップにしない。
+						// 指でないとき (マウスのクリック) と、リンクを押したときは何もしない。
 						if (
-							Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 ||
-							event.timeStamp - start.time > 500 ||
+							pointerType !== 'touch' ||
 							(event.target instanceof Element && event.target.closest('a'))
 						)
 							return;
@@ -202,10 +171,9 @@
 							// 幅に合わせた大きさなら押した所を中心に拡大し、拡大していれば幅に合わせた大きさに戻す (PhotoSwipe と同じ)。
 							if (pdfViewer.currentScale > fitScale + 0.01) {
 								// `updateScale` は倍率を小数2桁に丸めるので、幅に合わせるときは倍率をそのまま入れる。
-								pdfViewer.currentScale = fitScale;
+								setScale(pdfViewer, fitScale);
 								onzoom(null);
 							} else {
-								zoomedAt = performance.now();
 								pdfViewer.updateScale({
 									scaleFactor:
 										Math.min(fitScale * DOUBLE_TAP_ZOOM, MAX_SCALE) / pdfViewer.currentScale,
