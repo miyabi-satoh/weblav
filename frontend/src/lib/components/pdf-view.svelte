@@ -160,11 +160,10 @@
 					'click',
 					(event) => {
 						// 指でないとき (マウスのクリック・キーボード) と、リンクやフォームの部品を押したときは何もしない。
-						// キーボードで押した click は `detail` が 0。
+						// click は今のブラウザーでは PointerEvent で、キーボードで押したときの `pointerType` は空。
 						const type = event instanceof PointerEvent ? event.pointerType : pointerType;
 						if (
 							type !== 'touch' ||
-							event.detail === 0 ||
 							(event.target instanceof Element &&
 								event.target.closest('a, button, input, select, textarea, label'))
 						)
