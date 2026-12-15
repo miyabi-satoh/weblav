@@ -86,8 +86,9 @@ try {
 	const daily = await readPackage(DAILY_PACKAGE_NAME);
 	if (daily !== null && (await packagePids(daily)).length > 0) {
 		console.log('[msix-check] 常用の WebLAV を止めます (終わっても起動し直しません)');
-		await stopAll(DAILY_PACKAGE_NAME);
+		// 止める途中で落ちても、一部は止まっているので終わりに知らせる
 		dailyStopped = true;
+		await stopAll(DAILY_PACKAGE_NAME);
 	}
 	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない (runFiles は1つずつ流す)
 	code = await runFiles({
