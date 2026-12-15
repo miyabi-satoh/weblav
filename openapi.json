@@ -5634,7 +5634,7 @@
     },
     "/api/v1/search": {
       "get": {
-        "summary": "閲覧者がホームからたどって一覧で見られるコンテンツ・アーカイブの公開アイテム・フォルダーの中・\nリンクの一覧のファイルの中のリンクと、ログインした人が見られる共有の中を、タイトルの文字列で探す (→ docs/search.md)。\n語が空なら空の結果を返す。`within`・`share` を渡すと、その場所の中だけを探す (→ docs/search.md「範囲」)。",
+        "summary": "閲覧者がホームからたどって一覧で見られるコンテンツ・アーカイブの公開アイテム・フォルダーの中・\nリンクの一覧のファイルの中のリンクと、ログインした人が見られる共有の中を、タイトルの文字列で探す (→ docs/search.md)。\n語が空なら空の結果を返す。`scope` を渡すと、その場所の中だけを探す (→ docs/search.md「範囲」)。",
         "operationId": "search",
         "parameters": [
           {
@@ -5647,47 +5647,15 @@
             }
           },
           {
-            "name": "within",
+            "name": "scope",
             "in": "query",
-            "description": "探す場所のグループ・フォルダー・アーカイブの id。無ければ全体を探す。",
+            "description": "探す場所。繰り返して複数を渡す。コンテンツは `c12`、フォルダーの中の階層は `c5:2024/2`、\n共有の中は `s3:資料/2024`。無ければ、共有を除くすべてのコンテンツを探す。",
             "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "format": "int64"
-            }
-          },
-          {
-            "name": "share",
-            "in": "query",
-            "description": "探す場所の共有の id。`within` とは一緒に渡せない。ログインが要る。",
-            "required": false,
-            "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "format": "int64"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "description": "`within` がフォルダーのとき、その中の階層 (登録パスからの相対パス)。`share` のときは共有からの相対パス。",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "all",
-            "in": "query",
-            "description": "`true` なら `within`・`share` で絞らず全体を探す。範囲の名前は返すので、画面は切り替えを出したままにできる。",
-            "required": false,
-            "schema": {
-              "type": "boolean"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         ],
@@ -10291,6 +10259,7 @@
       "SearchResponse": {
         "type": "object",
         "required": [
+          "scopeTitles",
           "contents",
           "contentsTruncated",
           "files",
@@ -10340,12 +10309,12 @@
             "type": "boolean",
             "description": "`links` を打ち切ったか。"
           },
-          "scopeTitle": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`within` のコンテンツのタイトルか、`share` の共有の名前。切り替えの「『…』の中」に出す。どちらも無ければ `None`。"
+          "scopeTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "範囲ごとのタイトル。指定された順に返す。"
           },
           "shares": {
             "type": "array",

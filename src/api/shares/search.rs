@@ -11,7 +11,6 @@ use utoipa::ToSchema;
 
 use crate::api::contents::{self, FolderEntry};
 use crate::api::folder_search::{FOLDER_WALK_LIMIT, score_walked};
-use crate::api::roots::{self, Root};
 use crate::api::search::{RESULT_LIMIT, Score, Terms, normalize};
 use crate::api::sort::title_cmp;
 use crate::auth::AuthUser;
@@ -110,14 +109,10 @@ impl ShareWalk {
 /// `user` が見られる共有の中のファイル・ディレクトリを名前で照らす。`scope` があれば、その中だけを辿る。
 pub(in crate::api) async fn walk(
     state: &AppState,
-    user: &AuthUser,
-    scope: Option<ShareScope>,
+    scopes: Vec<ShareScope>,
     terms: &Terms,
 ) -> Result<ShareWalk, AppError> {
-    let walk_roots = match scope {
-        Some(scope) => vec![scope.root],
-        None => outermost(roots::load_roots_for(state, user).await?),
-    };
+    let walk_roots = outermost(scopes.into_iter().map(|scope| scope.root).collect());
     let rules = crate::api::hidden::HiddenRules::load(state).await?;
     let mut terms = terms.clone();
     let shares = walk_roots
@@ -209,24 +204,21 @@ pub(in crate::api) async fn finish(
 
 /// 見られる共有のうち、ほかの見られる共有に含まれないもの。入れ子の内側は外側を辿れば含まれ、
 /// 両方を辿ると同じファイルが2度当たるため。同じ場所の共有が2つあれば、名前の順で先のものを採る。
-fn outermost(readable: Vec<Root>) -> Vec<WalkRoot> {
-    let mut kept: Vec<&Root> = Vec::new();
-    for root in &readable {
-        let inside_another = readable.iter().any(|other| {
-            other.id != root.id
-                && root.path.starts_with(&other.path)
-                && (other.path != root.path || kept.iter().any(|kept| kept.id == other.id))
-        });
-        if !inside_another {
-            kept.push(root);
-        }
-    }
-    kept.into_iter()
-        .map(|root| WalkRoot {
-            id: root.id,
-            name: root.name.clone(),
-            path: root.path.clone(),
-            sub_path: String::new(),
+fn outermost(readable: Vec<WalkRoot>) -> Vec<WalkRoot> {
+    let paths: Vec<_> = readable
+        .iter()
+        .map(|root| root.path.join(&root.sub_path))
+        .collect();
+    readable
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, root)| {
+            let inside = paths.iter().enumerate().any(|(other, path)| {
+                other != index
+                    && paths[index].starts_with(path)
+                    && (paths[index] != *path || other < index)
+            });
+            (!inside).then_some(root)
         })
         .collect()
 }
@@ -235,11 +227,12 @@ fn outermost(readable: Vec<Root>) -> Vec<WalkRoot> {
 mod tests {
     use super::*;
 
-    fn root(id: i64, path: &str) -> Root {
-        Root {
+    fn root(id: i64, path: &str) -> WalkRoot {
+        WalkRoot {
             id,
             name: format!("share{id}"),
             path: PathBuf::from(path),
+            sub_path: String::new(),
         }
     }
 
@@ -264,5 +257,15 @@ mod tests {
     fn outermost_walks_the_same_place_once() {
         let roots = vec![root(1, "/srv"), root(2, "/srv")];
         assert_eq!(ids(&outermost(roots)), vec![1]);
+    }
+    #[test]
+    fn outermost_compares_share_subdirectories() {
+        let mut inner = root(1, "/srv");
+        inner.sub_path = "2024/2".to_owned();
+        let mut outer = root(2, "/srv");
+        outer.sub_path = "2024".to_owned();
+        let mut sibling = root(3, "/srv");
+        sibling.sub_path = "20245".to_owned();
+        assert_eq!(ids(&outermost(vec![inner, outer, sibling])), vec![2, 3]);
     }
 }

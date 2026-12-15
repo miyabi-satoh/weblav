@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use axum::Json;
 use axum::extract::{Query, State};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -244,21 +244,19 @@ fn limit_query(q: &str) -> &str {
     }
 }
 
-#[derive(Debug, Deserialize, IntoParams)]
+/// OpenAPI に出す引数の形。受けるのは `search` が組の列で読む (同じキーを繰り返す `scope` を、
+/// axum の `Query` は列に読めないため。→ docs/search.md「範囲」)。
+#[derive(IntoParams)]
+#[into_params(parameter_in = Query)]
+#[allow(dead_code)] // 形を書くだけで、値は作らない。
 struct SearchQuery {
     /// 検索語。空白で区切ると、どの語も含むものに絞る。
-    #[serde(default)]
+    #[param(required = false)]
     q: String,
-    /// 探す場所のグループ・フォルダー・アーカイブの id。無ければ全体を探す。
-    within: Option<i64>,
-    /// 探す場所の共有の id。`within` とは一緒に渡せない。ログインが要る。
-    share: Option<i64>,
-    /// `within` がフォルダーのとき、その中の階層 (登録パスからの相対パス)。`share` のときは共有からの相対パス。
-    #[serde(default)]
-    path: String,
-    /// `true` なら `within`・`share` で絞らず全体を探す。範囲の名前は返すので、画面は切り替えを出したままにできる。
-    #[serde(default)]
-    all: bool,
+    /// 探す場所。繰り返して複数を渡す。コンテンツは `c12`、フォルダーの中の階層は `c5:2024/2`、
+    /// 共有の中は `s3:資料/2024`。無ければ、共有を除くすべてのコンテンツを探す。
+    #[param(required = false)]
+    scope: Vec<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -274,8 +272,8 @@ pub(super) struct SearchContentHit {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SearchResponse {
-    /// `within` のコンテンツのタイトルか、`share` の共有の名前。切り替えの「『…』の中」に出す。どちらも無ければ `None`。
-    scope_title: Option<String>,
+    /// 範囲ごとのタイトル。指定された順に返す。
+    scope_titles: Vec<String>,
     /// 当たりのよい順 (同じ程度ならタイトル順)。区画ごとの上限 (100 件) で打ち切る。
     contents: Vec<SearchContentHit>,
     /// `contents` を打ち切ったか。
@@ -303,9 +301,9 @@ struct SearchResponse {
 }
 
 impl SearchResponse {
-    fn empty(scope_title: Option<String>) -> Self {
+    fn empty(scope_titles: Vec<String>) -> Self {
         Self {
-            scope_title,
+            scope_titles,
             contents: Vec::new(),
             contents_truncated: false,
             files: Vec::new(),
@@ -322,7 +320,7 @@ impl SearchResponse {
 
 /// 閲覧者がホームからたどって一覧で見られるコンテンツ・アーカイブの公開アイテム・フォルダーの中・
 /// リンクの一覧のファイルの中のリンクと、ログインした人が見られる共有の中を、タイトルの文字列で探す (→ docs/search.md)。
-/// 語が空なら空の結果を返す。`within`・`share` を渡すと、その場所の中だけを探す (→ docs/search.md「範囲」)。
+/// 語が空なら空の結果を返す。`scope` を渡すと、その場所の中だけを探す (→ docs/search.md「範囲」)。
 #[utoipa::path(
     get,
     path = "/search",
@@ -337,52 +335,64 @@ impl SearchResponse {
 async fn search(
     viewer: Viewer,
     State(state): State<AppState>,
-    Query(query): Query<SearchQuery>,
+    Query(query): Query<Vec<(String, String)>>,
 ) -> Result<Json<SearchResponse>, AppError> {
-    if query.within.is_some() && query.share.is_some() {
-        return Err(AppError::NotFound);
-    }
-    let scope = match query.within {
-        Some(id) => Some(contents::search_scope(&state, &viewer, id, &query.path).await?),
-        None => None,
-    };
-    let share_scope = match (query.share, &viewer) {
-        (Some(id), Viewer::User(user)) => {
-            Some(share_search::scope(&state, user, id, &query.path).await?)
+    let mut q = String::new();
+    let mut seen = HashSet::new();
+    let mut scopes = Vec::new();
+    let mut share_scopes = Vec::new();
+    let mut scope_titles = Vec::new();
+    for (key, value) in query {
+        if key == "q" {
+            q = value;
+        } else if key == "scope" && seen.insert(value.clone()) {
+            let (target, path) = match value.split_once(':') {
+                Some((_, "")) => return Err(AppError::NotFound),
+                Some(parts) => parts,
+                None => (value.as_str(), ""),
+            };
+            let (kind, id) = target.split_at_checked(1).ok_or(AppError::NotFound)?;
+            if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(AppError::NotFound);
+            }
+            let id: i64 = id.parse().map_err(|_| AppError::NotFound)?;
+            match kind {
+                "c" => {
+                    let scope = contents::search_scope(&state, &viewer, id, path).await?;
+                    scope_titles.push(scope.title.clone());
+                    scopes.push(scope);
+                }
+                "s" => {
+                    let Viewer::User(user) = &viewer else {
+                        return Err(AppError::Unauthorized);
+                    };
+                    let scope = share_search::scope(&state, user, id, path).await?;
+                    scope_titles.push(scope.title().to_owned());
+                    share_scopes.push(scope);
+                }
+                _ => return Err(AppError::NotFound),
+            }
         }
-        (Some(_), Viewer::Anonymous) => return Err(AppError::Unauthorized),
-        (None, _) => None,
-    };
-    let scope_title = scope
-        .as_ref()
-        .map(|scope| scope.title.clone())
-        .or_else(|| share_scope.as_ref().map(|scope| scope.title().to_owned()));
-    let scope = scope.filter(|_| !query.all);
-    let share_scope = share_scope.filter(|_| !query.all);
-    let Some(terms) = Terms::parse(limit_query(&query.q)) else {
-        return Ok(Json(SearchResponse::empty(scope_title)));
-    };
-    // 共有の中を範囲にしたときは、共有の中だけを探す。コンテンツの区画は共有の外にもあるため。
-    if let (Some(share_scope), Viewer::User(user)) = (share_scope, &viewer) {
-        let walked = share_search::walk(&state, user, Some(share_scope), &terms).await?;
-        let found = share_search::finish(walked, HashSet::new()).await?;
-        return Ok(Json(SearchResponse {
-            shares_incomplete: found.incomplete,
-            shares: found.hits,
-            shares_truncated: found.truncated,
-            ..SearchResponse::empty(scope_title)
-        }));
     }
-    // 共有の中は、コンテンツの側と並べて辿る。どちらも辿るのはディスクで、順に待つと NAS では倍かかるため。
-    // コンテンツの中を範囲にしたときは、範囲の外になるので辿らない。
+    let Some(terms) = Terms::parse(limit_query(&q)) else {
+        return Ok(Json(SearchResponse::empty(scope_titles)));
+    };
+    let search_contents = scopes.len() + share_scopes.len() == 0 || !scopes.is_empty();
     let walk_shares = async {
-        match (&viewer, &scope) {
-            (Viewer::User(user), None) => share_search::walk(&state, user, None, &terms).await,
-            _ => Ok(ShareWalk::default()),
+        if !share_scopes.is_empty() {
+            share_search::walk(&state, share_scopes, &terms).await
+        } else {
+            Ok(ShareWalk::default())
         }
     };
     let (in_contents, walked) = tokio::join!(
-        search_in_contents(&state, &viewer, &terms, scope.as_ref()),
+        async {
+            if search_contents {
+                search_in_contents(&state, &viewer, &terms, &scopes).await
+            } else {
+                Ok(ContentSide::default())
+            }
+        },
         walk_shares
     );
     let in_contents = in_contents?;
@@ -395,7 +405,7 @@ async fn search(
     };
     let in_shares = share_search::finish(walked, covered).await?;
     Ok(Json(SearchResponse {
-        scope_title,
+        scope_titles,
         contents: in_contents.contents,
         contents_truncated: in_contents.contents_truncated,
         files: in_contents.files,
@@ -410,6 +420,7 @@ async fn search(
 }
 
 /// コンテンツ・フォルダーの中・リンクの一覧の中の区画。
+#[derive(Default)]
 struct ContentSide {
     contents: Vec<SearchContentHit>,
     contents_truncated: bool,
@@ -426,7 +437,7 @@ async fn search_in_contents(
     state: &AppState,
     viewer: &Viewer,
     terms: &Terms,
-    scope: Option<&contents::SearchScope>,
+    scope: &[contents::SearchScope],
 ) -> Result<ContentSide, AppError> {
     let found = contents::search_contents(state, viewer, terms, scope).await?;
     let archives = found
