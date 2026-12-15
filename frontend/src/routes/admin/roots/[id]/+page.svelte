@@ -13,7 +13,7 @@
 	import {
 		sectionHeadingClass,
 		adminPageClass,
-		pageHeadingTextClass,
+		pageHeadingInRowClass,
 		sectionCardClass,
 		sectionGridClass
 	} from '#lib/page-layout.ts';
@@ -40,6 +40,7 @@
 	import LoadingLabel from '#lib/components/loading-label.svelte';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
+	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import DeleteSection from '#lib/components/delete-section.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import BackLink from '#lib/components/back-link.svelte';
@@ -209,7 +210,29 @@
 	<BackLink href={resolve('admin/roots')} label={m.admin_roots_nav_title()} />
 
 	<!-- 削除は、ほかの編集ページと同じく最後の「削除」の区画に置く (→ docs/ui.md「編集ページの区画」)。 -->
-	<h1 class={['mt-2 wrap-anywhere', pageHeadingTextClass]}>{root.name}</h1>
+	<div class="mt-2 flex items-start gap-2">
+		<h1 class={pageHeadingInRowClass}>{root.name}</h1>
+		<Button
+			class="max-sm:hidden"
+			variant="outline"
+			size="sm"
+			href={resolve('/shares/[id]', { id: String(root.id) })}
+		>
+			{m.contents_menu_view()}
+		</Button>
+		<div class="sm:hidden">
+			<RowActionsMenu name={root.name}>
+				<DropdownMenu.Item>
+					{#snippet child({ props })}<a
+							href={resolve('/shares/[id]', { id: String(root.id) })}
+							{...props}
+						>
+							{m.contents_menu_view()}
+						</a>{/snippet}
+				</DropdownMenu.Item>
+			</RowActionsMenu>
+		</div>
+	</div>
 	<p class="text-sm text-muted-foreground">
 		{m.admin_roots_content_count({ count: formatNumber(root.contentCount) })}
 	</p>

@@ -424,6 +424,8 @@
 	"contents_visibility_authenticated": "Logged-in users",
 	"contents_visibility_private": "Creator only",
 	"contents_visibility_hidden": "Hidden",
+	"visibility_mark_logged_in_only": "Logged-in users only",
+	"visibility_mark_only_you": "Only you",
 	"contents_form_visibility_label": "Visibility",
 	"contents_form_visibility_inherited_help": "Because of the parent group's visibility, this is actually “{visibility}”.",
 	"contents_form_visibility_private_group_help": "This is inside a “Creator only” group, so it can only be “Creator only”.",
@@ -732,6 +734,26 @@
 			"match": {
 				"countPlural=one": "{shown} / {count} file",
 				"countPlural=other": "{shown} / {count} files"
+			}
+		}
+	],
+	"browse_list_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} item",
+				"countPlural=other": "{count} items"
+			}
+		}
+	],
+	"browse_list_count_filtered": [
+		{
+			"declarations": ["input shown", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{shown} / {count} item",
+				"countPlural=other": "{shown} / {count} items"
 			}
 		}
 	],

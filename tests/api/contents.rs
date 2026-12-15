@@ -478,13 +478,46 @@ async fn browse_group_can_add_only_when_signed_in_and_not_others_private_group(p
     let (_, body) = send_empty(app.clone(), "GET", &public_uri, &alice).await;
     assert!(can_add(body), "公開のグループには足せる");
     let (_, body) = send_empty(app.clone(), "GET", &private_uri, &alice).await;
+    assert_eq!(parse_json(&body)["visibility"]["othersPrivate"], false);
     assert!(can_add(body), "自分の作成者のみのグループには足せる");
     let (status, body) = send_empty(app, "GET", &private_uri, &admin).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["visibility"]["othersPrivate"], true);
     assert!(
         !can_add(body),
         "管理者でも他人の作成者のみのグループには足せない"
     );
+}
+
+#[sqlx::test]
+async fn browse_responses_include_effective_visibility(pool: SqlitePool) {
+    insert_user(&pool, "alice", "correct-password").await;
+    let alice_id = db_user_id(&pool, "alice").await;
+    let group = insert_group_under(&pool, "Members", "authenticated", None).await;
+    insert_link_by(&pool, "Nested", "public", Some(alice_id), Some(group)).await;
+    insert_link_by(&pool, "Own", "private", Some(alice_id), None).await;
+    let app = test_app(pool).await;
+    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (_, body) = send_empty(app.clone(), "GET", "/api/v1/contents", &cookie).await;
+    let root = parse_json(&body);
+    let entries = root.as_array().expect("ルートの一覧");
+    for (title, expected) in [("Members", "authenticated"), ("Own", "private")] {
+        let entry = entries
+            .iter()
+            .find(|entry| entry["title"] == title)
+            .expect("行がある");
+        assert_eq!(entry["effectiveVisibility"], expected);
+    }
+    let (_, body) = send_empty(
+        app,
+        "GET",
+        &format!("/api/v1/contents/{group}/group"),
+        &cookie,
+    )
+    .await;
+    let group = parse_json(&body);
+    assert_eq!(group["visibility"]["effective"], "authenticated");
+    assert_eq!(group["entries"][0]["effectiveVisibility"], "authenticated");
 }
 
 /// 種類 `archive` はフォルダーにまとめたので、もう受けない (要求の形の誤りとして 422)。

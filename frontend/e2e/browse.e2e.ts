@@ -1,5 +1,31 @@
 // J3 ログインしていない人がホームからグループ・フォルダーへ辿る。
-import { createContent, expect, test } from './fixtures';
+import { createContent, expect, logInAsAdmin, test } from './fixtures';
+import { rowActions } from './steps';
+
+test('書き換えられる人が、ホームの行の⋮からグループの中に追加する窓を開き、行を削除する', async ({
+	page,
+	adminApi
+}) => {
+	await createContent(adminApi, { type: 'group', title: 'Materials', visibility: 'public' });
+	await createContent(adminApi, {
+		type: 'link',
+		title: 'Delete me',
+		url: 'https://example.com',
+		visibility: 'public'
+	});
+	await logInAsAdmin(page);
+	await page.goto('/');
+
+	await rowActions(page, 'Materials').click();
+	await page.getByRole('menuitem', { name: 'Add inside...' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	await rowActions(page, 'Delete me').click();
+	await page.getByRole('menuitem', { name: 'Delete...' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(rowActions(page, 'Delete me')).toHaveCount(0);
+});
 
 test('ログインしていない人が、ホームからグループ・フォルダーへ下り、絞り込み・パンくず・ブラウザーの戻るで戻れる', async ({
 	page,
@@ -37,6 +63,11 @@ test('ログインしていない人が、ホームからグループ・フォ�
 
 	// 名前で絞り込むと、当たる行だけが残り、語が URL に載る。
 	const filter = page.getByRole('textbox', { name: 'Filter by name' });
+	await expect(page.getByText('2 items', { exact: true })).toBeVisible();
+	await filter.fill('2024');
+	await expect(page.getByText('1 / 2 items', { exact: true })).toBeVisible();
+	await filter.fill('no match');
+	await expect(page.getByText('0 / 2 items', { exact: true })).toBeVisible();
 	await filter.fill('2024');
 	await expect(page.getByRole('link', { name: '2023', exact: true })).toHaveCount(0);
 	await expect(page).toHaveURL(/[?&]filter=2024/);

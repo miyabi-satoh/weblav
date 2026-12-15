@@ -107,9 +107,9 @@ note = "A description shown under the link (optional)"
 | Creator only | Listed only for the person who registered it (administrators can open it from the admin pages) |
 | Hidden | Not listed (the person who registered it and administrators can open it from “Hidden content” in the user name menu) |
 
-1. In the list on Home or in a group, select the pen at the right end of a row of an item you registered (administrators: any item) (administrators can also select the row in the “Content” list in the admin pages).
+1. In the list on Home or in a group, select “⋮” at the right end of a row of an item you registered (administrators: any item), then choose “Edit” (administrators can also select the row in the “Content” list in the admin pages).
 
-   ![A row in the Home list, with the pen at the right end](images/row-edit-pen.webp)
+   ![The “⋮” menu of a row in the Home list](images/row-actions.webp)
 
 2. Choose “Visibility”, then select “Save”.
 
@@ -125,7 +125,7 @@ Set the visibility to “Hidden” on the edit page to remove an item from the l
 
 > “Hidden” only keeps an item out of the lists. Any logged-in user who knows its URL (its number) can still open it. To keep an item from other people, set it to “Creator only”.
 
-Hidden items are listed under “Hidden content” in the username menu at the top right (items you registered; administrators see all). To show one again, select the pen at the right end of its row there to open the edit page, then choose another visibility.
+Hidden items are listed under “Hidden content” in the username menu at the top right (items you registered; administrators see all). To show one again, choose “Edit” in the “⋮” at the right end of its row there to open the edit page, then choose another visibility.
 
 Set a group to “Creator only” to make it a space just for you. It can hold only your own “Creator only” content, and anything you add inside it becomes “Creator only”. A group that holds someone else’s content, or content that isn’t “Creator only”, can’t be set to “Creator only”.
 
@@ -133,7 +133,7 @@ Set a group to “Creator only” to make it a space just for you. It can hold o
 
 To add a new item, use “Add” to the right of the heading on the group's page (→ “Start”).
 
-Administrators can also add from the list in the admin pages.
+You can also add from the row of a group you registered (administrators: any group) in the list on Home or in a group. Administrators can also add from the list in the admin pages.
 
 1. Select “⋮” on the group row, then choose “Add inside...”.
 
@@ -150,7 +150,7 @@ To move an existing item:
 
 ## Change content
 
-Open the edit page, make your changes, then select “Save”. To open the edit page, select the pen at the right end of a row in the list on Home or in a group, or the pen next to the heading of a group or other page. Administrators can also select the row in the list in the admin pages.
+Open the edit page, make your changes, then select “Save”. To open the edit page, choose “Edit” in the “⋮” at the right end of a row in the list on Home or in a group, or select the pen next to the heading of a group or other page. Administrators can also select the row in the list in the admin pages.
 
 To see how it looks to viewers, select “View on site” next to the heading of the edit page (it is also in the row’s “⋮” in the list in the admin pages). This opens the group the item is in (Home if it isn't in a group), where it's listed. Items set to “Hidden” and other people's “Creator only” items aren't listed there, so the item itself opens (shortcuts to files such as images still open the group).
 
@@ -163,7 +163,7 @@ To see how it looks to viewers, select “View on site” next to the heading of
 
 ## Delete
 
-1. In the “Delete” section at the bottom of the edit page, select “Delete...” (administrators can also choose it from a row's “⋮” in the list in the admin pages).
+1. In the “Delete” section at the bottom of the edit page, select “Delete...” (you can also choose it from a row's “⋮” in the list on Home or in a group; administrators can also choose it from a row's “⋮” in the list in the admin pages).
 
    ![The “Delete” section of the edit page](images/delete-section.webp)
 

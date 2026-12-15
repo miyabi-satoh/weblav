@@ -4,10 +4,23 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ListRowLink from './list-row-link.svelte';
 import { linkDetail } from '#lib/link-detail.svelte.ts';
+import { browseLayout } from '#lib/browse-layout.svelte.ts';
+import { visibilityMark } from '#lib/row-marks.ts';
 
 describe('ListRowLink', () => {
 	afterEach(() => {
 		linkDetail.open = false;
+		browseLayout.value = 'list';
+	});
+
+	it.each(['list', 'tile'] as const)('shows a visibility mark in %s layout', async (layout) => {
+		browseLayout.value = layout;
+		await render(ListRowLink, {
+			href: 'https://example.com/a',
+			title: 'Example',
+			mark: visibilityMark('authenticated', 'public')
+		});
+		await expect.element(page.getByText('ログインした人だけ')).toBeInTheDocument();
 	});
 
 	it('opens the detail dialog instead of the page on a plain click', async () => {

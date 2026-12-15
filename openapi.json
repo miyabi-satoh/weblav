@@ -7396,6 +7396,7 @@
       "ArchiveViewResponse": {
         "type": "object",
         "required": [
+          "visibility",
           "archiveTitle",
           "ancestors",
           "axes",
@@ -7458,6 +7459,9 @@
             "type": "integer",
             "description": "軸で絞った後、名前の語で絞る前の数。",
             "minimum": 0
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/HeadingVisibility"
           }
         }
       },
@@ -7785,7 +7789,7 @@
               "id",
               "title",
               "url",
-              "private",
+              "effectiveVisibility",
               "canEdit",
               "type"
             ],
@@ -7798,6 +7802,9 @@
                   "string",
                   "null"
                 ]
+              },
+              "effectiveVisibility": {
+                "$ref": "#/components/schemas/Visibility"
               },
               "id": {
                 "type": "integer",
@@ -7813,9 +7820,6 @@
                     "type": "null"
                   }
                 ]
-              },
-              "private": {
-                "type": "boolean"
               },
               "title": {
                 "type": "string"
@@ -7837,7 +7841,7 @@
             "required": [
               "id",
               "title",
-              "private",
+              "effectiveVisibility",
               "canEdit",
               "listView",
               "type"
@@ -7852,6 +7856,9 @@
                   "null"
                 ]
               },
+              "effectiveVisibility": {
+                "$ref": "#/components/schemas/Visibility"
+              },
               "id": {
                 "type": "integer",
                 "format": "int64"
@@ -7859,9 +7866,6 @@
               "listView": {
                 "type": "boolean",
                 "description": "一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。"
-              },
-              "private": {
-                "type": "boolean"
               },
               "title": {
                 "type": "string"
@@ -7880,7 +7884,7 @@
             "required": [
               "id",
               "title",
-              "private",
+              "effectiveVisibility",
               "canEdit",
               "fileName",
               "fileSize",
@@ -7898,6 +7902,9 @@
                   "string",
                   "null"
                 ]
+              },
+              "effectiveVisibility": {
+                "$ref": "#/components/schemas/Visibility"
               },
               "fileName": {
                 "type": "string",
@@ -7931,9 +7938,6 @@
                 "type": "boolean",
                 "description": "ショートカットの先のファイルが無い。行は残し、開くと「見つかりません」になる。\nつながらない NAS は無いと決められないので、偽のまま。一覧でだけ埋める。"
               },
-              "private": {
-                "type": "boolean"
-              },
               "thumbnail": {
                 "type": "boolean",
                 "description": "行に縮小画像を出してみるか (→ docs/ui.md「画像のプレビュー」)。一覧でだけ埋める。"
@@ -7955,11 +7959,16 @@
             "required": [
               "id",
               "title",
-              "private",
+              "effectiveVisibility",
               "canEdit",
+              "canAdd",
               "type"
             ],
             "properties": {
+              "canAdd": {
+                "type": "boolean",
+                "description": "閲覧者がこのグループの中に足せるか。画面は真のとき、行の⋮に「中に追加...」を出す。"
+              },
               "canEdit": {
                 "type": "boolean"
               },
@@ -7969,12 +7978,12 @@
                   "null"
                 ]
               },
+              "effectiveVisibility": {
+                "$ref": "#/components/schemas/Visibility"
+              },
               "id": {
                 "type": "integer",
                 "format": "int64"
-              },
-              "private": {
-                "type": "boolean"
               },
               "title": {
                 "type": "string"
@@ -7988,7 +7997,7 @@
             }
           }
         ],
-        "description": "一般の閲覧者(匿名を含む)向けのレスポンス。`path`(サーバー上の絶対パス)は\n一切含めない(一般の閲覧者にファイルシステムのレイアウトを漏らさないため)。type分岐が\nフロントからも自然に扱えるよう、tagged enumにしてある。\n\n各バリアントの `private` は、公開範囲が `private` なら真。一覧に「作成者のみ」の印を出すため\n(→ docs/access.md「フロントエンドのガード反転」)。一覧に並ぶ `private` は必ず閲覧者自身のもの (`can_list`)。\n\n各バリアントの `can_edit` は、閲覧者がそのコンテンツを書き換えられるか (`admin` か作成者)。一覧の行から\n編集・公開範囲の変更を出すかを画面が決めるのに使う。匿名には常に偽。\n\nenum に付けた `rename_all` はバリアント名にしか効かないので、フィールドの camelCase はバリアントごとに指定する。"
+        "description": "一般の閲覧者(匿名を含む)向けのレスポンス。`path`(サーバー上の絶対パス)は\n一切含めない(一般の閲覧者にファイルシステムのレイアウトを漏らさないため)。type分岐が\nフロントからも自然に扱えるよう、tagged enumにしてある。\n\n各バリアントの `effective_visibility` は、祖先のグループを重ねた実際の見え方。画面は、その画面がもう示している\n範囲より狭い行にマークを出す (→ docs/ui.md「UI 全般」)。一覧に並ぶ `private` は必ず閲覧者自身のもの (`can_list`)。\n管理者が他人の「作成者のみ」のグループを開いた画面は例外だが、中の行は見出しと同じ範囲なのでマークは付かない。\n\n各バリアントの `can_edit` は、閲覧者がそのコンテンツを書き換えられるか (`admin` か作成者)。一覧の行から\n編集・公開範囲の変更を出すかを画面が決めるのに使う。匿名には常に偽。\n\nenum に付けた `rename_all` はバリアント名にしか効かないので、フィールドの camelCase はバリアントごとに指定する。"
       },
       "ContentType": {
         "type": "string",
@@ -8586,6 +8595,7 @@
         "type": "object",
         "required": [
           "folderTitle",
+          "visibility",
           "ancestors",
           "path",
           "entries",
@@ -8630,6 +8640,9 @@
                 "type": "null"
               }
             ]
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/HeadingVisibility"
           }
         }
       },
@@ -8739,6 +8752,7 @@
         "type": "object",
         "required": [
           "groupTitle",
+          "visibility",
           "ancestors",
           "entries",
           "canEdit",
@@ -8768,6 +8782,27 @@
           },
           "groupTitle": {
             "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/HeadingVisibility"
+          }
+        }
+      },
+      "HeadingVisibility": {
+        "type": "object",
+        "description": "見出しに出す、そのコンテンツの実際の見え方。",
+        "required": [
+          "effective",
+          "othersPrivate"
+        ],
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/Visibility",
+            "description": "祖先のグループを重ねた実際の見え方。画面は `public` より狭いときだけ見出しにマークを出す。"
+          },
+          "othersPrivate": {
+            "type": "boolean",
+            "description": "`private` で、見ている人のものでない (管理者が他人の「作成者のみ」を開いた)。画面はマークの語を\n見ている人から見た「自分だけ」でなく、選択肢の名前にする。"
           }
         }
       },
@@ -9199,6 +9234,7 @@
       "LinksFileResponse": {
         "type": "object",
         "required": [
+          "visibility",
           "title",
           "name",
           "ancestors",
@@ -9240,6 +9276,9 @@
           "title": {
             "type": "string",
             "description": "ファイルに書かれた `title`。省かれているか読めなければファイル名。"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/HeadingVisibility"
           }
         }
       },

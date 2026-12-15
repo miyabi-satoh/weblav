@@ -201,6 +201,7 @@ fn preview_of(file_name: &str, stored: StoredPreview) -> thumbnails::FilePreview
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ArchiveViewResponse {
+    visibility: contents::HeadingVisibility,
     archive_title: String,
     /// ルートに近い順の祖先グループ。自分自身は含まない。用途は
     /// `FolderBrowseResponse::ancestors` と同じ。
@@ -322,6 +323,7 @@ async fn view_archive(
         items,
         folder_missing,
         can_edit: lineage.editable_by(&viewer),
+        visibility: lineage.heading_visibility(&viewer),
     }))
 }
 

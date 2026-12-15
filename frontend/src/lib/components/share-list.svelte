@@ -1,12 +1,26 @@
 <script lang="ts">
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
+	import { page } from '$app/state';
+	import { refreshAll } from '$app/navigation';
+	import { isAdmin } from '#lib/auth.ts';
+	import { client } from '#lib/api/client.ts';
+	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { browseLayout } from '#lib/browse-layout.svelte.ts';
+	import { shareAccessMark } from '#lib/row-marks.ts';
+	import RowMark from '#lib/components/row-mark.svelte';
+	import ListCountRow from '#lib/components/list-count-row.svelte';
+	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
+	import ErrorDialog from '#lib/components/error-dialog.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import {
 		browseItemClass,
 		browseListClass,
 		browseRowClass,
 		browseRowPressClass,
 		browseRowTextClass,
-		browseRowTitleClass
+		browseRowTitleClass,
+		rowMenuSlotClass
 	} from '#lib/list-row.ts';
 	import { resolve } from '$app/paths';
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
@@ -15,23 +29,28 @@
 	import type { components } from '#lib/api/schema.js';
 
 	type Share = components['schemas']['ShareResponse'];
-	type ShareAccess = components['schemas']['ShareAccess'];
 
 	// ログインした人が使える共有の行。ホームの「共有」の区画と、共有の一覧 (`/shares`) で同じ行にする。
-	// 2段目には、その人が共有の中でできることを出す (読み取り専用の共有で、追加の口が無い理由が分かるように)。
-	let { shares }: { shares: Share[] } = $props();
-
-	function accessLabel(access: ShareAccess): string | undefined {
-		if (access === 'read') return m.shares_access_level_read();
-		if (access === 'add') return m.shares_access_level_add();
-		if (access === 'all') return m.shares_access_level_all();
-		// `none` は一覧に来ない。
-		return undefined;
+	let {
+		shares,
+		count = false
+	}: {
+		shares: Share[];
+		/** 一覧の頭に件数の行を出す。`/shares` だけで使い、ホームの「共有」の区画では出さない。 */
+		count?: boolean;
+	} = $props();
+	let deletingRoot = $state<components['schemas']['RootResponse'] | null>(null);
+	const errorDialog = new ErrorDialogState();
+	async function deleteShare(id: number) {
+		const result = await errorDialog.attempt(() => client.GET('/api/v1/admin/roots'));
+		if (result?.data) deletingRoot = result.data.find((root) => root.id === id) ?? null;
 	}
 </script>
 
+{#if count && shares.length > 0}<ListCountRow total={shares.length} />{/if}
 <ul class={browseListClass()}>
 	{#each shares as share (share.id)}
+		{@const mark = shareAccessMark(share.access)}
 		<li class={browseItemClass()}>
 			<div class={browseRowClass()}>
 				<ListRowIcon icon={HardDriveIcon} />
@@ -39,9 +58,29 @@
 					<a href={resolve('/shares/[id]', { id: String(share.id) })} class={browseRowPressClass()}>
 						<span class={browseRowTitleClass()}>{share.name}</span>
 					</a>
-					<ListRowSubtitle text={accessLabel(share.access)} />
+					<ListRowSubtitle mark={browseLayout.tile ? mark : undefined} />
 				</span>
+				{#if mark && !browseLayout.tile}<RowMark {...mark} />{/if}
+				{#if isAdmin(page.data.user)}
+					<span class={rowMenuSlotClass()}>
+						<RowActionsMenu name={share.name}>
+							<DropdownMenu.Item>
+								{#snippet child({ props })}<a
+										href={resolve('/admin/roots/[id]', { id: String(share.id) })}
+										{...props}
+									>
+										{m.action_edit_page()}
+									</a>{/snippet}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item variant="destructive" onSelect={() => deleteShare(share.id)}>
+								{m.action_delete()}
+							</DropdownMenu.Item>
+						</RowActionsMenu>
+					</span>
+				{/if}
 			</div>
 		</li>
 	{/each}
 </ul>
+<RootDeleteDialog bind:root={deletingRoot} ondeleted={refreshAll} />
+<ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />

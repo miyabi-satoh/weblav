@@ -5,9 +5,8 @@
 	 */
 	import { tick } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { fetchSharedFolderPresence } from '#lib/shared-folders.ts';
+	import { fetchContentDialogData } from '#lib/content-dialog-data.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -37,16 +36,14 @@
 		if (loading) return;
 		loading = true;
 		try {
-			// 共有の有無は、取れなければ無いものとして扱う (`fetchSharedFolderPresence` は投げない)。
-			const [list, shared] = await Promise.all([
-				errorDialog.attempt(() => client.GET('/api/v1/contents/manage')),
-				fetchSharedFolderPresence()
-			]);
-			if (!list?.data) return;
-			contents = list.data;
-			hasSharedFolders = shared;
+			const data = await fetchContentDialogData(errorDialog);
+			if (!data) return;
+			contents = data.contents;
+			hasSharedFolders = data.hasSharedFolders;
 			const parent =
-				parentId === null ? null : (list.data.find((content) => content.id === parentId) ?? null);
+				parentId === null
+					? null
+					: (data.contents.find((content) => content.id === parentId) ?? null);
 			// 窓が新しい一覧と共有の有無を受け取ってから開く。
 			await tick();
 			createDialog?.start(parent, type);

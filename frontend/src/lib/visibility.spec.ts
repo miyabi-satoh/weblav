@@ -10,6 +10,17 @@ import {
 } from './visibility';
 
 describe('effectiveVisibility', () => {
+	it.each([
+		['public', [], 'public'],
+		['public', ['authenticated'], 'authenticated'],
+		['authenticated', ['public'], 'authenticated'],
+		['public', ['authenticated', 'hidden'], 'hidden'],
+		['public', ['private'], 'private'],
+		['private', ['hidden'], 'private'],
+		['hidden', ['public'], 'hidden']
+	] as const)('folds %s and %s to %s', (own, ancestors, expected) => {
+		expect(effectiveVisibility(own, ancestors)).toBe(expected);
+	});
 	// docs/access.md「親が外れるときの公開範囲」
 	it('takes the strictest of its own visibility and the ancestors', () => {
 		expect(effectiveVisibility('public', [])).toBe('public');

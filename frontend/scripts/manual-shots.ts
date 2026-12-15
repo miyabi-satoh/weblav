@@ -228,7 +228,7 @@ const ADMIN_SHOTS = [
 	'settings-log',
 	'contents-page',
 	'add-menu',
-	'row-edit-pen',
+	'row-actions',
 	'delete-section',
 	'content-delete',
 	'register-group-menu',
@@ -882,19 +882,33 @@ async function shootAdmin() {
 			await page.keyboard.press('Escape');
 			await page.getByRole('menu').waitFor({ state: 'hidden' });
 		}
-		const editPen = (page: Page) =>
-			page.getByRole('link', { name: t('browse_heading_edit_label', { title: data().photos }) });
-		if (want('row-edit-pen')) {
+		const rowMenu = (page: Page) =>
+			page.getByRole('button', { name: t('common_row_actions', { name: data().photos }) });
+		// 行の⋮から編集ページを開く (→ 06-register-content.md)。
+		const openEditPage = async (page: Page) => {
+			await rowMenu(page).click();
+			await page.getByRole('menuitem', { name: exactly(t('action_edit_page')) }).click();
+		};
+		if (want('row-actions')) {
 			await gotoReady(page, '/');
-			const rowLink = browseLink(page, data().photos);
-			await shotBetween(page, 'row-edit-pen', rowLink, editPen(page), {
-				padTop: 16,
-				padBottom: 16
-			});
+			await rowMenu(page).click();
+			await page.getByRole('menu').waitFor();
+			await shotBetween(
+				page,
+				'row-actions',
+				browseLink(page, data().photos),
+				page.getByRole('menu'),
+				{
+					padTop: 16,
+					padBottom: 16
+				}
+			);
+			await page.keyboard.press('Escape');
+			await page.getByRole('menu').waitFor({ state: 'hidden' });
 		}
 		if (want('delete-section')) {
 			await gotoReady(page, '/');
-			await editPen(page).click();
+			await openEditPage(page);
 			await page.waitForURL(/\/contents\/\d+$/);
 			await waitForPageReady(page);
 			await shotSection(
@@ -906,7 +920,7 @@ async function shootAdmin() {
 		if (want('content-delete')) {
 			// 確かめの窓を開くだけで、消さない。
 			await gotoReady(page, '/');
-			await editPen(page).click();
+			await openEditPage(page);
 			await page.waitForURL(/\/contents\/\d+$/);
 			await waitForPageReady(page);
 			await deleteSectionButton(page).click();

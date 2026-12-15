@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { isAdmin } from '#lib/auth.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
 	import { SORT_OPTIONS, browseSortHref, type BrowseSort } from '#lib/browse-sort.ts';
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
-	import { pageEmptyTextClass, pageHeadingInRowClass } from '#lib/page-layout.ts';
+	import { pageEmptyTextClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import { canAddTo, childSharePath, shareRowActions, type ShareDir } from '#lib/share-ops.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
+	import BrowseHeading from '#lib/components/browse-heading.svelte';
 	import BrowseControls from '#lib/components/browse-controls.svelte';
 	import BrowseSortSelect from '#lib/components/browse-sort.svelte';
 	import FolderEntryList, { type FolderEntryRow } from '#lib/components/folder-entry-list.svelte';
@@ -127,12 +130,17 @@
 		</BrowseBreadcrumb>
 
 		<div class="mb-4 flex flex-col gap-1">
-			<div class="flex items-center gap-2">
-				<h1 class={pageHeadingInRowClass}>{currentName}</h1>
-				{#if canAddTo(browse.access)}
-					<ShareAddMenu {ops} />
-				{/if}
-			</div>
+			<BrowseHeading
+				class=""
+				heading={currentName}
+				contentTitle={browse.share.name}
+				canEdit={isAdmin(page.data.user)}
+				editHref={resolve('/admin/roots/[id]', { id: String(browse.share.id) })}
+			>
+				{#snippet actions()}
+					{#if canAddTo(browse.access)}<ShareAddMenu {ops} />{/if}
+				{/snippet}
+			</BrowseHeading>
 			<!-- ここを載せたコンテンツがあれば、ホームで何という名前で見えているかを出し、そのコンテンツへつなぐ。 -->
 			{#if browse.listedAs}
 				<a
@@ -145,7 +153,7 @@
 		</div>
 
 		{#if browse.entries.length > 0}
-			<BrowseControls class="mb-4">
+			<BrowseControls>
 				{#snippet sort()}
 					<BrowseSortSelect value={data.sort} options={SORT_OPTIONS} href={sortHref} />
 				{/snippet}
@@ -157,6 +165,7 @@
 		<p class={pageEmptyTextClass}>{m.folder_browse_empty()}</p>
 	{:else}
 		<FolderEntryList
+			count
 			{rows}
 			dirHref={(row) => browseHref(row.path)}
 			linksHref={() => undefined}
