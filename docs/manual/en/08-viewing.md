@@ -28,7 +28,7 @@ Some content is visible only to logged-in users (→ [Log in and display](03-acc
 
   ![The Sort menu open](images/viewing-sort.webp)
 
-- Items only you can see (“Creator only”) show a lock icon and “Only you”, and items only logged-in users can see show a people icon and “Logged-in users only”, at the right end of the row (only the icon on a phone). The same applies to items in a group that limits who can see them. On a group or folder page, this appears next to the heading.
+- Items only you can see (“Creator only”) show a lock icon and “Only you”, and items only logged-in users can see show a people icon and “Logged-in users only”, at the right end of the row (only the icon on a phone). The same applies to items in a group that limits who can see them. On a group, folder, library, or link list page, who can see the open item appears next to the heading. A hidden item shows an eye with a slash and “Hidden”, and when an administrator opens someone else’s “Creator only” item, it shows “Creator only”.
 - The number of items appears above the list.
 - Type in the “Filter by name” box to keep only the rows whose names match. A row matches when the letters you type appear in its name in that order, even with other letters in between (“eng2” matches “English listening 2”). Matching letters are highlighted, and the count changes to “matching / total”.
 - Use the buttons to the right of “Sort” to switch between a list and tiles. Tiles fit more items on a wide screen. This device remembers your choice.
