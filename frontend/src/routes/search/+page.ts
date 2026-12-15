@@ -27,12 +27,10 @@ export const load: PageLoad = async ({ parent, url }) => {
 	if (response === null && scopes.length > 0) {
 		const probes = await Promise.all(scopes.map((scope) => probeScope(scope)));
 		const kept = scopes.flatMap((scope, index) =>
-			probes[index] === 'gone' ? [] : [{ scope, probe: probes[index] }]
+			probes[index].kind === 'gone' ? [] : [{ scope, probe: probes[index] }]
 		);
 		scopes = kept.map(({ scope }) => scope);
-		scopeTitles = kept.map(({ probe }) =>
-			typeof probe === 'string' && probe !== 'gone' ? probe : ''
-		);
+		scopeTitles = kept.map(({ probe }) => (probe.kind === 'ok' ? probe.title : ''));
 		if (kept.length < probes.length) {
 			response =
 				q.trim() === '' && scopes.length === 0 ? null : await fetchOrNull(searchRequest(q, scopes));
@@ -55,13 +53,15 @@ function searchRequest(q: string, scopes: SearchScope[]) {
 	});
 }
 
-/** 範囲の1つを確かめる。開ければその名前、開けないと返れば `'gone'`、ほかの失敗は `null`。 */
-async function probeScope(scope: SearchScope): Promise<string | 'gone' | null> {
+type Probe = { kind: 'ok'; title: string } | { kind: 'gone' } | { kind: 'failed' };
+
+/** 範囲の1つを確かめる。開ければその名前、開けないと返れば `gone`、ほかの失敗は `failed`。 */
+async function probeScope(scope: SearchScope): Promise<Probe> {
 	try {
 		const { data, response } = await searchRequest('', [scope]);
-		if (response.ok && data != null) return data.scopeTitles[0] ?? '';
-		return [401, 403, 404].includes(response.status) ? 'gone' : null;
+		if (response.ok && data != null) return { kind: 'ok', title: data.scopeTitles[0] ?? '' };
+		return { kind: [401, 403, 404].includes(response.status) ? 'gone' : 'failed' };
 	} catch {
-		return null;
+		return { kind: 'failed' };
 	}
 }
