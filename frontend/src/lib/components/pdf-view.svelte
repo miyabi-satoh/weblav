@@ -30,6 +30,16 @@
 	let fitScale = $state(1);
 	let ready = $state(false);
 
+	/**
+	 * 倍率を変える。先頭を見ていれば、先頭のまま保つ。
+	 * FIX: pdf.js は倍率を変えるとページの上端までスクロールし、帯の分の余白 (下の `padding`) を飛ばして帯の下に隠すため。
+	 */
+	function setScale(target: PDFViewer, scale: number) {
+		const atTop = container.scrollTop <= 0;
+		target.currentScale = scale;
+		if (atTop) container.scrollTop = 0;
+	}
+
 	/** 倍率の範囲。ボタンの段 (→ file-viewer.svelte の `ZOOM_STEPS`) の両端と同じ。 */
 	const MIN_SCALE = 0.25;
 	const MAX_SCALE = 5;
@@ -181,7 +191,7 @@
 				const updateFit = () => {
 					if (!initialized || !firstPageWidth) return;
 					fitScale = Math.min(Math.max(container.clientWidth - 32, 1), 896) / firstPageWidth;
-					if (zoom === null) pdfViewer.currentScale = fitScale;
+					if (zoom === null) setScale(pdfViewer, fitScale);
 					onscale(pdfViewer.currentScale, fitScale);
 				};
 				eventBus.on('pagesinit', () => {
@@ -227,7 +237,7 @@
 	$effect(() => {
 		if (!viewer) return;
 		const target = zoom ?? fitScale;
-		if (Math.abs(viewer.currentScale - target) > 0.001) viewer.currentScale = target;
+		if (Math.abs(viewer.currentScale - target) > 0.001) setScale(viewer, target);
 	});
 </script>
 
