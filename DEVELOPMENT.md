@@ -41,20 +41,20 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 ## 開発
 
 ```sh
-just dev           # backend + frontend をまとめて起動 (ラベル付きで1ターミナルに出力を集約)
-just dev-backend   # backend だけ起動 (サーバーだけの exe `weblav-service` で動かし、トレイは出さない。初回のみ frontend をビルド)
-just dev-frontend  # frontend だけ起動 (HMR 付き、/api は backend にプロキシ)
+just dev-backend   # サーバーを起動する (サーバーだけの exe `weblav-service` で動かし、トレイは出さない。`frontend/build/` がなければ frontend をビルド。画面は frontend/build/ のものを配る)
 ```
 
 - `WEBLAV_HOME` に元の clone の `data/dev-runtime/` がセットされる。
   git worktree の中でも、`just` のコマンドは元の clone の `data/` を使う (`justfile` の `data_dir`)。
 - CLI は `just dev-cli <引数>` で開発版の `weblav-cli` に渡す (例: `just dev-cli --create-user admin --admin`)。
-- clone・pull したら、`just check`・`just ci` の前に一度 `just dev` で起動できることを確認する。
+- clone・pull したら、`just check`・`just ci` の前に一度 `just frontend-build` を流す。
   依存の入れ忘れにも気づけるうえ、paraglide の生成物 (`frontend/src/lib/paraglide`、Git 管理外) が作成し直される。
-  この生成物は vite が起動したときにしか作成されず、古いままだと、足したメッセージのキーが見つからず `check` が止まる。
+  この生成物は vite のビルドのときにしか作成されず、古いままだと、足したメッセージのキーが見つからず `check` が止まる。
+  `just dev-backend` は `frontend/build/` があればビルドを飛ばすので、作成し直しにはならない。
+- 画面を直しながら HMR で見るときは、`just dev-backend` を起動したまま、別の端末で `cd frontend && pnpm run dev` を流す (`/api` は backend に渡る)。
 - 開発用 DB を作成してある元の clone では、pull・rebase の後に lefthook (post-merge・post-rewrite) が `just dev-db-migrate` で増えたマイグレーションを当てる (要 sqlx-cli。→ 下の「sqlx (コンパイル時クエリチェック)」)。
   `sqlx::query!` はビルドの時点で開発用 DB を見るので、未適用のマイグレーションがあると `no such table` でビルドが止まる。
-  起動時のマイグレーションはビルドの後なので、`just dev` では当たらない。それ以外で `migrations/` が増えたとき (ブランチを切り替えたとき・衝突を解いて完了したマージなど) は、`just dev-db-migrate` を手で実行する。
+  起動時のマイグレーションはビルドの後なので、`just dev-backend` では当たらない。それ以外で `migrations/` が増えたとき (ブランチを切り替えたとき・衝突を解いて完了したマージなど) は、`just dev-db-migrate` を手で実行する。
 
 ### sqlx (コンパイル時クエリチェック)
 
@@ -172,8 +172,7 @@ CI では測っておらず、ランナーの既定の 2 (4 vCPU) で長く崩�
 ## ビルド
 
 ```sh
-just build  # frontend をビルドしてから release バイナリをビルド
-just run    # build してバイナリを起動
+just build  # frontend をビルドしてから release バイナリをビルド (`just --list` には出ない内部用。打てば動く)
 ```
 
 サインアップ UI はない。最初の管理者は、トレイの「セットアップ」で開く画面 (`/setup`) で作成する (開発中は `just dev-cli --create-user <name> --admin` でもよい)。以降のユーザーは管理画面 (`/admin/users`) から足す。
@@ -186,7 +185,7 @@ just run    # build してバイナリを起動
 ```sh
 just msix         # Windows: dist/weblav-v<version>.msix を作る (build → makeappx、試しに入れるための自己署名つき)
 just install-windows  # Windows: 試しの MSIX を作って上から入れ直す (起動はしない)
-just bundle-mac   # macOS: target/release/bundle/WebLAV.app を作る。手元で常用するためのもので、配る版は just release-mas
+just bundle-mac   # (`just --list` には出ない内部用。打てば動く) macOS: target/release/bundle/WebLAV.app を作る。手元で常用するためのもので、配る版は just release-mas
 just install-mac  # macOS: .app を作って /Applications に入れ直す (起動はしない)
 just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの項目を置く (起動はしない)
 ```
@@ -239,7 +238,7 @@ API を変更したら `just api-types` で型を再生成してコミットす�
 ## その他のコマンド
 
 ```sh
-just openapi     # openapi.json を生成
+just openapi     # openapi.json を生成 (`just --list` には出ない内部用。打てば動く)
 just api-types   # openapi.json から frontend 用の TypeScript 型を生成
 just spec        # アプリ仕様書を生成して mo に追加する。ブラウザーは開かない (要 mo)
 just sqlx-prepare # sqlx::query! 系マクロのオフラインキャッシュ (.sqlx/) を再生成 (要 開発用 DB)
@@ -250,7 +249,7 @@ just check       # フロントエンドの型検査 (svelte-check。Rust の型
 just clean       # ビルド成果物を削除
 ```
 
-コマンド一覧は `just --list` でも確認できる。
+コマンド一覧は `just --list` でも確認できる (`build`・`openapi`・`bundle-mac` は内部用で出ない)。
 
 ### アプリ仕様書
 
