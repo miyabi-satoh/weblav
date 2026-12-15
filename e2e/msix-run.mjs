@@ -5,8 +5,8 @@
 // 引数でテストファイルを選べる。`tray` のように名前だけなら `msix/tray.test.mjs`。落ちたテストの材料は `failures/windows/` に残す
 // (→ docs/testing.md「OS ごとの確認の作り」)。
 //
-// 回している間は常用の WebLAV を止め、終わったら (動いていたなら) 起動し直す。トレイのアイコンの名前が同じで、
-// 確かめ用のものと見分けられないため。
+// 回している間は常用の WebLAV を止める。トレイのアイコンの名前が同じで、確かめ用のものと見分けられないため。
+// 終わっても起動し直さない。起動は使う人がする (回している間に窓のフォーカスを奪わないため)。
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
@@ -23,13 +23,11 @@ const {
 	NEW_REVISION,
 	OLD_REVISION,
 	assertUnlocked,
-	openApp,
 	packagePids,
 	readPackage,
 	removePackage,
 	stopAll,
-	cleanUp,
-	waitFor
+	cleanUp
 } = await import('./lib/windows.mjs');
 const { powerShellArgs, stopPowerShell } = await import('./lib/powershell.mjs');
 const { runFiles } = await import('./lib/run-files.mjs');
@@ -73,8 +71,6 @@ function keepDisplayOn() {
 }
 
 let code = 1;
-let daily = null;
-let dailyWasRunning = false;
 const release = keepDisplayOn();
 try {
 	await assertUnlocked();
@@ -86,10 +82,9 @@ try {
 		}
 		if (code !== 0) throw new Error('MSIX を作れませんでした');
 	}
-	daily = await readPackage(DAILY_PACKAGE_NAME);
-	dailyWasRunning = daily !== null && (await packagePids(daily)).length > 0;
-	if (dailyWasRunning) {
-		console.log('[msix-check] 常用の WebLAV を止めます (終わったら起動し直します)');
+	const daily = await readPackage(DAILY_PACKAGE_NAME);
+	if (daily !== null && (await packagePids(daily)).length > 0) {
+		console.log('[msix-check] 常用の WebLAV を止めます (終わっても起動し直しません)');
 		await stopAll(DAILY_PACKAGE_NAME);
 	}
 	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない (runFiles は1つずつ流す)
@@ -104,19 +99,7 @@ try {
 	console.error(`[msix-check] ${error.message}`);
 } finally {
 	// 1つが落ちても残りを試し、落ちたら確認が通っていても失敗で終える
-	await cleanUp([
-		() => stopAll(),
-		() => removePackage(),
-		async () => {
-			if (!dailyWasRunning) return;
-			await openApp(daily);
-			await waitFor(
-				() => packagePids(daily),
-				(pids) => pids.length > 0,
-				{ label: '常用の WebLAV が起動し直す', timeout: 30_000 }
-			);
-		}
-	]).catch((error) => {
+	await cleanUp([() => stopAll(), () => removePackage()]).catch((error) => {
 		code = code || 1;
 		for (const failure of error.errors)
 			console.error(`[msix-check] 後片付けが落ちました: ${failure.message}`);

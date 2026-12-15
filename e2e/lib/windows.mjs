@@ -34,7 +34,7 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 /** scripts/msix.mjs の E2E_NAME と揃える */
 export const PACKAGE_NAME = 'amiiby.WebLAV.E2E';
-/** 常用の版。回している間は止め、終わったら起動し直す */
+/** 常用の版。回している間は止め、終わっても起動し直さない (起動は使う人がする) */
 export const DAILY_PACKAGE_NAME = 'amiiby.WebLAV';
 /** installer/msix/AppxManifest.xml の Application の Id と StartupTask の TaskId */
 const APPLICATION_ID = 'WebLAV';

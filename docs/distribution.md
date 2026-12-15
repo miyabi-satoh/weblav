@@ -35,8 +35,8 @@ Windows 版の配布物を作成する手段。
   再頒布可能パッケージを同梱するより、配布物も手順も増えない。
 - macOS は `just bundle-mac` で `target/release/bundle/WebLAV.app` を作成する (`scripts/bundle-mac.mjs`、`installer/macos/Info.plist`)。
   証明書なしの署名 (ad-hoc) で、開発する人の手元で常用するためのもの。配るバージョンは `just release-mas`・`just release-mac` で作成する (→ 「Mac の配るバージョン」)。
-  `just install-mac` は、それを `/Applications` に入れ直して起動し直す。
-- Linux は amd64 の .deb を配る (→「Linux の配るバージョン」)。手元で常用するときは `just install-linux` で、release の `weblav` を `~/.local/bin` に入れ、ランチャーの項目 (`~/.local/share/applications/weblav.desktop`) とアイコンを置いて起動し直す。
+  `just install-mac` は、それを `/Applications` に入れ直す。動いていた WebLAV は止まったままにし、起動は使う人がする (自動の確認などを回している間に窓のフォーカスを奪わないため)。
+- Linux は amd64 の .deb を配る (→「Linux の配るバージョン」)。手元で常用するときは `just install-linux` で、release の `weblav` を `~/.local/bin` に入れ、ランチャーの項目 (`~/.local/share/applications/weblav.desktop`) とアイコンを置く。動いていた WebLAV は止まったままにし、起動は使う人がする。
   データは `~/.local/share/weblav` (`ProjectDirs`)。
 
 ## バージョン・アイコンの埋め込み
@@ -280,7 +280,7 @@ Smart App Control も、Store の署名がある MSIX を許可する範囲に�
   4つ目は Store が使うので 0 のまま、先頭は 0 にできない ([App package requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements))。WACK はこれを咎めない (`0.1.0` でも通った)。
 - 同じ版番号のまま内容を替えたものは、上から入れられない (0x80073CFB。`-ForceUpdateFromAnyVersion` でも同じ)。
   外すとデータ (下記) とログイン時の起動の状態も消えるので、試しのバージョンは版番号の4つ目をコミットの数にして、コミットが進むたびに上から入れられるようにしている。
-  `just install-windows` が、作成して上から入れ直し、起動し直す。
+  `just install-windows` が、作成して上から入れ直す。動いていた WebLAV は止まったままにし、起動は使う人がする。
   入っている版と4つ目が同じとき (コミット前の直しを入れ直すとき) は、その次の番号で作成する。
   作業中のブランチのバージョンを入れた後にスカッシュマージした main を入れると番号が下がるので、`-ForceUpdateFromAnyVersion` で下がる向きも上から入れる。
 

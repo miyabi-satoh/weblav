@@ -185,10 +185,10 @@ just run    # build してバイナリを起動
 
 ```sh
 just msix         # Windows: dist/weblav-v<version>.msix を作る (build → makeappx、試しに入れるための自己署名つき)
-just install-windows  # Windows: 試しの MSIX を作って上から入れ直し、起動し直す
+just install-windows  # Windows: 試しの MSIX を作って上から入れ直す (起動はしない)
 just bundle-mac   # macOS: target/release/bundle/WebLAV.app を作る。手元で常用するためのもので、配る版は just release-mas
-just install-mac  # macOS: .app を作って /Applications に入れ直し、起動し直す
-just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの項目を置いて起動し直す
+just install-mac  # macOS: .app を作って /Applications に入れ直す (起動はしない)
+just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの項目を置く (起動はしない)
 ```
 
 - Windows は Microsoft Store の MSIX だけで配る。
