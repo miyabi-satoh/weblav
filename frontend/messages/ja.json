@@ -626,6 +626,8 @@
 	"image_viewer_previous_button": "前の画像",
 	"image_viewer_next_button": "次の画像",
 	"image_viewer_error": "画像を読み込めませんでした。",
+	"file_viewer_zoom": "倍率",
+	"file_viewer_fit_width": "幅に合わせる",
 	"file_viewer_zoom_in": "拡大",
 	"file_viewer_zoom_out": "縮小",
 	"file_viewer_previous_button": "前のファイル",
