@@ -139,6 +139,8 @@
 						});
 						onzoom(pdfViewer.currentScale);
 					},
+					// タップの後すぐにピンチを始めたら、帯を出し入れしない。
+					onPinchStart: () => clearTimeout(tapTimer),
 					onPinchEnd: () => {
 						unusedFactor = 1;
 						// 幅に合わせた大きさの近くで止めたら、幅に合わせた状態に戻す (窓の幅が変わったら合わせ直す)。
@@ -154,10 +156,12 @@
 				container.addEventListener(
 					'click',
 					(event) => {
-						// 指でないとき (マウスのクリック) と、リンクを押したときは何もしない。
+						// 指でないとき (マウスのクリック・キーボード) と、リンクやフォームの部品を押したときは何もしない。
+						const type = event instanceof PointerEvent ? event.pointerType : pointerType;
 						if (
-							pointerType !== 'touch' ||
-							(event.target instanceof Element && event.target.closest('a'))
+							type !== 'touch' ||
+							(event.target instanceof Element &&
+								event.target.closest('a, button, input, select, textarea, label'))
 						)
 							return;
 						const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY };
