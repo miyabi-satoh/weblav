@@ -421,7 +421,7 @@
 				{@const levels = searchScopeLevels(scope.path)}
 				<!-- 幅が足りなければフォルダーの名前 (頭の1字は残す) だけを縮める。階層は見分けるのに要るので縮めず、 -->
 				<!-- スマートフォンの幅でだけ上限を決めて、超えた分を切り詰める。先頭の空白 (` / 2025`) は詰めずに残す。 -->
-				<div class="flex min-w-0 items-center rounded-full border text-sm">
+				<div class="flex h-9 min-w-0 items-center rounded-full border bg-background text-sm">
 					<span class="flex min-w-0 pl-3">
 						<span class="min-w-7 truncate">{title}</span>
 						<span
@@ -437,7 +437,7 @@
 					</span>
 					<button
 						type="button"
-						class="flex size-10 shrink-0 items-center justify-center"
+						class="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-muted"
 						aria-label={m.search_scope_remove_label({ title: titleWithPath(title, scope.path) })}
 						onclick={() => switchScope(data.scopes.filter((_, i) => i !== index))}
 					>
@@ -454,7 +454,7 @@
 					if (open) void loadPlaces();
 				}}
 			>
-				<DropdownMenu.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })}>
+				<DropdownMenu.Trigger class={buttonVariants({ variant: 'outline', size: 'lg' })}>
 					<PlusIcon class="size-4" />{m.search_scope_add_button()}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="start">
