@@ -19,9 +19,6 @@
 	class={['inline-flex shrink-0 items-center gap-1 text-muted-foreground', compact && 'text-sm']}
 >
 	<!-- スマートフォンの幅の行の右端はアイコンだけなので、文字に揃えて上げない。 -->
-	<Icon
-		class={compact ? 'size-4 sm:icon-ja-align' : 'size-3.5 icon-ja-align'}
-		aria-hidden="true"
-	/>
+	<Icon class={compact ? 'size-4 sm:icon-ja-align' : 'size-3.5 icon-ja-align'} aria-hidden="true" />
 	<span class={compact ? 'max-sm:sr-only' : undefined}>{label}</span>
 </span>
