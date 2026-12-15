@@ -10,9 +10,18 @@ test('セキュアコンテキストでない画面でも、作ったリカバ�
 	page,
 	context,
 	browserName,
+	headless,
 	baseURL,
 	adminApi
 }) => {
+	// FIX: Playwright の Windows 版の WebKit は、ヘッドレスでは Clipboard API を OS から切り離した自前のクリップボードに
+	// つなぐのに (microsoft/playwright#13097)、execCommand('copy') は OS のクリップボードに写す。写した中身を
+	// readText() で読めないので外す。画面を出して流す (`--headed`) と、どちらも OS のクリップボードになり読める。
+	// WebKit の本物のクリップボードは、CI (Linux) と macOS の手元の `just ci` で見る。
+	test.skip(
+		browserName === 'webkit' && process.platform === 'win32' && headless,
+		'Windows の WebKit はヘッドレスで execCommand の写した先を読めない'
+	);
 	await createUser(adminApi, 'teacher', 'Teacher!2026');
 	// FIX: Playwright の Firefox は clipboard-read の許可を知らない。読むのは設定で許す (→ playwright.config.ts の firefox)。
 	if (browserName !== 'firefox') {
