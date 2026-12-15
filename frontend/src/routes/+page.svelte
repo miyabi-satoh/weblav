@@ -61,12 +61,12 @@
 	{#if data.contents.length === 0}
 		<p class={pageEmptyTextClass}>{m.home_empty()}</p>
 	{:else}
-		<BrowseControls class={['mb-4', browseGutterClass]}>
+		<BrowseControls class={browseGutterClass}>
 			{#snippet sort()}
 				<BrowseSortSelect value={data.sort} options={SORT_OPTIONS} href={sortHref} />
 			{/snippet}
 		</BrowseControls>
-		<ContentList entries={data.contents} actions />
+		<ContentList entries={data.contents} actions count />
 	{/if}
 	{#if data.shares.length > 0}
 		<!-- 共有はコンテンツとは別の区画にして、一覧の下に置く。ホームの主役はコンテンツのため。 -->

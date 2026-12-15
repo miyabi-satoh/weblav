@@ -63,6 +63,40 @@ pub enum Visibility {
     Hidden,
 }
 
+/// 自分の公開範囲に祖先のグループの公開範囲を重ねた、実際の見え方 (→ docs/access.md「親が外れるときの公開範囲」)。
+/// 画面の `frontend/src/lib/visibility.ts` の `effectiveVisibility` と同じ畳み方。`private` はそのまま返す
+/// (見られる作成者はログイン済みで、祖先のグループもすべて開けるため)。
+fn effective_visibility(
+    own: Visibility,
+    ancestors: impl IntoIterator<Item = Visibility>,
+) -> Visibility {
+    if own == Visibility::Private {
+        return own;
+    }
+    fn rank(value: Visibility) -> u8 {
+        match value {
+            Visibility::Public => 0,
+            Visibility::Authenticated => 1,
+            Visibility::Private => 2,
+            Visibility::Hidden => 3,
+        }
+    }
+    ancestors
+        .into_iter()
+        .fold(own, |a, b| if rank(b) > rank(a) { b } else { a })
+}
+
+/// 見出しに出す、そのコンテンツの実際の見え方。
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct HeadingVisibility {
+    /// 祖先のグループを重ねた実際の見え方。画面は `public` より狭いときだけ見出しにマークを出す。
+    effective: Visibility,
+    /// `private` で、見ている人のものでない (管理者が他人の「作成者のみ」を開いた)。画面はマークの語を
+    /// 見ている人から見た「自分だけ」でなく、選択肢の名前にする。
+    others_private: bool,
+}
+
 /// 閲覧者のユーザーid。匿名なら `None`。
 fn viewer_id(viewer: &Viewer) -> Option<i64> {
     match viewer {
@@ -149,6 +183,29 @@ async fn fetch_lineage(pool: &sqlx::SqlitePool, id: i64) -> Result<Vec<LineageRo
 pub(super) struct Lineage(Vec<LineageRow>);
 
 impl Lineage {
+    /// 自分の実際の見え方。
+    pub(super) fn effective_visibility(&self) -> Visibility {
+        let Some(own) = self.0.first() else {
+            return Visibility::Public;
+        };
+        effective_visibility(
+            own.visibility,
+            self.0.iter().skip(1).map(|row| row.visibility),
+        )
+    }
+
+    /// 見出しに出す見え方。「作成者のみ」のグループの中は作成者の「作成者のみ」だけなので、
+    /// 祖先にある `private` はどれも同じ作成者のもの。
+    pub(super) fn heading_visibility(&self, viewer: &Viewer) -> HeadingVisibility {
+        let effective = self.effective_visibility();
+        HeadingVisibility {
+            effective,
+            others_private: effective == Visibility::Private
+                && self.0.iter().any(|row| {
+                    row.visibility == Visibility::Private && row.created_by != viewer_id(viewer)
+                }),
+        }
+    }
     /// 自分のタイトル。
     pub(super) fn own_title(&self) -> String {
         self.0
@@ -326,8 +383,9 @@ struct ContentRow {
 /// 一切含めない(一般の閲覧者にファイルシステムのレイアウトを漏らさないため)。type分岐が
 /// フロントからも自然に扱えるよう、tagged enumにしてある。
 ///
-/// 各バリアントの `private` は、公開範囲が `private` なら真。一覧に「作成者のみ」の印を出すため
-/// (→ docs/access.md「フロントエンドのガード反転」)。一覧に並ぶ `private` は必ず閲覧者自身のもの (`can_list`)。
+/// 各バリアントの `effective_visibility` は、祖先のグループを重ねた実際の見え方。画面は、その画面がもう示している
+/// 範囲より狭い行にマークを出す (→ docs/ui.md「UI 全般」)。一覧に並ぶ `private` は必ず閲覧者自身のもの (`can_list`)。
+/// 管理者が他人の「作成者のみ」のグループを開いた画面は例外だが、中の行は見出しと同じ範囲なのでマークは付かない。
 ///
 /// 各バリアントの `can_edit` は、閲覧者がそのコンテンツを書き換えられるか (`admin` か作成者)。一覧の行から
 /// 編集・公開範囲の変更を出すかを画面が決めるのに使う。匿名には常に偽。
@@ -343,7 +401,7 @@ pub enum ContentResponse {
         /// `url` の必須チェック(type=linkのみ扱う現状は常にSome)は書き込み側で行う。
         url: String,
         description: Option<String>,
-        private: bool,
+        effective_visibility: Visibility,
         can_edit: bool,
         /// カードに出すページの情報で、覚えているもの (→ docs/ui.md「リンクのカード」)。
         /// 一覧 (`list_contents`・`browse_group`) でだけ埋める。新しい情報は画面が取り直しを頼んで得る。
@@ -354,7 +412,7 @@ pub enum ContentResponse {
         id: i64,
         title: String,
         description: Option<String>,
-        private: bool,
+        effective_visibility: Visibility,
         can_edit: bool,
         /// 一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。
         list_view: bool,
@@ -366,7 +424,7 @@ pub enum ContentResponse {
         id: i64,
         title: String,
         description: Option<String>,
-        private: bool,
+        effective_visibility: Visibility,
         can_edit: bool,
         /// 先のファイルの名前。ダウンロードURL自体は`id`ベース
         /// (`/contents/{id}/download`)なので、これは表示・保存名のヒント用。
@@ -391,8 +449,10 @@ pub enum ContentResponse {
         id: i64,
         title: String,
         description: Option<String>,
-        private: bool,
+        effective_visibility: Visibility,
         can_edit: bool,
+        /// 閲覧者がこのグループの中に足せるか。画面は真のとき、行の⋮に「中に追加...」を出す。
+        can_add: bool,
     },
 }
 
@@ -405,10 +465,17 @@ fn can_edit(viewer: &Viewer, created_by: Option<i64>) -> bool {
     }
 }
 
+/// グループの中に足せるか。ログインしていて、グループが他人の「作成者のみ」でないとき
+/// (→ docs/access.md「作成者のみのグループ」)。
+fn can_add(viewer: &Viewer, visibility: Visibility, created_by: Option<i64>) -> bool {
+    viewer_id(viewer).is_some_and(|id| visibility != Visibility::Private || created_by == Some(id))
+}
+
 impl ContentResponse {
-    fn from_row(row: ContentRow, viewer: &Viewer) -> Result<Self, AppError> {
-        let private = row.visibility == Visibility::Private;
+    fn from_row(row: ContentRow, viewer: &Viewer, ancestor: Visibility) -> Result<Self, AppError> {
+        let effective_visibility = effective_visibility(row.visibility, [ancestor]);
         let can_edit = can_edit(viewer, row.created_by);
+        let can_add = can_add(viewer, row.visibility, row.created_by);
         // 万一必須カラムがNULLだった場合(将来型が増えてマイグレーションミス等)は
         // レスポンスを諦めて500にする方が、フロントに嘘の空文字列を返すより安全。
         match row.content_type {
@@ -421,7 +488,7 @@ impl ContentResponse {
                     title: row.title,
                     url,
                     description: row.description,
-                    private,
+                    effective_visibility,
                     can_edit,
                     preview: None,
                 })
@@ -430,7 +497,7 @@ impl ContentResponse {
                 id: row.id,
                 title: row.title,
                 description: row.description,
-                private,
+                effective_visibility,
                 can_edit,
                 list_view: row.list_view,
             }),
@@ -443,7 +510,7 @@ impl ContentResponse {
                     id: row.id,
                     title: row.title,
                     description: row.description,
-                    private,
+                    effective_visibility,
                     can_edit,
                     file_name: shortcut_file_name(&path),
                     file_size: 0,
@@ -457,8 +524,9 @@ impl ContentResponse {
                 id: row.id,
                 title: row.title,
                 description: row.description,
-                private,
+                effective_visibility,
                 can_edit,
+                can_add,
             }),
         }
     }
@@ -1010,7 +1078,7 @@ async fn list_contents(
     let contents = rows
         .into_iter()
         .filter(|row| can_list(&viewer, row.visibility, row.created_by))
-        .map(|row| ContentResponse::from_row(row, &viewer))
+        .map(|row| ContentResponse::from_row(row, &viewer, Visibility::Public))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(with_previews(&state, contents).await?))
 }
@@ -1891,6 +1959,7 @@ pub(super) fn modified_at_millis(metadata: &std::fs::Metadata) -> Option<i64> {
 #[serde(rename_all = "camelCase")]
 struct FolderBrowseResponse {
     folder_title: String,
+    visibility: HeadingVisibility,
     /// ルートに近い順の祖先グループ。自分自身は含まない。
     /// フォルダーもグループの下に置けるため、閲覧側のパンくずで上へ戻れるようにする。
     ancestors: Vec<GroupAncestor>,
@@ -2189,6 +2258,7 @@ async fn browse_folder(
     };
     Ok(Json(FolderBrowseResponse {
         folder_title,
+        visibility: lineage.heading_visibility(&viewer),
         ancestors: lineage.breadcrumbs(),
         can_edit,
         list_view: uses_list_view(&state.pool, id).await?,
@@ -2211,6 +2281,7 @@ pub(super) struct GroupAncestor {
 #[serde(rename_all = "camelCase")]
 struct GroupBrowseResponse {
     group_title: String,
+    visibility: HeadingVisibility,
     /// ルートに近い順(祖先→自分の直前の親まで)。自分自身は含まない。
     /// パンくず表示にそのまま使える。
     ancestors: Vec<GroupAncestor>,
@@ -2257,9 +2328,7 @@ async fn browse_group(
     let group_title = group.title;
     let ancestors = lineage.breadcrumbs();
     let can_edit = lineage.editable_by(&viewer);
-    let can_add = viewer_id(&viewer).is_some_and(|user_id| {
-        group.visibility != Visibility::Private || group.created_by == Some(user_id)
-    });
+    let can_add = can_add(&viewer, group.visibility, group.created_by);
 
     // 絞り込みと並べ替えを取得後に行う理由は `list_contents` と同じ。
     let mut rows = sqlx::query_as!(
@@ -2291,11 +2360,12 @@ async fn browse_group(
                 can_list(&viewer, row.visibility, row.created_by)
             }
         })
-        .map(|row| ContentResponse::from_row(row, &viewer))
+        .map(|row| ContentResponse::from_row(row, &viewer, lineage.effective_visibility()))
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(Json(GroupBrowseResponse {
         group_title,
+        visibility: lineage.heading_visibility(&viewer),
         ancestors,
         can_edit,
         can_add,
@@ -2526,7 +2596,7 @@ pub(super) async fn search_scope(
 
 /// `parent_id` から上のグループを、ルートに近い順に並べる。`groups` は id からタイトルと親。
 fn group_lineage(
-    groups: &HashMap<i64, (String, Option<i64>)>,
+    groups: &HashMap<i64, (String, Option<i64>, Visibility)>,
     parent_id: Option<i64>,
 ) -> Vec<GroupAncestor> {
     let mut lineage = Vec::new();
@@ -2535,7 +2605,7 @@ fn group_lineage(
     while let Some(id) = current
         && lineage.len() < groups.len()
     {
-        let Some((title, parent_id)) = groups.get(&id) else {
+        let Some((title, parent_id, _)) = groups.get(&id) else {
             break;
         };
         lineage.push(GroupAncestor {
@@ -2585,10 +2655,10 @@ pub(super) async fn search_contents(
     .await?;
 
     // 当たりの場所に出す、上のグループを辿るための題と親。
-    let groups: HashMap<i64, (String, Option<i64>)> = rows
+    let groups: HashMap<i64, (String, Option<i64>, Visibility)> = rows
         .iter()
         .filter(|row| row.content_type == ContentType::Group)
-        .map(|row| (row.id, (row.title.clone(), row.parent_id)))
+        .map(|row| (row.id, (row.title.clone(), row.parent_id, row.visibility)))
         .collect();
 
     let (rows, match_contents) = match scope {
@@ -2694,7 +2764,13 @@ pub(super) async fn search_contents(
         {
             hit_paths.push(path.clone());
         }
-        contents.push(ContentResponse::from_row(row, viewer)?);
+        let ancestor = effective_visibility(
+            Visibility::Public,
+            group_lineage(&groups, row.parent_id)
+                .iter()
+                .filter_map(|group| groups.get(&group.id).map(|entry| entry.2)),
+        );
+        contents.push(ContentResponse::from_row(row, viewer, ancestor)?);
     }
     let contents = with_previews(state, contents).await?;
 
@@ -3067,7 +3143,7 @@ async fn list_hidden_contents(
     let viewer = Viewer::User(user);
     let entries = rows
         .into_iter()
-        .map(|row| ContentResponse::from_row(row, &viewer))
+        .map(|row| ContentResponse::from_row(row, &viewer, Visibility::Public))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(with_previews(&state, entries).await?))
 }
@@ -3351,8 +3427,8 @@ mod tests {
     #[test]
     fn group_lineage_lists_the_groups_above_from_the_root() {
         let groups = HashMap::from([
-            (1, ("教材".to_string(), None)),
-            (2, ("2024".to_string(), Some(1))),
+            (1, ("教材".to_string(), None, Visibility::Public)),
+            (2, ("2024".to_string(), Some(1), Visibility::Public)),
         ]);
         let titles = |parent_id| {
             group_lineage(&groups, parent_id)
@@ -3369,10 +3445,26 @@ mod tests {
     }
 
     #[test]
+    fn effective_visibility_folds_ancestors_and_preserves_private() {
+        use Visibility::{Authenticated, Hidden, Private, Public};
+        for (own, ancestors, expected) in [
+            (Public, vec![], Public),
+            (Public, vec![Authenticated], Authenticated),
+            (Authenticated, vec![Public], Authenticated),
+            (Public, vec![Authenticated, Hidden], Hidden),
+            (Public, vec![Private], Private),
+            (Private, vec![Hidden], Private),
+            (Hidden, vec![Public], Hidden),
+        ] {
+            assert_eq!(effective_visibility(own, ancestors), expected);
+        }
+    }
+
+    #[test]
     fn group_lineage_stops_on_a_parent_cycle() {
         let groups = HashMap::from([
-            (1, ("a".to_string(), Some(2))),
-            (2, ("b".to_string(), Some(1))),
+            (1, ("a".to_string(), Some(2), Visibility::Public)),
+            (2, ("b".to_string(), Some(1), Visibility::Public)),
         ]);
         assert_eq!(group_lineage(&groups, Some(1)).len(), 2);
     }

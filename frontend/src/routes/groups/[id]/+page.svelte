@@ -49,7 +49,8 @@
 
 		<BrowseHeading
 			heading={browse.groupTitle}
-			contentId={data.contentId}
+			editHref={resolve('/contents/[id]', { id: String(data.contentId) })}
+			visibility={browse.visibility}
 			contentTitle={browse.groupTitle}
 			canEdit={browse.canEdit}
 		>
@@ -61,12 +62,12 @@
 		</BrowseHeading>
 
 		{#if browse.entries.length > 0}
-			<BrowseControls class="mb-4" sort={sortSelect} />
+			<BrowseControls sort={sortSelect} />
 		{/if}
 	</div>
 
 	{#if browse.entries.length > 0}
-		<ContentList entries={browse.entries} actions />
+		<ContentList entries={browse.entries} baseline={browse.visibility.effective} actions count />
 	{:else}
 		<p class={pageEmptyTextClass}>{m.group_browse_empty()}</p>
 	{/if}

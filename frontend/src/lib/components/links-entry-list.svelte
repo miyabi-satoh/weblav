@@ -23,6 +23,7 @@
 	import FilterHighlight from '#lib/components/filter-highlight.svelte';
 	import { listFilter } from '#lib/list-filter.svelte.ts';
 	import ListFilterEmpty from '#lib/components/list-filter-empty.svelte';
+	import ListCountRow from '#lib/components/list-count-row.svelte';
 	import { linksFileRemoteHref } from '#lib/api/urls.ts';
 	import { remoteFile, urlHost } from '#lib/file-kind.ts';
 	import type { ViewerFile } from '#lib/file-viewer.svelte.ts';
@@ -42,11 +43,14 @@
 	// (→ docs/ui.md「URL のファイル」「動画サイトの埋め込み」)。
 	let {
 		rows: allRows,
-		previewOf = (row) => row.preview
+		previewOf = (row) => row.preview,
+		count = false
 	}: {
 		rows: LinksEntryRow[];
 		/** カードに出す情報。一覧のファイルの画面は、取り直した答えで差し替える。 */
 		previewOf?: (row: LinksEntryRow) => LinkPreview | null | undefined;
+		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) とホームの「共有」の区画では出さない。 */
+		count?: boolean;
 	} = $props();
 
 	// ページ内の絞り込みが置かれていれば、タイトルで行を絞る (→ docs/ui.md「一覧の絞り込み」)。
@@ -132,6 +136,10 @@
 {#snippet rowSubtitle(row: LinksEntryRow)}
 	<ListRowSubtitle location={row.location} text={subtitleOf(row)} />
 {/snippet}
+
+{#if count && allRows.length > 0}
+	<ListCountRow total={allRows.length} shown={filter?.active ? rows.length : undefined} />
+{/if}
 
 {#if filter?.active && rows.length === 0}
 	<ListFilterEmpty />

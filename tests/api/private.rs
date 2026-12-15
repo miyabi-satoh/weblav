@@ -62,7 +62,10 @@ async fn contents_list_shows_private_only_to_its_creator_and_never_hidden(pool: 
     let (status, body) = send_empty(app.clone(), "GET", "/api/v1/contents", &alice_cookie).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("アリスのメモ"), "{body}");
-    assert!(body.contains(r#""private":true"#), "{body}");
+    assert!(
+        body.contains(r#""effectiveVisibility":"private""#),
+        "{body}"
+    );
     assert!(!body.contains("準備中の資料"), "{body}");
 
     let bob_cookie = login(app.clone(), "bob", "correct-password").await;

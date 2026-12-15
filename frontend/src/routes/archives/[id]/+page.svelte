@@ -123,7 +123,8 @@
 
 		<BrowseHeading
 			heading={view.archiveTitle}
-			{contentId}
+			editHref={resolve('/contents/[id]', { id: String(contentId) })}
+			visibility={view.visibility}
 			contentTitle={view.archiveTitle}
 			canEdit={view.canEdit}
 		/>

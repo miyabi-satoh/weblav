@@ -152,7 +152,8 @@
 
 		<BrowseHeading
 			heading={currentName}
-			contentId={data.contentId}
+			editHref={resolve('/contents/[id]', { id: String(data.contentId) })}
+			visibility={browse.visibility}
 			contentTitle={browse.folderTitle}
 			canEdit={browse.canEdit}
 		>
@@ -168,7 +169,7 @@
 		{/if}
 
 		{#if browse.entries.length > 0}
-			<BrowseControls class="mb-4">
+			<BrowseControls>
 				{#snippet sort()}
 					<BrowseSortSelect value={data.sort} options={SORT_OPTIONS} href={sortHref} />
 				{/snippet}
@@ -180,6 +181,7 @@
 		<p class={pageEmptyTextClass}>{m.folder_browse_empty()}</p>
 	{:else}
 		<FolderEntryList
+			count
 			{rows}
 			dirHref={(row) => browseHref(row.path)}
 			{linksHref}

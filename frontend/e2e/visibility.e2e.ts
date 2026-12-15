@@ -13,6 +13,13 @@ test('「ログインした人」のグループは、ログインしていな�
 		title: 'Staff room',
 		visibility: 'authenticated'
 	});
+	await createContent(adminApi, {
+		type: 'link',
+		title: 'Staff resource',
+		url: 'https://example.com',
+		parentId: staff.id,
+		visibility: 'public'
+	});
 
 	await page.goto('/');
 	await expect(page.getByRole('link', { name: 'Open day' })).toBeVisible();
@@ -26,6 +33,15 @@ test('「ログインした人」のグループは、ログインしていな�
 	await submitLogIn(page, 'teacher', 'Teacher!2026');
 	await page.waitForURL(`/groups/${staff.id}`, { timeout: PASSWORD_HASH_TIMEOUT });
 	await expect(page.getByRole('heading', { level: 1, name: 'Staff room' })).toBeVisible();
+	await expect(page.getByText('Logged-in users only')).toBeVisible();
+	await page.getByRole('link', { name: 'Search' }).click();
+	await page.getByRole('textbox', { name: 'Search for' }).fill('Staff resource');
+	await expect(
+		page
+			.getByRole('listitem')
+			.filter({ hasText: 'Staff resource' })
+			.getByText('Logged-in users only')
+	).toBeVisible();
 
 	await page.goto('/');
 	await expect(page.getByRole('link', { name: 'Staff room' })).toBeVisible();

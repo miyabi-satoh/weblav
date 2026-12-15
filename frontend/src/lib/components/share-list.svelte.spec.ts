@@ -18,6 +18,6 @@ describe('ShareList', () => {
 			.toHaveAttribute('href', '/shares/1');
 		await expect.element(page.getByText('読み取り専用')).toBeVisible();
 		await expect.element(page.getByText('追加のみ')).toBeVisible();
-		await expect.element(page.getByText('フルアクセス')).toBeVisible();
+		await expect.element(page.getByText('フルアクセス')).not.toBeInTheDocument();
 	});
 });

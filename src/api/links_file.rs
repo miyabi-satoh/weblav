@@ -35,6 +35,7 @@ pub(super) struct LinksFileQuery {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct LinksFileResponse {
+    visibility: contents::HeadingVisibility,
     /// ファイルに書かれた `title`。省かれているか読めなければファイル名。
     title: String,
     /// パンくずの最後に出す名前。ショートカットは一覧に出ている登録したタイトル、ほかはファイル名。
@@ -248,6 +249,7 @@ async fn links_file(
         container_title: opened.container_title,
         links,
         can_edit: opened.lineage.editable_by(&viewer),
+        visibility: opened.lineage.heading_visibility(&viewer),
     }))
 }
 

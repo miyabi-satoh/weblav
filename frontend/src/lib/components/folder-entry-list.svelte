@@ -35,6 +35,7 @@
 	import FilterHighlight from '#lib/components/filter-highlight.svelte';
 	import { listFilter } from '#lib/list-filter.svelte.ts';
 	import ListFilterEmpty from '#lib/components/list-filter-empty.svelte';
+	import ListCountRow from '#lib/components/list-count-row.svelte';
 	import { sourceDownloadHref, sourceKey, sourceThumbnailHref } from '#lib/file-source.ts';
 	import type { ContentLocation } from '#lib/content-location.ts';
 	import { formatByteSize, formatDate } from '#lib/format.ts';
@@ -68,7 +69,8 @@
 		dirHref,
 		linksHref,
 		previewKey = (row) => row.path,
-		trailing
+		trailing,
+		count = false
 	}: {
 		rows: FolderEntryRow[];
 		dirHref: (row: FolderEntryRow) => string;
@@ -84,6 +86,8 @@
 		previewKey?: (row: FolderEntryRow) => string;
 		/** 行の右端に置くもの (書き換えられる人の ⋮ メニュー)。 */
 		trailing?: Snippet<[FolderEntryRow]>;
+		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) とホームの「共有」の区画では出さない。 */
+		count?: boolean;
 	} = $props();
 
 	// ページ内の絞り込みが置かれていれば、タイトルで行を絞る (→ docs/ui.md「一覧の絞り込み」)。
@@ -165,6 +169,10 @@
 {/snippet}
 
 {#snippet trailingSlot(row: FolderEntryRow)}{@render trailing?.(row)}{/snippet}
+
+{#if count && allRows.length > 0}
+	<ListCountRow total={allRows.length} shown={filter?.active ? rows.length : undefined} />
+{/if}
 
 {#if filter?.active && rows.length === 0}
 	<ListFilterEmpty />

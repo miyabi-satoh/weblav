@@ -4,15 +4,20 @@
 	import type { RowLocation } from '#lib/row-location.ts';
 	import RowLocationButton from '#lib/components/row-location.svelte';
 	import SeparatedText from '#lib/components/separated-text.svelte';
+	import RowMark from '#lib/components/row-mark.svelte';
+	import type { RowMark as Mark } from '#lib/row-marks.ts';
 
-	// 行の2段目 (→ #lib/list-row.ts)。頭の印・場所・文字を「·」で区切って並べる。何も無ければ段ごと出さない。
+	// 行の2段目 (→ #lib/list-row.ts)。頭のマーク・場所・文字を「·」で区切って並べる。何も無ければ段ごと出さない。
 	let {
 		prefix,
+		mark,
 		location,
 		text
 	}: {
-		/** 頭に置く短い印 (「作成者のみ」)。 */
+		/** 頭に置く短い文字 (共有の中の「掲載中」)。 */
 		prefix?: string;
+		/** 頭に置く、見え方や共有の権限のマーク (タイルだけ。リストは行の右端に置く)。 */
+		mark?: Mark;
 		/** 検索の結果の、どこにあるか。押せるので、行のリンクの上に重ねる。 */
 		location?: RowLocation;
 		/** 配列なら「·」で区切って並べる。 */
@@ -29,8 +34,12 @@
 
 {#snippet separator()}{SPACE}<span aria-hidden="true">·</span>{SPACE}{/snippet}
 
-{#if prefix || location || hasText}
+{#if mark || prefix || location || hasText}
 	<span class={browseRowSubtitleClass(!!location)}>
+		{#if mark}
+			<RowMark {...mark} compact={false} />
+			{#if prefix || location || hasText}{@render separator()}{/if}
+		{/if}
 		{#if prefix}
 			<span class="shrink-0">{prefix}</span>
 			{#if location || hasText}{@render separator()}{/if}

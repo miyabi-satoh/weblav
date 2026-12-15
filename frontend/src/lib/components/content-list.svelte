@@ -2,10 +2,19 @@
 	import FilterHighlight from '#lib/components/filter-highlight.svelte';
 	import { listFilter } from '#lib/list-filter.svelte.ts';
 	import ListFilterEmpty from '#lib/components/list-filter-empty.svelte';
+	import ListCountRow from '#lib/components/list-count-row.svelte';
 	import { resolve } from '$app/paths';
 	import FileIcon from '@lucide/svelte/icons/file';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { actionMenuTriggerClass } from '#lib/table-columns.ts';
+	import { refreshAll } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { client } from '#lib/api/client.ts';
+	import { fetchContentDialogData } from '#lib/content-dialog-data.ts';
+	import { visibilityMark } from '#lib/row-marks.ts';
+	import RowMark from '#lib/components/row-mark.svelte';
+	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
+	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { contentDownloadHref, contentRemoteHref, contentThumbnailHref } from '#lib/api/urls.ts';
 	import { contentTypeIcon } from '#lib/content-types.ts';
 	import {
@@ -56,15 +65,21 @@
 		entries: allEntries,
 		subtitle = (content) => content.description,
 		location,
-		actions = false
+		actions = false,
+		baseline = 'public',
+		count = false
 	}: {
 		entries: ContentEntry[];
 		/** 行の2段目。省くと説明を出す。検索では、説明で当たった行だけに説明を出す。 */
 		subtitle?: (content: ContentEntry) => string | null | undefined;
 		/** 検索の結果の、どこにあるか。2段目の、説明の前に出す。 */
 		location?: (content: ContentEntry) => RowLocation | undefined;
-		/** 書き換えられる行 (`canEdit`) に編集ページへのペンを出す。ホームとグループの一覧で使う。 */
+		/** 書き換えられる行 (`canEdit`) に、管理画面の一覧と同じ⋮を出す。ホーム・グループ・非表示の一覧で使う。 */
 		actions?: boolean;
+		/** その画面がもう示している見え方。これより狭い行にだけマークを出す。 */
+		baseline?: components['schemas']['Visibility'];
+		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) とホームの「共有」の区画では出さない。 */
+		count?: boolean;
 	} = $props();
 
 	// ページ内の絞り込みが置かれていれば、タイトルで行を絞る (→ docs/ui.md「一覧の絞り込み」)。
@@ -200,19 +215,63 @@
 	);
 
 	const errorDialog = new ErrorDialogState();
+	type AdminContent = components['schemas']['AdminContentResponse'];
+	// 窓が使う管理画面の一覧。押したときに取る (閲覧の応答には祖先の公開範囲が無いため)。
+	let contents = $state.raw<AdminContent[]>([]);
+	let contentById = $derived(new Map(contents.map((content) => [content.id, content])));
+	let deletingContent = $state<AdminContent | null>(null);
+	let hasSharedFolders = $state(false);
+	let createDialog = $state<ReturnType<typeof ContentCreateDialog>>();
+	let loading = $state(false);
+
+	async function openAction(content: ContentEntry, action: 'create' | 'delete') {
+		if (loading) return;
+		loading = true;
+		try {
+			if (action === 'create') {
+				const data = await fetchContentDialogData(errorDialog);
+				if (!data) return;
+				contents = data.contents;
+				hasSharedFolders = data.hasSharedFolders;
+			} else {
+				const result = await errorDialog.attempt(() => client.GET('/api/v1/contents/manage'));
+				if (!result?.data) return;
+				contents = result.data;
+			}
+			const target = contents.find((entry) => entry.id === content.id);
+			if (!target) return;
+			if (action === 'delete') deletingContent = target;
+			else {
+				await tick();
+				createDialog?.start(target);
+			}
+		} finally {
+			loading = false;
+		}
+	}
 </script>
 
 {#snippet rowMenu(content: ContentEntry)}
 	{#if actions && content.canEdit}
-		<!-- 操作は編集だけなので、⋮ のメニューにせず、見出しと同じペンを ⋮ と同じ所・大きさで置く (→ docs/ui.md「UI 全般」)。 -->
 		<span class={rowMenuSlotClass()}>
-			<a
-				href={resolve('/contents/[id]', { id: String(content.id) })}
-				class={actionMenuTriggerClass}
-				aria-label={m.browse_heading_edit_label({ title: content.title })}
-			>
-				<PencilIcon class="size-4" />
-			</a>
+			<RowActionsMenu name={content.title}>
+				{#if content.type === 'group' && content.canAdd}
+					<DropdownMenu.Item onSelect={() => openAction(content, 'create')}>
+						{m.contents_menu_add_inside()}
+					</DropdownMenu.Item>
+				{/if}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}<a
+							href={resolve('/contents/[id]', { id: String(content.id) })}
+							{...props}
+						>
+							{m.action_edit_page()}
+						</a>{/snippet}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item variant="destructive" onSelect={() => openAction(content, 'delete')}>
+					{m.action_delete()}
+				</DropdownMenu.Item>
+			</RowActionsMenu>
 		</span>
 	{/if}
 {/snippet}
@@ -221,22 +280,27 @@
 	<span class={browseRowTitleClass()}><FilterHighlight text={content.title} /></span>
 {/snippet}
 
-<!-- 作成者にしか届かない行の印 (→ docs/ui.md「UI 全般」)。タイルは幅が狭いので2段目の頭に置く。 -->
+<!-- 見え方が画面より狭い行のマーク (→ docs/ui.md「UI 全般」)。タイルは幅が狭いので2段目の頭に置く。 -->
 {#snippet rowSubtitle(content: ContentEntry)}
 	<ListRowSubtitle
-		prefix={content.private && browseLayout.tile ? m.contents_visibility_private() : undefined}
+		mark={browseLayout.tile ? visibilityMark(content.effectiveVisibility, baseline) : undefined}
 		location={location?.(content)}
 		text={subtitle(content)}
 	/>
 {/snippet}
 
-<!-- 行の右端。「作成者のみ」の印の右に ⋮ を置く。 -->
+<!-- 行の右端。マークの右に ⋮ を置く。 -->
 {#snippet rowTrailing(content: ContentEntry)}
-	{#if content.private && !browseLayout.tile}
-		<span class="shrink-0 text-sm text-muted-foreground">{m.contents_visibility_private()}</span>
+	{@const mark = visibilityMark(content.effectiveVisibility, baseline)}
+	{#if mark && !browseLayout.tile}
+		<RowMark {...mark} />
 	{/if}
 	{@render rowMenu(content)}
 {/snippet}
+
+{#if count && allEntries.length > 0}
+	<ListCountRow total={allEntries.length} shown={filter?.active ? entries.length : undefined} />
+{/if}
 
 {#if filter?.active && entries.length === 0}
 	<ListFilterEmpty />
@@ -253,7 +317,7 @@
 						description={subtitle(content)}
 						location={location?.(content)}
 						preview={previewOf(content)}
-						private={content.private}
+						mark={visibilityMark(content.effectiveVisibility, baseline)}
 						viewer={viewerFile && { file: viewerFile, items: viewerList }}
 						details={{ items: linkDetails, index: linkDetailIndex.get(content.id) ?? -1 }}
 					>
@@ -349,3 +413,10 @@
 {/if}
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
+<ContentCreateDialog bind:this={createDialog} {contents} {hasSharedFolders} />
+<ContentDeleteDialog
+	bind:content={deletingContent}
+	{contents}
+	{contentById}
+	ondeleted={refreshAll}
+/>

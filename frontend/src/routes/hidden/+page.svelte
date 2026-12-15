@@ -33,12 +33,12 @@
 	<div class={browseGutterClass}>
 		<h1 class={pageHeadingClass}>{m.hidden_title()}</h1>
 		{#if data.hidden.length > 0}
-			<BrowseControls class="mb-4" sort={sortSelect} />
+			<BrowseControls sort={sortSelect} />
 		{/if}
 	</div>
 
 	{#if data.hidden.length > 0}
-		<ContentList entries={data.hidden} actions />
+		<ContentList entries={data.hidden} baseline="hidden" actions count />
 	{:else}
 		<p class={pageEmptyTextClass}>{m.hidden_empty()}</p>
 	{/if}

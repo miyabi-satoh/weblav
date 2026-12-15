@@ -30,6 +30,8 @@
 	import SeparatedText from '#lib/components/separated-text.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { RowLocation } from '#lib/row-location.ts';
+	import type { RowMark as Mark } from '#lib/row-marks.ts';
+	import RowMark from '#lib/components/row-mark.svelte';
 	import type { components } from '#lib/api/schema.js';
 
 	type LinkPreview = components['schemas']['LinkPreview'];
@@ -42,7 +44,7 @@
 		description,
 		location,
 		preview,
-		private: isPrivate = false,
+		mark,
 		viewer,
 		details,
 		trailing
@@ -55,7 +57,8 @@
 		/** 検索の結果の、どこにあるか。説明の前に置く。 */
 		location?: RowLocation;
 		preview?: LinkPreview | null;
-		private?: boolean;
+		/** 見え方のマーク。リストは右端 (⋮の左)、タイルは場所と説明の段の頭に置く。 */
+		mark?: Mark;
 		/**
 		 * 動画サイトの動画なら、ビューアーで開くもの (→ docs/ui.md「動画サイトの埋め込み」)。
 		 * 修飾キーなしのクリックだけをビューアーに回し、ほかは元の URL を新しいタブで開く。
@@ -113,10 +116,6 @@
 				class="size-4 shrink-0 rounded-xs"
 				onerror={() => (failedIcon = preview ?? null)}
 			/>
-		{/if}
-		{#if isPrivate && browseLayout.tile}
-			<span class="shrink-0">{m.contents_visibility_private()}</span>
-			<span aria-hidden="true">·</span>
 		{/if}
 		<span class={['truncate', withDetails && (location || hasDescription) && 'max-w-1/2']}>
 			{siteName}
@@ -182,9 +181,10 @@
 		</span>
 		<span class={browseRowTextClass()}>
 			{@render titleLink(tileRowTitleClass)}
-			{#if location || hasDescription}
+			{#if mark || location || hasDescription}
 				<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-					{@render rowDetails(false)}
+					{#if mark}<RowMark {...mark} compact={false} />{/if}
+					{@render rowDetails(!!mark)}
 				</span>
 			{/if}
 			<span class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -203,8 +203,8 @@
 			{@render titleLink(browseRowTitleClass())}
 			<span class={[browseRowSubtitleClass(), 'flex']}>{@render meta(true)}</span>
 		</span>
-		{#if isPrivate}
-			<span class="shrink-0 text-sm text-muted-foreground">{m.contents_visibility_private()}</span>
+		{#if mark}
+			<RowMark {...mark} />
 		{/if}
 		{@render trailing?.()}
 	</div>

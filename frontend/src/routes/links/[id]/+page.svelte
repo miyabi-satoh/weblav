@@ -84,13 +84,14 @@
 		<!-- 編集するのは、ファイルの入ったコンテンツ (ショートカットならそのもの)。 -->
 		<BrowseHeading
 			heading={linksFile.title}
-			{contentId}
+			editHref={resolve('/contents/[id]', { id: String(contentId) })}
+			visibility={linksFile.visibility}
 			contentTitle={linksFile.containerTitle ?? linksFile.name}
 			canEdit={linksFile.canEdit}
 		/>
 
 		{#if linksFile.links?.length}
-			<BrowseControls class="mb-4" />
+			<BrowseControls />
 		{/if}
 	</div>
 
@@ -110,6 +111,6 @@
 	{:else if linksFile.links.length === 0}
 		<p class={pageEmptyTextClass}>{m.links_file_empty()}</p>
 	{:else}
-		<LinksEntryList {rows} previewOf={(row) => refreshed.get(row.url) ?? row.preview} />
+		<LinksEntryList {rows} previewOf={(row) => refreshed.get(row.url) ?? row.preview} count />
 	{/if}
 </div>

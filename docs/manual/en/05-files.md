@@ -7,7 +7,7 @@ What you can do depends on your permission for each share (→ [Add shares](04-s
 
 1. Log in, then select a share in the “Shares” section below the list on Home.
 
-   The second line of each row shows what you can do in that share (“Read only”, “Add only”, or “Full access”).
+   For read-only and add-only shares, the right end of the row shows what you can do in that share (“Read only” or “Add only”; only the icon on a phone).
 
 2. Select a folder to go into it. Select an item in “Home / Shares / share name / …” at the top to go back.
 
@@ -96,7 +96,7 @@ This shows a folder or file in a share on Home as a shortcut. You can do this in
 1. Select “⋮” on the folder or file row, then choose “List on Home...”.
 2. Choose the visibility, then select “List”.
 
-The title is the folder or file name. To change it, open the edit page with the pen at the right end of the row on Home (→ [Register content](06-register-content.md)).
+The title is the folder or file name. To change it, open the edit page with “Edit” in the “⋮” at the right end of the row on Home (→ [Register content](06-register-content.md)).
 
 If a place has hidden content and its creator or an admin lists it, that content comes back with the visibility chosen instead of a new one being created. Its title and its patterns for what to show stay the same. When someone who is neither its creator nor an admin lists it, or an admin lists someone else's content as “Creator only”, it becomes separate content.
 

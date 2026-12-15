@@ -2090,6 +2090,7 @@ export interface components {
             total: number;
             /** @description 軸で絞った後、名前の語で絞る前の数。 */
             totalAll: number;
+            visibility: components["schemas"]["HeadingVisibility"];
         };
         /**
          * @description 自動で回す処理の決め方。
@@ -2220,8 +2221,9 @@ export interface components {
          *     一切含めない(一般の閲覧者にファイルシステムのレイアウトを漏らさないため)。type分岐が
          *     フロントからも自然に扱えるよう、tagged enumにしてある。
          *
-         *     各バリアントの `private` は、公開範囲が `private` なら真。一覧に「作成者のみ」の印を出すため
-         *     (→ docs/access.md「フロントエンドのガード反転」)。一覧に並ぶ `private` は必ず閲覧者自身のもの (`can_list`)。
+         *     各バリアントの `effective_visibility` は、祖先のグループを重ねた実際の見え方。画面は、その画面がもう示している
+         *     範囲より狭い行にマークを出す (→ docs/ui.md「UI 全般」)。一覧に並ぶ `private` は必ず閲覧者自身のもの (`can_list`)。
+         *     管理者が他人の「作成者のみ」のグループを開いた画面は例外だが、中の行は見出しと同じ範囲なのでマークは付かない。
          *
          *     各バリアントの `can_edit` は、閲覧者がそのコンテンツを書き換えられるか (`admin` か作成者)。一覧の行から
          *     編集・公開範囲の変更を出すかを画面が決めるのに使う。匿名には常に偽。
@@ -2231,10 +2233,10 @@ export interface components {
         ContentResponse: {
             canEdit: boolean;
             description?: string | null;
+            effectiveVisibility: components["schemas"]["Visibility"];
             /** Format: int64 */
             id: number;
             preview?: components["schemas"]["LinkPreview"] | null;
-            private: boolean;
             title: string;
             /** @enum {string} */
             type: "link";
@@ -2243,17 +2245,18 @@ export interface components {
         } | {
             canEdit: boolean;
             description?: string | null;
+            effectiveVisibility: components["schemas"]["Visibility"];
             /** Format: int64 */
             id: number;
             /** @description 一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。 */
             listView: boolean;
-            private: boolean;
             title: string;
             /** @enum {string} */
             type: "folder";
         } | {
             canEdit: boolean;
             description?: string | null;
+            effectiveVisibility: components["schemas"]["Visibility"];
             /**
              * @description 先のファイルの名前。ダウンロードURL自体は`id`ベース
              *     (`/contents/{id}/download`)なので、これは表示・保存名のヒント用。
@@ -2277,18 +2280,19 @@ export interface components {
              *     つながらない NAS は無いと決められないので、偽のまま。一覧でだけ埋める。
              */
             missing: boolean;
-            private: boolean;
             /** @description 行に縮小画像を出してみるか (→ docs/ui.md「画像のプレビュー」)。一覧でだけ埋める。 */
             thumbnail: boolean;
             title: string;
             /** @enum {string} */
             type: "file";
         } | {
+            /** @description 閲覧者がこのグループの中に足せるか。画面は真のとき、行の⋮に「中に追加...」を出す。 */
+            canAdd: boolean;
             canEdit: boolean;
             description?: string | null;
+            effectiveVisibility: components["schemas"]["Visibility"];
             /** Format: int64 */
             id: number;
-            private: boolean;
             title: string;
             /** @enum {string} */
             type: "group";
@@ -2514,6 +2518,7 @@ export interface components {
             listView: boolean;
             path: string;
             share?: components["schemas"]["FolderShare"] | null;
+            visibility: components["schemas"]["HeadingVisibility"];
         };
         FolderEntry: {
             image?: components["schemas"]["ImageSize"] | null;
@@ -2572,6 +2577,17 @@ export interface components {
             canEdit: boolean;
             entries: components["schemas"]["ContentResponse"][];
             groupTitle: string;
+            visibility: components["schemas"]["HeadingVisibility"];
+        };
+        /** @description 見出しに出す、そのコンテンツの実際の見え方。 */
+        HeadingVisibility: {
+            /** @description 祖先のグループを重ねた実際の見え方。画面は `public` より狭いときだけ見出しにマークを出す。 */
+            effective: components["schemas"]["Visibility"];
+            /**
+             * @description `private` で、見ている人のものでない (管理者が他人の「作成者のみ」を開いた)。画面はマークの語を
+             *     見ている人から見た「自分だけ」でなく、選択肢の名前にする。
+             */
+            othersPrivate: boolean;
         };
         HealthResponse: {
             /** @description ビルド番号。画面は版に添えて出す (→ docs/distribution.md「バージョンとビルド番号」)。 */
@@ -2729,6 +2745,7 @@ export interface components {
             name: string;
             /** @description ファイルに書かれた `title`。省かれているか読めなければファイル名。 */
             title: string;
+            visibility: components["schemas"]["HeadingVisibility"];
         };
         ListOnHomeRequest: {
             /** @description 載せるフォルダーかファイルの、共有からの相対パス。空文字列は共有そのもの。 */

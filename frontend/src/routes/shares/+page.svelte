@@ -3,7 +3,7 @@
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
 	import ShareList from '#lib/components/share-list.svelte';
 	import { browseGutterClass } from '#lib/list-row.ts';
-	import { pageEmptyTextClass, pageHeadingClass } from '#lib/page-layout.ts';
+	import { pageEmptyTextClass, pageHeadingClass, pageHeadingTextClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
 	import type { PageProps } from './$types';
 
@@ -18,12 +18,14 @@
 			<span aria-hidden="true">/</span>
 			<span>{m.shares_heading()}</span>
 		</BrowseBreadcrumb>
-		<h1 class={pageHeadingClass}>{m.shares_heading()}</h1>
+		<h1 class={data.shares.length > 0 ? pageHeadingTextClass : pageHeadingClass}>
+			{m.shares_heading()}
+		</h1>
 	</div>
 
 	{#if data.shares.length === 0}
 		<p class={pageEmptyTextClass}>{m.shares_empty()}</p>
 	{:else}
-		<ShareList shares={data.shares} />
+		<ShareList shares={data.shares} count />
 	{/if}
 </div>
