@@ -18,6 +18,6 @@
 <span
 	class={['inline-flex shrink-0 items-center gap-1 text-muted-foreground', compact && 'text-sm']}
 >
-	<Icon class={compact ? 'size-4' : 'size-3.5'} aria-hidden="true" />
+	<Icon class={['icon-ja-align', compact ? 'size-4' : 'size-3.5']} aria-hidden="true" />
 	<span class={compact ? 'max-sm:sr-only' : undefined}>{label}</span>
 </span>
