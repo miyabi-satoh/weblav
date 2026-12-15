@@ -41,7 +41,7 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 ## 開発
 
 ```sh
-just dev-backend   # サーバーを起動する (サーバーだけの exe `weblav-service` で動かし、トレイは出さない。初回のみ frontend をビルド。画面は frontend/build/ のものを配る)
+just dev-backend   # サーバーを起動する (サーバーだけの exe `weblav-service` で動かし、トレイは出さない。`frontend/build/` がなければ frontend をビルド。画面は frontend/build/ のものを配る)
 ```
 
 - `WEBLAV_HOME` に元の clone の `data/dev-runtime/` がセットされる。
