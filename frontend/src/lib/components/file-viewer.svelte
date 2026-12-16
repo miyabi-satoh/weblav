@@ -86,6 +86,7 @@
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
+		if (!fileViewer.open || event.defaultPrevented) return;
 		if (event.target instanceof HTMLInputElement) return;
 		// z で拡大と幅に合わせた大きさを切り替える (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
 		if (
@@ -130,11 +131,14 @@
 	}
 </script>
 
+<!-- ADR: キーはダイアログでなく document で受ける (画像のビューアーの PhotoSwipe と同じ)。押したボタンが無効になる
+     (「幅に合わせる」・端の「次のファイル」) と、フォーカスがダイアログの外へ外れ、ダイアログに付けたのでは受けられないため。 -->
+<svelte:document onkeydown={handleKeydown} />
+
 <DialogPrimitive.Root bind:open={() => fileViewer.open, setOpen}>
 	<DialogPrimitive.Portal>
 		<DialogPrimitive.Content
 			class="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
-			onkeydown={handleKeydown}
 			onpointerdown={(event) => {
 				if (event.pointerType === 'mouse') showArrows = true;
 			}}
