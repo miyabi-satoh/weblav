@@ -419,10 +419,9 @@
 }
 
 /* 画像の連なりの端から、隣のファイルへ移る矢印と、ファイルも含めた何件目か (→ $lib/image-viewer.ts)。
- * PhotoSwipe は画像が1枚のときとタッチの端末で矢印を隠し、1枚のときは数字も隠すが、ファイルへはスワイプで移れないので出す。 */
+ * PhotoSwipe は画像が1枚のときに矢印と数字を隠すため、ファイルも含めた並びに合わせて出す。 */
 .pswp .pswp__button--arrow.pswp__button--leave {
 	display: block;
-	visibility: visible;
 }
 .pswp .pswp__button--arrow.pswp__button--leave[hidden] {
 	display: none;

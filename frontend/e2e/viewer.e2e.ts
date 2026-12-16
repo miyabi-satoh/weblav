@@ -21,6 +21,9 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 		visibility: 'public'
 	});
 	const heading = page.getByRole('heading', { level: 1, name: 'Week 1' });
+	// 前後の矢印は、マウスのある端末でだけ出る (タッチの端末では払って移る。→ docs/ui.md「ビューアーの操作」)。
+	// タッチの端末では、どの端末でも効くキーボードの矢印で移す。
+	const touch = test.info().project.use.hasTouch;
 
 	await page.goto(`/folders/${folder.id}`);
 	await page.getByRole('link', { name: /^a-notes\.yml/ }).click();
@@ -30,7 +33,8 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	await expect(page).toHaveURL(/[?&]preview=a-notes\.yml/);
 
 	// 前後は、一覧に並ぶ順に移る。
-	await textViewer.getByRole('button', { name: 'Next file' }).click();
+	if (touch) await page.keyboard.press('ArrowRight');
+	else await textViewer.getByRole('button', { name: 'Next file' }).click();
 	const pdfViewer = page.getByRole('dialog', { name: 'b-handout.pdf' });
 	await expect(pdfViewer.getByText('2 / 4')).toBeVisible();
 	await expect(pdfViewer.getByLabel('Page 1')).toBeVisible();
@@ -50,12 +54,11 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	await pdfViewer.getByRole('button', { name: 'Fit to width' }).click();
 	await expect(zoom).toHaveText(`${fit}%`);
 	// PDF の次は画像。その場で画像のビューアーに替わる。
-	await pdfViewer.getByRole('button', { name: 'Next image' }).click();
+	if (touch) await page.keyboard.press('ArrowRight');
+	else await pdfViewer.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
 	await expect(page.getByText(/3 \/ 4/)).toBeVisible();
-	// 画像どうしの前後の矢印は、マウスのある端末でだけ出る (PhotoSwipe はタッチの端末ではスワイプで移す)。
-	// タッチの端末では、どの端末でも効くキーボードの矢印で移す。
-	if (test.info().project.use.hasTouch) await page.keyboard.press('ArrowRight');
+	if (touch) await page.keyboard.press('ArrowRight');
 	else await page.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'd-photo.png' })).toBeVisible();
 	await expect(page.getByText(/4 \/ 4/)).toBeVisible();
@@ -71,7 +74,7 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 test.describe('スマートフォンの幅', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-	test('PDF はピンチとダブルタップで拡大縮小し、タップで帯を出し入れする', async ({
+	test('PDF と画像を同じ指の操作で拡大縮小し、払って移り、タップで隠したバーは移っても隠したまま', async ({
 		page,
 		adminApi,
 		makeShare,
@@ -79,20 +82,26 @@ test.describe('スマートフォンの幅', () => {
 	}) => {
 		// 2本指のタッチは CDP (`Input.dispatchTouchEvent`) でしか送れない。
 		test.skip(browserName !== 'chromium', '2本指のタッチを送れるのは Chromium だけ');
-		const share = await makeShare('Handouts', { 'handout.pdf': pdfDocument('Handout') });
+		const share = await makeShare('Handouts', {
+			'a-handout.pdf': pdfDocument('Handout'),
+			'b-handout.pdf': pdfDocument('Second'),
+			'c-photo.png': pngImage(64, 48, [200, 40, 40])
+		});
 		const folder = await createContent(adminApi, {
 			type: 'folder',
 			title: 'Week 1',
 			path: share.path,
 			visibility: 'public'
 		});
-		await page.goto(`/folders/${folder.id}?preview=handout.pdf`);
-		const viewer = page.getByRole('dialog', { name: 'handout.pdf' });
+		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
+		const viewer = page.getByRole('dialog', { name: 'a-handout.pdf' });
 		const pdfPage = viewer.getByLabel('Page 1');
 		await expect(pdfPage).toBeVisible();
 		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
 		const fitWidth = await width();
 		// 狭い幅では、拡大・縮小のボタンと倍率を出さない。
+		// タッチの端末で前後の矢印を出さないことは見ない。Chromium のデスクトップでは、タッチを有効にしてもホバーできる
+		// (`any-hover: hover`) ので、マウスのある端末として出す (画像のビューアーの PhotoSwipe も同じ)。
 		await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeHidden();
 		await expect(viewer.getByLabel('Zoom', { exact: true })).toBeHidden();
 
@@ -100,35 +109,75 @@ test.describe('スマートフォンの幅', () => {
 		const y = box.y + box.height / 2;
 		const center = box.x + box.width / 2;
 		const cdp = await page.context().newCDPSession(page);
-		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', spread?: number) =>
+		const touch = (
+			type: 'touchStart' | 'touchMove' | 'touchEnd',
+			points: { x: number; y: number }[] = []
+		) =>
 			cdp.send('Input.dispatchTouchEvent', {
 				type,
-				touchPoints:
-					spread === undefined
-						? []
-						: [
-								{ x: center - spread, y, id: 0 },
-								{ x: center + spread, y, id: 1 }
-							]
+				touchPoints: points.map((point, id) => ({ ...point, id }))
 			});
-		await touch('touchStart', 30);
-		for (let spread = 40; spread <= 120; spread += 10) await touch('touchMove', spread);
-		await touch('touchEnd');
+		const pinch = async (from: number, to: number) => {
+			const at = (spread: number) => [
+				{ x: center - spread, y },
+				{ x: center + spread, y }
+			];
+			await touch('touchStart', at(from));
+			const step = from < to ? 10 : -10;
+			for (let spread = from + step; step > 0 ? spread <= to : spread >= to; spread += step)
+				await touch('touchMove', at(spread));
+			await touch('touchEnd');
+		};
+		// 1本の指で横に払う。PhotoSwipe は 50ms ごとに指の速さを測るので、間を置いて動かし、動かし終えたらすぐ離す
+		// (止まってから離すと速さが 0 になり、移らない。人が払うときと同じ)。
+		const swipe = async (dx: number) => {
+			const from = 195 - dx / 2;
+			await touch('touchStart', [{ x: from, y: 400 }]);
+			for (let i = 1; i <= 10; i++) {
+				if (i > 1) await page.waitForTimeout(16);
+				await touch('touchMove', [{ x: from + (dx * i) / 10, y: 400 }]);
+			}
+			await touch('touchEnd');
+		};
+
+		// ダブルタップは、幅に合わせた大きさなら3倍に寄せ (画像のビューアーと同じ)、もう一度で戻す。
+		await page.touchscreen.tap(195, 400);
+		await page.touchscreen.tap(195, 400);
+		await expect.poll(async () => (await width()) / fitWidth).toBeCloseTo(3, 1);
+		await page.touchscreen.tap(195, 400);
+		await page.touchscreen.tap(195, 400);
+		await expect.poll(width).toBeCloseTo(fitWidth, 0);
+
+		await pinch(30, 120);
 		await expect.poll(width).toBeGreaterThan(fitWidth * 1.5);
-
-		// タップで帯と前後のボタンを隠し、もう一度のタップで戻す。
-		const close = viewer.getByRole('button', { name: 'Close' });
-		await page.touchscreen.tap(20, 700);
-		await expect(close).toBeHidden();
-		await page.touchscreen.tap(20, 700);
-		await expect(close).toBeVisible();
-
 		// 拡大しているときのダブルタップは、幅に合わせた大きさに戻す。
 		await page.touchscreen.tap(195, 400);
 		await page.touchscreen.tap(195, 400);
 		await expect.poll(width).toBeCloseTo(fitWidth, 0);
-		// ダブルタップでは帯を隠さない。
-		await page.waitForTimeout(400);
+
+		// タップで帯を隠す。ダブルタップでは隠さない。
+		const close = page.getByRole('button', { name: 'Close' });
 		await expect(close).toBeVisible();
+		await page.touchscreen.tap(20, 700);
+		await expect(close).toBeHidden();
+
+		// 左へ払うと次の PDF へ移り、隠した帯は隠したまま。
+		await swipe(-340);
+		const second = page.getByRole('dialog', { name: 'b-handout.pdf' });
+		await expect(second.getByLabel('Page 1')).toBeVisible();
+		await expect(close).toBeHidden();
+		await page.touchscreen.tap(20, 700);
+		await expect(close).toBeVisible();
+
+		// 次は画像。払うと画像のビューアーへ移り、画像の連なりの端から右へ払うと PDF へ戻る。
+		await swipe(-340);
+		await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
+		await swipe(340);
+		await expect(second.getByLabel('Page 1')).toBeVisible();
+
+		// 幅に合わせた大きさからすぼめると閉じる (画像のビューアーと同じ)。
+		await pinch(120, 30);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page).not.toHaveURL(/preview=/);
 	});
 });

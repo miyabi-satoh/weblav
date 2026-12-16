@@ -15,11 +15,14 @@
 	import { isMarkdownFileName } from '#lib/markdown-preview.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import OfficeView from '#lib/components/office-view.svelte';
-	import PdfView, { ZOOM_STEPS } from '#lib/components/pdf-view.svelte';
+	import PdfView from '#lib/components/pdf-view.svelte';
 	import TextView from '#lib/components/text-view.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import VideoPlayer from '#lib/components/video-player.svelte';
 	import { viewerButtonClass } from '#lib/viewer-button.ts';
+	import { hasMouse, viewerBars } from '#lib/viewer-bars.svelte.ts';
+	import { viewerSwipe } from '#lib/viewer-swipe.ts';
+	import { MAX_ZOOM, nextZoomStep, ZOOM_STEPS } from '#lib/viewer-zoom.ts';
 	import { followPreviewUrl, previewClosed, previewLeaving } from '#lib/preview-url.svelte.ts';
 	import { closeViewers, openLinkedPath, openViewerAt } from '#lib/viewer-items.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -30,14 +33,15 @@
 	let zoom = $state<number | null>(null);
 	let scale = $state(1);
 	let fitScale = $state(1);
+	let pdfView = $state<ReturnType<typeof PdfView>>();
 	function changeZoom(direction: 1 | -1) {
-		const steps = direction === 1 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
-		zoom =
-			steps.find((step) => (direction === 1 ? step > scale + 0.00001 : step < scale - 0.00001)) ??
-			(direction === 1 ? ZOOM_STEPS[ZOOM_STEPS.length - 1] : ZOOM_STEPS[0]);
+		zoom = nextZoomStep(scale, direction);
 	}
-	/** 指でタップして、PDF に重ねた帯と前後のボタンを隠している (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
-	let barHidden = $state(false);
+	/**
+	 * 前後の矢印を出すか。タッチの端末ではスワイプで移るので、マウスがあると分かるまで出さない
+	 * (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
+	 */
+	let showArrows = $state(hasMouse());
 	let failed = $state(false);
 	/** Markdown をソースのまま見せる。開いたときはプレビュー (GitHub のファイルの表示と同じ)。 */
 	let markdownSource = $state(false);
@@ -73,19 +77,28 @@
 		zoom = null;
 		scale = 1;
 		fitScale = 1;
-		barHidden = false;
 		failed = false;
 		markdownSource = false;
 		previewUnavailable = false;
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
-		// 動画のシークバーの左右キーと、拡大した PDF の横のスクロールと重ねない。
+		if (event.target instanceof HTMLInputElement) return;
+		// z で拡大と幅に合わせた大きさを切り替える (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
 		if (
-			event.target instanceof HTMLInputElement ||
-			(current?.kind === 'pdf' && scale > fitScale + 0.00001)
-		)
+			current?.kind === 'pdf' &&
+			event.key === 'z' &&
+			!event.altKey &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.shiftKey
+		) {
+			pdfView?.toggleZoom();
+			event.preventDefault();
 			return;
+		}
+		// 動画のシークバーの左右キーと重ねない。拡大した PDF では、左右キーで横に動かす (画像のビューアーと同じ)。
+		if (current?.kind === 'pdf' && scale > fitScale + 0.00001) return;
 		// Markdown のプレビューの表は、フォーカスを当てて左右キーで横に送る (→ #lib/manual-markdown.ts)。
 		if (event.target instanceof Element && event.target.closest('.table-scroll')) return;
 		// Excel の表 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
@@ -102,6 +115,9 @@
 		<DialogPrimitive.Content
 			class="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
 			onkeydown={handleKeydown}
+			onpointerdown={(event) => {
+				if (event.pointerType === 'mouse') showArrows = true;
+			}}
 		>
 			{#if current}
 				<!-- PDF では帯を PDF に重ね、タップで隠せるようにする (写真・Acrobat と同じ)。隠しても PDF の位置が動かないため。 -->
@@ -111,7 +127,7 @@
 						current.kind === 'pdf' &&
 							!failed &&
 							'absolute inset-x-0 top-0 z-10 bg-black/80 transition-opacity',
-						current.kind === 'pdf' && !failed && barHidden && 'invisible opacity-0'
+						current.kind === 'pdf' && !failed && viewerBars.hidden && 'invisible opacity-0'
 					]}
 				>
 					{#if fileViewer.count > 1}
@@ -127,7 +143,7 @@
 						<Spinner class="mx-2 size-5 text-white/80" aria-label={m.common_loading()} />
 					{/if}
 					{#if current.kind === 'pdf' && !failed}
-						<!-- ADR: スマートフォンの幅では、拡大・縮小の操作を出さずピンチとダブルタップに任せる。
+						<!-- ADR: スマートフォンの幅では、拡大・縮小の操作を出さずピンチとダブルタップに任せる (画像のビューアーも同じ)。
 						     タッチ向けのビューアーはどれもボタンと倍率を持たず、Chrome の PDF ビューアーも狭い幅では消すため。
 						     ファイル名の幅も空く。 -->
 						<button
@@ -137,11 +153,11 @@
 							onclick={() => changeZoom(-1)}
 						>
 							<ZoomOutIcon class="size-5" />
-							<span class="sr-only">{m.file_viewer_zoom_out()}</span>
+							<span class="sr-only">{m.viewer_zoom_out_button()}</span>
 						</button>
 						<!-- 倍率が変わったら読み上げる (`<output>` は role="status")。 -->
 						<output
-							aria-label={m.file_viewer_zoom()}
+							aria-label={m.viewer_zoom_label()}
 							class="px-1 text-sm tabular-nums max-sm:hidden"
 						>
 							{Math.round(scale * 100)}%
@@ -149,11 +165,11 @@
 						<button
 							type="button"
 							class={[viewerButtonClass, 'max-sm:hidden']}
-							disabled={scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+							disabled={scale >= MAX_ZOOM}
 							onclick={() => changeZoom(1)}
 						>
 							<ZoomInIcon class="size-5" />
-							<span class="sr-only">{m.file_viewer_zoom_in()}</span>
+							<span class="sr-only">{m.viewer_zoom_in_button()}</span>
 						</button>
 						<button
 							type="button"
@@ -220,77 +236,91 @@
 				</div>
 
 				<div class="relative min-h-0 flex-1">
-					{#key current.src}
-						{#if failed}
-							<div
-								class="flex size-full flex-col items-center justify-center gap-4 p-4 text-center"
-							>
-								<p>{m.file_viewer_error()}</p>
-								<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
-								<a
-									href={current.originalUrl ?? current.src}
-									class="text-white underline underline-offset-4"
-									target="_blank"
-									rel="external noopener noreferrer"
+					<!-- 指で左右に払って前後へ移る (→ #lib/viewer-swipe.ts)。中身ごと指に付いて動かす。 -->
+					<div
+						class="absolute inset-0"
+						{@attach viewerSwipe({
+							canMove: (direction) =>
+								!fileViewer.leaving &&
+								fileViewer.index + direction >= 0 &&
+								fileViewer.index + direction < fileViewer.count,
+							move: (direction) => (direction === 1 ? fileViewer.next() : fileViewer.previous())
+						})}
+					>
+						{#key current.src}
+							{#if failed}
+								<div
+									class="flex size-full flex-col items-center justify-center gap-4 p-4 text-center"
 								>
-									{m.action_open_in_new_tab()}
-								</a>
-							</div>
-						{:else if current.kind === 'pdf'}
-							<PdfView
-								src={current.src}
-								{zoom}
-								onscale={(value, fit) => {
-									scale = value;
-									fitScale = fit;
-								}}
-								onzoom={(value) => (zoom = value)}
-								ontap={() => (barHidden = !barHidden)}
-								onerror={() => (failed = true)}
-							/>
-						{:else if current.kind === 'text'}
-							<TextView
-								src={current.src}
-								fileName={current.fileName}
-								source={markdownSource}
-								onpreviewunavailable={() => (previewUnavailable = true)}
-								location={current.location}
-								onopenpath={(path) => {
-									if (current?.location) openLinkedPath(current.location, path);
-								}}
-								onerror={() => (failed = true)}
-							/>
-						{:else if current.kind === 'office'}
-							<OfficeView
-								src={current.src}
-								fileName={current.fileName}
-								onerror={() => (failed = true)}
-							/>
-						{:else if current.kind === 'embed'}
-							<!-- 動画サイトのプレイヤー (→ docs/ui.md「動画サイトの埋め込み」)。音声のプレイヤーは開いた時点で止める。
+									<p>{m.file_viewer_error()}</p>
+									<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
+									<a
+										href={current.originalUrl ?? current.src}
+										class="text-white underline underline-offset-4"
+										target="_blank"
+										rel="external noopener noreferrer"
+									>
+										{m.action_open_in_new_tab()}
+									</a>
+								</div>
+							{:else if current.kind === 'pdf'}
+								<PdfView
+									bind:this={pdfView}
+									src={current.src}
+									{zoom}
+									onscale={(value, fit) => {
+										scale = value;
+										fitScale = fit;
+									}}
+									onzoom={(value) => (zoom = value)}
+									ontap={() => (viewerBars.hidden = !viewerBars.hidden)}
+									onclose={() => setOpen(false)}
+									onerror={() => (failed = true)}
+								/>
+							{:else if current.kind === 'text'}
+								<TextView
+									src={current.src}
+									fileName={current.fileName}
+									source={markdownSource}
+									onpreviewunavailable={() => (previewUnavailable = true)}
+									location={current.location}
+									onopenpath={(path) => {
+										if (current?.location) openLinkedPath(current.location, path);
+									}}
+									onerror={() => (failed = true)}
+								/>
+							{:else if current.kind === 'office'}
+								<OfficeView
+									src={current.src}
+									fileName={current.fileName}
+									onerror={() => (failed = true)}
+								/>
+							{:else if current.kind === 'embed'}
+								<!-- 動画サイトのプレイヤー (→ docs/ui.md「動画サイトの埋め込み」)。音声のプレイヤーは開いた時点で止める。
 							     YouTube はリファラーの届かない埋め込みを断るので、オリジンだけは渡す。 -->
-							<iframe
-								src={current.src}
-								title={current.title}
-								class="size-full"
-								allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-								allowfullscreen
-								referrerpolicy="strict-origin-when-cross-origin"
-								onload={() => nowPlaying.pause()}
-							></iframe>
-						{:else if current.kind === 'image'}
-							<img
-								src={current.src}
-								alt={current.title}
-								class="size-full object-contain"
-								onerror={() => (failed = true)}
-							/>
-						{:else}
-							<VideoPlayer src={current.src} onerror={() => (failed = true)} />
-						{/if}
-					{/key}
+								<iframe
+									src={current.src}
+									title={current.title}
+									class="size-full"
+									allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+									allowfullscreen
+									referrerpolicy="strict-origin-when-cross-origin"
+									onload={() => nowPlaying.pause()}
+								></iframe>
+							{:else if current.kind === 'image'}
+								<img
+									src={current.src}
+									alt={current.title}
+									class="size-full object-contain"
+									onerror={() => (failed = true)}
+								/>
+							{:else}
+								<VideoPlayer src={current.src} onerror={() => (failed = true)} />
+							{/if}
+						{/key}
+					</div>
 
-					{#if fileViewer.count > 1 && !(current.kind === 'pdf' && barHidden)}
+					{#if fileViewer.count > 1 && showArrows && !(current.kind === 'pdf' && viewerBars.hidden)}
 						<!-- 前後のファイルへ。画像のビューアーと同じく、左右の端の中ほどに置く。 -->
 						<button
 							type="button"
