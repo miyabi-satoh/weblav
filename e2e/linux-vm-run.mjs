@@ -21,7 +21,7 @@ const repoRoot = path.resolve(e2eDir, '..');
 const VMS = ['arch-hyprland', 'ubuntu-2404', 'ubuntu-2604'];
 const WORKFLOW = 'release-linux.yml';
 /** 1回の長さの見込み (分)。過ぎた回は固まったものとみなされ、次に VM の鍵を取る流し手が止める */
-const MINUTES = 60;
+const MINUTES = 30;
 const failureDir = path.join(e2eDir, 'failures', 'linux');
 
 const log = (message) => console.log(`[linux-check-vm] ${message}`);
