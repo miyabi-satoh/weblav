@@ -248,8 +248,18 @@ public static class E2ELanguage {
 export async function firewallRules(exe) {
 	const stdout = await runPowerShell(
 		`
-$rules = @(Get-NetFirewallApplicationFilter -Program $args[0] -ErrorAction SilentlyContinue | Get-NetFirewallRule | ForEach-Object {
-    @{ name = $_.Name; direction = [string]$_.Direction; action = [string]$_.Action; profile = [string]$_.Profile; enabled = [string]$_.Enabled }
+# FIX: Windows 10 では、昇格していないと Get-NetFirewallRule・Get-NetFirewallApplicationFilter が「Access is denied」になる
+# (VM の win10-22h2 で確かめた)。ファイアウォールの COM の API (HNetCfg.FwPolicy2) は昇格せずに読めるので、こちらで読む。
+# 値は Get-NetFirewallRule と同じ文字列に揃える (NET_FW_RULE_DIRECTION・NET_FW_ACTION・NET_FW_PROFILE_TYPE2)
+$exe = $args[0]
+$rules = @((New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object { $_.ApplicationName -eq $exe } | ForEach-Object {
+    $bits = [int]$_.Profiles
+    $profiles = @(@{ 1 = 'Domain'; 2 = 'Private'; 4 = 'Public' }.GetEnumerator() | Sort-Object Name | Where-Object { $bits -band $_.Name } | ForEach-Object Value)
+    @{ name = $_.Name
+       direction = @{ 1 = 'Inbound'; 2 = 'Outbound' }[[int]$_.Direction]
+       action = @{ 0 = 'Block'; 1 = 'Allow' }[[int]$_.Action]
+       profile = $profiles -join ', '
+       enabled = [string]$_.Enabled }
 })
 ConvertTo-Json -Compress -InputObject $rules
 `,

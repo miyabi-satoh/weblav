@@ -19,6 +19,8 @@ import { runPowerShell } from './powershell.mjs';
 
 /** トレイのアイコンの名前 (ツールチップ。src/tray/mod.rs の TRAY_TOOLTIP) */
 const ICON_NAME = 'weblav';
+/** トレイのアイコンを見分ける GUID (src/tray/mod.rs の TRAY_ICON_GUID と揃える) */
+const ICON_GUID = 'f5151fce-d3bc-457a-bb6b-3f873015be9b';
 
 const UIA_PRELUDE = `
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -219,6 +221,102 @@ public static class E2EInput {
 "@
 `;
 
+// FIX: Windows 10 のタスクバーの通知領域 (ToolbarWindow32) は、UI Automation にアイコンが出ない (VM の win10-22h2 で、
+// 通知領域の中の要素は名前のない Pane だけだった)。アイコンの位置は、GUID で Shell_NotifyIconGetRect から取る。
+// 返すのは「HRESULT 左 上 右 下」(物理ピクセル)。S_OK (0) は見えている、S_FALSE (1) は「非表示のアイコン」の中に隠れている、
+// それ以外 (E_FAIL など) は登録されていない
+const ICON_RECT_TYPE = `
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class E2ETrayRect {
+    [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public uint cbSize; public IntPtr hWnd; public uint uID; public Guid guidItem; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    public static string Locate(string guid) {
+        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+        NOTIFYICONIDENTIFIER id = new NOTIFYICONIDENTIFIER();
+        id.cbSize = (uint)Marshal.SizeOf(typeof(NOTIFYICONIDENTIFIER));
+        id.guidItem = new Guid(guid);
+        RECT r;
+        int hr = Shell_NotifyIconGetRect(ref id, out r);
+        return hr + " " + r.Left + " " + r.Top + " " + r.Right + " " + r.Bottom;
+    }
+}
+"@
+`;
+
+/**
+ * GUID で引いたアイコンの状態。`visible` (見えていて、`rect` に位置がある)・`hidden` (「非表示のアイコン」の中)・
+ * `missing` (登録されていない) のどれか
+ */
+async function locateTrayIcon(guid = ICON_GUID) {
+	const value = (
+		await runPowerShell(
+			`${ICON_RECT_TYPE}
+[E2ETrayRect]::Locate($args[0])`,
+			[guid]
+		)
+	).trim();
+	const [hr, left, top, right, bottom] = value.split(' ').map(Number);
+	if (!Number.isInteger(hr)) throw new Error(`トレイのアイコンの位置を読めませんでした: ${value}`);
+	if (hr === 0) return { state: 'visible', rect: { left, top, right, bottom } };
+	return { state: hr === 1 ? 'hidden' : 'missing' };
+}
+
+// 強制終了したアプリのアイコンは、マウスが上を通るまで通知領域に残る (Explorer がアプリの窓に尋ねて、いないと分かってから消す)。
+// 残ったものは同じ GUID で位置が引けてしまい、押しても何も出ない (VM の win10-22h2 で、前のテストが止めた WebLAV のもので起きた)。
+// 通知領域の上をカーソルでなぞって消す。返すのは、なぞった幅 (通知領域が見つからなければ 0)
+const SWEEP_TYPE = `
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class E2ETraySweep {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string name);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    public static int Sweep() {
+        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+        IntPtr notify = FindWindowExW(FindWindowW("Shell_TrayWnd", null), IntPtr.Zero, "TrayNotifyWnd", null);
+        RECT r;
+        if (notify == IntPtr.Zero || !GetWindowRect(notify, out r)) return 0;
+        int y = (r.Top + r.Bottom) / 2;
+        for (int x = r.Left; x < r.Right; x += 4) { SetCursorPos(x, y); Thread.Sleep(5); }
+        // 通知領域から外す (ツールチップを残さない)
+        SetCursorPos(r.Left - 200, r.Top - 200);
+        return r.Right - r.Left;
+    }
+}
+"@
+`;
+
+/**
+ * 強制終了したアプリが残したトレイのアイコンを消す。アプリが動いていないときに呼ぶ。
+ * なぞった後も GUID で引けるなら、まだ動いているものがいるので投げる
+ */
+export async function clearTrayGhosts() {
+	if ((await locateTrayIcon()).state === 'missing') return;
+	const width = Number(
+		(
+			await runPowerShell(`${SWEEP_TYPE}
+[string][E2ETraySweep]::Sweep()`)
+		).trim()
+	);
+	if (!(width > 0)) return;
+	await waitFor(
+		() => locateTrayIcon(),
+		(icon) => icon.state === 'missing',
+		{ label: '残ったトレイのアイコンが消える', timeout: 5000 }
+	);
+}
+
 /** 閉じたあと、閉じたままであることを `duration` の間見続ける */
 async function expectStays(read, expected, { label, duration = 1000 }) {
 	const deadline = Date.now() + duration;
@@ -258,7 +356,21 @@ return ''
 `,
 		[name]
 	);
-	return stdout.trim() || null;
+	const found = stdout.trim();
+	if (found) return found;
+	// UI Automation に出ないタスクバー (Windows 10) では、GUID で引いた位置を本物のマウスで押す (ICON_RECT_TYPE の FIX)。
+	// 「非表示のアイコン」の中に隠れているときは押せないので、見つからないとする
+	if (name !== ICON_NAME) return null;
+	const icon = await locateTrayIcon();
+	if (icon.state !== 'visible') return null;
+	const x = Math.round((icon.rect.left + icon.rect.right) / 2);
+	const y = Math.round((icon.rect.top + icon.rect.bottom) / 2);
+	await runPowerShell(
+		`${INPUT_TYPE}
+[E2EInput]::Click([int]$args[0], [int]$args[1])`,
+		[String(x), String(y)]
+	);
+	return 'taskbar';
 }
 
 /** タスクバーと、開いている「非表示のアイコン」の中にある、名前が `name` のアイコンの数 */
@@ -286,13 +398,20 @@ foreach ($class in @('Shell_TrayWnd', ${OVERFLOW_CLASSES.map((c) => `'${c}'`).jo
  * (はじめから開いていても閉じて終える)。アイコンを押さないので、メニューは出ない
  */
 export async function countTrayIcons(name = ICON_NAME) {
-	if (!(await hasTrayOverflowChevron())) return countVisibleTrayIcons(name);
-	await setTrayOverflowOpen(true);
-	try {
-		return await countVisibleTrayIcons(name);
-	} finally {
-		await closeTrayOverflow();
+	let count;
+	if (!(await hasTrayOverflowChevron())) count = await countVisibleTrayIcons(name);
+	else {
+		await setTrayOverflowOpen(true);
+		try {
+			count = await countVisibleTrayIcons(name);
+		} finally {
+			await closeTrayOverflow();
+		}
 	}
+	// UI Automation に出ないタスクバー (Windows 10) では、GUID で登録を引く (ICON_RECT_TYPE の FIX)。
+	// 同じ GUID のアイコンは1つしか登録できないので、数は 0 か 1 になる
+	if (count > 0 || name !== ICON_NAME) return count;
+	return (await locateTrayIcon()).state === 'missing' ? 0 : 1;
 }
 
 /**

@@ -1,4 +1,6 @@
 // `just msix-check` の入口。MSIX を作り、MSIX 版の確認 (`msix/*.test.mjs`) を1ファイルずつ順に回す。
+// 手元で流すのは lib/msix-places.mjs の HOST_TESTS だけ。VM_TESTS は msix-vm-run.mjs (`just msix-check-vm`) が VM に写し、
+// VM の中でこの入口を `--no-build` で流す。
 //
 // `just msix` で配る形の MSIX (dist/weblav-v<版>.msix。WACK で見る) を作り、同じ exe から確かめ用のパッケージを
 // 2つの版で作る (scripts/msix.mjs の `--e2e`)。`--no-build` を付けると、作らずに前に作ったもので回す。
@@ -10,6 +12,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
+import { HOST_TESTS, VM_TESTS, inVm, testName } from './lib/msix-places.mjs';
 
 if (process.platform !== 'win32') {
 	console.error('[msix-check] Windows で回してください');
@@ -42,8 +45,24 @@ for (const arg of process.argv.slice(2)) {
 		process.exit(2);
 	} else names.push(arg);
 }
+// 手元では HOST_TESTS だけ、VM の中では VM_TESTS だけを流す (lib/msix-places.mjs)。もう一方のものを選んだら止める
+const here = inVm() ? VM_TESTS : HOST_TESTS;
+const elsewhere = names.filter((name) => !here.includes(testName(name)));
+if (elsewhere.length > 0) {
+	const unknown = elsewhere.filter(
+		(name) => ![...VM_TESTS, ...HOST_TESTS].includes(testName(name))
+	);
+	console.error(
+		unknown.length > 0
+			? `[msix-check] 知らないテストです: ${unknown.join('・')}`
+			: inVm()
+				? `[msix-check] VM の中で流せるのは ${here.join('・')} です: ${elsewhere.join('・')}`
+				: `[msix-check] 手元で流すのは ${here.join('・')} です。${elsewhere.join('・')} は just msix-check-vm <VM> で VM の中で流してください`
+	);
+	process.exit(2);
+}
 const msixDir = path.join(e2eDir, 'msix');
-const files = testFiles(msixDir, names);
+const files = testFiles(msixDir, names.length > 0 ? names : here);
 
 // 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらはシナリオの
 // 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く

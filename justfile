@@ -102,13 +102,28 @@ install-mac: bundle-mac stop-weblav
 macos-check *args:
     cd e2e && node macos-run.mjs {{ args }}
 
-# MSIX 版で、OS とつながる所 (トレイ・サインイン時に起動・ファイアウォール・フォルダー選択の窓・ごみ箱・NAS・mDNS・更新とアンインストール・WACK) を見る。
-# 確かめ用の別のパッケージを入れて動かし、回している間は常用の WebLAV を止め、終わっても起動し直さない。WACK で UAC の確かめの窓が出る。
-# --no-build で作り直さない。引数でテストファイルを選べる (例: just msix-check tray)。詳細は e2e/README.md の「MSIX 版の確認」
+# MSIX 版の確認のうち、VM の中では流せないもの (WACK・LAN の NAS の共有) を手元で見る。ほかは msix-check-vm で VM の中で流す。
+# 確かめ用の別のパッケージを入れて動かし、回している間は常用の WebLAV を止め、終わっても起動し直さない。WACK と NAS で UAC の確かめの窓が出る。
+# --no-build で作り直さない。引数でテストファイルを選べる (例: just msix-check wack)。詳細は e2e/README.md の「MSIX 版の確認」
 [group('検査')]
 [windows]
 msix-check *args:
     cd e2e && node msix-run.mjs {{ args }}
+
+# MSIX 版の確認のうち、画面・トレイ・マウスを使うもの (パッケージ・トレイ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS) を、
+# Hyper-V の VM の中で、vm-checks の流し手で流す。手元の画面と入力は使わない。
+# 例: just msix-check-vm win10-22h2 tray。詳細は e2e/README.md の「MSIX 版の確認」
+[group('検査')]
+[windows]
+msix-check-vm vm *args:
+    node e2e/msix-vm-run.mjs {{ vm }} {{ args }}
+
+# Smart App Control がオンの Windows の VM (例: win11-26h2-sac) に、Microsoft Store の公開中の版を入れて起動し、止められないことを見る。
+# Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。詳細は e2e/README.md の「Store の版の確認」
+[group('検査')]
+[windows]
+store-check-vm vm:
+    node e2e/store-vm-run.mjs {{ vm }}
 
 # 配る .deb を VM (e2e/vm/vm.sh) に入れて、OS とつながる所 (トレイ・ログイン時に起動・多重起動・フォルダー選択の窓・ごみ箱・NAS) を見る。
 # .deb は、今のコミットと同じ中身で release-linux の workflow が作ったもの (--deb で別のものを指せる)。手元の画面と入力は使わない。

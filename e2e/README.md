@@ -44,18 +44,28 @@ OS とつながる所 (`src/tray/` など) は、この確認でしか通らな�
 ## MSIX 版の確認
 
 ```
-just msix-check              # msix/*.test.mjs を全部
-just msix-check tray         # msix/tray.test.mjs だけ
-just msix-check --no-build   # 作り直さずに、前に作った MSIX で回す
+just msix-check-vm win10-22h2              # VM の中で、VM で流すものを全部
+just msix-check-vm win10-22h2 tray         # VM の中で msix/tray.test.mjs だけ
+just msix-check-vm win10-22h2 --no-build   # 作り直さずに、前に作った MSIX で回す
+just msix-check                            # 手元で、手元で流すもの (WACK と NAS) を全部
+just msix-check wack                       # 手元で msix/wack.test.mjs だけ
 ```
 
 見るもの: パッケージの更新・データの置き場・ファイアウォールの規則・アンインストール (`package`)、トレイのメニューとサインイン時に起動・多重起動 (`tray`)、フォルダー選択の窓・ごみ箱・使用中のファイル (`folders`)、NAS の共有と NAS が戻ったとき (`nas`)、電源の切れた NAS (`offline`)、mDNS の名前 (`mdns`)、WACK (`wack`)。確認する項目は [テストの構成](../docs/testing.md#windows-の確認の一覧) にある。
+
+- **画面・マウス・フォーカスを使うものは VM の中で流す** (`package`・`tray`・`folders`・`offline`・`mdns`。`lib/msix-places.mjs`)。手元の画面と入力を使わないので、回している間も PC を使える。Hyper-V の VM は、vm-checks の流し手 (`vm.ps1 run`。`~/.claude/skills/vm-checks/`、`VM_CHECKS_HOME` で変えられる) が、VM の鍵を取り、決めたチェックポイントに戻して起動し、ファイルを写して流し、記録を持ち帰って止める。VM の名前・アカウント・チェックポイントは流し手の設定 (`~/.claude/vm-checks.json`) にある。
+  - 手元では、確かめ用のパッケージを作り、VM に写すもの (`e2e/`・確かめ用の MSIX・手元の `node.exe`・試しの署名の証明書の公開鍵) をリポジトリと同じ並びで `target/vm-checks/stage-msix/` に置くだけ。VM の中では、昇格したセッションで、証明書を `LocalMachine\TrustedPeople` に入れ、ネットワークをプライベートにしてから (`msix-vm/prepare.ps1`。Hyper-V の既定のスイッチはパブリックになり、WebLAV のファイアウォールの規則の外なので、許可を尋ねる窓が出るため)、ログインしたユーザーの画面で `msix-run.mjs --no-build` を流す (`msix-vm/guest.ps1`)。
+  - Windows 10 のタスクバーの通知領域は UI Automation にアイコンが出ないので、トレイのアイコンは GUID で `Shell_NotifyIconGetRect` から位置を取って押す (`lib/windows-tray.mjs`)。隠れたアイコンは位置が取れないので、VM の中は「常にすべてのアイコンを通知領域に表示する」にする (`msix-vm/guest.ps1`)。Windows 10 の「非表示のアイコン」の中から押す道は見ていない。強制終了した WebLAV のアイコンは、マウスが上を通るまで通知領域に残って同じ GUID で引けてしまうので、トレイの確認は起動の前に通知領域の上をカーソルでなぞって消す (`clearTrayGhosts`)。タスクバーの天気 (ニュースと関心事項) は、マウスが上を通ると開いてクリックを奪うので、ポリシーで出さない (`msix-vm/prepare.ps1`)。
+  - Windows 10 では、昇格していないと `Get-NetFirewallRule` が拒否されるので、ファイアウォールの規則は COM の API (`HNetCfg.FwPolicy2`) で読む。
+  - 記録 (VM の中の出力 `output.txt`・落ちたテストの材料 `out/failures/`・終わった時の画面) は `target/vm-checks/<VM>/<日時>-msix-check/` に持ち帰る。
+  - VM の中の出力は、終わってから持ち帰って流す (途中は流れない)。Ctrl+C で止めると、流し手が VM を止める。
+- **手元で流すのは、VM の中では流せないもの** (`wack`・`nas`)。どちらも UAC の確かめの窓を出し、VM の中の窓は押せないため。NAS は LAN の実物の NAS を使う。手元で VM のものを選ぶと止まる (逆も同じ)。
 
 - **作るもの**: `just msix` で配る形の MSIX (`dist/weblav-v<版>.msix`。WACK にかける) を作り、同じ exe から確かめ用のパッケージ (`amiiby.WebLAV.E2E`) を、版の4つ目だけ違う2つで作る (`target/msix-e2e/`。`scripts/msix.mjs --e2e`)。更新の確認は、古いほうを入れてから新しいほうで上から入れる。
 - **常用の WebLAV とは別のパッケージで動かす**。確かめ用のパッケージは、名前と表示名だけが常用の版と違う。データ (パッケージごとの場所)・StartupTask・ファイアウォールの規則はパッケージごとに分かれるので、常用の版のものには触れない。ポートは 18370 にする。
 - **回している間は常用の WebLAV を止める**。トレイのアイコンの名前が同じで見分けられないため。終わっても起動し直さず、起動は使う人がする (回している間に窓のフォーカスを奪わないため)。止めるのは強制終了 (`Stop-Process -Force`)。
 - **画面のロックを解いて流す**。回している間は画面を消さない。
-- **マウスを使う**。トレイのメニューの項目は、位置を読んで本物のマウスで押す。回している間はキーボードとマウスに触らない。フォルダー選択の窓は窓のメッセージで操作し、キーは打たない。エクスプローラーの窓が開いて閉じる。
+- **マウスを使う** (VM の中)。トレイのメニューの項目は、位置を読んで本物のマウスで押す。フォルダー選択の窓は窓のメッセージで操作し、キーは打たない。エクスプローラーの窓が開いて閉じる。
 - **UAC の確かめの窓が出る** (`wack`・`nas`)。WACK は管理者の権限が要るので、管理者でなければ確かめの窓を出し、管理者の PowerShell で流す。数分かかる。報告は `target/e2e-msix/wack-report.xml`。
 - **NAS の共有** (`nas`) は、環境変数 `WEBLAV_E2E_SMB` に手元の SMB の共有 (`\\<ホスト>\<共有>`) を書いたときだけ回す。共有の直下に確かめ用のフォルダー (`weblav-e2e-<ランダムな6文字>`) を作って消し、空いているドライブの文字に一時的に割り当てる。NAS が戻ったときの確認では、この PC から NAS への SMB をファイアウォールの規則で1分ほど止める (管理者の権限が要るので UAC の確かめの窓が出る。規則 `WebLAV-E2E-SMB-block-<回の印>` は、確かめが落ちても3分で外れる。PC を眠らせる・電源を切るなどで外れずに残ったら、管理者の PowerShell で `Remove-NetFirewallRule -Name 'WebLAV-E2E-SMB-block*'` で外す)。確かめ用のファイルは、一覧で中を読まれない拡張子にする (中を読んだ直後に止めると、NAS の側にファイルが開いたまま残り、確かめ用のフォルダーを消せなくなるため。Nano と Buffalo LinkStation の SMB 1 で、WebLAV を使わずに読んでも起きた)。途中で止まった回が残したフォルダーは、次の回の始めに消す。
 - **電源の切れた NAS** (`offline`) は、返事をしない宛先 (`\\192.0.2.1\share`) を共有にして、手元のフォルダーが待たされないことを見る。登録の口は今つながるフォルダーしか受け付けないので、止めている間に DB で共有のパスを書き換える。NAS を待つので20秒ほどかかる。
@@ -63,6 +73,16 @@ just msix-check --no-build   # 作り直さずに、前に作った MSIX で回�
 - **落ちた回の記録**: `failures/windows/<ファイル名>/<シナリオ名>/` に、アプリのログ (`app-logs/`)、デスクトップ全体の画像 (`screen.png`)、見えている窓の一覧 (前から順に。プロセスの名前と位置つき) と前面の窓とディスプレイ (`windows.json`)、起動した WebLAV が動いているか (`processes.json`)、シナリオを始めてから weblav が落ちた OS の記録 (アプリケーションのイベントログ。`crashes.json`)、開始時の状態 (`start-state.json`)、メモ (`notes.txt`) とエラー (`error.txt`) を残す。取れなかったものは `evidence-error.txt` に残す。ファイル単位のテスト出力は `failures/windows/<ファイル名>/test-output.log` に残す。
 - **中断**: Ctrl+C は同じコンソールのテストのプロセスにも直に届き、テストは実行中のシナリオの後片付けを流してから止まる。2度目の Ctrl+C か、60 秒たっても止まらなければ強制的に止める。
 - **残るもの**: ごみ箱に、消したものと上書きしたもの (`weblav-e2e-<時刻>`・`weblav-e2e-overwritten-<時刻>`) が入る。多重起動の確認では、2つ目の起動が既定のブラウザーで確かめ用の WebLAV の画面を開き、そのページが残る。共有にしたフォルダーは `target/e2e-msix/` に作る (AppData の下に作ると、パッケージの中から書いたものが外から見えないため)。
+
+## Store の版の確認
+
+```
+just store-check-vm win11-26h2-sac
+```
+
+**まだ一度も通していない** (VM のチェックポイントを戻せず、流せていない)。
+
+Smart App Control (SAC) がオンの Windows の VM に、Microsoft Store の公開中の版を `winget install --source msstore` で入れて起動し、Store の署名で入ったこと・8370 で待ち受けること・SAC が止めた記録 (CodeIntegrity のイベント) が無いことを見る (`msix-vm/store-guest.ps1`)。Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。入るのは公開中の版で、手元のコミットの版ではないので、Store に出した後に流す。サインインし直したときの自動の起動は見ない (VM の流し手は、回の途中でサインアウトできない)。結果は `target/vm-checks/<VM>/<日時>-store-check/out/store-check.json` に持ち帰る。
 
 ## Linux の確認
 
