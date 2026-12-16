@@ -64,7 +64,10 @@ async function wingetFiles() {
 		files.push(file);
 		if (await fs.stat(file).catch(() => null)) continue;
 		console.log(`[store-check-vm] winget ${tag} の ${name} を落とします`);
-		const response = await fetch(`${WINGET_RELEASES}/download/${tag}/${name}`);
+		// 200 MB ほど。止まったまま待ち続けないよう、十分に長い上限を置く
+		const response = await fetch(`${WINGET_RELEASES}/download/${tag}/${name}`, {
+			signal: AbortSignal.timeout(30 * 60_000)
+		});
 		if (!response.ok) throw new Error(`${name} を落とせません (${response.status})`);
 		// 途中で切れたものを、落とし終えたものと取り違えないよう、別の名前で書いてから移す
 		try {
@@ -75,19 +78,20 @@ async function wingetFiles() {
 		}
 		await fs.rename(`${file}.part`, file);
 	}
-	return files;
+	return { tag, files };
 }
 
 try {
-	const files = await wingetFiles();
+	const winget = await wingetFiles();
 	const out = await runOutDir(vm, 'store-check');
 	const code = await runInVm({
 		vm,
 		guestScript: path.join(import.meta.dirname, 'msix-vm', 'store-guest.ps1'),
-		files,
+		files: winget.files,
 		out,
 		// Store から落とす時間を含む
-		minutes: 30
+		minutes: 30,
+		guestArgs: [winget.tag]
 	});
 	console.log(`[store-check-vm] 記録: ${out}`);
 	process.exit(code);

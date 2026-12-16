@@ -3,6 +3,8 @@
 # Smart App Control (SAC) がオンの Windows に、Microsoft Store の版を winget で入れて起動し、SAC に止められずに待ち受けることを見る。
 # Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない (→ e2e/README.md「Store の版の確認」)。
 # 結果は VM_CHECKS_OUT の store-check.json に書く。
+# 写した winget-cli のリリースのタグ (store-vm-run.mjs が -GuestArgs で渡す)
+param([Parameter(Mandatory)][string]$WingetTag)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
@@ -22,19 +24,34 @@ $result.smartAppControl = [string](Get-MpComputerStatus).SmartAppControlState
 Write-Host "Smart App Control: $($result.smartAppControl)"
 if ($result.smartAppControl -ne 'On') { Fail "Smart App Control がオンではありません: $($result.smartAppControl)" }
 
-# 写した winget-cli のリリースで App Installer を新しくする (store-vm-run.mjs の wingetFiles)
-$oldWinget = [string](& winget --version)
-try {
+# 写した winget-cli のリリースで App Installer を新しくする (store-vm-run.mjs の wingetFiles)。
+# 同じか新しい版がもう入っていれば入れない (古い版を入れようとすると Add-AppxPackage が断る)
+function Get-WingetVersion {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return $null }
+    $text = [string](& winget --version)
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return $text
+}
+function ConvertTo-WingetVersion([string]$text) {
+    if (-not $text) { return $null }
+    try { return [version]($text.Trim().TrimStart('v') -replace '-.*$', '') } catch { return $null }
+}
+$want = ConvertTo-WingetVersion $WingetTag
+if (-not $want) { Fail "winget-cli のリリースのタグを読めません: $WingetTag" }
+$oldWinget = Get-WingetVersion
+$oldVersion = ConvertTo-WingetVersion $oldWinget
+if (-not $oldVersion -or $oldVersion -lt $want) { try {
     $deps = Join-Path $env:TEMP 'winget-deps'
     Expand-Archive -LiteralPath (Join-Path $env:VM_CHECKS_FILES 'DesktopAppInstaller_Dependencies.zip') -DestinationPath $deps -Force
     $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
     Add-AppxPackage -Path (Join-Path $env:VM_CHECKS_FILES 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle') -DependencyPath @(Get-ChildItem -LiteralPath (Join-Path $deps $arch) -Filter *.appx | ForEach-Object FullName) -ForceApplicationShutdown
 } catch {
     Fail "winget を新しくできません: $($_.Exception.Message)"
-}
-$result.winget = [string](& winget --version)
+} }
+$result.winget = Get-WingetVersion
 Write-Host "winget: $oldWinget → $($result.winget)"
-if ($LASTEXITCODE -ne 0 -or $result.winget -eq $oldWinget) { Fail "winget が新しくなっていません: $($result.winget)" }
+$nowVersion = ConvertTo-WingetVersion $result.winget
+if (-not $nowVersion -or $nowVersion -lt $want) { Fail "winget が $WingetTag になっていません: $($result.winget)" }
 
 Write-Host "Store から入れます ($productId)"
 & winget install --id $productId --source msstore --exact --accept-package-agreements --accept-source-agreements --disable-interactivity
