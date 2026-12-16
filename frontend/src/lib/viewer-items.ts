@@ -84,9 +84,10 @@ export function openViewerItem(
  * ビューアーで開けない種類は、別のタブで開く。
  */
 export function openLinkedPath(from: ContentLocation, path: string) {
-	viewerBars.hidden = false;
 	const src = from.src(path);
+	// 開いた一覧の中で移るときは、前後の移動と同じく隠したバーをそのままにする。
 	if (fileViewer.moveToLocation(src)) return;
+	viewerBars.hidden = false;
 	const fileName = path.slice(path.lastIndexOf('/') + 1);
 	// 一覧に無いファイルは、サーバーが中身を見た `isText` が無いので、拡張子で読めそうなものだけをテキストとして開く。
 	const kind = viewerFileKind(fileName, isCodeFileName(fileName));

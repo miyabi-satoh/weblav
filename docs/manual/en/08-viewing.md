@@ -54,7 +54,7 @@ Some content is visible only to logged-in users (→ [Log in and display](03-acc
 
   ![An open PDF, with Open in new tab and Close buttons at the top and buttons at the sides to move between files](images/viewing-viewer.webp)
 
-- To zoom a PDF or image, spread or pinch two fingers, or tap twice. Pinching in when it isn't zoomed in closes it. On a phone or tablet, tap once to hide the buttons at the top, and tap again to show them.
+- To zoom a PDF or image, spread or pinch two fingers, or tap twice. Pinching in from the size that fits the screen (for a PDF, the width) closes it. On a phone or tablet, tap once to hide the buttons at the top, and tap again to show them.
 - To turn a sideways photo upright, use the rotate button at the top. Each press turns it 90 degrees clockwise. The rotation isn't saved, so the photo returns to its original orientation when you close it.
 - You can also control videos with the same keys as YouTube (Space or K to play or pause, J and L to go back or forward 10 seconds, M to mute, F for full screen, Home and End to jump to the start or end, 0 to 9 to jump to 0% to 90% of the video).
 
