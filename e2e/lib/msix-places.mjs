@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 // MSIX 版の確認 (`msix/*.test.mjs`) を、どこで流すか (→ e2e/README.md「MSIX 版の確認」)。
 // 画面・マウス・フォーカスを使うものは、Hyper-V の VM の中で流す (`just msix-check-vm`)。ホストの入力を奪わないため。
 // 手元に残すのは、VM では流せないものだけ。
@@ -14,5 +16,5 @@ export const HOST_TESTS = ['nas', 'wack'];
 /** 流し手 (vm-checks の vm.ps1 run) が VM の中の確認に渡す環境変数があれば、VM の中 */
 export const inVm = () => Boolean(process.env.VM_CHECKS_OUT);
 
-/** テストの名前 (`tray` か `tray.test.mjs`) を、拡張子の無い名前にする */
-export const testName = (name) => name.replace(/\.test\.mjs$|\.mjs$/, '');
+/** テストの名前 (`tray`・`tray.test.mjs`・そのパス) を、拡張子の無いファイル名にする */
+export const testName = (name) => path.basename(name).replace(/\.test\.mjs$|\.mjs$/, '');

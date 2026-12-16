@@ -62,7 +62,7 @@ if (elsewhere.length > 0) {
 	process.exit(2);
 }
 const msixDir = path.join(e2eDir, 'msix');
-const files = testFiles(msixDir, names.length > 0 ? names : here);
+const files = testFiles(msixDir, names.length > 0 ? names.map(testName) : here);
 
 // 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらはシナリオの
 // 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く

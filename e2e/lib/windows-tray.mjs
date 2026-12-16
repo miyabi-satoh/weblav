@@ -309,7 +309,11 @@ export async function clearTrayGhosts() {
 [string][E2ETraySweep]::Sweep()`)
 		).trim()
 	);
-	if (!(width > 0)) return;
+	if (!(width > 0)) {
+		// 通知領域 (TrayNotifyWnd) の無いタスクバーではなぞれない。残っていれば、押しても何も出ずに落ちる
+		console.log('[e2e] 通知領域が見つからず、残ったトレイのアイコンを消せませんでした');
+		return;
+	}
 	await waitFor(
 		() => locateTrayIcon(),
 		(icon) => icon.state === 'missing',
@@ -409,9 +413,14 @@ export async function countTrayIcons(name = ICON_NAME) {
 		}
 	}
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で登録を引く (ICON_RECT_TYPE の FIX)。
-	// 同じ GUID のアイコンは1つしか登録できないので、数は 0 か 1 になる
+	// 同じ GUID のアイコンは1つしか登録できないので、数は 0 か 1 になる。WebLAV が動いていなければ、
+	// 引けても強制終了したものの残り (SWEEP_TYPE) なので数えない
 	if (count > 0 || name !== ICON_NAME) return count;
-	return (await locateTrayIcon()).state === 'missing' ? 0 : 1;
+	if ((await locateTrayIcon()).state === 'missing') return 0;
+	const running = (
+		await runPowerShell('[string]@(Get-Process -Name weblav -ErrorAction SilentlyContinue).Count')
+	).trim();
+	return Number(running) > 0 ? 1 : 0;
 }
 
 /**

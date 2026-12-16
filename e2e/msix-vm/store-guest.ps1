@@ -42,6 +42,7 @@ do {
 } while (-not $status -and (Get-Date) -lt $deadline)
 $result.httpStatus = $status
 $result.processes = @(Get-Process -Name weblav -ErrorAction SilentlyContinue | ForEach-Object Path)
+$fromStore = @($result.processes | Where-Object { $_ -and $_.StartsWith($package.InstallLocation, [StringComparison]::OrdinalIgnoreCase) })
 Write-Host "待ち受け: $status、プロセス: $($result.processes -join ', ')"
 
 try {
@@ -55,6 +56,7 @@ $result.codeIntegrityBlocks = @($events | ForEach-Object { [ordered]@{ id = $_.I
 Write-Host "CodeIntegrity の止めた記録: $($events.Count) 件"
 
 if (-not $status) { Fail "起動して $port で待ち受けません" }
+if ($fromStore.Count -eq 0) { Fail "Store から入れた weblav.exe が動いていません ($($package.InstallLocation))" }
 if ($events.Count -gt 0) { Fail "SAC が止めた記録があります ($($events.Count) 件)" }
 Save-Result
 exit 0

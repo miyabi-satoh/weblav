@@ -19,8 +19,21 @@ while (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
     if ((Get-Date) -ge $deadline) { throw 'エクスプローラーが起動し直しません' }
     Start-Sleep -Seconds 1
 }
-# タスクバーが立ち上がり、通知領域ができるまで待つ
-Start-Sleep -Seconds 10
+# タスクバーの通知領域 (Shell_TrayWnd の中の TrayNotifyWnd) ができるまで待つ
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class VmGuestTaskbar {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string name);
+    public static bool Ready() { IntPtr tray = FindWindowW("Shell_TrayWnd", null); return tray != IntPtr.Zero && FindWindowExW(tray, IntPtr.Zero, "TrayNotifyWnd", null) != IntPtr.Zero; }
+}
+'@
+while (-not [VmGuestTaskbar]::Ready()) {
+    if ((Get-Date) -ge $deadline) { throw 'タスクバーの通知領域ができません' }
+    Start-Sleep -Seconds 1
+}
+# 通知領域に、常駐のアイコンが並び終えるまで少し待つ
+Start-Sleep -Seconds 3
 
 $code = 1
 try {
