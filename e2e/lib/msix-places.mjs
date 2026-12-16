@@ -4,8 +4,13 @@ import path from 'node:path';
 // 画面・マウス・フォーカスを使うものは、Hyper-V の VM の中で流す (`just msix-check-vm`)。ホストの入力を奪わないため。
 // 手元に残すのは、VM では流せないものだけ。
 
-/** VM の中で流す (msix-vm-run.mjs が VM に写し、VM の中の msix-run.mjs が流す) */
-export const VM_TESTS = ['folders', 'mdns', 'offline', 'package', 'tray'];
+/**
+ * VM の中で流す (msix-vm-run.mjs が VM に写し、VM の中の msix-run.mjs が流す)。流すのはこの順で、指定の順によらない。
+ * package は最後に置く。package は前の版 (別のフォルダー) を先に起動し、Windows はトレイのアイコンの GUID を、最初に登録した
+ * 実行ファイルのパスに結び付ける。試しの署名のパッケージでは、パスが変わると登録を引き継がない (同じ会社の Authenticode の署名の
+ * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが出ずにすべて落ちる
+ */
+export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'package'];
 
 /**
  * 手元で流す (`just msix-check`)。WACK は管理者の権限が要り UAC の確かめの窓を出す (VM の中の窓は押せない)。

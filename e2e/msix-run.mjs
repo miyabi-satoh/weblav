@@ -11,7 +11,6 @@
 // 終わっても起動し直さない。起動は使う人がする (回している間に窓のフォーカスを奪わないため)。
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { testFiles } from './lib/common.mjs';
 import { HOST_TESTS, VM_TESTS, inVm, testName } from './lib/msix-places.mjs';
 
 if (process.platform !== 'win32') {
@@ -62,7 +61,11 @@ if (elsewhere.length > 0) {
 	process.exit(2);
 }
 const msixDir = path.join(e2eDir, 'msix');
-const files = testFiles(msixDir, names.length > 0 ? names.map(testName) : here);
+// 指定の順によらず、here の順に流す (VM_TESTS の順の理由)。testFiles は名前の順に並べ直すので使わない
+const selected = new Set(names.map(testName));
+const files = (names.length > 0 ? here.filter((name) => selected.has(name)) : here).map((name) =>
+	path.join(msixDir, `${name}.test.mjs`)
+);
 
 // 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらはシナリオの
 // 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く
