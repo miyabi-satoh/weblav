@@ -8,7 +8,7 @@
 // パッケージを作って pacman で入れる。どちらも依存を引いて入れるので、配る形の依存だけで動くかも見る。
 // .deb は、今のコミットと同じ中身で release-linux の workflow が作ったもの (`--deb <ファイル>` で別のものを指せる)
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +21,7 @@ const repoRoot = path.resolve(e2eDir, '..');
 const VMS = ['arch-hyprland', 'ubuntu-2404', 'ubuntu-2604'];
 const WORKFLOW = 'release-linux.yml';
 /** 1回の長さの見込み (分)。過ぎた回は固まったものとみなされ、次に VM の鍵を取る流し手が止める */
-const MINUTES = 30;
+const MINUTES = 45;
 const failureDir = path.join(e2eDir, 'failures', 'linux');
 
 const log = (message) => console.log(`[linux-check-vm] ${message}`);
@@ -229,8 +229,14 @@ async function inVm(deb, tests) {
 		fail('--in-vm は vm-checks の流し手 (vm.sh run) から呼んでください');
 	const debName = path.basename(deb);
 	const version = debName.match(/^weblav_(.+)_amd64\.deb$/)[1];
-	// 手元の Ctrl+C を、こちらへ送ってもらうため (onHost)
-	await fs.writeFile(path.join(VM_OUT_DIR, 'in-vm.pid'), String(process.pid));
+	// 手元の Ctrl+C を、こちらへ送ってもらうため (onHost)。終わるときに消す。終わった後の Ctrl+C が、
+	// 番号を使い回したほかのプロセスに届かないよう
+	const pidFile = path.join(VM_OUT_DIR, 'in-vm.pid');
+	await fs.writeFile(pidFile, String(process.pid));
+	const finish = (code) => {
+		rmSync(pidFile, { force: true });
+		process.exit(code);
+	};
 
 	/** 標準出力とエラーをそのまま流して動かし、終了コードを返す。`input` は標準入力に流すストリーム */
 	function run(command, commandArgs, input) {
@@ -411,11 +417,15 @@ async function inVm(deb, tests) {
 	let copied = false;
 	// Ctrl+C は、手元の linux-vm-run.mjs がこちらへ送る。テストを回すより前は、そのまま終わる (流し手が VM を止める)。
 	// テストを回している間は、VM の中のテストに止める合図を送る (2度目は VM の中のテストの入口 run-files.mjs が強制的に止める)。
-	// VM が応えずに ssh が閉じないときのため、3度目で手元の ssh を止める。回し終えて材料を写している間は、写し終えるのを待つ
+	// VM が応えずに ssh が閉じないときのため、3度目で手元の ssh を止める。回し終えて材料を写している間は、写し終えるのを
+	// 待ち、3度目で写すのをやめて終わる
 	let interrupts = 0;
 	process.on('SIGINT', () => {
-		if (!copied) process.exit(130);
-		if (!testsChild) return;
+		if (!copied) finish(130);
+		if (!testsChild) {
+			if (++interrupts >= 3) finish(130);
+			return;
+		}
 		if (++interrupts >= 3) {
 			try {
 				process.kill(-testsChild.pid, 'SIGKILL');
@@ -489,7 +499,7 @@ async function inVm(deb, tests) {
 			code = 1;
 		}
 	}
-	process.exit(code);
+	finish(code);
 }
 
 // 関数の外の定数 (NOT_BUILT など) が揃ってから始める

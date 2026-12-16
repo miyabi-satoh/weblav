@@ -79,7 +79,7 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
   - `ubuntu-2404`・`ubuntu-2604`: GNOME 46・50 (トレイは Ubuntu の AppIndicator の拡張)。
   - 作る: `vm.sh create weblav-<VM> --os <VM> --setup e2e/vm-setup/<ubuntu か arch-hyprland>.sh` (ディスクは `~/VMs/vm-checks/weblav-<VM>`)。VM が無いと、`just linux-check-vm` が作るコマンドを出して止まる。`e2e/vm-setup/` を変えたら、ディスクのフォルダーを消してから作り直す (作るときの1回だけ流れる)。
   - OS を更新する: `vm.sh update weblav-<VM>`。回す側はディスクに書かないので、更新はこれでだけ残る。
-  - 1回は30分までの見込みで回す (ふだんは5分ほど)。流し手の記録 (シリアルの出力 `console.log`・終わった時の画面 `end.png`) は `target/vm-checks/<VM>/<日時>-linux-check/` に残る。画面つきで見るときは `vm.sh start weblav-<VM>` (手元の入力を取るので、input-takeover の鍵を取ってから)。
+  - 1回は45分までの見込みで回す (ふだんは5分ほど)。流し手の記録 (シリアルの出力 `console.log`・終わった時の画面 `end.png`) は `target/vm-checks/<VM>/<日時>-linux-check/` に残る。画面つきで見るときは `vm.sh start weblav-<VM>` (手元の入力を取るので、input-takeover の鍵を取ってから)。
 - **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`e2e/`・`justfile`・文書のほか) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
   - 当たる回が無ければ、push してから `gh workflow run release-linux.yml --ref <ブランチ>` で作る (PR で workflow や `packaging/` を変えたときは、PR の回が作る)。
   - .deb に入る変更 (`e2e/`・`justfile`・文書のほかの変更) をコミットしていなければ、.deb と食い違うので止まる。
