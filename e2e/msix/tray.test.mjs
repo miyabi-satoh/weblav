@@ -15,6 +15,7 @@ import {
 } from '../lib/windows.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
+	clearTrayGhosts,
 	clickTrayMenuItem,
 	closeLeftoverTrayMenu,
 	closeTrayMenu,
@@ -58,6 +59,8 @@ const { scenario } = defineScenarios(platform);
  */
 async function launchTray(ctx, options) {
 	const labels = labelsForLangId(await uiLanguageId());
+	// 前のテストが強制終了した WebLAV のアイコンが残っていると、新しいものの代わりにそれを押してしまう
+	await clearTrayGhosts();
 	const running = await ctx.launch(options);
 	ctx.defer(() => closeTrayOverflow());
 	ctx.defer(() => closeLeftoverTrayMenu(running.pid));

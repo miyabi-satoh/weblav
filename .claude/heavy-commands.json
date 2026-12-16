@@ -8,6 +8,8 @@
 		"just install-linux",
 		"just install-windows",
 		"just install",
+		"just msix-check-vm",
+		"just store-check-vm",
 		"just build",
 		"just test",
 		"just check",

@@ -1,0 +1,25 @@
+import path from 'node:path';
+
+// MSIX 版の確認 (`msix/*.test.mjs`) を、どこで流すか (→ e2e/README.md「MSIX 版の確認」)。
+// 画面・マウス・フォーカスを使うものは、Hyper-V の VM の中で流す (`just msix-check-vm`)。ホストの入力を奪わないため。
+// 手元に残すのは、VM では流せないものだけ。
+
+/**
+ * VM の中で流す (msix-vm-run.mjs が VM に写し、VM の中の msix-run.mjs が流す)。流すのはこの順で、指定の順によらない。
+ * package は最後に置く。package は前の版 (別のフォルダー) を先に起動し、Windows はトレイのアイコンの GUID を、最初に登録した
+ * 実行ファイルのパスに結び付ける。試しの署名のパッケージでは、パスが変わると登録を引き継がない (同じ会社の Authenticode の署名の
+ * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが出ずにすべて落ちる
+ */
+export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'package'];
+
+/**
+ * 手元で流す (`just msix-check`)。WACK は管理者の権限が要り UAC の確かめの窓を出す (VM の中の窓は押せない)。
+ * NAS は LAN の実物の NAS を使い、ファイアウォールの規則で止めるのに UAC の確かめの窓を出す
+ */
+export const HOST_TESTS = ['nas', 'wack'];
+
+/** 流し手 (vm-checks の vm.ps1 run) が VM の中の確認に渡す環境変数があれば、VM の中 */
+export const inVm = () => Boolean(process.env.VM_CHECKS_OUT);
+
+/** テストの名前 (`tray`・`tray.test.mjs`・そのパス) を、拡張子の無いファイル名にする */
+export const testName = (name) => path.basename(name).replace(/\.test\.mjs$|\.mjs$/, '');
