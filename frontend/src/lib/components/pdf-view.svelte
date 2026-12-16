@@ -158,6 +158,8 @@
 				// pdf.js は倍率を小数2桁に丸めるので、1回分が小さいトラックパッドでも進むよう、丸める前の倍率を持ち越す
 				// (ピンチの `unusedFactor` と同じ)。ほかの操作で倍率が変わったら、今の倍率から数え直す。
 				let wheelScale: number | undefined;
+				let wheelEndTimer: ReturnType<typeof setTimeout> | undefined;
+				abort.signal.addEventListener('abort', () => clearTimeout(wheelEndTimer));
 				container.addEventListener(
 					'wheel',
 					(event) => {
@@ -174,9 +176,13 @@
 							scaleFactor: wheelScale / current,
 							origin: [event.clientX, event.clientY]
 						});
-						// 幅に合わせた大きさに戻ったら、幅に合わせた状態にする (ウィンドウの幅に追従させる)。
-						// 戻しても、次は持ち越した倍率から数えるので、少しずつでも動かせる。
-						onzoom(isFit(pdfViewer) ? null : pdfViewer.currentScale);
+						onzoom(pdfViewer.currentScale);
+						// 回し終えて幅に合わせた大きさの近くにいたら、幅に合わせた状態にする (ウィンドウの幅に追従させる。ピンチと同じ)。
+						// 回している間に合わせると、持ち越した倍率と食い違って少しずつは動かせなくなり、ポインターの所もずれるため。
+						clearTimeout(wheelEndTimer);
+						wheelEndTimer = setTimeout(() => {
+							if (isFit(pdfViewer)) onzoom(null);
+						}, DRAWING_DELAY);
 					},
 					{ passive: false, signal: abort.signal }
 				);

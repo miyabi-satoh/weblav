@@ -89,13 +89,15 @@
 	function handleKeydown(event: KeyboardEvent) {
 		if (!fileViewer.open || event.defaultPrevented) return;
 		// 文字を打つ部品と、ビューアーの外 (上に重ねた別のダイアログなど) で押したキーは受けない。
-		// フォーカスが外れて body にあるときは受ける (→ 下の `<svelte:document>`)。
+		// フォーカスが外れて body・html にあるときは受ける (→ 下の `<svelte:document>`)。
 		if (
 			event.target instanceof Element &&
 			(event.target.closest(
 				'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 			) ||
-				(event.target !== document.body && !content?.contains(event.target)))
+				(event.target !== document.body &&
+					event.target !== document.documentElement &&
+					!content?.contains(event.target)))
 		)
 			return;
 		// z で拡大と幅に合わせた大きさを切り替える (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
