@@ -78,8 +78,10 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	await expect(page.getByText(/3 \/ 4/)).toBeVisible();
 	// 上部のバーの拡大の操作 (PDF と同じ並び)。狭い幅では出さない (下の「スマートフォンの幅」)。
 	const imageZoom = page.getByLabel('Zoom', { exact: true });
-	const imageFit = await imageZoom.textContent();
+	// 合わせた大きさで開き終えてから、その倍率を控える。
 	await expect(page.getByRole('button', { name: 'Zoom out', exact: true })).toBeDisabled();
+	await expect(imageZoom).toHaveText(/^\d+%$/);
+	const imageFit = await imageZoom.textContent();
 	await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
 	await expect(imageZoom).not.toHaveText(imageFit!);
 	const zoomedOnce = await imageZoom.textContent();

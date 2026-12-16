@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareList from './share-list.svelte';
 
 const { state } = vi.hoisted(() => ({ state: { data: { user: { role: 'user' } } } }));
 vi.mock('$app/state', () => ({ page: state }));
+
+// 管理者にした役割を、途中で落ちたテストの後も戻す。
+afterEach(() => {
+	state.data.user.role = 'user';
+});
 
 describe('ShareList', () => {
 	it('links each share to its page and tells what the user can do in it', async () => {
@@ -43,11 +48,9 @@ it('shows each admin menu and its edit link', async () => {
 			.toHaveAttribute('href', `/admin/roots/${id}`);
 		await userEvent.keyboard('{Escape}');
 	}
-	state.data.user.role = 'user';
 });
 
 it('does not show menus to a non-admin', async () => {
-	state.data.user.role = 'user';
 	await render(ShareList, { shares: [{ id: 1, name: 'Music', access: 'read' }] });
 	await expect.element(page.getByRole('button', { name: 'Music の操作' })).not.toBeInTheDocument();
 });

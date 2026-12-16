@@ -51,6 +51,7 @@ describe('検索画面の読み込み', () => {
 		const result = await loadSearch();
 		expect(result.scopes).toEqual([scope('1'), scope('2')]);
 		expect(result.failed).toBe(true);
+		expect(result.scopeTitles).toEqual(['', '']);
 		expect(get).toHaveBeenCalledTimes(3);
 	});
 });
