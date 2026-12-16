@@ -80,6 +80,9 @@
 		failed = false;
 		markdownSource = false;
 		previewUnavailable = false;
+		// バーをタップで隠せるのは PDF だけ。ほかの種類ではバーを出し、その後の PDF・画像でも隠したままにしない。
+		// 隠したまま移ると、バーを見た後に開いた PDF で、なぜ隠れているのか分からないため。
+		if (current && current.kind !== 'pdf') viewerBars.hidden = false;
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -97,8 +100,25 @@
 			event.preventDefault();
 			return;
 		}
-		// 動画のシークバーの左右キーと重ねない。拡大した PDF では、左右キーで横に動かす (画像のビューアーと同じ)。
-		if (current?.kind === 'pdf' && scale > fitScale + 0.00001) return;
+		// PDF の上下キーと、拡大した PDF の左右キーは、表示を動かす (画像のビューアーと同じ)。
+		if (current?.kind === 'pdf' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+			const zoomed = scale > fitScale + 0.00001;
+			const [dx, dy] =
+				event.key === 'ArrowUp'
+					? [0, -1]
+					: event.key === 'ArrowDown'
+						? [0, 1]
+						: zoomed && event.key === 'ArrowLeft'
+							? [-1, 0]
+							: zoomed && event.key === 'ArrowRight'
+								? [1, 0]
+								: [0, 0];
+			if (dx || dy) {
+				pdfView?.scrollByKey(dx, dy);
+				event.preventDefault();
+				return;
+			}
+		}
 		// Markdown のプレビューの表は、フォーカスを当てて左右キーで横に送る (→ #lib/manual-markdown.ts)。
 		if (event.target instanceof Element && event.target.closest('.table-scroll')) return;
 		// Excel の表 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。

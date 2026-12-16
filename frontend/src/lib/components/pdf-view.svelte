@@ -73,6 +73,14 @@
 		}
 	}
 
+	/**
+	 * 矢印キーで表示を動かす (→ file-viewer.svelte)。PDF の枠にフォーカスが無いと、ブラウザーは矢印キーで枠をスクロールしないため。
+	 * 動かす量は、画像のビューアーの PhotoSwipe が矢印キーで動かすのと同じ 80px。
+	 */
+	export function scrollByKey(dx: number, dy: number) {
+		container.scrollBy({ left: dx * 80, top: dy * 80 });
+	}
+
 	/** z キーで、見えている所の中央を中心に切り替える (→ file-viewer.svelte)。 */
 	export function toggleZoom() {
 		if (!viewer) return;
@@ -147,21 +155,27 @@
 				let pinchMayClose = false;
 				// Ctrl を押しながらのホイールとトラックパッドのピンチで、ポインターの所を中心に拡大・縮小する
 				// (画像のビューアーの PhotoSwipe・Chrome の PDF ビューアーと同じ)。止めないと、ブラウザーがページごと拡大する。
+				// pdf.js は倍率を小数2桁に丸めるので、1回分が小さいトラックパッドでも進むよう、丸める前の倍率を持ち越す
+				// (ピンチの `unusedFactor` と同じ)。ほかの操作で倍率が変わったら、今の倍率から数え直す。
+				let wheelScale: number | undefined;
 				container.addEventListener(
 					'wheel',
 					(event) => {
 						if (!event.ctrlKey) return;
 						event.preventDefault();
-						const target = Math.min(
-							Math.max(pdfViewer.currentScale * wheelZoomFactor(event), MIN_SCALE),
-							MAX_ZOOM
-						);
+						const current = pdfViewer.currentScale;
+						const base =
+							wheelScale !== undefined && Math.abs(wheelScale - current) < 0.01
+								? wheelScale
+								: current;
+						wheelScale = Math.min(Math.max(base * wheelZoomFactor(event), MIN_SCALE), MAX_ZOOM);
 						pdfViewer.updateScale({
 							drawingDelay: DRAWING_DELAY,
-							scaleFactor: target / pdfViewer.currentScale,
+							scaleFactor: wheelScale / current,
 							origin: [event.clientX, event.clientY]
 						});
-						onzoom(isFit(pdfViewer) ? null : pdfViewer.currentScale);
+						// 幅に合わせた状態には戻さない。合わせた大きさの近くを通るたびに戻すと、少しずつは動かせなくなるため。
+						onzoom(pdfViewer.currentScale);
 					},
 					{ passive: false, signal: abort.signal }
 				);
@@ -211,20 +225,22 @@
 					},
 					onPinchEnd: () => {
 						unusedFactor = 1;
-						viewerElement.style.opacity = '';
 						if (
 							pdfViewer.currentScale < fitScale - FIT_TOLERANCE &&
 							pinchFloor >= fitScale - FIT_TOLERANCE
 						) {
+							// 閉じるときは、薄めたまま閉じる (濃く戻してから消えると、ちらついて見える)。
 							if (pinchMayClose) {
 								onclose();
 								return;
 							}
+							viewerElement.style.opacity = '';
 							// 閉じないピンチで合わせた大きさより小さくなったら、合わせた大きさに戻す。
 							setScale(pdfViewer, fitScale);
 							onzoom(null);
 							return;
 						}
+						viewerElement.style.opacity = '';
 						// 幅に合わせた大きさの近くで止めたら、幅に合わせた状態に戻す (窓の幅が変わったら合わせ直す)。
 						if (isFit(pdfViewer)) onzoom(null);
 					},

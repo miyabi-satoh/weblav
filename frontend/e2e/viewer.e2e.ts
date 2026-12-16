@@ -53,6 +53,24 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	await expect(zoom).toHaveText(`${steps[steps.indexOf(next) - 1]}%`);
 	await pdfViewer.getByRole('button', { name: 'Fit to width' }).click();
 	await expect(zoom).toHaveText(`${fit}%`);
+	// z は、幅に合わせた大きさの3倍に寄せ、もう一度で戻す (画像のビューアーと同じ)。
+	await page.keyboard.press('z');
+	await expect(zoom).not.toHaveText(`${fit}%`);
+	await page.keyboard.press('z');
+	await expect(zoom).toHaveText(`${fit}%`);
+	// Ctrl を押しながらのホイールは、ページごとでなく PDF を拡大する (モバイルの WebKit はホイールを送れない)。
+	if (!touch) {
+		await pdfViewer.getByLabel('Page 1').hover();
+		await page.keyboard.down('Control');
+		await page.mouse.wheel(0, -200);
+		await page.keyboard.up('Control');
+		await expect
+			.poll(async () => Number((await zoom.textContent())?.replace('%', '')))
+			.toBeGreaterThan(fit);
+		expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+		await pdfViewer.getByRole('button', { name: 'Fit to width' }).click();
+		await expect(zoom).toHaveText(`${fit}%`);
+	}
 	// PDF の次は画像。その場で画像のビューアーに替わる。
 	if (touch) await page.keyboard.press('ArrowRight');
 	else await pdfViewer.getByRole('button', { name: 'Next image' }).click();
