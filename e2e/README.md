@@ -74,11 +74,11 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 
 確認する項目は [テストの構成](../docs/testing.md#linux-の確認の一覧) にある。
 
-- **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は [yorozuya](https://github.com/miyabi-satoh/yorozuya) の `vm-checks` skill の Linux の流し手 (`.agents/skills/vm-checks/scripts/linux/vm.sh`) が、VM の鍵を取り、ディスクに書かずに起こして、回し終えたら (落ちても中断しても) 止める。使う VM は WebLAV 用のイメージ `weblav-<VM>` で、vm-checks の共通のイメージ (ユーザー `e2e` で自動でログインし、ydotool・Node などの道具が入っている) に、`e2e/vm-setup/` のスクリプトで NAS の確認の samba などを足したもの。
-  - 流し手は `~/.claude/skills/vm-checks` に置いた skill のものを使う。別の場所に置いたときは、環境変数 `VM_CHECKS_HOME` に skill のフォルダーを指す。
+- **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は [yorozuya](https://github.com/miyabi-satoh/yorozuya) の `vm-checks` skill にある Linux の流し手 (`scripts/linux/vm.sh`) が、VM の鍵を取り、ディスクに書かずに起こして、回し終えたら (落ちても中断しても) 止める。使う VM は WebLAV 用のイメージ `weblav-<VM>` で、vm-checks の共通のイメージ (ユーザー `e2e` で自動でログインし、ydotool・Node などの道具が入っている) に、`e2e/vm-setup/` のスクリプトで NAS の確認の samba などを足したもの。
+  - skill のフォルダー (yorozuya の `.agents/skills/vm-checks`) は `~/.claude/skills/vm-checks` に置く。別の場所に置いたときは、環境変数 `VM_CHECKS_HOME` でそのフォルダーを指す。
   - `arch-hyprland`: Arch と Hyprland (uwsm の下で起動。トレイは waybar、フォルダー選択の窓は xdg-desktop-portal-gtk)。Hyprland は 3D 描画が要るので、virgl を `egl-headless` で使う。
   - `ubuntu-2404`・`ubuntu-2604`: GNOME 46・50 (トレイは Ubuntu の AppIndicator の拡張)。
-  - 作る: `vm.sh create weblav-<VM> --os <VM> --setup e2e/vm-setup/<ubuntu か arch-hyprland>.sh` (ディスクは `~/VMs/vm-checks/weblav-<VM>`)。VM が無いと、`just linux-check-vm` が作るコマンドを出して止まる。`e2e/vm-setup/` を変えたら、ディスクのフォルダーを消してから作り直す (作るときの1回だけ流れる)。
+  - 作る: `vm.sh create weblav-<VM> --os <VM> --setup e2e/vm-setup/<ubuntu か arch-hyprland>.sh` (ディスクは `~/VMs/vm-checks/weblav-<VM>`。流し手と同じく、環境変数 `VM_CHECKS_DIR` で `~/VMs/vm-checks` の代わりを指せる)。VM が無いと、`just linux-check-vm` が作るコマンドを出して止まる。`e2e/vm-setup/` を変えたら、ディスクのフォルダーを消してから作り直す (作るときの1回だけ流れる)。
   - OS を更新する: `vm.sh update weblav-<VM>`。回す側はディスクに書かないので、更新はこれでだけ残る。
   - 1回は45分までの見込みで回す (ふだんは5分ほど)。流し手の記録 (シリアルの出力 `console.log`・終わった時の画面 `end.png`) は `target/vm-checks/<VM>/<日時>-linux-check/` に残る。画面つきで見るときは `vm.sh start weblav-<VM>` (手元の入力を取るので、input-takeover の鍵を取ってから)。
 - **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`e2e/`・`justfile`・文書のほか) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
