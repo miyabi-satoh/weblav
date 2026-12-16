@@ -299,7 +299,7 @@ Smart App Control も、Store の署名がある MSIX を許可する範囲に�
 
 - ファイアウォールの規則は、ダイアログなしで入る。対象はプライベートとドメインのネットワークだけで、LAN の他の端末からつながる。
 - 起動するとトレイに出る。スタートメニューからもう一度開くと、ブラウザーで画面が開く。ログインで自動起動するように登録される (実際のサインインでは確認していない)。
-- Smart App Control がオンの PC で、Store から入れた版が止められずに動くことは、1.0.0 を SAC をオンにした Windows 11 の VM に Store から入れ、手で確認した (2026-11-19)。Store の署名が付くのは Store から入れたときだけなので、Store に出した後でないと確認できない。
+- Smart App Control がオンの PC で、Store から入れた版が止められずに動くことは、1.0.0 を SAC をオンにした Windows 11 の VM に Store から入れ、手で確認した (2026-11-19)。今は `just store-check-vm win11-26h2` で、SAC がオンの Windows 11 の VM に Store から入れて起動し、SAC が止めた記録が無いことを自動で見る (→ e2e/README.md「Store の版の確認」)。Store の署名が付くのは Store から入れたときだけなので、Store に出した後でないと確認できない。
 - WACK (Windows App Certificate Kit) の必須のテストはすべてパスする (WACK 10.0.26100.8249)。リポジトリの直下で、管理者の PowerShell から実行する (`/?` にも管理者の権限が必要)。
   ```
   $appcert = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"

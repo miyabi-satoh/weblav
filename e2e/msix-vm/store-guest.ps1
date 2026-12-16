@@ -22,6 +22,14 @@ $result.smartAppControl = [string](Get-MpComputerStatus).SmartAppControlState
 Write-Host "Smart App Control: $($result.smartAppControl)"
 if ($result.smartAppControl -ne 'On') { Fail "Smart App Control がオンではありません: $($result.smartAppControl)" }
 
+# 写した winget-cli のリリースで App Installer を新しくする (store-vm-run.mjs の wingetFiles)
+$deps = Join-Path $env:TEMP 'winget-deps'
+Expand-Archive -LiteralPath (Join-Path $env:VM_CHECKS_FILES 'DesktopAppInstaller_Dependencies.zip') -DestinationPath $deps -Force
+$arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
+Add-AppxPackage -Path (Join-Path $env:VM_CHECKS_FILES 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle') -DependencyPath @(Get-ChildItem -LiteralPath (Join-Path $deps $arch) -Filter *.appx | ForEach-Object FullName) -ForceApplicationShutdown
+$result.winget = [string](& winget --version)
+Write-Host "winget: $($result.winget)"
+
 Write-Host "Store から入れます ($productId)"
 & winget install --id $productId --source msstore --exact --accept-package-agreements --accept-source-agreements --disable-interactivity
 $result.wingetExitCode = $LASTEXITCODE
