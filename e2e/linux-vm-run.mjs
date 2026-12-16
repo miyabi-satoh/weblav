@@ -7,8 +7,8 @@
 // VM の中では、配る .deb を入れてから回す。Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (packaging/aur/PKGBUILD.in) で
 // パッケージを作って pacman で入れる。どちらも依存を引いて入れるので、配る形の依存だけで動くかも見る。
 // .deb は、今のコミットと同じ中身で release-linux の workflow が作ったもの (`--deb <ファイル>` で別のものを指せる)
-import { execFile, spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -103,13 +103,15 @@ async function onHost(args) {
 		],
 		{ stdio: ['ignore', 'inherit', 'inherit'], detached: true }
 	);
+	// 流し手が --in-vm で起こした、このスクリプト (流し手の直の子)。まだ無い・もう終わったときは null
 	const inVmPid = () => {
 		try {
-			const pid = Number(readFileSync(path.join(out, 'in-vm.pid'), 'utf8'));
-			// 書きかけで空のときの 0 は、自分のプロセスグループを指すので使わない
-			if (!Number.isInteger(pid) || pid <= 0) return null;
-			process.kill(pid, 0);
-			return pid;
+			const pid = Number(
+				execFileSync('pgrep', ['-P', String(child.pid), '-f', 'linux-vm-run\\.mjs --in-vm'], {
+					encoding: 'utf8'
+				}).split('\n')[0]
+			);
+			return Number.isInteger(pid) && pid > 0 ? pid : null;
 		} catch {
 			return null;
 		}
@@ -226,16 +228,11 @@ async function ciDeb() {
 
 async function inVm(deb, tests) {
 	// 流し手が渡す。VM_SH ssh・screenshot は、VM_NAME の動いている VM につなぐ
-	const { VM_SH, VM_NAME, VM_OS, VM_OUT_DIR } = process.env;
-	if (!VM_SH || !VM_NAME || !VM_OS || !VM_OUT_DIR)
+	const { VM_SH, VM_NAME, VM_OS } = process.env;
+	if (!VM_SH || !VM_NAME || !VM_OS)
 		fail('--in-vm は vm-checks の流し手 (vm.sh run) から呼んでください');
 	const debName = path.basename(deb);
 	const version = debName.match(/^weblav_(.+)_amd64\.deb$/)[1];
-	// 手元の Ctrl+C を、こちらへ送ってもらうため (onHost)。終わるときに消す。終わった後の Ctrl+C が、
-	// 番号を使い回したほかのプロセスに届かないよう
-	const pidFile = path.join(VM_OUT_DIR, 'in-vm.pid');
-	process.on('exit', () => rmSync(pidFile, { force: true }));
-	await fs.writeFile(pidFile, String(process.pid));
 
 	/** 標準出力とエラーをそのまま流して動かし、終了コードを返す。`input` は標準入力に流すストリーム */
 	function run(command, commandArgs, input) {
