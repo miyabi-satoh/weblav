@@ -76,8 +76,19 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	else await pdfViewer.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
 	await expect(page.getByText(/3 \/ 4/)).toBeVisible();
-	// 狭い幅で隠す拡大の操作のボタンは、広い幅では出す。
-	await expect(page.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible();
+	// 上部のバーの拡大の操作 (PDF と同じ並び)。狭い幅では出さない (下の「スマートフォンの幅」)。
+	const imageZoom = page.getByLabel('Zoom', { exact: true });
+	const imageFit = await imageZoom.textContent();
+	await expect(page.getByRole('button', { name: 'Zoom out', exact: true })).toBeDisabled();
+	await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+	await expect(imageZoom).not.toHaveText(imageFit!);
+	const zoomedOnce = await imageZoom.textContent();
+	await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+	await expect(imageZoom).not.toHaveText(zoomedOnce!);
+	await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+	await expect(imageZoom).toHaveText(zoomedOnce!);
+	await page.getByRole('button', { name: 'Fit to screen', exact: true }).click();
+	await expect(imageZoom).toHaveText(imageFit!);
 	if (touch) await page.keyboard.press('ArrowRight');
 	else await page.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'd-photo.png' })).toBeVisible();
