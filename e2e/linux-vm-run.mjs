@@ -103,11 +103,15 @@ async function onHost(args) {
 		],
 		{ stdio: ['ignore', 'inherit', 'inherit'], detached: true }
 	);
-	// 流し手が --in-vm で起こした、このスクリプト (流し手の直の子)。まだ無い・もう終わったときは null
+	// 流し手が --in-vm で起こした、このスクリプト (流し手の直の子)。まだ無い・もう終わったときは null。
+	// コマンド行の頭から合わせる。流し手の bash が分けた子 (コマンド行は流し手と同じで、後ろにこの引数を含む) に当てないため。
+	// 上の spawn で -- の後に渡す引数の頭を変えたら、ここも合わせる
+	const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const inVmCommand = `^${escape(process.execPath)} ${escape(import.meta.filename)} --in-vm `;
 	const inVmPid = () => {
 		try {
 			const pid = Number(
-				execFileSync('pgrep', ['-P', String(child.pid), '-f', 'linux-vm-run\\.mjs --in-vm'], {
+				execFileSync('pgrep', ['-P', String(child.pid), '-f', inVmCommand], {
 					encoding: 'utf8'
 				}).split('\n')[0]
 			);
@@ -411,7 +415,7 @@ async function inVm(deb, tests) {
 	}
 
 	let copied = false;
-	// Ctrl+C は、手元の linux-vm-run.mjs がこちらへ送る。テストを回すより前は、そのまま終わる (流し手が VM を止める)。
+	// Ctrl+C は、手元の linux-vm-run.mjs が流し手の子からこちらを探して送る (onHost の inVmPid)。テストを回すより前は、そのまま終わる (流し手が VM を止める)。
 	// テストを回している間は、VM の中のテストに止める合図を送る (2度目は VM の中のテストの入口 run-files.mjs が強制的に止める)。
 	// VM が応えずに ssh が閉じないときのため、3度目で手元の ssh を止める。回し終えて材料を写している間は、写し終えるのを
 	// 待ち、3度目で写すのをやめて終わる
