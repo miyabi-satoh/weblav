@@ -33,9 +33,6 @@ const fail = (message) => {
 /** VM の中のシェルに渡す引数を引用する */
 const quote = (arg) => `'${arg.replaceAll("'", "'\\''")}'`;
 
-if (process.argv[2] === '--in-vm') await inVm(process.argv[3], process.argv.slice(4));
-else await onHost(process.argv.slice(2));
-
 // ---- 手元: .deb を選び、流し手に VM を起こさせる ----
 
 async function onHost(args) {
@@ -494,3 +491,7 @@ async function inVm(deb, tests) {
 	}
 	process.exit(code);
 }
+
+// 関数の外の定数 (NOT_BUILT など) が揃ってから始める
+if (process.argv[2] === '--in-vm') await inVm(process.argv[3], process.argv.slice(4));
+else await onHost(process.argv.slice(2));
