@@ -118,7 +118,7 @@ msix-check *args:
 msix-check-vm vm *args:
     node e2e/msix-vm-run.mjs {{ vm }} {{ args }}
 
-# Smart App Control がオンの Windows の VM (例: win11-26h2-sac) に、Microsoft Store の公開中の版を入れて起動し、止められないことを見る。
+# Smart App Control がオンの Windows の VM (例: win11-26h2) に、Microsoft Store の公開中の版を入れて起動し、止められないことを見る。
 # Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。詳細は e2e/README.md の「Store の版の確認」
 [group('検査')]
 [windows]

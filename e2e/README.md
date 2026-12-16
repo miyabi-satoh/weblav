@@ -77,7 +77,7 @@ just msix-check wack                       # 手元で msix/wack.test.mjs だけ
 ## Store の版の確認
 
 ```
-just store-check-vm win11-26h2-sac
+just store-check-vm win11-26h2
 ```
 
 **まだ一度も通していない** (VM のチェックポイントを戻せず、流せていない)。
