@@ -10,6 +10,8 @@ import type { ContentLocation } from '#lib/content-location.ts';
 import { page } from '$app/state';
 import * as m from '#lib/paraglide/messages.js';
 import type { ViewerItem } from '#lib/viewer-items.ts';
+import { viewerBars } from '#lib/viewer-bars.svelte.ts';
+import { DOUBLE_TAP_ZOOM, MAX_ZOOM, nextZoomStep } from '#lib/viewer-zoom.ts';
 
 export type ViewerImage = {
 	/** 元の画像 (ダウンロードの URL)。 */
@@ -154,7 +156,21 @@ export async function openImageViewer(
 		index: at,
 		// 連なりの端は、ループせずに隣のファイルへ渡す。
 		loop: false,
-		maxZoomLevel: 5,
+		// 指・キー・拡大の操作は PDF のビューアーと揃える (→ docs/ui.md「ビューアーの操作」)。
+		maxZoomLevel: MAX_ZOOM,
+		// ダブルタップで寄せる大きさ。PhotoSwipe の既定 (3倍) は元の画素の大きさで止まり、小さな画像では寄れないので、
+		// PDF と同じく上限 (500%) までにする。
+		secondaryZoomLevel: (levels) => Math.min(levels.fit * DOUBLE_TAP_ZOOM, MAX_ZOOM),
+		// 拡大のボタンは PDF と同じ形 (縮小・倍率・拡大・画面に合わせる) を下の `uiRegister` で置く。
+		zoom: false,
+		// マウスのクリックでは拡大も閉じもしない。PDF ではクリックを文字の選択とリンクに使うため。
+		imageClickAction: false,
+		bgClickAction: false,
+		// 1回のタップでバーを隠す・戻す。隠したかは PDF のビューアーと1つを持ち、前後に移っても残す。
+		tapAction: () => {
+			viewerBars.hidden = !viewerBars.hidden;
+			viewer.element?.classList.toggle('pswp--ui-visible', !viewerBars.hidden);
+		},
 		showHideAnimationType: animate ? 'zoom' : 'none',
 		// 何件目かは、ファイルも含めた並びで数える (下の `position`)。
 		counter: false,
@@ -171,7 +187,6 @@ export async function openImageViewer(
 		arrowPrevSVG: icon('<path d="m15 18-6-6 6-6"/>', { ...ARROW, outlined: true }),
 		arrowNextSVG: icon('<path d="m15 18-6-6 6-6"/>', { ...ARROW, outlined: true }),
 		closeTitle: m.action_close(),
-		zoomTitle: m.image_viewer_zoom_button(),
 		arrowPrevTitle: m.image_viewer_previous_button(),
 		arrowNextTitle: m.image_viewer_next_button(),
 		errorMsg: m.image_viewer_error()
@@ -252,9 +267,51 @@ export async function openImageViewer(
 	const hasNextFile = end < items.length - 1;
 	const atFirst = () => viewer.currIndex === 0;
 	const atLast = () => viewer.currIndex === images.length - 1;
+	// 連なりの端から、隣のファイルの側へ払ったら、そのファイルへ移る。PhotoSwipe は端の先へは移らない (ループしない) ので、
+	// 指を離したときに、PhotoSwipe が隣の画像へ移ると決めるのと同じ基準 (`_finishPanGestureForAxis`) で決める。
+	viewer.on('pointerUp', (event) => {
+		const { gestures, mainScroll, viewportSize } = viewer;
+		// 開くアニメーションの間は閉じられない (→ `leaveTo`) ので、PhotoSwipe に戻させる。
+		if (
+			viewer.opener.isOpening ||
+			!gestures.isDragging ||
+			gestures.isMultitouch ||
+			!mainScroll.isShifted()
+		)
+			return;
+		const velocity = gestures.velocity.x;
+		const ratio = (mainScroll.x - mainScroll.getCurrSlideX()) / viewportSize.x;
+		if (
+			hasNextFile &&
+			atLast() &&
+			((velocity < -0.5 && ratio < 0) || (velocity < 0.1 && ratio < -0.5))
+		) {
+			event.preventDefault();
+			leaveTo(end + 1);
+		} else if (
+			hasPreviousFile &&
+			atFirst() &&
+			((velocity > 0.5 && ratio > 0) || (velocity > -0.1 && ratio > 0.5))
+		) {
+			event.preventDefault();
+			leaveTo(start - 1);
+		}
+	});
 
 	viewer.on('keydown', (event) => {
 		const { key } = event.originalEvent;
+		// 拡大している間の左右キーは、前後へ移らず横に動かす (PDF のビューアーと同じ)。
+		// 動かす量は PhotoSwipe が上下キーで動かすのと同じ 80px。
+		const slide = viewer.currSlide;
+		if (
+			(key === 'ArrowLeft' || key === 'ArrowRight') &&
+			slide &&
+			slide.currZoomLevel > slide.zoomLevels.fit
+		) {
+			slide.panTo(slide.pan.x + (key === 'ArrowRight' ? -80 : 80), slide.pan.y);
+			event.preventDefault();
+			return;
+		}
 		if (key === 'ArrowLeft' && hasPreviousFile && atFirst()) leaveTo(start - 1);
 		else if (key === 'ArrowRight' && hasNextFile && atLast()) leaveTo(end + 1);
 		else return;
@@ -264,6 +321,87 @@ export async function openImageViewer(
 	viewer.on('uiRegister', () => {
 		const ui = viewer.ui;
 		if (!ui) return;
+		// 拡大の操作。PDF のビューアーと同じ並びと絵にし、スマートフォンの幅では出さない (→ docs/ui.md「ビューアーの操作」)。
+		// 縮小は画面に収まる大きさで止める (PhotoSwipe はそれより小さくしない)。
+		const zoomButtons = [
+			{
+				name: 'zoomOut',
+				title: m.viewer_zoom_out_button(),
+				// lucide の zoom-out。
+				html: icon(
+					'<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/>'
+				),
+				order: 9,
+				target: (level: number, fit: number) => nextZoomStep(level, -1, fit),
+				disabled: (level: number, fit: number) => level <= fit + 0.00001
+			},
+			{
+				name: 'zoomIn',
+				title: m.viewer_zoom_in_button(),
+				// lucide の zoom-in。
+				html: icon(
+					'<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>'
+				),
+				order: 11,
+				target: (level: number, fit: number) => nextZoomStep(level, 1, fit),
+				disabled: (level: number) => level >= MAX_ZOOM - 0.00001
+			},
+			{
+				name: 'fit',
+				title: m.image_viewer_fit_button(),
+				// lucide の scan (枠に合わせる)。PDF の「幅に合わせる」(move-horizontal) は幅だけに合わせる絵なので使わない。
+				html: icon(
+					'<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>'
+				),
+				order: 12,
+				target: (_level: number, fit: number) => fit,
+				disabled: (level: number, fit: number) => Math.abs(level - fit) < 0.00001
+			}
+		];
+		for (const button of zoomButtons) {
+			ui.registerElement({
+				name: button.name,
+				title: button.title,
+				className: 'max-sm:hidden',
+				isButton: true,
+				html: button.html,
+				order: button.order,
+				onClick: () => {
+					const slide = viewer.currSlide;
+					if (!slide) return;
+					slide.zoomTo(
+						button.target(slide.currZoomLevel, slide.zoomLevels.fit),
+						undefined,
+						viewer.options.zoomAnimationDuration
+					);
+				},
+				onInit: (element) => {
+					const update = () => {
+						const slide = viewer.currSlide;
+						if (!slide || !(element instanceof HTMLButtonElement)) return;
+						element.disabled = button.disabled(slide.currZoomLevel, slide.zoomLevels.fit);
+					};
+					viewer.on('zoomPanUpdate', update);
+					viewer.on('change', update);
+				}
+			});
+		}
+		ui.registerElement({
+			name: 'zoomLevel',
+			// 倍率が変わったら読み上げる (`<output>` は role="status")。PDF のビューアーと同じ見た目。
+			tagName: 'output',
+			className: 'self-center px-1 text-sm text-white tabular-nums max-sm:hidden',
+			order: 10,
+			onInit: (element) => {
+				element.setAttribute('aria-label', m.viewer_zoom_label());
+				const update = () => {
+					const slide = viewer.currSlide;
+					if (slide) element.textContent = `${Math.round(slide.currZoomLevel * 100)}%`;
+				};
+				viewer.on('zoomPanUpdate', update);
+				viewer.on('change', update);
+			}
+		});
 		ui.registerElement({
 			name: 'rotate',
 			title: m.image_viewer_rotate_button(),
@@ -272,8 +410,8 @@ export async function openImageViewer(
 			html: icon(
 				'<path d="M12 5H6a2 2 0 0 0-2 2v3"/><path d="m9 8 3-3-3-3"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>'
 			),
-			// 拡大 (10) の手前。
-			order: 9,
+			// 拡大の操作 (9〜12) の手前。
+			order: 8,
 			onClick: rotate
 		});
 		// Mac のアプリウィンドウには保存のメニューが無いので、保存のボタンを出す (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
@@ -286,8 +424,8 @@ export async function openImageViewer(
 				html: icon(
 					'<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'
 				),
-				// 拡大 (10) の後ろ。
-				order: 11,
+				// 拡大の操作 (9〜12) の後ろ。
+				order: 13,
 				onInit: (element) => {
 					// 名前はサーバーが返すファイル名に任せる。
 					element.setAttribute('download', '');
@@ -305,7 +443,7 @@ export async function openImageViewer(
 			html: icon(
 				'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>'
 			),
-			order: 12,
+			order: 14,
 			onInit: (element) => {
 				element.setAttribute('target', '_blank');
 				element.setAttribute('rel', 'external noopener noreferrer');
@@ -326,7 +464,6 @@ export async function openImageViewer(
 			}
 		});
 		// 連なりの端の、隣のファイルへ移る矢印。PhotoSwipe の矢印は、ループしないと端で消える。
-		// タッチの端末では PhotoSwipe の矢印は出ない (スワイプで移る) が、ファイルへはスワイプで移れないので、これは出す。
 		for (const [name, forward] of [
 			['leavePrevious', false],
 			['leaveNext', true]
@@ -367,5 +504,10 @@ export async function openImageViewer(
 		});
 	});
 
+	// PhotoSwipe は開くアニメーションの始めにバーを出すので、その後で、隠したままにしているかを当てる
+	// (前後のファイルのビューアーから移ってきたとき。→ #lib/viewer-bars.svelte.ts)。
+	viewer.on('openingAnimationStart', () =>
+		queueMicrotask(() => viewer.element?.classList.toggle('pswp--ui-visible', !viewerBars.hidden))
+	);
 	viewer.init();
 }

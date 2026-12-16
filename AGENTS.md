@@ -117,6 +117,7 @@
   - `site_settings_` — サイト設定関連 (ホームの見出しと管理画面のサイト設定の両方で使う)
   - `account_` — 自分のアカウントのページの文言。ほかの画面からも同じ語で指すものを含む (ユーザーメニューの `account_title`・パスワードを確認し直す窓の `account_current_password_label`)
   - `media_` — 音声のプレイヤーと動画のビューアーで共有する再生の操作 (`media_play_button`)
+  - `viewer_` — 画像と PDF のビューアーで共有する操作 (`viewer_zoom_in_button`)
   - `schedule_` — 自動で実行する処理の時刻の選択肢 (一覧の表示を使うフォルダーの自動の再スキャンで使う。`schedule_off`)
   - `not_shown_` — 表示しないもの (サイト設定と共有の編集ページの区画で共有する。`not_shown_title`)
   - `shares_` — 共有 (ホームの「共有」の区画・共有の一覧・共有の中の画面で共有する。`shares_heading`)

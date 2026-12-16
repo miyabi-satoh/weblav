@@ -25,6 +25,36 @@ describe('openImageViewer', () => {
 		document.querySelector('.pswp')?.remove();
 	});
 
+	it('zoom buttons step from fit, z zooms to three times fit, and a click on the image does not zoom', async () => {
+		const src = await landscapeImage();
+		await openImageViewer(
+			[{ type: 'image', image: { src, thumbnailSrc: src, width: 200, height: 100, title: 'a' } }],
+			0,
+			new AbortController().signal,
+			{ animate: false, onLeave: () => {} }
+		);
+		const output = page.getByLabelText(/^(倍率|Zoom)$/);
+		await expect.element(output).toHaveTextContent('100%');
+		await userEvent.click(shownImage());
+		await expect.element(output).toHaveTextContent('100%');
+		await userEvent.click(page.getByRole('button', { name: /^(拡大|Zoom in)$/ }));
+		await expect.poll(() => output.element().textContent).toBe('110%');
+		await userEvent.click(page.getByRole('button', { name: /^(縮小|Zoom out)$/ }));
+		await expect.poll(() => output.element().textContent).toBe('100%');
+		await expect.element(page.getByRole('button', { name: /^(縮小|Zoom out)$/ })).toBeDisabled();
+
+		// z (ダブルタップと同じ) は、元の画素より小さくない画像でも、画面に収まる大きさの3倍に寄せる。
+		await userEvent.keyboard('z');
+		await expect.poll(() => output.element().textContent).toBe('300%');
+		// 拡大している間の左右キーは、表示を横に動かす。
+		const left = () => shownImage().getBoundingClientRect().left;
+		const before = left();
+		await userEvent.keyboard('{ArrowRight}');
+		await expect.poll(left).toBeLessThan(before);
+		await userEvent.keyboard('z');
+		await expect.poll(() => output.element().textContent).toBe('100%');
+	});
+
 	it('rotate button turns the image 90 degrees per press, keeping it centered', async () => {
 		const src = await landscapeImage();
 		await openImageViewer(

@@ -13,6 +13,7 @@ import { viewerFileKind } from '#lib/file-kind.ts';
 import { fileViewer, type ViewerFile } from '#lib/file-viewer.svelte.ts';
 import { closeImageViewer, openImageViewer, type ViewerImage } from '#lib/image-viewer.ts';
 import { previewClosed, previewShown } from '#lib/preview-url.svelte.ts';
+import { viewerBars } from '#lib/viewer-bars.svelte.ts';
 
 /**
  * `key` は、開いているものを URL の `preview` に持つときの見分け (→ #lib/preview-url.svelte.ts)。
@@ -62,6 +63,7 @@ export function openViewerItem(
 	items: ViewerItem[],
 	signal = new AbortController().signal
 ): Promise<void> {
+	viewerBars.hidden = false;
 	cancelRestore();
 	// 前に押した行の画像を読み込んでいる間に別の行を押したら、前の方は開かない。
 	// 両方を読み終えた順に開くと、ビューアーが2つ重なるため。
@@ -82,6 +84,7 @@ export function openViewerItem(
  * ビューアーで開けない種類は、別のタブで開く。
  */
 export function openLinkedPath(from: ContentLocation, path: string) {
+	viewerBars.hidden = false;
 	const src = from.src(path);
 	if (fileViewer.moveToLocation(src)) return;
 	const fileName = path.slice(path.lastIndexOf('/') + 1);
@@ -97,6 +100,7 @@ export function openLinkedPath(from: ContentLocation, path: string) {
 
 /** URL の `preview` から開き直す (→ #lib/preview-url.svelte.ts)。 */
 export function openViewerAt(items: ViewerItem[], index: number) {
+	viewerBars.hidden = false;
 	cancelRestore();
 	restoring = new AbortController();
 	void openAt(items, index, restoring.signal);
