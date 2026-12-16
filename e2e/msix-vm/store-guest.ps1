@@ -28,7 +28,7 @@ $result.wingetExitCode = $LASTEXITCODE
 if ($LASTEXITCODE -ne 0) { Fail "winget で入れられません: $LASTEXITCODE" }
 
 $package = Get-AppxPackage | Where-Object PackageFamilyName -eq $familyName | Select-Object -First 1
-if (-not $package) { Fail "入ったパッケージがありません: $familyName" }
+if (-not $package -or -not $package.InstallLocation) { Fail "入ったパッケージがありません: $familyName" }
 $result.version = [string]$package.Version
 $result.signatureKind = [string]$package.SignatureKind
 Write-Host "入った版: $($result.version) ($($result.signatureKind))"
@@ -42,7 +42,8 @@ do {
 } while (-not $status -and (Get-Date) -lt $deadline)
 $result.httpStatus = $status
 $result.processes = @(Get-Process -Name weblav -ErrorAction SilentlyContinue | ForEach-Object Path)
-$fromStore = @($result.processes | Where-Object { $_ -and $_.StartsWith($package.InstallLocation, [StringComparison]::OrdinalIgnoreCase) })
+$installDir = $package.InstallLocation.TrimEnd('\') + '\'
+$fromStore = @($result.processes | Where-Object { $_ -and $_.StartsWith($installDir, [StringComparison]::OrdinalIgnoreCase) })
 Write-Host "待ち受け: $status、プロセス: $($result.processes -join ', ')"
 
 try {

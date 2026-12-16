@@ -310,9 +310,8 @@ export async function clearTrayGhosts() {
 		).trim()
 	);
 	if (!(width > 0)) {
-		// 通知領域 (TrayNotifyWnd) の無いタスクバーではなぞれない。残っていれば、押しても何も出ずに落ちる
-		console.log('[e2e] 通知領域が見つからず、残ったトレイのアイコンを消せませんでした');
-		return;
+		// 通知領域 (TrayNotifyWnd) の無いタスクバーではなぞれない。残ったまま進むと、押しても何も出ずに遠い所で落ちる
+		throw new Error('残ったトレイのアイコンがあるのに、通知領域が見つからずに消せません');
 	}
 	await waitFor(
 		() => locateTrayIcon(),
@@ -489,10 +488,14 @@ export async function openTrayMenu(pid, name = ICON_NAME) {
 			(open) => (open ? '開いていた' : '閉じていた'),
 			() => '読めなかった'
 		);
+		const byGuid = await locateTrayIcon().then(
+			(icon) => icon.state,
+			() => '読めなかった'
+		);
 		throw new Error(
 			`トレイのアイコン「${name}」が見つかりません (最後に見たとき、` +
 				`「非表示のアイコンを表示する」は${chevron === undefined ? '見ていない' : chevron ? 'あった' : 'なかった'}、` +
-				`「非表示のアイコン」は${overflow}。例えば、まだ登録されていない、Shell_TrayWnd を` +
+				`「非表示のアイコン」は${overflow}、GUID で引いたアイコンは ${byGuid}。例えば、まだ登録されていない、Shell_TrayWnd を` +
 				'読めていない、シェブロンの名前が日本語でも英語でもない、など)',
 			{ cause: error }
 		);

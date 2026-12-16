@@ -17,4 +17,14 @@ Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
 $feeds = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds'
 New-Item -Path $feeds -Force | Out-Null
 Set-ItemProperty -LiteralPath $feeds -Name EnableFeeds -Value 0 -Type DWord
+
+# 多重起動の確認は既定のブラウザー (Edge) で画面を開く。初めて開くと全画面の案内が出て前を覆うので、ポリシーで出さない
+$edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+New-Item -Path $edge -Force | Out-Null
+Set-ItemProperty -LiteralPath $edge -Name HideFirstRunExperience -Value 1 -Type DWord
+
+# ポートを塞ぐ確認 (lib/common.mjs の occupyPort) は、写した node.exe で待ち受ける。初めて待ち受けると許可を尋ねる窓が出て前を覆うので、
+# 先に受信の規則を入れておく
+$node = Join-Path $env:VM_CHECKS_FILES 'node\node.exe'
+New-NetFirewallRule -DisplayName 'vm-checks node' -Direction Inbound -Program $node -Action Allow -Profile Any | Out-Null
 exit 0

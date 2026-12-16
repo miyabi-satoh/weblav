@@ -13,7 +13,10 @@ $env:PATH = "$(Join-Path $files 'node');$env:PATH"
 # エクスプローラーを起動し直して、これと msix-vm/prepare.ps1 が止めたタスクバーの天気を効かせる (チェックポイントは毎回戻るので、毎回する)
 $explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer'
 Set-ItemProperty -LiteralPath $explorer -Name EnableAutoTray -Value 0 -Type DWord
-Stop-Process -Name explorer -Force
+$old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue)
+$old | Stop-Process -Force
+# 前のエクスプローラーが終わってから、新しいものを待つ (終わる途中のタスクバーを、できたものと見ないため)
+$old | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
 $deadline = (Get-Date).AddSeconds(60)
 while (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
     if ((Get-Date) -ge $deadline) { throw 'エクスプローラーが起動し直しません' }
@@ -28,6 +31,7 @@ public static class VmGuestTaskbar {
     public static bool Ready() { IntPtr tray = FindWindowW("Shell_TrayWnd", null); return tray != IntPtr.Zero && FindWindowExW(tray, IntPtr.Zero, "TrayNotifyWnd", null) != IntPtr.Zero; }
 }
 '@
+$deadline = (Get-Date).AddSeconds(60)
 while (-not [VmGuestTaskbar]::Ready()) {
     if ((Get-Date) -ge $deadline) { throw 'タスクバーの通知領域ができません' }
     Start-Sleep -Seconds 1
