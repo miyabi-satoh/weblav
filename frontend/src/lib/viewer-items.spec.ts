@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewerFile } from './file-viewer.svelte';
 import type { ViewerImage } from './image-viewer';
+import { viewerBars } from './viewer-bars.svelte';
 import { findViewerItem, openViewerItem, viewerItems } from './viewer-items';
 
 const { openImageViewer } = vi.hoisted(() => ({
@@ -82,4 +83,16 @@ describe('openViewerItem', () => {
 		const signals = openImageViewer.mock.calls.map((call) => call[2] as AbortSignal);
 		expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
 	});
+});
+
+it('shows the viewer bars when opening an item', () => {
+	const items = viewerItems<Entry>(
+		[{ name: 'a.jpg', image: true }],
+		toImage,
+		toFile,
+		(entry) => entry.name
+	);
+	viewerBars.hidden = true;
+	void openViewerItem(items[0], items);
+	expect(viewerBars.hidden).toBe(false);
 });

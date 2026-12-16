@@ -198,15 +198,19 @@ test.describe('スマートフォンの幅', () => {
 		const second = page.getByRole('dialog', { name: 'b-handout.pdf' });
 		await expect(second.getByLabel('Page 1')).toBeVisible();
 		await expect(close).toBeHidden();
-		await page.touchscreen.tap(20, 700);
-		await expect(close).toBeVisible();
 
-		// 次は画像。払うと画像のビューアーへ移り、画像の連なりの端から右へ払うと PDF へ戻る。
+		// 次は画像。払うと画像のビューアーへ移り、PDF で隠した帯は画像でも隠したまま。タップで出し直す。
+		// 画像の連なりの端から右へ払うと PDF へ戻る。
 		await swipe(-340);
 		await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
-		// 画像のビューアーも、狭い幅では拡大・縮小のボタンと倍率を出さない (PDF と同じ)。
-		// バーを出した状態で見る (隠したバーの中のボタンは、出していても見えないため)。
+		// PhotoSwipe は帯を透明にして隠す (Playwright は透明な要素も見えているとみなす) ので、帯を出す印のクラスで見る。
+		const imageViewer = page.locator('.pswp');
+		await expect(imageViewer).not.toHaveClass(/pswp--ui-visible/);
+		await page.touchscreen.tap(20, 700);
+		await expect(imageViewer).toHaveClass(/pswp--ui-visible/);
 		await expect(close).toBeVisible();
+		// 画像のビューアーも、狭い幅では拡大・縮小のボタンと倍率を出さない (PDF と同じ)。
+		// 帯を出した状態で見る (隠した帯の中のボタンは、出していても見えないため)。
 		for (const name of ['Zoom out', 'Zoom in', 'Fit to screen'])
 			await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
 		await expect(page.getByLabel('Zoom', { exact: true })).toBeHidden();

@@ -31,3 +31,20 @@ it('共有の名前を変更して離れるときは確認する', async () => {
 	expect(cancel).toHaveBeenCalledOnce();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 });
+
+it('閲覧画面へのリンクは共有を開く', async () => {
+	const root = {
+		id: 42,
+		name: '教材',
+		path: '/srv',
+		editorAccess: 'read',
+		userAccess: [],
+		excludePatterns: '',
+		status: 'available',
+		contentCount: 0
+	};
+	await render(RootPage, { params: { id: '42' }, data: { root, users: [] } as never });
+	await expect
+		.element(page.getByRole('link', { name: '閲覧画面で開く' }))
+		.toHaveAttribute('href', '/shares/42');
+});

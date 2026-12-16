@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentList from './content-list.svelte';
 import { browseLayout } from '#lib/browse-layout.svelte.ts';
@@ -29,4 +29,29 @@ it.each(['list', 'tile'] as const)('一覧で作成者だけに見える行に�
 	expect(rows[1].textContent).toContain('自分だけ');
 	expect(rows[2].textContent).not.toContain('自分だけ');
 	expect(rows[3].textContent).not.toContain('自分だけ');
+});
+
+it('編集できる行だけに操作を出し、編集ページへリンクする', async () => {
+	const base = {
+		parentId: null,
+		visibility: 'public',
+		effectiveVisibility: 'public',
+		createdBy: 1,
+		description: null,
+		type: 'group'
+	};
+	await render(ContentList, {
+		actions: true,
+		entries: [
+			{ ...base, id: 1, title: '閲覧のみ', canEdit: false },
+			{ ...base, id: 2, title: '編集可能', canEdit: true }
+		] as never
+	});
+	await expect
+		.element(page.getByRole('button', { name: '閲覧のみ の操作' }))
+		.not.toBeInTheDocument();
+	await userEvent.click(page.getByRole('button', { name: '編集可能 の操作' }));
+	await expect
+		.element(page.getByRole('menuitem', { name: '編集' }))
+		.toHaveAttribute('href', '/contents/2');
 });
