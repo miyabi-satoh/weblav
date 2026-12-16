@@ -225,6 +225,8 @@
 					},
 					// タップの後すぐにピンチを始めたら、帯を出し入れしない。
 					onPinchStart: () => {
+						// ホイールの直後にピンチを始めたら、ホイールの後の合わせ直しはしない (ピンチの終わりに合わせ直す)。
+						clearTimeout(wheelEndTimer);
 						pinchFloor = Math.min(fitScale, pdfViewer.currentScale);
 						pinchMayClose = isFit(pdfViewer);
 						clearTimeout(tapTimer);
