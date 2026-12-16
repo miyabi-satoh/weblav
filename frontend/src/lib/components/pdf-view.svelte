@@ -174,8 +174,9 @@
 							scaleFactor: wheelScale / current,
 							origin: [event.clientX, event.clientY]
 						});
-						// 幅に合わせた状態には戻さない。合わせた大きさの近くを通るたびに戻すと、少しずつは動かせなくなるため。
-						onzoom(pdfViewer.currentScale);
+						// 幅に合わせた大きさに戻ったら、幅に合わせた状態にする (ウィンドウの幅に追従させる)。
+						// 戻しても、次は持ち越した倍率から数えるので、少しずつでも動かせる。
+						onzoom(isFit(pdfViewer) ? null : pdfViewer.currentScale);
 					},
 					{ passive: false, signal: abort.signal }
 				);

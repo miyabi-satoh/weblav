@@ -114,7 +114,8 @@ test.describe('スマートフォンの幅', () => {
 		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
 		const viewer = page.getByRole('dialog', { name: 'a-handout.pdf' });
 		const pdfPage = viewer.getByLabel('Page 1');
-		await expect(pdfPage).toBeVisible();
+		// 最初の PDF は pdf.js の本体・worker・wasm を読み込んでから描くので、CPU が混んでいると 5 秒を超える。
+		await expect(pdfPage).toBeVisible({ timeout: 15_000 });
 		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
 		const fitWidth = await width();
 		// 狭い幅では、拡大・縮小のボタンと倍率を出さない。

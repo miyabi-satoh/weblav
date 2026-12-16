@@ -34,6 +34,7 @@
 	let scale = $state(1);
 	let fitScale = $state(1);
 	let pdfView = $state<ReturnType<typeof PdfView>>();
+	let content = $state<HTMLElement | null>(null);
 	function changeZoom(direction: 1 | -1) {
 		zoom = nextZoomStep(scale, direction);
 	}
@@ -87,7 +88,16 @@
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (!fileViewer.open || event.defaultPrevented) return;
-		if (event.target instanceof HTMLInputElement) return;
+		// 文字を打つ部品と、ビューアーの外 (上に重ねた別のダイアログなど) で押したキーは受けない。
+		// フォーカスが外れて body にあるときは受ける (→ 下の `<svelte:document>`)。
+		if (
+			event.target instanceof Element &&
+			(event.target.closest(
+				'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+			) ||
+				(event.target !== document.body && !content?.contains(event.target)))
+		)
+			return;
 		// z で拡大と幅に合わせた大きさを切り替える (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
 		if (
 			current?.kind === 'pdf' &&
@@ -138,6 +148,7 @@
 <DialogPrimitive.Root bind:open={() => fileViewer.open, setOpen}>
 	<DialogPrimitive.Portal>
 		<DialogPrimitive.Content
+			bind:ref={content}
 			class="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
 			onpointerdown={(event) => {
 				if (event.pointerType === 'mouse') showArrows = true;
