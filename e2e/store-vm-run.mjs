@@ -2,6 +2,7 @@
 // SAC に止められずに待ち受けることを見る (msix-vm/store-guest.ps1。→ e2e/README.md「Store の版の確認」)。
 // Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。入れるのは公開中の版で、
 // 手元のコミットの版ではない。記録は target/vm-checks/<VM>/<日時>-store-check/ に持ち帰る。
+import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -26,11 +27,36 @@ const WINGET_FILES = [
 	'DesktopAppInstaller_Dependencies.zip'
 ];
 
+const wingetCache = path.join(import.meta.dirname, '..', 'target', 'vm-checks', 'winget');
+
+/** 最新のリリースのタグ。引けなければ (ネットワークが無い・断られた)、落としてあるうちの新しいもの */
+async function wingetTag() {
+	try {
+		const latest = await fetch(`${WINGET_RELEASES}/latest`, {
+			redirect: 'manual',
+			signal: AbortSignal.timeout(30_000)
+		});
+		const tag = latest.headers.get('location')?.match(/\/tag\/([^/]+)$/)?.[1];
+		if (tag) return tag;
+		console.log(`[store-check-vm] winget-cli の最新のリリースが分かりません (${latest.status})`);
+	} catch (error) {
+		console.log(`[store-check-vm] winget-cli の最新のリリースを引けません: ${error.message}`);
+	}
+	const cached = [];
+	for (const tag of await fs.readdir(wingetCache).catch(() => [])) {
+		const has = await Promise.all(
+			WINGET_FILES.map((name) => fs.stat(path.join(wingetCache, tag, name)).catch(() => null))
+		);
+		if (has.every(Boolean)) cached.push(tag);
+	}
+	const tag = cached.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+	if (!tag) throw new Error('winget-cli のリリースを引けず、落としてあるものもありません');
+	return tag;
+}
+
 async function wingetFiles() {
-	const latest = await fetch(`${WINGET_RELEASES}/latest`, { redirect: 'manual' });
-	const tag = latest.headers.get('location')?.match(/\/tag\/([^/]+)$/)?.[1];
-	if (!tag) throw new Error(`winget-cli の最新のリリースが分かりません (${latest.status})`);
-	const dir = path.join(import.meta.dirname, '..', 'target', 'vm-checks', 'winget', tag);
+	const tag = await wingetTag();
+	const dir = path.join(wingetCache, tag);
 	await fs.mkdir(dir, { recursive: true });
 	const files = [];
 	for (const name of WINGET_FILES) {
@@ -41,10 +67,12 @@ async function wingetFiles() {
 		const response = await fetch(`${WINGET_RELEASES}/download/${tag}/${name}`);
 		if (!response.ok) throw new Error(`${name} を落とせません (${response.status})`);
 		// 途中で切れたものを、落とし終えたものと取り違えないよう、別の名前で書いてから移す
-		await pipeline(
-			Readable.fromWeb(response.body),
-			(await fs.open(`${file}.part`, 'w')).createWriteStream()
-		);
+		try {
+			await pipeline(Readable.fromWeb(response.body), createWriteStream(`${file}.part`));
+		} catch (error) {
+			await fs.rm(`${file}.part`, { force: true });
+			throw error;
+		}
 		await fs.rename(`${file}.part`, file);
 	}
 	return files;
