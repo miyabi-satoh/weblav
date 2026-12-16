@@ -64,7 +64,7 @@ async function wingetFiles() {
 		files.push(file);
 		if (await fs.stat(file).catch(() => null)) continue;
 		console.log(`[store-check-vm] winget ${tag} の ${name} を落とします`);
-		// 200 MB ほど。止まったまま待ち続けないよう、十分に長い上限を置く
+		// 200 MB ほど。止まったまま待ち続けないよう、落とし終えるまでの時間に十分に長い上限を置く (切れたら下で書きかけを消す)
 		const response = await fetch(`${WINGET_RELEASES}/download/${tag}/${name}`, {
 			signal: AbortSignal.timeout(30 * 60_000)
 		});

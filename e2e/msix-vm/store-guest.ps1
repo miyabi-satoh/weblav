@@ -40,7 +40,8 @@ $want = ConvertTo-WingetVersion $WingetTag
 if (-not $want) { Fail "winget-cli のリリースのタグを読めません: $WingetTag" }
 $oldWinget = Get-WingetVersion
 $oldVersion = ConvertTo-WingetVersion $oldWinget
-if (-not $oldVersion -or $oldVersion -lt $want) { try {
+$skip = $oldVersion -and $oldVersion -ge $want
+if (-not $skip) { try {
     $deps = Join-Path $env:TEMP 'winget-deps'
     Expand-Archive -LiteralPath (Join-Path $env:VM_CHECKS_FILES 'DesktopAppInstaller_Dependencies.zip') -DestinationPath $deps -Force
     $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
@@ -49,7 +50,8 @@ if (-not $oldVersion -or $oldVersion -lt $want) { try {
     Fail "winget を新しくできません: $($_.Exception.Message)"
 } }
 $result.winget = Get-WingetVersion
-Write-Host "winget: $oldWinget → $($result.winget)"
+$before = if ($oldWinget) { $oldWinget } else { '(無し)' }
+Write-Host ($skip ? "winget: $before (新しいので入れない)" : "winget: $before → $($result.winget)")
 $nowVersion = ConvertTo-WingetVersion $result.winget
 if (-not $nowVersion -or $nowVersion -lt $want) { Fail "winget が $WingetTag になっていません: $($result.winget)" }
 
