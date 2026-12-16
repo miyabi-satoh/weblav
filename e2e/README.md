@@ -74,7 +74,8 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 
 確認する項目は [テストの構成](../docs/testing.md#linux-の確認の一覧) にある。
 
-- **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は vm-checks の Linux の流し手 (`~/.claude/skills/vm-checks/scripts/linux/vm.sh`。`VM_CHECKS_HOME` で場所を変えられる) が、VM の鍵を取り、ディスクに書かずに起こして、回し終えたら (落ちても中断しても) 止める。使う VM は WebLAV 用のイメージ `weblav-<VM>` で、vm-checks の共通のイメージ (ユーザー `e2e` で自動でログインし、ydotool・Node などの道具が入っている) に、`e2e/vm-setup/` のスクリプトで NAS の確認の samba などを足したもの。
+- **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は [yorozuya](https://github.com/miyabi-satoh/yorozuya) の `vm-checks` skill の Linux の流し手 (`.agents/skills/vm-checks/scripts/linux/vm.sh`) が、VM の鍵を取り、ディスクに書かずに起こして、回し終えたら (落ちても中断しても) 止める。使う VM は WebLAV 用のイメージ `weblav-<VM>` で、vm-checks の共通のイメージ (ユーザー `e2e` で自動でログインし、ydotool・Node などの道具が入っている) に、`e2e/vm-setup/` のスクリプトで NAS の確認の samba などを足したもの。
+  - 流し手は `~/.claude/skills/vm-checks` に置いた skill のものを使う。別の場所に置いたときは、環境変数 `VM_CHECKS_HOME` に skill のフォルダーを指す。
   - `arch-hyprland`: Arch と Hyprland (uwsm の下で起動。トレイは waybar、フォルダー選択の窓は xdg-desktop-portal-gtk)。Hyprland は 3D 描画が要るので、virgl を `egl-headless` で使う。
   - `ubuntu-2404`・`ubuntu-2604`: GNOME 46・50 (トレイは Ubuntu の AppIndicator の拡張)。
   - 作る: `vm.sh create weblav-<VM> --os <VM> --setup e2e/vm-setup/<ubuntu か arch-hyprland>.sh` (ディスクは `~/VMs/vm-checks/weblav-<VM>`)。VM が無いと、`just linux-check-vm` が作るコマンドを出して止まる。`e2e/vm-setup/` を変えたら、ディスクのフォルダーを消してから作り直す (作るときの1回だけ流れる)。

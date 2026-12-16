@@ -53,7 +53,9 @@ async function onHost(args) {
 		process.env.VM_CHECKS_HOME ?? path.join(os.homedir(), '.claude', 'skills', 'vm-checks');
 	const runner = path.join(vmChecks, 'scripts', 'linux', 'vm.sh');
 	if (!existsSync(runner))
-		fail(`vm-checks の流し手がありません: ${runner} (VM_CHECKS_HOME で場所を変えられます)`);
+		fail(
+			`vm-checks の流し手がありません: ${runner} (yorozuya の vm-checks skill を置き、別の場所なら VM_CHECKS_HOME で指してください)`
+		);
 	const image = `weblav-${vm}`;
 	const disks = process.env.VM_CHECKS_DIR ?? path.join(os.homedir(), 'VMs', 'vm-checks');
 	if (!existsSync(path.join(disks, image, 'disk.qcow2'))) {
