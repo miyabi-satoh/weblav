@@ -430,6 +430,14 @@
 	display: block;
 }
 
+/* 拡大の操作のボタン (→ $lib/image-viewer.ts) を、スマートフォンの幅では出さない (→ docs/ui.md「ビューアーの操作」)。
+ * PhotoSwipe の `.pswp__button` は層の外で display を決めるので、Tailwind の `max-sm:hidden` (utilities の層) は効かない。 */
+@variant max-sm {
+	.pswp .viewer-zoom-button {
+		display: none;
+	}
+}
+
 /* Markdown を組んだ本文 (マニュアル・テキストのビューアーのプレビュー) に共通の組み方。
  * 画面ごとに違う所 (h1 の上の余白・引用・画像・コードの塊の地など) は各画面の style に書く。
  * 層に入れて、各画面の style (層の外) が詳細度によらず上書きできるようにする。 */

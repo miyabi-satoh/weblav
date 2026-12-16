@@ -76,6 +76,8 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	else await pdfViewer.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
 	await expect(page.getByText(/3 \/ 4/)).toBeVisible();
+	// 狭い幅で隠す拡大の操作のボタンは、広い幅では出す。
+	await expect(page.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible();
 	if (touch) await page.keyboard.press('ArrowRight');
 	else await page.getByRole('button', { name: 'Next image' }).click();
 	await expect(page.getByRole('img', { name: 'd-photo.png' })).toBeVisible();
@@ -191,6 +193,13 @@ test.describe('スマートフォンの幅', () => {
 		// 次は画像。払うと画像のビューアーへ移り、画像の連なりの端から右へ払うと PDF へ戻る。
 		await swipe(-340);
 		await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
+		// 画像のビューアーも、狭い幅では拡大・縮小のボタンと倍率を出さない (PDF と同じ)。
+		// バーを出した状態で見る (隠したバーの中のボタンは、出していても見えないため)。
+		await expect(close).toBeVisible();
+		for (const name of ['Zoom out', 'Zoom in', 'Fit to screen'])
+			await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
+		await expect(page.getByLabel('Zoom', { exact: true })).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Rotate' })).toBeVisible();
 		await swipe(340);
 		await expect(second.getByLabel('Page 1')).toBeVisible();
 

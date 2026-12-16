@@ -362,7 +362,9 @@ export async function openImageViewer(
 			ui.registerElement({
 				name: button.name,
 				title: button.title,
-				className: 'max-sm:hidden',
+				// 狭い幅で隠すのは routes/layout.css。Tailwind の `max-sm:hidden` は層の中にあり、
+				// 層の外の PhotoSwipe の `.pswp__button { display: block }` に負けるため。
+				className: 'viewer-zoom-button',
 				isButton: true,
 				html: button.html,
 				order: button.order,
