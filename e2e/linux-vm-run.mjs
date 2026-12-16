@@ -106,6 +106,8 @@ async function onHost(args) {
 	const inVmPid = () => {
 		try {
 			const pid = Number(readFileSync(path.join(out, 'in-vm.pid'), 'utf8'));
+			// 書きかけで空のときの 0 は、自分のプロセスグループを指すので使わない
+			if (!Number.isInteger(pid) || pid <= 0) return null;
 			process.kill(pid, 0);
 			return pid;
 		} catch {
@@ -232,11 +234,8 @@ async function inVm(deb, tests) {
 	// 手元の Ctrl+C を、こちらへ送ってもらうため (onHost)。終わるときに消す。終わった後の Ctrl+C が、
 	// 番号を使い回したほかのプロセスに届かないよう
 	const pidFile = path.join(VM_OUT_DIR, 'in-vm.pid');
+	process.on('exit', () => rmSync(pidFile, { force: true }));
 	await fs.writeFile(pidFile, String(process.pid));
-	const finish = (code) => {
-		rmSync(pidFile, { force: true });
-		process.exit(code);
-	};
 
 	/** 標準出力とエラーをそのまま流して動かし、終了コードを返す。`input` は標準入力に流すストリーム */
 	function run(command, commandArgs, input) {
@@ -421,9 +420,9 @@ async function inVm(deb, tests) {
 	// 待ち、3度目で写すのをやめて終わる
 	let interrupts = 0;
 	process.on('SIGINT', () => {
-		if (!copied) finish(130);
+		if (!copied) process.exit(130);
 		if (!testsChild) {
-			if (++interrupts >= 3) finish(130);
+			if (++interrupts >= 3) process.exit(130);
 			return;
 		}
 		if (++interrupts >= 3) {
@@ -492,6 +491,8 @@ async function inVm(deb, tests) {
 		console.error(`[linux-check-vm] ${error.message}`);
 	}
 	if (copied) {
+		// 写す間の Ctrl+C は、テストの間に押した分と別に数える
+		interrupts = 0;
 		try {
 			await collectFailures();
 		} catch (error) {
@@ -499,7 +500,7 @@ async function inVm(deb, tests) {
 			code = 1;
 		}
 	}
-	finish(code);
+	process.exit(code);
 }
 
 // 関数の外の定数 (NOT_BUILT など) が揃ってから始める
