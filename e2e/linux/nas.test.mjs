@@ -1,6 +1,6 @@
 // NAS (SMB の共有) の中のフォルダーを共有にしたとき (docs/folders.md「NAS と外付けのディスク」)。ごみ箱を使えない場所の
 // 判定 (src/api/shares/fsops.rs) と、取り外された共有を gio でつなぎ直すこと (src/folder_reach.rs)。
-// 共有は、VM の中の samba が guest で出す `e2e` (e2e/vm/user-data-*.yaml)。ファイルの窓の「他の場所」からつなぐのと同じ gvfs で載せる
+// 共有は、VM の中の samba が guest で出す `e2e` (e2e/vm-setup/*.sh)。ファイルの窓の「他の場所」からつなぐのと同じ gvfs で載せる
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';

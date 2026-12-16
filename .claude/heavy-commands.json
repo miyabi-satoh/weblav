@@ -13,6 +13,7 @@
 		"just check",
 		"just lint",
 		"just e2e-local",
+		"just linux-check-vm",
 		"just frontend-build",
 		"just ensure-frontend-build",
 		"just spec",
