@@ -74,17 +74,18 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 
 確認する項目は [テストの構成](../docs/testing.md#linux-の確認の一覧) にある。
 
-- **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は `e2e/vm/vm.sh` が Ubuntu・Arch の cloud image から作る (`e2e/vm/vm.sh <名前> create`。ディスクは `~/VMs/weblav/<名前>`、cloud-init で道具まで入れる。要るのは qemu・KVM と `~/.ssh/id_ed25519.pub`)。
-  - `arch-hyprland`: Arch と Hyprland (トレイは waybar、フォルダー選択の窓は xdg-desktop-portal-gtk)。Hyprland は 3D 描画が要るので、virgl を `egl-headless` で使う。
+- **VM の中で回す**。手元の画面・キーボード・フォーカスは使わない。VM は vm-checks の Linux の流し手 (`~/.claude/skills/vm-checks/scripts/linux/vm.sh`。`VM_CHECKS_HOME` で場所を変えられる) が、VM の鍵を取り、ディスクに書かずに起こして、回し終えたら (落ちても中断しても) 止める。使う VM は WebLAV 用のイメージ `weblav-<VM>` で、vm-checks の共通のイメージ (ユーザー `e2e` で自動でログインし、ydotool・Node などの道具が入っている) に、`e2e/vm-setup/` のスクリプトで NAS の確認の samba などを足したもの。
+  - `arch-hyprland`: Arch と Hyprland (uwsm の下で起動。トレイは waybar、フォルダー選択の窓は xdg-desktop-portal-gtk)。Hyprland は 3D 描画が要るので、virgl を `egl-headless` で使う。
   - `ubuntu-2404`・`ubuntu-2604`: GNOME 46・50 (トレイは Ubuntu の AppIndicator の拡張)。
-  - `e2e/vm/user-data-*.yaml` を変えたら、作り直す (cloud-init が設定を当てるのは、作るときの1回だけ)。ディスク (`~/VMs/weblav/<名前>/disk.qcow2`) を消してから `create` する。
-  - VM が止まっていれば画面なしで起動し、回し終えたら止める (`--keep` で動かしたまま)。画面つきで見るときは `e2e/vm/vm.sh <名前> start`。
+  - 作る: `vm.sh create weblav-<VM> --os <VM> --setup e2e/vm-setup/<ubuntu か arch-hyprland>.sh` (ディスクは `~/VMs/vm-checks/weblav-<VM>`)。VM が無いと、`just linux-check-vm` が作るコマンドを出して止まる。`e2e/vm-setup/` を変えたら、ディスクのフォルダーを消してから作り直す (作るときの1回だけ流れる)。
+  - OS を更新する: `vm.sh update weblav-<VM>`。回す側はディスクに書かないので、更新はこれでだけ残る。
+  - 1回は60分までの見込みで回す。流し手の記録 (シリアルの出力 `console.log`・終わった時の画面 `end.png`) は `target/vm-checks/<VM>/<日時>-linux-check/` に残る。画面つきで見るときは `vm.sh start weblav-<VM>` (手元の入力を取るので、input-takeover の鍵を取ってから)。
 - **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`e2e/`・`justfile`・文書のほか) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
   - 当たる回が無ければ、push してから `gh workflow run release-linux.yml --ref <ブランチ>` で作る (PR で workflow や `packaging/` を変えたときは、PR の回が作る)。
   - .deb に入る変更 (`e2e/`・`justfile`・文書のほかの変更) をコミットしていなければ、.deb と食い違うので止まる。
 - **テストごとの作りは macOS と同じ** (docs/testing.md「OS ごとの確認の作り」)。各テストの前に、残った確かめ用の WebLAV と、前のテストが開いたほかのアプリを止め、フォルダー選択の窓が前面に残っていれば Esc で閉じる。ごみ箱を確かめるフォルダーは `~/weblav-e2e-tmp` に作る。WebLAV は、ホームと別のファイルシステムにあるフォルダーではごみ箱を使わないため。
 - **落ちたテストの材料は手元に写す**。回すたびに手元の `e2e/failures/linux/` を空にし、回し終えたら VM の中の同じ場所のものを写す (別の VM を続けて回すと、前の VM の材料は消える)。docs/testing.md「OS ごとの確認の作り」の材料に加えて、トレイのメニュー・ブラウザーの代わりが受けた URL・ジャーナルを残す。落ちたファイルの出力は `<ファイル>/test-output.log` に残る。画面の撮り方は下の「画面を撮る」。
-- **止める**: Ctrl+C で、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。
+- **止める**: Ctrl+C で、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。テストを回す前 (VM の鍵の待ち・起動・.deb を入れる間) と後は、1度で VM を止めて終わる。
 - **確かめ用の WebLAV はデータの置き場を分ける**。データの置き場 (`WEBLAV_HOME`) を `~/weblav-e2e` に、ポートを 18370 にして動かす。トレイの文言は、起動するときの `LANG` で日本語と英語を出し分けて見る。
 - **トレイ**は D-Bus の StatusNotifierItem と dbusmenu で、メニューを読んで項目を押す。
 - **フォルダー選択の窓**は portal が出すので、ほかのアプリの窓 (Hyprland は foot、GNOME はテキストエディター) を前面にしてから窓を出させ、前面がそこから外れることと、ydotool で場所の欄 (Ctrl+L) に打ったパスが選ばれることで、窓がキーを受ける前面に出たことを見る。前面の窓は、Hyprland は hyprctl、GNOME はアクセシビリティ (AT-SPI。`lib/atspi.py`) で読む (GNOME 46 の窓は前面と読めず、前面の窓が読めなくなる)。
@@ -92,5 +93,5 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 - **多重起動**で2つ目が開くブラウザーは、開いた URL をファイルに書くだけの代わりにする (`x-scheme-handler/http` の既定を書き換える)。VM の中に窓が残り、続くテストの前面を乱さないため。
 - **NAS の共有**は、VM の中の samba が出す `smb://localhost/e2e` を、gio (gvfs) でつなぐ。取り外した共有をパスワードを聞かずにつなぎ直せるのは、利用者がパスワードを保存したときなので、Ubuntu の VM は合言葉の無い鍵束にパスワードを保存してある (Arch の gvfs は、保存したものが無くても guest でつなぐ)。
 - **GNOME の画面を消さない**。VM は手で触らないので、回す前に、使われていないときに画面を消す・ロックする設定を切る (`gsettings`)。消えてロックされると、トレイも窓も読めない。
-- **画面を撮る**: `e2e/vm/vm.sh <名前> screenshot <ファイル>` で、QEMU の外から VM の画面を撮れる (GNOME は中から撮らせない)。落ちたテストの画面は、GNOME はこれで撮り、Hyprland は VM の中の grim で撮る (画面なしで起動した Hyprland の VM は egl-headless で描くので、外からは撮れない)。
-- **残るもの** (VM の中): ごみ箱に、消したものと上書きしたものが入る。`http`・`https` の既定のブラウザーは代わりのままになり、GNOME は画面を消さない・ロックしない設定のままになる。ログイン時に起動の .desktop は、回す前の状態に戻す。
+- **画面を撮る**: 回している間は `vm.sh screenshot weblav-<VM> <ファイル>` で、QEMU の外から VM の画面を撮れる (GNOME は中から撮らせない)。落ちたテストの画面は、GNOME はこれで撮り、Hyprland は VM の中の grim で撮る (egl-headless で描く Hyprland の VM は、QEMU の外からは撮れない)。
+- **残るものは無い**。VM はディスクに書かずに起こすので、入れた WebLAV・ごみ箱・既定のブラウザーの代わり・画面を消さない設定は、回し終えると消える。
