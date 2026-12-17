@@ -54,7 +54,7 @@ msix *args: build
 [windows]
 install-windows: (msix "--install")
 
-# macOS 版の .app を作る (target/release/bundle/WebLAV.app)。証明書なしの署名で、手元で常用するためのもの。配る版は release-mas・release-mac (→ docs/distribution.md「ビルド・配布の方法」)
+# macOS 版の .app を作る (target/release/bundle/WebLAV.app)。Apple Development の証明書 (なければ ad-hoc) で署名し、手元で常用するためのもの。配る版は release-mas・release-mac (→ docs/distribution.md「ビルド・配布の方法」)
 [private]
 [macos]
 bundle-mac: build

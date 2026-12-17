@@ -14,7 +14,7 @@ Windows 版の配布物を作成する手段。
   - **macOS は、Mac App Store で配り、サンドボックスで動く形にする**。更新は Store が届けるので、アプリに更新の仕組みを持たない。審査が通らないときだけ、開発者 ID の署名と公証でストアの外から配る。
     サンドボックスは Mac App Store の要件でもあるが、それとは別に、LAN にファイルを出すサーバーなので、パスの扱いに不具合があっても、読めるのを利用者が窓で選んだフォルダーに抑えるため。
     - 権限 (`installer/macos/weblav.entitlements`) は、サンドボックス・ネットワークの受信と送信・窓で選んだ場所を読み書きすること・ブックマークだけ。書き込みは、共有の中でファイルを置く・動かす・消すため (→ `src/api/shares`)。
-      ad-hoc 署名のままでも、この権限でサンドボックスの中で動く (実機で確認)。`just bundle-mac` の .app は常にサンドボックスで動かす。
+      ad-hoc 署名でも Apple Development の署名でも、この権限でサンドボックスの中で動く (実機で確認)。`just bundle-mac` の .app は常にサンドボックスで動かす。
     - 共有は、OS のフォルダー選択の窓 (NSOpenPanel) で選ばせる (→ folders.md「共有」)。サンドボックスでは、利用者が窓で選んだ場所しか読めず、その許可は起動し直すと消える。
       窓で選んだときに security-scoped bookmark (読み書きの許可) を作成して DB (`folder_bookmarks`) に残し、起動のたびとバックアップから戻したときに、登録中のフォルダーの分だけ許可を戻す (`src/folder_access.rs`)。ブックマークを作成できなければ、選んだ時点でエラーにして登録へ進ませない。
       ブックマークはデータではなくこの Mac の状態なので、バックアップから戻しても置き換えず、現在の行を残す。
@@ -34,7 +34,9 @@ Windows 版の配布物を作成する手段。
   ビルドする PC には Visual Studio が入っているので、動的リンクのままでは確認しても気づけない。
   再頒布可能パッケージを同梱するより、配布物も手順も増えない。
 - macOS は `just bundle-mac` で `target/release/bundle/WebLAV.app` を作成する (`scripts/bundle-mac.mjs`、`installer/macos/Info.plist`)。
-  証明書なしの署名 (ad-hoc) で、開発する人の手元で常用するためのもの。配るバージョンは `just release-mas`・`just release-mac` で作成する (→ 「Mac の配るバージョン」)。
+  開発する人の手元で常用するためのもので、キーチェーンに Apple Development の証明書があればそれで、なければ証明書なし (ad-hoc) で署名する。どちらも hardened runtime を付ける。
+  Apple Development を先に使うのは、署名の指定要件 (designated requirement) がビルドをまたいで変わらず、入れ直しても OS の許可 (ログイン項目など) やキーチェーンの読み書きの許可が残るため。ad-hoc はビルドのたびに変わるので、入れ直すと黙って外れる。
+  配るバージョンは `just release-mas`・`just release-mac` で作成する (→ 「Mac の配るバージョン」)。
   `just install-mac` は、それを `/Applications` に入れ直す。動いていた WebLAV は止まったままにし、起動は使う人がする (自動の確認などを回している間に窓のフォーカスを奪わないため)。
 - Linux は amd64 の .deb を配る (→「Linux の配るバージョン」)。手元で常用するときは `just install-linux` で、release の `weblav` を `~/.local/bin` に入れ、ランチャーの項目 (`~/.local/share/applications/weblav.desktop`) とアイコンを置く。動いていた WebLAV は止まったままにし、起動は使う人がする。
   データは `~/.local/share/weblav` (`ProjectDirs`)。
