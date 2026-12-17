@@ -810,16 +810,22 @@ export async function assertPermissions({ ask = true } = {}) {
 	const accessibility = await jxa(
 		`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`
 	);
+	// 利用者の TCC.db は、入れ直した Mac では許可を記録するまで無い。無ければ、いつもあるシステムの TCC.db で見る
 	let fullDiskAccess = true;
-	try {
-		const handle = await fs.open(
-			path.join(os.homedir(), 'Library/Application Support/com.apple.TCC/TCC.db'),
-			'r'
-		);
-		await handle.close();
-	} catch (error) {
-		if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
-		fullDiskAccess = false;
+	for (const db of [
+		path.join(os.homedir(), 'Library/Application Support/com.apple.TCC/TCC.db'),
+		'/Library/Application Support/com.apple.TCC/TCC.db'
+	]) {
+		try {
+			const handle = await fs.open(db, 'r');
+			await handle.close();
+			break;
+		} catch (error) {
+			if (error.code === 'ENOENT') continue;
+			if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+			fullDiskAccess = false;
+			break;
+		}
 	}
 	const missing = [
 		...(accessibility ? [] : ['「アクセシビリティ」']),
