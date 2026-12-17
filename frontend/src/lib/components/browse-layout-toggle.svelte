@@ -1,37 +1,25 @@
 <script lang="ts">
 	import ListIcon from '@lucide/svelte/icons/list';
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.ts';
-	import { browseLayout, type BrowseLayout } from '#lib/browse-layout.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { browseLayout } from '#lib/browse-layout.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { browseToggleItemClass } from '#lib/list-row.ts';
 
-	const options: { value: BrowseLayout; label: () => string; icon: typeof ListIcon }[] = [
-		{ value: 'list', label: m.browse_layout_list, icon: ListIcon },
-		{ value: 'tile', label: m.browse_layout_tile, icon: LayoutGridIcon }
-	];
+	// 押すと移る先の並べ方を、アイコンとボタンの名前で示す (→ docs/ui.md「UI 全般」)。
+	let next = $derived(
+		browseLayout.tile
+			? { value: 'list' as const, label: m.browse_layout_list_button(), icon: ListIcon }
+			: { value: 'tile' as const, label: m.browse_layout_tile_button(), icon: LayoutGridIcon }
+	);
 </script>
 
-<!-- 閲覧側の一覧をリストとタイルで切り替える (→ docs/ui.md「UI 全般」)。高さは並び順のドロップダウンと揃える。 -->
-<ToggleGroup.Root
-	type="single"
+<!-- 閲覧側の一覧をリストとタイルで切り替える1つのボタン。高さと枠は並び順のドロップダウンと揃える。
+     名前が押した結果を表すので aria-pressed は付けない (付けると、名前と押した状態の2つで逆のことを言う)。 -->
+<Button
 	variant="outline"
-	aria-label={m.browse_layout_label()}
-	bind:value={
-		() => browseLayout.value,
-		// 選んでいる側をもう一度押すと選択が外れる (空の値が来る) が、どちらかは常に選んでおく。
-		(next) => {
-			if (next === 'list' || next === 'tile') browseLayout.value = next;
-		}
-	}
+	class="h-14 w-12 border-input text-muted-foreground"
+	aria-label={next.label}
+	onclick={() => (browseLayout.value = next.value)}
 >
-	{#each options as option (option.value)}
-		<ToggleGroup.Item
-			value={option.value}
-			aria-label={option.label()}
-			class={['w-12', browseToggleItemClass]}
-		>
-			<option.icon class="size-5" strokeWidth={1.8} />
-		</ToggleGroup.Item>
-	{/each}
-</ToggleGroup.Root>
+	<next.icon class="size-5" strokeWidth={1.8} />
+</Button>

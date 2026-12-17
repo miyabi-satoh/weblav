@@ -7,7 +7,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	// 一覧の表示を使うフォルダーで、フォルダーの表示と一覧の表示を行き来する (→ docs/folders.md「2つの表示」)。
-	// 押すと画面が移るので、ボタンでなくリンクの組にする。見た目はリストとタイルの切り替えに揃える。
+	// 押すと画面が移るので、ボタンでなくリンクの組にする。今の表示を示すため、選んでいる側を淡い差し色で塗る。
 	let { contentId, current }: { contentId: number; current: 'folder' | 'list' } = $props();
 
 	let options = $derived([
