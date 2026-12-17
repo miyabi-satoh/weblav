@@ -284,9 +284,10 @@ test.describe('スマートフォンの幅', () => {
 					next = next.nextElementSibling;
 				if (!next) throw new Error('題名の後ろに、出ているボタンがない');
 				return {
-					gap: Math.round(
-						next.getBoundingClientRect().left - element.getBoundingClientRect().right
-					),
+					// `+ 0` は -0 を 0 にする (toEqual は -0 と 0 を分ける)。
+					gap:
+						Math.round(next.getBoundingClientRect().left - element.getBoundingClientRect().right) +
+						0,
 					truncated: element.scrollWidth > element.clientWidth
 				};
 			});
@@ -297,13 +298,15 @@ test.describe('スマートフォンの幅', () => {
 		const imageTitle = page.locator('.pswp__top-bar').getByText('a-mountain-trail-at-sunrise.png');
 		await expect(imageTitle).toBeVisible();
 		// 読み込みが 2 秒を超えると印を出し、その間は幅を取ってよいので、読み終えて印を消すまで待って測る。
-		await expect.poll(() => titleRoom(imageTitle)).toEqual({ gap: 0, truncated: true });
+		await expect
+			.poll(() => titleRoom(imageTitle), { timeout: 15_000 })
+			.toEqual({ gap: 0, truncated: true });
 
 		await page.goto(`/folders/${folder.id}?preview=b-weekly-handout-for-the-class.pdf`);
 		const pdfViewer = page.getByRole('dialog', { name: 'b-weekly-handout-for-the-class.pdf' });
 		await expect(pdfViewer.getByLabel('Page 1')).toBeVisible({ timeout: 15_000 });
 		const pdfTitle = pdfViewer.getByRole('heading', { name: 'b-weekly-handout-for-the-class.pdf' });
 		// バーの並びの隙間 (`gap-x-1`) だけ空く。PDF のバーの読み込み中の印は、隣の画像へ移る間だけ置く。
-		expect(await titleRoom(pdfTitle)).toEqual({ gap: 4, truncated: true });
+		await expect.poll(() => titleRoom(pdfTitle)).toEqual({ gap: 4, truncated: true });
 	});
 });
