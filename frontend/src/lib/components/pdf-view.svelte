@@ -256,7 +256,12 @@
 					onPanning: (dx: number, dy: number) => pdfViewer.panBy(dx, dy)
 				});
 				abort.signal.addEventListener('abort', () => clearTimeout(tapTimer));
+				// 指で押したかは、click でなく直前の pointerdown の `pointerType` で見る。
+				// FIX: iOS の Safari は、タップの click の `pointerType` を `mouse` にする (WebKit の bug 282988。18.2 より前は
+				// click が PointerEvent でない)。pdf.js の `TouchManager` は指の pointerdown を捕捉の段階で止める (`stopPropagation`)
+				// ので、同じ枠の捕捉の段階で受ける。
 				container.addEventListener('pointerdown', (event) => (pointerType = event.pointerType), {
+					capture: true,
 					signal: abort.signal
 				});
 				// タップの判定はブラウザーの `click` に任せる。スクロール・ピンチ・慣性のスクロールを止めたタッチでは出ないため。
@@ -264,10 +269,10 @@
 					'click',
 					(event) => {
 						// 指でないとき (マウスのクリック・キーボード) と、リンクやフォームの部品を押したときは何もしない。
-						// click は今のブラウザーでは PointerEvent で、キーボードで押したときの `pointerType` は空。
-						const type = event instanceof PointerEvent ? event.pointerType : pointerType;
+						// キーボードで押した click は `detail` が 0 (直前の pointerdown が指でも、指のタップではない)。
 						if (
-							type !== 'touch' ||
+							event.detail === 0 ||
+							pointerType !== 'touch' ||
 							(event.target instanceof Element &&
 								event.target.closest('a, button, input, select, textarea, label'))
 						)

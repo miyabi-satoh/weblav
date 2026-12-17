@@ -107,6 +107,40 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 test.describe('スマートフォンの幅', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
+	// iOS の Safari と同じ WebKit で、1本の指のタップを見る (下の筋は2本指のタッチを送るので Chromium でしか流せない)。
+	// WebKit はタップの click の `pointerType` を `mouse` にする (WebKit の bug 282988) ので、click の値では見分けられない。
+	test('PDF のダブルタップで寄って戻り、1回のタップで帯を出し入れする', async ({
+		page,
+		adminApi,
+		makeShare
+	}) => {
+		const share = await makeShare('Handouts', { 'a-handout.pdf': pdfDocument('Handout') });
+		const folder = await createContent(adminApi, {
+			type: 'folder',
+			title: 'Week 1',
+			path: share.path,
+			visibility: 'public'
+		});
+		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
+		const pdfPage = page.getByRole('dialog', { name: 'a-handout.pdf' }).getByLabel('Page 1');
+		await expect(pdfPage).toBeVisible({ timeout: 15_000 });
+		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
+		const fitWidth = await width();
+
+		await page.touchscreen.tap(195, 400);
+		await page.touchscreen.tap(195, 400);
+		await expect.poll(async () => (await width()) / fitWidth).toBeCloseTo(3, 1);
+		await page.touchscreen.tap(195, 400);
+		await page.touchscreen.tap(195, 400);
+		await expect.poll(width).toBeCloseTo(fitWidth, 0);
+
+		const close = page.getByRole('button', { name: 'Close' });
+		await page.touchscreen.tap(20, 700);
+		await expect(close).toBeHidden();
+		await page.touchscreen.tap(20, 700);
+		await expect(close).toBeVisible();
+	});
+
 	test('PDF と画像を同じ指の操作で拡大縮小し、払って移り、タップで隠したバーは移っても隠したまま', async ({
 		page,
 		adminApi,
