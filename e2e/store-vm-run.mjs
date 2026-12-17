@@ -1,7 +1,8 @@
-// `just store-check-vm <VM>` の入口。Smart App Control (SAC) がオンの Windows の VM に、Microsoft Store の版を入れて起動し、
+// `just store-check-vm <VM> [<variant>]` の入口。Smart App Control (SAC) がオンの Windows の VM に、Microsoft Store の版を入れて起動し、
 // SAC に止められずに待ち受けることを見る (msix-vm/store-guest.ps1。→ e2e/README.md「Store の版の確認」)。
 // Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。入れるのは公開中の版で、
-// 手元のコミットの版ではない。記録は target/vm-checks/<VM>/<日時>-store-check/ に持ち帰る。
+// 手元のコミットの版ではない。<variant> は vm-checks の variants のうち SAC をオンにした状態の名前で、流し手の -Variant に渡す
+// (win11-26h2 は、きれいな状態が SAC オフで、オンは sac だけにある)。記録は target/vm-checks/<VM>/<日時>-store-check/ に持ち帰る。
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -14,8 +15,8 @@ const fail = (message, code = 1) => {
 	process.exit(code);
 };
 if (process.platform !== 'win32') fail('Windows で回してください');
-const [vm, ...rest] = process.argv.slice(2);
-if (!vm || rest.length > 0) fail('使い方: just store-check-vm <VM>', 2);
+const [vm, variant, ...rest] = process.argv.slice(2);
+if (!vm || rest.length > 0) fail('使い方: just store-check-vm <VM> [<variant>]', 2);
 
 // 評価版のイメージの winget (App Installer) は古く、Store の接続先の証明書の固定が今の証明書と合わずに断られる
 // (0x8a15005e)。Windows Update では Store のアプリは新しくならないので、winget-cli の最新のリリースの App Installer と
@@ -91,7 +92,8 @@ try {
 		out,
 		// Store から落とす時間を含む
 		minutes: 30,
-		guestArgs: [winget.tag]
+		guestArgs: [winget.tag],
+		variant
 	});
 	console.log(`[store-check-vm] 記録: ${out}`);
 	process.exit(code);

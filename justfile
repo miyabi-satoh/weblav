@@ -118,12 +118,14 @@ msix-check *args:
 msix-check-vm vm *args:
     node e2e/msix-vm-run.mjs {{ vm }} {{ args }}
 
-# Smart App Control がオンの Windows の VM (例: win11-26h2) に、Microsoft Store の公開中の版を入れて起動し、止められないことを見る。
-# Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。詳細は e2e/README.md の「Store の版の確認」
+# Smart App Control がオンの Windows の VM に、Microsoft Store の公開中の版を入れて起動し、止められないことを見る。
+# variant は、vm-checks の variants のうち Smart App Control をオンにした状態の名前 (例: just store-check-vm win11-26h2 sac)。
+# 省くと VM のきれいな状態で流す。Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。
+# 詳細は e2e/README.md の「Store の版の確認」
 [group('検査')]
 [windows]
-store-check-vm vm:
-    node e2e/store-vm-run.mjs {{ vm }}
+store-check-vm vm variant='':
+    node e2e/store-vm-run.mjs {{ vm }} {{ variant }}
 
 # vm-checks の流し手で VM を起こし、配る .deb を入れて、OS とつながる所 (トレイ・ログイン時に起動・多重起動・フォルダー選択の窓・ごみ箱・NAS) を見る。
 # .deb は、今のコミットと同じ中身で release-linux の workflow が作ったもの (--deb で別のものを指せる)。手元の画面と入力は使わない。
