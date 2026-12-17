@@ -13,10 +13,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
 
 # Windows 10 のタスクバーの天気 (ニュースと関心事項) は、マウスが上を通ると大きなフライアウトを開き、トレイのアイコンを押すクリックを奪う。
-# ポリシーで出さない (効くのはエクスプローラーが起動し直してから。msix-vm/guest.ps1 が起動し直す)
-$feeds = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds'
-New-Item -Path $feeds -Force | Out-Null
-Set-ItemProperty -LiteralPath $feeds -Name EnableFeeds -Value 0 -Type DWord
+# ポリシーで出さない (効くのはエクスプローラーが起動し直してから。msix-vm/guest.ps1 が起動し直す)。
+# Windows 11 (ビルド 22000 以降) はこのタスクバーの天気がなく、同じキーは保護されていて書くと拒まれるので、Windows 10 だけで書く
+if ([Environment]::OSVersion.Version.Build -lt 22000) {
+    $feeds = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds'
+    New-Item -Path $feeds -Force | Out-Null
+    Set-ItemProperty -LiteralPath $feeds -Name EnableFeeds -Value 0 -Type DWord
+}
 
 # 多重起動の確認は既定のブラウザー (Edge) で画面を開く。初めて開くと全画面の案内が出て前を覆うので、ポリシーで出さない
 $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
