@@ -1,6 +1,6 @@
 // J5 PDF・画像・テキストを一覧の上に重ねて開く。
-import { pdfDocument, pngImage } from './files';
 import type { Locator } from '@playwright/test';
+import { pdfDocument, pngImage } from './files';
 import { createContent, expect, test } from './fixtures';
 
 test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて開き、前後へ移り、ブラウザーの戻るで閉じる', async ({
@@ -282,8 +282,9 @@ test.describe('スマートフォンの幅', () => {
 				let next = element.nextElementSibling;
 				while (next && !(next.matches('button, a') && next.getBoundingClientRect().width > 0))
 					next = next.nextElementSibling;
+				if (!next) throw new Error('題名の後ろに、出ているボタンがない');
 				return {
-					gap: next!.getBoundingClientRect().left - element.getBoundingClientRect().right,
+					gap: next.getBoundingClientRect().left - element.getBoundingClientRect().right,
 					truncated: element.scrollWidth > element.clientWidth
 				};
 			});
@@ -293,6 +294,8 @@ test.describe('スマートフォンの幅', () => {
 		await expect(page.getByRole('img', { name: 'a-mountain-trail-at-sunrise.png' })).toBeVisible();
 		const imageTitle = page.locator('.pswp__top-bar').getByText('a-mountain-trail-at-sunrise.png');
 		await expect(imageTitle).toBeVisible();
+		// 読み込みが 2 秒を超えると印を出す (そのときは幅を取ってよい) ので、出していない状態で測る。
+		await expect(page.locator('.pswp__preloader')).not.toHaveClass(/pswp__preloader--active/);
 		const image = await titleRoom(imageTitle);
 		expect(image.truncated).toBe(true);
 		expect(image.gap).toBeCloseTo(0, 0);
