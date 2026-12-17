@@ -3,11 +3,9 @@
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
 	import * as m from '#lib/paraglide/messages.js';
-	import { browseToggleItemClass } from '#lib/list-row.ts';
-	import { cn } from '#lib/utils.ts';
 
 	// 一覧の表示を使うフォルダーで、フォルダーの表示と一覧の表示を行き来する (→ docs/folders.md「2つの表示」)。
-	// 押すと画面が移るので、ボタンでなくリンクの組にする。今の表示を示すため、選んでいる側を淡い差し色で塗る。
+	// 押すと画面が移るので、ボタンでなくリンクの組にする。今の表示を示すため、選んでいる側を淡い差し色で塗る。高さは並び順のドロップダウンと揃える。
 	let { contentId, current }: { contentId: number; current: 'folder' | 'list' } = $props();
 
 	let options = $derived([
@@ -32,10 +30,7 @@
 			href={option.href}
 			aria-current={option.value === current ? 'page' : undefined}
 			data-state={option.value === current ? 'on' : 'off'}
-			class={cn(
-				'inline-flex items-center gap-2 px-4 text-sm not-first:border-l',
-				browseToggleItemClass
-			)}
+			class="inline-flex h-14 items-center gap-2 bg-background px-4 text-sm text-muted-foreground not-first:border-l data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
 		>
 			<option.icon class="size-5" strokeWidth={1.8} />
 			{option.label}
