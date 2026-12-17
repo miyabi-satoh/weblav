@@ -139,9 +139,9 @@ export const CONTENTS_NAV_LINK_NAME = /^コンテンツ$|^Content$/;
 /** 閲覧画面の下部に出るページ内プレイヤー。 */
 export const AUDIO_PLAYER_REGION_NAME = /^オーディオプレーヤー$|^Audio player$/;
 
-/** 閲覧画面の一覧の並べ方の切り替え (リスト・タイル)。 */
-export const BROWSE_LAYOUT_LIST_NAME = /^リスト$|^List$/;
-export const BROWSE_LAYOUT_TILE_NAME = /^タイル$|^Tiles$/;
+/** 閲覧画面の一覧の並べ方を切り替えるボタン。名前は押した先の並べ方。 */
+export const BROWSE_LAYOUT_LIST_BUTTON_NAME = /^リストで表示$|^Show as list$/;
+export const BROWSE_LAYOUT_TILE_BUTTON_NAME = /^タイルで表示$|^Show as tiles$/;
 
 /** ページ内プレイヤーの「前の曲」「次の曲」。 */
 export const PREVIOUS_TRACK_BUTTON_NAME = /^前のトラック$|^Previous track$/;

@@ -6,8 +6,8 @@
 import type { Page } from 'playwright';
 import {
 	AUDIO_PLAYER_REGION_NAME,
-	BROWSE_LAYOUT_LIST_NAME,
-	BROWSE_LAYOUT_TILE_NAME,
+	BROWSE_LAYOUT_LIST_BUTTON_NAME,
+	BROWSE_LAYOUT_TILE_BUTTON_NAME,
 	ADD_SUBMIT_BUTTON_NAME,
 	CANCEL_BUTTON_NAME,
 	CHOOSE_PATH_BUTTON_NAME,
@@ -201,7 +201,7 @@ const browse: Story = {
 		{
 			caption: '表示をタイルに切り替える',
 			async run(page) {
-				await page.getByRole('radio', { name: BROWSE_LAYOUT_TILE_NAME }).click();
+				await page.getByRole('button', { name: BROWSE_LAYOUT_TILE_BUTTON_NAME }).click();
 				await waitForThumbnails(page);
 			}
 		},
@@ -228,7 +228,7 @@ const browse: Story = {
 			async run(page) {
 				await page.keyboard.press('Escape');
 				await page.locator('.pswp').waitFor({ state: 'detached' });
-				await page.getByRole('radio', { name: BROWSE_LAYOUT_LIST_NAME }).click();
+				await page.getByRole('button', { name: BROWSE_LAYOUT_LIST_BUTTON_NAME }).click();
 			}
 		},
 		{

@@ -11,9 +11,9 @@
 import type { Page } from 'playwright';
 import {
 	AUDIO_PLAYER_REGION_NAME,
-	BROWSE_LAYOUT_LIST_NAME,
+	BROWSE_LAYOUT_LIST_BUTTON_NAME,
 	basicSaveButton,
-	BROWSE_LAYOUT_TILE_NAME,
+	BROWSE_LAYOUT_TILE_BUTTON_NAME,
 	CHOOSE_PATH_BUTTON_NAME,
 	CONFIRM_SAVE_NAME,
 	CONTENT_ADD_BUTTON_NAME,
@@ -438,14 +438,14 @@ export const shots: Record<string, ShotEntry> = {
 	folder_browse_images_tile: {
 		async run(page, ctx) {
 			await openPhotoFolder(page, ctx);
-			await page.getByRole('radio', { name: BROWSE_LAYOUT_TILE_NAME }).click();
+			await page.getByRole('button', { name: BROWSE_LAYOUT_TILE_BUTTON_NAME }).click();
 			await waitForThumbnails(page, { timeout: SHOT_THUMBNAIL_TIMEOUT_MS });
-			// 切り替えの塗りは色の遷移で変わるので、終わってから撮る (途中だと前の側が塗られて写る)。
+			// 押したボタンの色は遷移で変わるので、終わってから撮る (途中だとホバーの色が残って写る)。
 			await page.waitForFunction(() => document.getAnimations().length === 0, null, {
 				timeout: 5000
 			});
 			await page.screenshot({ path: ctx.outFile });
-			await page.getByRole('radio', { name: BROWSE_LAYOUT_LIST_NAME }).click();
+			await page.getByRole('button', { name: BROWSE_LAYOUT_LIST_BUTTON_NAME }).click();
 		}
 	},
 
