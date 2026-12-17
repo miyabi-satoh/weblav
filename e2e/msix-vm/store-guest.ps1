@@ -22,7 +22,7 @@ function Fail([string]$message) { $result.error = $message; Save-Result; [Consol
 $started = Get-Date
 $result.smartAppControl = [string](Get-MpComputerStatus).SmartAppControlState
 Write-Host "Smart App Control: $($result.smartAppControl)"
-if ($result.smartAppControl -ne 'On') { Fail "Smart App Control がオンではありません: $($result.smartAppControl)" }
+if ($result.smartAppControl -ne 'On') { Fail "Smart App Control がオンではありません: $($result.smartAppControl) (オンにした状態のチェックポイントを、just store-check-vm の 2 つ目の引数で選んだか確かめる)" }
 
 # 写した winget-cli のリリースで App Installer を新しくする (store-vm-run.mjs の wingetFiles)。
 # 同じか新しい版がもう入っていれば入れない (古い版を入れようとすると Add-AppxPackage が断る)

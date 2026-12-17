@@ -34,6 +34,7 @@ export async function runOutDir(vm, label) {
 
 /**
  * 流し手で、VM の中のログインしたユーザーの画面 (-Interactive) で `guestScript` を流し、終了コードを返す。
+ * `variant` を渡すと、きれいな状態でなく vm-checks の variants のその名前のチェックポイントから流す。
  * VM の中の出力は終わってから持ち帰るので、そのときに流す
  */
 export async function runInVm({
@@ -43,13 +44,15 @@ export async function runInVm({
 	files = [],
 	out,
 	minutes,
-	guestArgs = []
+	guestArgs = [],
+	variant
 }) {
 	const runner = await windowsRunner();
 	const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', runner, 'run', vm];
 	args.push('-GuestScript', guestScript);
 	if (adminScript) args.push('-AdminScript', adminScript);
 	if (files.length > 0) args.push('-Files', ...files);
+	if (variant) args.push('-Variant', variant);
 	args.push('-Interactive', '-Out', out, '-Minutes', String(minutes));
 	// -GuestArgs は残りの引数をすべて取るので、最後に書く
 	if (guestArgs.length > 0) args.push('-GuestArgs', ...guestArgs);

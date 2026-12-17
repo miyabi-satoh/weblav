@@ -77,10 +77,12 @@ just msix-check wack                       # 手元で msix/wack.test.mjs だけ
 ## Store の版の確認
 
 ```
-just store-check-vm win11-26h2
+just store-check-vm win11-26h2 sac
 ```
 
 Smart App Control (SAC) がオンの Windows の VM に、Microsoft Store の公開中の版を `winget install --source msstore` で入れて起動し、Store の署名で入ったこと・8370 で待ち受けること・SAC が止めた記録 (CodeIntegrity のイベント) が無いことを見る (`msix-vm/store-guest.ps1`)。評価版のイメージの winget は古く、Store の接続先の証明書の固定が今の証明書と合わずに断られる (0x8a15005e)。Windows Update では Store のアプリは新しくならないので、winget-cli の最新のリリースの App Installer と依存を、リリースごとに1回だけ `target/vm-checks/winget/<タグ>/` に落とし、VM に写して入れてから使う (`store-vm-run.mjs`)。Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。入るのは公開中の版で、手元のコミットの版ではないので、Store に出した後に流す。サインインし直したときの自動の起動は見ない (VM の流し手は、回の途中でサインアウトできない)。結果は `target/vm-checks/<VM>/<日時>-store-check/out/store-check.json` に持ち帰る。
+
+2 つ目の引数は、SAC をオンにした状態のチェックポイントの名前 (vm-checks の `variants`) で、流し手の `-Variant` に渡す。`win11-26h2` は、きれいな状態を SAC オフにしてあり (`msix-check-vm` はこちらで流す)、オンの状態は `sac` にだけある。きれいな状態が SAC オンの VM なら省いてよい。SAC がオンでない状態で流すと、ゲストが最初に落とす。
 
 ## Linux の確認
 
