@@ -430,6 +430,12 @@
 	display: block;
 }
 
+/* PhotoSwipe の読み込み中の印は、出していない間も題名とボタンの間に幅 50px を取り、スマートフォンの幅で題名を早く省略させる。
+ * 出すとき (`--active`。読み込みが 2 秒を超えたとき) だけ並べる (PDF のビューアーの読み込み中の印と同じ)。 */
+.pswp .pswp__preloader:not(.pswp__preloader--active) {
+	display: none;
+}
+
 /* 拡大の操作のボタン (→ $lib/image-viewer.ts) を、スマートフォンの幅では出さない (→ docs/ui.md「ビューアーの操作」)。
  * PhotoSwipe の `.pswp__button` は層の外で display を決めるので、Tailwind の `max-sm:hidden` (utilities の層) は効かない。 */
 @variant max-sm {

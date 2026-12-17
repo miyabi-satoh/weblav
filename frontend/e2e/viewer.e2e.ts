@@ -1,4 +1,5 @@
 // J5 PDF・画像・テキストを一覧の上に重ねて開く。
+import type { Locator } from '@playwright/test';
 import { pdfDocument, pngImage } from './files';
 import { createContent, expect, test } from './fixtures';
 
@@ -258,5 +259,54 @@ test.describe('スマートフォンの幅', () => {
 		await pinch(120, 30);
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page).not.toHaveURL(/preview=/);
+	});
+
+	test('画像と PDF のバーの題名は、ボタンの手前までの幅を使ってから省略する', async ({
+		page,
+		adminApi,
+		makeShare
+	}) => {
+		const share = await makeShare('Handouts', {
+			'a-mountain-trail-at-sunrise.png': pngImage(64, 48, [200, 40, 40]),
+			'b-weekly-handout-for-the-class.pdf': pdfDocument('Handout')
+		});
+		const folder = await createContent(adminApi, {
+			type: 'folder',
+			title: 'Week 1',
+			path: share.path,
+			visibility: 'public'
+		});
+		/** 題名の右端から、バーの中で次に出ているボタンの左端までの空き (px) と、題名を省略しているか。 */
+		const titleRoom = (title: Locator) =>
+			title.evaluate((element) => {
+				let next = element.nextElementSibling;
+				while (next && !(next.matches('button, a') && next.getBoundingClientRect().width > 0))
+					next = next.nextElementSibling;
+				if (!next) throw new Error('題名の後ろに、出ているボタンがない');
+				return {
+					// `+ 0` は -0 を 0 にする (toEqual は -0 と 0 を分ける)。
+					gap:
+						Math.round(next.getBoundingClientRect().left - element.getBoundingClientRect().right) +
+						0,
+					truncated: element.scrollWidth > element.clientWidth
+				};
+			});
+
+		// 画像。PhotoSwipe の読み込み中の印は、出していない間は幅を取らない。
+		await page.goto(`/folders/${folder.id}?preview=a-mountain-trail-at-sunrise.png`);
+		await expect(page.getByRole('img', { name: 'a-mountain-trail-at-sunrise.png' })).toBeVisible();
+		const imageTitle = page.locator('.pswp__top-bar').getByText('a-mountain-trail-at-sunrise.png');
+		await expect(imageTitle).toBeVisible();
+		// 読み込みが 2 秒を超えると印を出し、その間は幅を取ってよいので、読み終えて印を消すまで待って測る。
+		await expect
+			.poll(() => titleRoom(imageTitle), { timeout: 15_000 })
+			.toEqual({ gap: 0, truncated: true });
+
+		await page.goto(`/folders/${folder.id}?preview=b-weekly-handout-for-the-class.pdf`);
+		const pdfViewer = page.getByRole('dialog', { name: 'b-weekly-handout-for-the-class.pdf' });
+		await expect(pdfViewer.getByLabel('Page 1')).toBeVisible({ timeout: 15_000 });
+		const pdfTitle = pdfViewer.getByRole('heading', { name: 'b-weekly-handout-for-the-class.pdf' });
+		// バーの並びの隙間 (`gap-x-1`) だけ空く。PDF のバーの読み込み中の印は、隣の画像へ移る間だけ置く。
+		await expect.poll(() => titleRoom(pdfTitle)).toEqual({ gap: 4, truncated: true });
 	});
 });
