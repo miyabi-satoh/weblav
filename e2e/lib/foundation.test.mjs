@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { runFiles } from './run-files.mjs';
 import { waitFor } from './common.mjs';
+import { ICON_GUID, ICON_NAME } from './windows-tray.mjs';
 
 test('ファイルごとの結果と失敗時の出力を残し、失敗の次も実行する', async (t) => {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-files-'));
@@ -165,4 +166,18 @@ scenario('待つ', async (ctx) => {
 		'stop',
 		'after stop'
 	]);
+});
+
+// Windows のトレイの確認は、アイコンを名前 (ツールチップ。UI Automation の名前) と GUID で探す。アプリの側だけ変えると、
+// Windows 10 は GUID で見つけて通るので、Windows 11 で流すまでずれに気づかない
+test('Windows のトレイの確認が探すアイコンの名前と GUID が、アプリの値と揃っている', async () => {
+	const source = await fs.readFile(new URL('../../src/tray/mod.rs', import.meta.url), 'utf8');
+	const tooltip = source.match(/const TRAY_TOOLTIP: &str = "([^"]*)";/)?.[1];
+	const guid = source.match(/const TRAY_ICON_GUID: u128 = 0x([0-9a-f_]+);/)?.[1];
+	assert.ok(
+		tooltip !== undefined && guid !== undefined,
+		'src/tray/mod.rs に TRAY_TOOLTIP と TRAY_ICON_GUID が見つかりません'
+	);
+	assert.equal(ICON_NAME, tooltip);
+	assert.equal(ICON_GUID, guid.replaceAll('_', '-'));
 });

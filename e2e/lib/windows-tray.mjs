@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { waitFor } from './common.mjs';
 import { runPowerShell } from './powershell.mjs';
 
@@ -17,10 +18,22 @@ import { runPowerShell } from './powershell.mjs';
 // ここのスクリプトは、立ち上げたままの PowerShell (`os.mjs` の runPowerShell) の中で
 // スクリプトブロックとして動く。`exit` を書くとホストごと終わってしまうので、`return` で返すこと
 
-/** トレイのアイコンの名前 (ツールチップ。src/tray/mod.rs の TRAY_TOOLTIP) */
-const ICON_NAME = 'weblav';
-/** トレイのアイコンを見分ける GUID (src/tray/mod.rs の TRAY_ICON_GUID と揃える) */
-const ICON_GUID = 'f5151fce-d3bc-457a-bb6b-3f873015be9b';
+/** トレイのアイコンの名前 (ツールチップ。src/tray/mod.rs の TRAY_TOOLTIP。揃っていることは foundation.test.mjs が見る) */
+export const ICON_NAME = 'WebLAV';
+/** トレイのアイコンを見分ける GUID (src/tray/mod.rs の TRAY_ICON_GUID。揃っていることは foundation.test.mjs が見る) */
+export const ICON_GUID = 'f5151fce-d3bc-457a-bb6b-3f873015be9b';
+
+/**
+ * UI Automation にトレイのアイコンが出ないタスクバー (Windows 10) か。ICON_RECT_TYPE の FIX の経路は、これが真のときだけ使う。
+ *
+ * FIX: Windows 11 で GUID の経路に落とすと、「非表示のアイコン」の中のアイコンにも Shell_NotifyIconGetRect が S_OK と
+ * 「非表示のアイコンを表示する」の位置を返し、そこを押してしまう (VM の win11-26h2)。フライアウトがまだ閉じていて
+ * UI Automation の木にアイコンが出ていない最初の周に起き、押したことになってメニューを待ち、出ないまま落ちていた。
+ * Windows 11 では UI Automation で見つからなければ見つからないとして、openTrayMenu にフライアウトを開かせて探し直させる。
+ * OS の版で分けるのは、UI Automation に出ないことを実行時に見分ける手がかりが、見つからないこと以外にないため
+ */
+const TASKBAR_WITHOUT_UIA =
+	process.platform === 'win32' && Number(os.release().split('.')[2]) < 22000;
 
 const UIA_PRELUDE = `
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -363,7 +376,7 @@ return ''
 	if (found) return found;
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で引いた位置を本物のマウスで押す (ICON_RECT_TYPE の FIX)。
 	// 「非表示のアイコン」の中に隠れているときは押せないので、見つからないとする
-	if (name !== ICON_NAME) return null;
+	if (!TASKBAR_WITHOUT_UIA || name !== ICON_NAME) return null;
 	const icon = await locateTrayIcon();
 	if (icon.state !== 'visible') return null;
 	const x = Math.round((icon.rect.left + icon.rect.right) / 2);
@@ -414,7 +427,7 @@ export async function countTrayIcons(name = ICON_NAME) {
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で登録を引く (ICON_RECT_TYPE の FIX)。
 	// 同じ GUID のアイコンは1つしか登録できないので、数は 0 か 1 になる。WebLAV が動いていなければ、
 	// 引けても強制終了したものの残り (SWEEP_TYPE) なので数えない
-	if (count > 0 || name !== ICON_NAME) return count;
+	if (count > 0 || !TASKBAR_WITHOUT_UIA || name !== ICON_NAME) return count;
 	if ((await locateTrayIcon()).state === 'missing') return 0;
 	const running = (
 		await runPowerShell('[string]@(Get-Process -Name weblav -ErrorAction SilentlyContinue).Count')
