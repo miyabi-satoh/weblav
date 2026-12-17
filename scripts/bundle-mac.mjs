@@ -37,14 +37,31 @@ await assembleApp({
 	identifier: options.check ? `${BUNDLE_ID}.macos-check` : BUNDLE_ID,
 	name: options.check ? 'WebLAV Check' : APP_NAME
 });
-const identities = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], {
-	encoding: 'utf8'
-});
-const identity = /"(Apple Development: [^"]+)"/.exec(identities)?.[1] ?? '-';
+// 名前でなくハッシュで指す。更新した証明書と古いものが同じ名前で並ぶと、名前では codesign が曖昧で断るため
+let identities = '';
+try {
+	identities = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], {
+		encoding: 'utf8'
+	});
+} catch (error) {
+	console.warn(`キーチェーンの証明書を読めないので ad-hoc で署名します: ${error.message}`);
+}
+const match = /^\s*\d+\)\s+([0-9A-F]{40})\s+"(Apple Development: [^"]+)"/m.exec(identities);
+const identity = match ? { sign: match[1], name: match[2] } : { sign: '-', name: 'ad-hoc' };
 execFileSync(
 	'codesign',
-	['--force', '--options', 'runtime', '--sign', identity, '--entitlements', ENTITLEMENTS, appDir],
+	[
+		'--force',
+		'--options',
+		'runtime',
+		'--sign',
+		identity.sign,
+		'--entitlements',
+		ENTITLEMENTS,
+		appDir
+	],
 	{ stdio: 'inherit' }
 );
-console.log(`signed with ${identity === '-' ? 'ad-hoc' : identity}`);
+execFileSync('codesign', ['--verify', '--strict', appDir], { stdio: 'inherit' });
+console.log(`signed with ${identity.name}`);
 console.log(`wrote ${appDir} (v${version})`);
