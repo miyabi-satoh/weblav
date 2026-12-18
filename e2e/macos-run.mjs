@@ -1,44 +1,23 @@
-// `just macos-check` の入口。macOS の自動の確認 (`macos/*.test.mjs`) を1ファイルずつ順に回す。
-//
-// 既定ではビルドして確かめ用の束を作る。--no-build で省き、--prepare ではダイアログを出さず事前確認だけ行う。
-// Terminal.app から流す。エージェントは bash scripts/in-terminal.sh just macos-check ... を使う。
-// 引数でテストファイルを選べる。`menu-bar` のように名前だけなら `macos/menu-bar.test.mjs`
-import { spawn, spawnSync } from 'node:child_process';
+// macOS の自動の確認 (`macos/*.test.mjs`) を1ファイルずつ順に回す。`just macos-check-vm` (macos-vm-run.mjs) が、
+// 用意した VM の中で流す。引数でテストファイルを選べる。`menu-bar` のように名前だけなら `macos/menu-bar.test.mjs`
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
 import { runFiles } from './lib/run-files.mjs';
 
-let prepare = false;
-let noBuild = false;
-const names = [];
-for (const arg of process.argv.slice(2)) {
-	if (arg === '--prepare') prepare = true;
-	else if (arg === '--no-build') noBuild = true;
-	else if (arg.startsWith('--')) {
-		console.error('使い方: just macos-check [--prepare] [--no-build] [テスト名...]');
-		process.exit(2);
-	} else names.push(arg);
-}
-if (process.platform !== 'darwin') {
-	console.error('[macos-check] macOS で回してください');
+// キーボードとマウスを使い、ごみ箱やログイン項目も変えるので、使っている Mac では流さない
+if (
+	execFileSync('/usr/sbin/sysctl', ['-n', 'kern.hv_vmm_present'], {
+		encoding: 'utf8'
+	}).trim() !== '1'
+) {
+	console.error('[macos-check] just macos-check-vm で、VM の中で流してください');
 	process.exit(1);
 }
 
 const e2eDir = import.meta.dirname;
-const repoDir = path.dirname(e2eDir);
-if (!noBuild) {
-	for (const [command, args] of [
-		['just', ['build']],
-		[process.execPath, ['scripts/bundle-mac.mjs', '--check']]
-	]) {
-		const result = spawnSync(command, args, { cwd: repoDir, stdio: 'inherit' });
-		if (result.error || result.status !== 0) {
-			if (result.error) console.error(`[macos-check] ${result.error.message}`);
-			process.exit(1);
-		}
-	}
-}
+const names = process.argv.slice(2);
 const {
 	APP,
 	HOME,
@@ -52,12 +31,9 @@ const problems = [];
 for (const check of [
 	assertGuiSession,
 	assertScreenUnlocked,
-	() => assertPermissions({ ask: !prepare }),
+	assertPermissions,
 	() => {
-		if (!fs.existsSync(APP))
-			throw new Error(
-				`${APP} がありません。just macos-check を --no-build なしで流して作ってください`
-			);
+		if (!fs.existsSync(APP)) throw new Error(`${APP} がありません`);
 	}
 ]) {
 	try {
@@ -69,10 +45,6 @@ for (const check of [
 if (problems.length) {
 	for (const problem of problems) console.error(`[macos-check] ${problem}`);
 	process.exit(1);
-}
-if (prepare) {
-	console.log('[macos-check] 事前確認 OK');
-	process.exit(0);
 }
 
 const macosDir = path.join(e2eDir, 'macos');
@@ -91,8 +63,6 @@ const stopWatching = watchSystemDialogs((windows) => {
 		const line = `[macos-check] システムの確認のダイアログが出ています: ${owner}「${name}」。答えないと、テストの操作が届かずに落ちることがあります`;
 		console.error(line);
 		dialogLines.push(line);
-		const sound = spawn('afplay', ['/System/Library/Sounds/Glass.aiff'], { stdio: 'ignore' });
-		sound.on('error', () => {});
 	}
 });
 try {

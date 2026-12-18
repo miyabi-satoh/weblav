@@ -21,13 +21,13 @@ export async function windowsRunner() {
 	return runner;
 }
 
-/** 記録の置き場。VM と回ごとに分ける (target/vm-checks/<VM>/<日時>-<label>) */
-export async function runOutDir(vm, label) {
+/** 記録の置き場。VM と回ごとに分ける (target/<root>/<VM>/<日時>-<label>) */
+export async function runOutDir(vm, label, root = 'vm-checks') {
 	const stamp = new Date()
 		.toLocaleString('sv-SE', { hour12: false })
 		.replaceAll(/[-:]/g, '')
 		.replace(' ', '-');
-	const out = path.join(repoRoot, 'target', 'vm-checks', vm, `${stamp}-${label}`);
+	const out = path.join(repoRoot, 'target', root, vm, `${stamp}-${label}`);
 	await fs.mkdir(out, { recursive: true });
 	return out;
 }

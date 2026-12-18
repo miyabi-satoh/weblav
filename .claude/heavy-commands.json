@@ -16,6 +16,8 @@
 		"just lint",
 		"just e2e-local",
 		"just linux-check-vm",
+		"just macos-check-vm",
+		"just macos-capture-vm",
 		"just frontend-build",
 		"just ensure-frontend-build",
 		"just spec",
@@ -32,8 +34,7 @@
 		{ "regex": "^(pnpm|npm|yarn)( run)? (check|lint|test:unit|test:e2e|dev)\\b" },
 		{ "regex": "^(npx|pnpx|pnpm (exec|dlx)) (vitest|svelte-check|vite|playwright|knip)\\b" },
 		{ "regex": "^node( -\\S+)* (\\S*[/\\\\])?(run-e2e|generate-spec|shots|setup-content-data)\\.ts\\b" },
-		{ "regex": "^node( -\\S+)* --test\\b" },
-		{ "regex": "^((bash )?\\S*scripts/in-terminal\\.sh )?just macos-check\\b(?!.*--no-build)" }
+		{ "regex": "^node( -\\S+)* --test\\b" }
 	],
 	"light": []
 }

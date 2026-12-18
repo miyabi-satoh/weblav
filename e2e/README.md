@@ -5,29 +5,28 @@
 ## macOS の確認
 
 ```
-just macos-check          # macos/*.test.mjs を全部
-just macos-check menu-bar # macos/menu-bar.test.mjs だけ
-just macos-check --prepare  # ビルドと事前確認だけ (ダイアログなし)
-just macos-check --no-build # 作り直さずに回す
+just macos-check-vm macos-27          # macos/*.test.mjs を全部、macOS 27 の VM で
+just macos-check-vm macos-26 menu-bar # macos/menu-bar.test.mjs だけ、macOS 26 の VM で
+just macos-check-vm macos-27 --no-build # アプリを作り直さずに回す
 ```
 
 確認する項目は [テストの構成](../docs/testing.md#macos-の確認の一覧) にある。
 
-- **確かめ用の束をビルドする**。既定ではブランチから `target/release/bundle-check/WebLAV Check.app` を作る。別の識別子でコンテナ・ログイン項目・LaunchServices の識別を分けるので、macOS がコンテナを保護する TestFlight 版を含め、常用の WebLAV には触れない。
-- **常用の WebLAV とは別に動かす**。データの置き場 (`WEBLAV_HOME`) は `~/Library/Containers/com.amiiby.weblav.macos-check/Data/weblav-e2e/`、ポートは 18370 にする。常用のものは止めず、終わったら確かめ用のデータを消す。
-- **Terminal.app のウィンドウから、画面のロックを解いて流す**。許可は起動元のアプリに付き、Apple 署名の Terminal.app なら更新で許可が消えない。hc・Herdr のタブは画面のセッションの外で動くことがある。エージェントは `bash scripts/in-terminal.sh just macos-check <tests>` を使い、キーボードとマウスの鍵を取る前に `--prepare` を流してから、`--no-build` で回す。回している間は `caffeinate` で画面を眠らせない。
-- **許可**: Terminal.app に、システム設定の「プライバシーとセキュリティ」で、アクセシビリティ・フルディスクアクセス・オートメーション (System Events と Finder) を許可する。始める前に確かめ、足りなければ止まる。オートメーションは初めて回したときに確認が出るので、「許可」を押す。`--prepare` はまだ尋ねていない許可を知らせるが、確認は出さない。実行中にシステムの確認のダイアログが出ると、音とメッセージで知らせる。
-- **キーボードとフォーカスを使う** (フォルダー選択の窓に場所を打つ)。回している間はキーボードとマウスに触らない。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落ちる。打つ間だけ英字の入力ソースにし、落ちても戻す (日本語のままだと変換に入るため)。
-- **メニューは開いたままにしない**。項目はアクセシビリティから読んで押す (`lib/macos.mjs` の `readMenu`)。メニューバーのアイコンが多いと、確かめ用のアイコンが画面に入りきらず、開いても出ないため。
-- **ログイン時に起動**は、確かめ用の束の登録を切り替えて元に戻す。システム設定の「ログイン項目」を開いて一覧から外し、閉じる。
-- **NAS の共有** (`nas`) は、環境変数 `WEBLAV_E2E_SMB` に手元の SMB の共有 (`smb://<ユーザー>@<ホスト>/<共有>`) を書いたときだけ回す。共有の直下に確かめ用のフォルダー (`weblav-e2e-<ランダムな6文字>`) を作って消し、途中で共有を一度取り出す (ほかで使っている最中には回さない)。パスワードはキーチェーンから読む。回す前に載っていなければ、終わったら取り出す。
-- **ほかのアプリの窓を操作する** (`window-files` など)。Finder の窓を開いてファイルをドラッグし、終わったら閉じる。窓は Dock とメニューバーを除いた範囲 (`lib/macos-web.mjs` の `visibleArea`) に重ならないように置き、押す前に、その点が画面の中にあって狙った要素に当たるかを AX で確かめる (`pointInfo`)。クリップボードを使い、終わったら元に戻す。YouTube の埋め込みを読むので、インターネットにつながっている必要がある。確かめ用の動画と zip を作るのに `ffmpeg` と `zip` を使う (`brew install ffmpeg`)。
-- **既定のブラウザーを開く** (`window-links` など)。外へのリンクの先は、確認が手元に立てる仮のサーバー (`127.0.0.1`) にし、要求が届くのを見る。開いたタブは、そのページのスクリプトが自分で閉じる (外から開いたタブは履歴が1つなので、HTML の決まりでスクリプトから閉じられる)。ブラウザーが動いていなければ起動し、そのまま残る。
+- **VM の中で流す**。Apple シリコンの Mac の上で VM を使い捨ての複製から起こし、終われば捨てる。キーボード・マウス・画面は VM のものなので、その間もホストの Mac を使える。VM の起動と鍵は vm-checks skill の `vm.sh` がする。skill は `~/.claude/skills/vm-checks` に置き、別の場所なら環境変数 `VM_CHECKS_HOME` で指す。VM の作り方と、ゲストエージェントに与える許可 (画面収録・アクセシビリティ・フルディスクアクセス・System Events のオートメーション) は、その skill の README にある。
+- **確かめ用の束はホストで作る**。既定ではブランチから `target/release/bundle-check/WebLAV Check.app` を作り、テストと一緒に VM に送る。確かめ用の写真と動画も `ffmpeg` (`brew install ffmpeg`) でホストに作って送る。ビルドは VM を起こす前に済ませる。
+- **VM の用意** (`macos-vm/prepare.sh`): Finder をリスト表示・拡張子の表示にし、NAS の代わりの共有を立て、WebLAV が送る速さを 240Mbit/s に絞る。絞らないと、落としている途中の場面 (`window-leave`) で、閉じて終了するまでの間に VM のディスクが埋まる。
+- **NAS の共有** (`nas`) は、VM の中の SMB の共有で見る。macOS は自分の番地の 445 番への接続を断るので、別のポートの中継 (`macos-vm/smb-relay.mjs`) を挟む。初めてのサーバーの確認とパスワードの窓には `macos-vm/connect-nas.js` が答え、キーチェーンに保存させる (`security` コマンドで先に入れておいても、窓は出るため)。アプリから見える経路 (OS のマウント・取り出し・つなぎ直し・ごみ箱が使えないこと) は LAN の NAS と同じ。
+- **フォーカスを使う** (フォルダー選択の窓に場所を打つ)。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落ちる。打つ間だけ英字の入力ソースにし、落ちても戻す (日本語のままだと変換に入るため)。
+- **メニューは開いたままにしない**。項目はアクセシビリティから読んで押す (`lib/macos.mjs` の `readMenu`)。メニューを開いている間は、アプリのイベントループが止まるため。
+- **ほかのアプリの窓を操作する** (`window-files` など)。Finder の窓を開いてファイルをドラッグし、終わったら閉じる。窓は Dock とメニューバーを除いた範囲 (`lib/macos-web.mjs` の `visibleArea`) に重ならないように置き、押す前に、その点が画面の中にあって狙った要素に当たるかを AX で確かめる (`pointInfo`)。YouTube の埋め込みを読むので、インターネットにつながっている必要がある。
+- **既定のブラウザーを開く** (`window-links` など)。外へのリンクの先は、確認が VM の中に立てる仮のサーバー (`127.0.0.1`) にし、要求が届くのを見る。
   ログインが切れた場面は、確かめ用の DB を `sqlite3` で書き換えて作る (ログインの世代を上げる・作ったセッションをすぐ消すトリガーを一時的に置く)。
-- **シナリオごとの起動**: 各確認は、画面がロックされていないことを確かめて Finder を前面にし、新しいアプリのデータと WebKit・Cookie の状態から起動する。起動し直しの確認は、そのシナリオの中で作ったデータを引き継ぐ。
-- **落ちた回の記録**: `failures/macos/<ファイル名>/<シナリオ名>/` にアプリのログ、各ディスプレイの画像、ウィンドウとディスプレイの情報、開始時の状態、アクセシビリティの情報、メモとエラーを残す。撮影できなければエラーを残す。ファイル単位のテスト出力は `failures/macos/<ファイル名>/test-output.log` に残す。システムの確認の記録は `failures/macos/system-dialogs.txt` に残す。
-- **中断**: Ctrl-C などで中断すると、実行中のテストプロセスも止めてから片付ける。
-- **残るもの**: ごみ箱に、消したものと上書きしたもの (`weblav-e2e-<時刻>.txt`・`weblav-e2e-overwritten-<時刻>.txt`) が入る。
+- **シナリオごとの起動**: 各確認は、Finder を前面にし、新しいアプリのデータと WebKit・Cookie の状態から起動する。起動し直しの確認は、そのシナリオの中で作ったデータを引き継ぐ。
+- **記録**: `target/vm-checks/<VM>/<日時>-macos-check/` に、テストの出力 (`output.txt`)・アプリの標準エラー (`app-stderr.log`)・落ちた回の記録 (`failures/<ファイル名>/<シナリオ名>/`。アプリのログ・画面の画像・ウィンドウの情報・エラー)・実行中に出たシステムの確認のダイアログ (`failures/system-dialogs.txt`) を残す。
+
+### ウィンドウを撮る
+
+`just macos-capture-vm macos-27` で、ホームのウィンドウ・共有の一覧・フォルダー選択の窓・メニューバーのメニューを、日本語と英語で撮る。場面の名前 (`window`・`share`・`folder-dialog`・`menu-bar`) を添えると、その場面だけを撮る。解像度・倍率・テーマを固定した撮影用の VM を使うので、何度撮っても同じ大きさになる。画像は `target/vm-captures/<VM>/<日時>-macos/shots/` に出る。場面は `macos-vm/scenes.mjs` にある。
 
 ### 通った行を測る
 
@@ -36,10 +35,10 @@ OS とつながる所 (`src/tray/` など) は、この確認でしか通らな�
 
 1. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
 2. `node scripts/bundle-mac.mjs --check --binary target/debug/weblav` で確かめ用の束を作る。
-3. `WEBLAV_E2E_PROFILE_FILE` に、コンテナの中の書き先を絶対パスで書いて、`just macos-check --no-build` で回す (`/Users/<ユーザー>/Library/Containers/com.amiiby.weblav.macos-check/Data/cov/weblav-%p-%8m.profraw`。`~` は展開されない)。サンドボックスの中のアプリはコンテナの外に書けないため。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
-4. 書かれた `.profraw` を `target/` に写し (コンテナはフルディスクアクセスのある端末からしか読めない)、`cargo llvm-cov report` で報告を作る。
+3. `just macos-check-vm macos-27 --no-build --profile` で回す。通った行の記録は、記録の置き場の `cov/` に持ち帰る。サンドボックスの中のアプリはコンテナの外に書けないので、VM の中ではコンテナに書かせている。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
+4. `cov/` の `.profraw` を `target/` に写し、`cargo llvm-cov report` で報告を作る。
 
-デバッグビルドは、objc2 がクラスの登録とメッセージの型を確かめるので、リリースビルドで見過ごされる食い違いで落ちる。落ちた理由の文言は標準エラーにだけ出るので、`WEBLAV_E2E_STDERR` に書き先のファイルを書くと残る (`open` で起動する経路だけ)。
+デバッグビルドは、objc2 がクラスの登録とメッセージの型を確かめるので、リリースビルドで見過ごされる食い違いで落ちる。落ちた理由の文言は標準エラーにだけ出るので、記録の `app-stderr.log` を見る (`open` で起動する経路だけ)。
 
 ## MSIX 版の確認
 

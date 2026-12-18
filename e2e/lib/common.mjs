@@ -159,6 +159,8 @@ export class Api {
 		this.port = port;
 		this.origin = `http://localhost:${port}`;
 		this.cookie = '';
+		/** 確かめ用の管理者の名前 */
+		this.username = 'admin';
 	}
 
 	async request(method, url, { json, form } = {}) {
@@ -190,12 +192,14 @@ export class Api {
 	async createAdmin() {
 		const token = await (await this.request('POST', '/setup/token')).text();
 		await this.json('POST', '/setup/admin', {
-			json: { token, username: 'admin', password: PASSWORD }
+			json: { token, username: this.username, password: PASSWORD }
 		});
 	}
 
 	login() {
-		return this.json('POST', '/auth/login', { json: { username: 'admin', password: PASSWORD } });
+		return this.json('POST', '/auth/login', {
+			json: { username: this.username, password: PASSWORD }
+		});
 	}
 
 	/**
