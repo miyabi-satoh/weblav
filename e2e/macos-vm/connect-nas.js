@@ -1,3 +1,5 @@
+// VM の中の共有 (prepare.sh) に初めてつなぎ、OS の出す確認とパスワードの窓に答えて、キーチェーンに保存させる。
+// 2回目は窓なしでつながることまで確かめる。パスワードは、公開の画像の既定のもの
 const app = Application.currentApplication();
 app.includeStandardAdditions = true;
 const se = Application('System Events');

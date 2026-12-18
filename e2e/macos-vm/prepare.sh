@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+# macOS の確認の前に、使い捨ての VM の中を整える (../macos-vm-run.mjs が流す)。--nas で、NAS の代わりの共有も立てる。
+# 理由は e2e/README.md「macOS の確認」。sudo のパスワードは、公開の画像の既定のもの
 
 defaults write com.apple.finder FXPreferredViewStyle Nlsv
 defaults write -g AppleShowAllExtensions -bool true
@@ -19,5 +21,12 @@ if [[ ${1:-} == --nas ]]; then
 	sudo pwpolicy -u admin -sethashtypes SMB-NT on
 	sudo dscl . -passwd /Users/admin admin admin
 	nohup ~/bin/node e2e/macos-vm/smb-relay.mjs </dev/null >/dev/null 2>&1 &
-	osascript -l JavaScript e2e/macos-vm/connect-nas.js
+	for _ in {1..50}; do
+		if nc -z localhost 10445 2>/dev/null; then break; fi
+		sleep 0.2
+	done
+	osascript -l JavaScript e2e/macos-vm/connect-nas.js || {
+		cat /tmp/weblav-mount.log >&2
+		exit 1
+	}
 fi
