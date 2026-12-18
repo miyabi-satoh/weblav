@@ -41,6 +41,12 @@ const visibleEntries = async (dir) =>
 	(await fs.readdir(dir)).filter((name) => !name.startsWith('.'));
 const { scenario } = defineScenarios(platform);
 
+/**
+ * 終わる前に閉じて終了するのに、落とすのに時間がかかる大きさ。中身の無いファイルにするので、共有の側では場所を取らない。
+ * VM の中では送る速さを絞ってあるので (macos-vm/prepare.sh)、保存の側にも書き切れないほどは溜まらない
+ */
+const BIG_SIZE = 6 * 1024 ** 3;
+
 scenario(
 	'保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる',
 	async (ctx) => {
@@ -202,10 +208,9 @@ scenario(
 		const { folder, shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
 		const tray = labelsFor(await preferredLanguage());
-		// 中身の無い 16GB のファイル (APFS では場所を取らない)。終わる前に閉じて終了するのに、落とすのに時間がかかる大きさにする
 		const big = path.join(folder, 'big.bin');
 		const handle = await fs.open(big, 'w');
-		await handle.truncate(16 * 1024 ** 3);
+		await handle.truncate(BIG_SIZE);
 		await handle.close();
 		const downloadDir = await ctx.work('ops-big');
 		// 親の無い確かめの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)。その窓を AX で見て押す
@@ -280,19 +285,9 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	const ja = tray === labelsFor('ja');
 	// src/tray/embedded.rs の DownloadFinished の文言
 	const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
-	// 中身の無いファイル (APFS では場所を取らない)。縮める前に送り終わらない大きさにする。
-	// 保存側には実際に書かれるので、空き容量の半分を超えないようにし、それで足りなければ飛ばす
-	const { bavail, bsize } = await fs.statfs(folder);
-	const size = Math.min(16 * 1024 ** 3, Math.floor((bavail * bsize) / 2));
-	if (size < 8 * 1024 ** 3) {
-		ctx.t.skip(
-			`空き容量が足りない (16GB 以上要る。空きは ${Math.floor((bavail * bsize) / 1024 ** 3)}GB)`
-		);
-		return;
-	}
 	const big = path.join(folder, 'big.bin');
 	const handle = await fs.open(big, 'w');
-	await handle.truncate(size);
+	await handle.truncate(BIG_SIZE);
 	await handle.close();
 	const downloadDir = await ctx.work('edges-big');
 	// 親の無い知らせの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)
@@ -343,15 +338,25 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	const saved = await visibleEntries(downloadDir);
 	assert.equal(saved.length, 1, `保存先にはダウンロードの1つだけがある (${saved})`);
 	const { size: written } = await fs.stat(path.join(downloadDir, saved[0]));
-	assert.ok(written < size, `縮める前はまだ送っている途中 (${written} バイト)`);
+	assert.ok(written < BIG_SIZE, `縮める前はまだ送っている途中 (${written} バイト)`);
 	await fs.truncate(big, 1024 * 1024);
 	await waitFor(alertShown, Boolean, { label: '失敗の知らせが出る', timeout: 30_000 });
 	assert.ok(
 		await hasElement(await notifier(), { role: 'AXStaticText', name: 'big.bin' }),
 		'ファイルの名前を添える'
 	);
-	await press(await notifier(), { role: 'AXButton', name: 'OK' });
-	await waitFor(alertShown, (shown) => !shown, { label: '知らせを閉じる' });
+	// 窓が出た直後に押しても効かないことがあるので、閉じるまで押す
+	await waitFor(
+		async () => {
+			if (!(await alertShown())) return true;
+			await press(await notifier(), { role: 'AXButton', name: 'OK' }, { timeout: 1000 }).catch(
+				() => {}
+			);
+			return false;
+		},
+		Boolean,
+		{ label: '知らせを閉じる', interval: 1000, timeout: 20_000 }
+	);
 
 	// 続けているダウンロードが残っていれば、終了の前に確かめの窓が出て終わらない
 	await pressMenuItem(running.pid, tray.quit);

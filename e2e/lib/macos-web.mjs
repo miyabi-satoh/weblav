@@ -382,6 +382,16 @@ export function moveFrontWindow(pid, x, y) {
 	);
 }
 
+/** 前面のウィンドウを、画面の上のその場所と大きさにする */
+export function placeFrontWindow(pid, { x, y, width, height }) {
+	return jxa(
+		`${MAIN_MENU_PROCESS}
+	process.windows[0].size = [args.width, args.height];
+	process.windows[0].position = [args.x, args.y];`,
+		{ pid, x, y, width, height }
+	);
+}
+
 /** `query` に合う要素の、画面の上での真ん中 */
 export function elementCenter(pid, query) {
 	return jxa(

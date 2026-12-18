@@ -6,6 +6,8 @@ import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-w
 import { cancelDialog, createAdmin, pickAndAddRoot, waitFor, weblavPids } from '../lib/macos.mjs';
 
 const execFileAsync = promisify(execFile);
+// ホストで作って VM に送ったもの (../lib/macos-vm.mjs)
+const MEDIA = path.resolve(import.meta.dirname, '..', '..', 'target', 'e2e-media');
 
 export const windowCount = (running) =>
 	appWindows(running.pid).then(
@@ -44,40 +46,8 @@ export async function withShare(ctx, files = {}) {
 }
 
 export async function mediaFixtures(folder, { photo = false, video = false, zip = false } = {}) {
-	if (photo)
-		await execFileAsync('ffmpeg', [
-			'-v',
-			'error',
-			'-f',
-			'lavfi',
-			'-i',
-			'testsrc=size=320x240:rate=10',
-			'-frames:v',
-			'1',
-			path.join(folder, 'photo.png')
-		]);
-	if (video)
-		await execFileAsync('ffmpeg', [
-			'-v',
-			'error',
-			'-f',
-			'lavfi',
-			'-i',
-			'testsrc=size=320x240:rate=10',
-			'-f',
-			'lavfi',
-			'-i',
-			'sine=frequency=440',
-			'-t',
-			'30',
-			'-pix_fmt',
-			'yuv420p',
-			'-c:v',
-			'libx264',
-			'-c:a',
-			'aac',
-			path.join(folder, 'clip.mp4')
-		]);
+	if (photo) await fs.copyFile(path.join(MEDIA, 'photo.png'), path.join(folder, 'photo.png'));
+	if (video) await fs.copyFile(path.join(MEDIA, 'clip.mp4'), path.join(folder, 'clip.mp4'));
 	if (zip)
 		await execFileAsync('zip', [
 			'-q',

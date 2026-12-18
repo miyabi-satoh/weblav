@@ -94,13 +94,20 @@ install-mac: bundle-mac stop-weblav
     rm -rf /Applications/WebLAV.app
     cp -R target/release/bundle/WebLAV.app /Applications/
 
-# 確かめ用の WebLAV Check をビルドし、OS とつながる所を動かして見る。
-# --prepare はビルドとダイアログを出さない事前確認だけを行う (入力の鍵を取る前に流す)。--no-build はビルドを省く。
-# Terminal.app から流す。エージェントは bash scripts/in-terminal.sh just macos-check ... を使う (→ e2e/README.md「macOS の確認」)。
+# vm-checks の流し手で macOS の VM を起こし、確かめ用の WebLAV Check を送って、OS とつながる所 (メニューバー・アプリのウィンドウ・
+# フォルダー選択の窓・ログイン項目・ごみ箱・NAS など) を見る。手元の画面と入力は使わない。
+# 例: just macos-check-vm macos-27 menu-bar。--no-build で作り直さない。詳細は e2e/README.md の「macOS の確認」
 [group('検査')]
 [macos]
-macos-check *args:
-    cd e2e && node macos-run.mjs {{ args }}
+macos-check-vm vm *args:
+    node e2e/macos-vm-run.mjs {{ vm }} {{ args }}
+
+# 撮影用の macOS の VM の中で、ウィンドウ・フォルダー選択の窓・メニューバーのメニューを、日本語と英語で撮る。
+# 例: just macos-capture-vm macos-27 window。詳細は e2e/README.md の「ウィンドウを撮る」
+[group('生成')]
+[macos]
+macos-capture-vm vm *args:
+    node e2e/macos-capture-run.mjs {{ vm }} {{ args }}
 
 # MSIX 版の確認のうち、VM の中では流せないもの (WACK・LAN の NAS の共有) を手元で見る。ほかは msix-check-vm で VM の中で流す。
 # 確かめ用の別のパッケージを入れて動かし、回している間は常用の WebLAV を止め、終わっても起動し直さない。WACK と NAS で UAC の確かめの窓が出る。

@@ -1,8 +1,8 @@
-// macOS の自動の確認 (`just macos-check`) の土台。OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・
+// macOS の自動の確認 (`just macos-check-vm`) の土台。OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・
 // ごみ箱・mDNS の名前) を、確かめ用の WebLAV Check.app で動かして読む (→ e2e/README.md「macOS の確認」)。
 //
 // メニューバーと窓はアクセシビリティの API (AXUIElement) を `osascript` の JXA から直に呼んで扱う。System Events からは
-// WebLAV の窓が見えない (アイコンを押しても届かない)。キーは System Events で送る。回す端末にアクセシビリティの許可が要る。
+// WebLAV の窓が見えない (アイコンを押しても届かない)。キーは System Events で送る。VM のゲストエージェントに、アクセシビリティの許可が要る。
 //
 // 別の束・コンテナ・登録・ポートで動かす。常用の WebLAV は止めず、そのデータや登録にも触れない。
 import { execFile } from 'node:child_process';
@@ -42,23 +42,26 @@ export {
 
 const execFileAsync = promisify(execFile);
 
-// パス・名前・識別子は scripts/bundle-mac.mjs と揃える。
-export const APP_NAME = 'WebLAV Check';
-export const APP = fileURLToPath(
-	new URL('../../target/release/bundle-check/WebLAV%20Check.app', import.meta.url)
-);
+// パス・名前・識別子は scripts/bundle-mac.mjs と揃える。撮影 (../macos-vm/scenes.mjs) では、配るものと同じ名前の束を使う
+const CAPTURE_APP = process.env.WEBLAV_E2E_APP;
+export const APP_NAME = CAPTURE_APP ? 'WebLAV' : 'WebLAV Check';
+export const APP =
+	CAPTURE_APP ??
+	fileURLToPath(new URL('../../target/release/bundle-check/WebLAV%20Check.app', import.meta.url));
 const EXECUTABLE = path.join(APP, 'Contents', 'MacOS', 'weblav');
 // サンドボックスのコンテナは識別子で分かれるので、常用の WebLAV のデータには触れない
 const CONTAINER = path.join(
 	os.homedir(),
 	'Library',
 	'Containers',
-	'com.amiiby.weblav.macos-check',
+	CAPTURE_APP ? 'com.amiiby.weblav' : 'com.amiiby.weblav.macos-check',
 	'Data'
 );
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
 // 常用のもの (既定 8370) とぶつからない番号
 export const PORT = 18370;
+// このコンピューターのユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
+const ADMIN_USERNAME = 'e2e-admin';
 
 /** 共有にするフォルダーを、毎回新しく作る。窓で選んだ場所はサンドボックスの外でも読み書きできる */
 export async function workDir(name) {
@@ -219,9 +222,14 @@ export function frontState(pid) {
 	);
 }
 
-/** ほかのアプリ (Finder) を前面にする。ブラウザーで操作している状態の代わり */
+/**
+ * ほかのアプリ (Finder) を前面にする。ブラウザーで操作している状態の代わり。
+ * ADR: Finder に直に頼まず System Events で前に出す。Finder を操作する許可 (オートメーション) を別に取らなくて済むため
+ */
 export function activateFinder() {
-	return jxa(`Application('Finder').activate(); delay(0.5); return true;`);
+	return jxa(
+		`Application('System Events').processes.byName('Finder').frontmost = true; delay(0.5); return true;`
+	);
 }
 
 /**
@@ -246,7 +254,15 @@ export function chooseInDialog(pid, folder) {
 		delay(0.3);
 ${GO_TO_PATH}
 		// 打つ途中で前面が替わっても残りがほかのアプリへ入らないよう、区切って打ち、そのつど確かめる
-		for (let i = 0; i < args.folder.length; i += 8) {
+		// 日本語などはキーで打てないので、貼り付ける
+		if (/[^ -~]/.test(args.folder)) {
+			const sa = Application.currentApplication();
+			sa.includeStandardAdditions = true;
+			sa.setTheClipboardTo(args.folder);
+			guard('場所を貼る前');
+			se.keystroke('a', { using: 'command down' });
+			se.keystroke('v', { using: 'command down' });
+		} else for (let i = 0; i < args.folder.length; i += 8) {
 			guard('場所を打つ前');
 			se.keystroke(args.folder.slice(i, i + 8));
 		}
@@ -321,9 +337,9 @@ export function removeFromLoginItems(appName) {
 	);
 }
 
-/** Finder のごみ箱の中の名前 */
+/** ごみ箱の中の名前。フルディスクアクセスの許可で読む */
 export function trashNames() {
-	return jxa(`return Application('Finder').trash.items.name();`);
+	return fs.readdir(path.join(os.homedir(), '.Trash'));
 }
 
 /** OS の優先する言語の一覧の先頭 (トレイの表示言語を決めるもの。→ src/tray/mod.rs の tray_locale) */
@@ -352,7 +368,7 @@ export function readLog() {
 }
 
 /**
- * 確かめ用の管理者 `admin` を DB に直に入れて、ログインする。macOS にはセットアップが無く
+ * 確かめ用の管理者を DB に直に入れて、ログインする。macOS にはセットアップが無く
  * (docs/access.md「このコンピューターのユーザー (macOS)」)、このコンピューターのユーザーは
  * アプリのウィンドウからしかログインできないため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
  */
@@ -370,7 +386,7 @@ export async function createAdmin(running) {
 	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
 	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
 	await runSql(
-		`INSERT INTO users (username, password_hash, role) VALUES ('admin', '${phc}', 'admin')`
+		`INSERT INTO users (username, password_hash, role) VALUES ('${running.api.username}', '${phc}', 'admin')`
 	);
 	await running.api.login();
 }
@@ -485,6 +501,7 @@ async function waitReady() {
 		label: '待ち受けているプロセス'
 	});
 	const api = await waitApi(actualPort);
+	api.username = ADMIN_USERNAME;
 	// メニューバーのアイコンが出るまで (イベントループが回り始めるまで)
 	await waitFor(
 		() => menuBarIconCount(pid).catch(() => 0),
@@ -604,6 +621,8 @@ export function waitDialog(running) {
  */
 export async function pickAndAddRoot(running, folder) {
 	const picked = running.api.pick();
+	// 窓の操作で落ちてアプリを止めると、この要求も落ちる。先に起きた失敗のほうを伝える
+	picked.catch(() => {});
 	await waitDialog(running);
 	await chooseInDialog(running.pid, folder);
 	const chosen = await picked;
@@ -652,7 +671,9 @@ export async function mountSmb(url) {
 	if (mounted) return mounted;
 	await jxa(
 		`const app = Application.currentApplication(); app.includeStandardAdditions = true; app.mountVolume(args.url);`,
-		{ url }
+		{ url },
+		// 名前とパスワードを尋ねる窓が出ると、答えるまで返らない
+		{ timeout: 60_000 }
 	);
 	return waitFor(() => smbMountPoint(url), Boolean, { label: 'SMB の共有が載る', timeout: 30_000 });
 }
@@ -694,7 +715,7 @@ export async function assertGuiSession() {
 	const { stdout } = await execFileAsync('launchctl', ['managername']);
 	if (stdout.trim() !== 'Aqua')
 		throw new Error(
-			`ログインした画面のセッションで動いていません (${stdout.trim()})。Terminal.app のウィンドウから回してください。許可は起動元のアプリに付き、hc・Herdr のタブは画面のセッションの外や許可のないアプリの下で動きます`
+			`ログインした画面のセッションで動いていません (${stdout.trim()})。just macos-check-vm で流してください`
 		);
 }
 
@@ -806,7 +827,7 @@ export const platform = {
 };
 
 /** 必要な許可を確かめる。フルディスクアクセスはコンテナとネットワークボリュームの読み書きに要る */
-export async function assertPermissions({ ask = true } = {}) {
+export async function assertPermissions() {
 	const accessibility = await jxa(
 		`ObjC.import('ApplicationServices'); return $.AXIsProcessTrusted();`
 	);
@@ -835,49 +856,26 @@ export async function assertPermissions({ ask = true } = {}) {
 		...(accessibility ? [] : ['「アクセシビリティ」']),
 		...(fullDiskAccess ? [] : ['「フルディスクアクセス」'])
 	];
-	for (const { name, bundleId } of [
-		{ name: 'System Events', bundleId: 'com.apple.systemevents' },
-		{ name: 'Finder', bundleId: 'com.apple.finder' }
-	]) {
-		await execFileAsync('open', ['-g', '-j', '-b', bundleId]).catch(() => {});
-		const automationPermission = (ask) =>
-			jxa(
-				`
+	await execFileAsync('open', ['-g', '-j', '-b', 'com.apple.systemevents']).catch(() => {});
+	const automationPermission = () =>
+		jxa(`
 	ObjC.import('CoreServices');
 	ObjC.bindFunction('AEDeterminePermissionToAutomateTarget', ['int', ['void *', 'unsigned int', 'unsigned int', 'bool']]);
-	const desc = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier(args.bundleId).aeDesc;
-	return $.AEDeterminePermissionToAutomateTarget(desc, 0x2a2a2a2a, 0x2a2a2a2a, args.ask);
-`,
-				{ ask, bundleId },
-				// 尋ねるときは、利用者が答えるまで返らない
-				{ timeout: ask ? 300_000 : undefined }
-			);
-		let automation = await automationPermission(false);
-		if (automation === -600) {
-			await new Promise((resolve) => setTimeout(resolve, 500));
-			automation = await automationPermission(false);
-		}
-		// まだ一度も尋ねていないと、システム設定の「オートメーション」に項目が無く、オンにできない。ここで一度だけ尋ねる
-		if (automation === -1744 && ask) {
-			console.error(
-				`[macos-check] ${name} を操作してよいかの確認が出ます。「許可」を押してください (初回だけ)`
-			);
-			automation = await automationPermission(true).catch((error) => {
-				if (error.killed)
-					throw new Error(`${name} を操作してよいかの確認に、5分のうちに答えがありませんでした`);
-				throw error;
-			});
-		}
-		if (![0, -1744, -1743].includes(automation))
-			throw new Error(`${name} のオートメーションの許可を確認できません (コード: ${automation})`);
-		if (automation !== 0)
-			missing.push(
-				`「オートメーション」の「${name}」${automation === -1744 ? '(まだ一度も尋ねていない。Terminal.app で just macos-check を一度流し、出た確認で「許可」を押す)' : ''}`
-			);
-	}
+	const desc = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier('com.apple.systemevents').aeDesc;
+	return $.AEDeterminePermissionToAutomateTarget(desc, 0x2a2a2a2a, 0x2a2a2a2a, false);
+`);
+	// -600 は、System Events がまだ起動していない
+	const automation = await waitFor(automationPermission, (code) => code !== -600, {
+		label: 'System Events が起動する'
+	});
+	if (![0, -1744, -1743].includes(automation))
+		throw new Error(
+			`System Events のオートメーションの許可を確認できません (コード: ${automation})`
+		);
+	if (automation !== 0) missing.push('「オートメーション」の「System Events」');
 	if (missing.length > 0)
 		throw new Error(
-			`許可がありません: ${missing.join('、')}。システム設定 >「プライバシーとセキュリティ」で、Terminal.app の許可をオンにし、Terminal.app から回してください。許可は起動元のアプリに付き、Apple 署名の Terminal.app なら更新で消えません (e2e/README.md「macOS の確認」)`
+			`VM のゲストエージェントに許可がありません: ${missing.join('、')}。vm-checks の README「macOS の流し手」のとおりに与えてください`
 		);
 }
 
