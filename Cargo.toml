@@ -115,7 +115,7 @@ utoipa = { version = "6.0.0", features = ["axum_extras"] }
 utoipa-axum = "0.3.0"
 walkdir = "2.5.0"
 # WebLAV の画面をアプリのウィンドウで開く (→ src/tray/app_window/)。
-wry = { version = "0.58.2", default-features = false }
+wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 # バックアップを1つの zip にする (→ src/api/backup)。圧縮は deflate だけにし、
 # 既に依存に入っている flate2 (zlib-rs) を使う。
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -157,7 +157,6 @@ libc = "0.2.189"
 # アプリのウィンドウの中の検索・キー操作・確かめの窓・ダウンロード (→ src/tray/app_window/linux.rs)。wry と tao が引いている版。
 gtk = "0.19.0"
 webkit2gtk = { version = "3.1.0", features = ["v2_38"] }
-wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # 「ログイン時に起動」を出せる OS の版の判定 (→ src/tray/login_item.rs)。

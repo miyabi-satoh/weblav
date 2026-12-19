@@ -704,6 +704,7 @@ mod tests {
         assert!(!opens_in_app_window("https://example.com/", origin));
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn zoom_steps_stop_at_limits_and_reset() {
         assert_eq!(zoom_index(0, -1), 0);

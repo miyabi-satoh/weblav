@@ -12,7 +12,9 @@ use tray_icon::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
 use weblav::config::{self, TrayLanguage};
-use weblav::folder_picker::{PickRequest, PickRequests};
+#[cfg(not(target_os = "linux"))]
+use weblav::folder_picker::PickRequest;
+use weblav::folder_picker::PickRequests;
 use weblav::server::{Running, ServerExited};
 
 #[cfg(target_os = "macos")]
