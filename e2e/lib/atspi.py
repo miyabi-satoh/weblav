@@ -5,9 +5,11 @@
 #   atspi.py windows                 窓の一覧 (アプリ・題・見えているか・前面か) を JSON で出す
 #   atspi.py press <ボタンの名前>     見えている窓のうち、その名前のボタンを1つ押す。押せたら 0、無ければ 1 で終わる
 #   atspi.py elements <アプリ>        そのアプリの窓の中の、名前のある見えている要素 (役割・名前) を JSON で出す
+#   atspi.py hold                    止められるまで、開いているアプリにつないだままにする (理由は linux-web.mjs)
 #   atspi.py focus <アプリ> <役割> <名前の初め>   要素の1つにフォーカスを移す。できたら 0、無ければ 1 で終わる
 import json
 import sys
+import time
 
 import gi
 
@@ -120,6 +122,16 @@ elif sys.argv[1] == "elements":
         except Exception:
             continue
     print(json.dumps(found, ensure_ascii=False))
+elif sys.argv[1] == "hold":
+    while True:
+        try:
+            # 控えを捨てて、後から起動したアプリにもつなぐ
+            Atspi.get_desktop(0).clear_cache()
+            for _ in top_windows():
+                pass
+        except Exception:
+            pass
+        time.sleep(0.2)
 elif sys.argv[1] == "focus":
     _, _, app_name, role, name = sys.argv
     for node in showing_elements(app_name):

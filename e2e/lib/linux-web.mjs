@@ -1,7 +1,7 @@
 // WebLAV のウィンドウの中のページを、アクセシビリティ (AT-SPI。atspi.py) で読んで操作する。役割の名前は AT-SPI のもの
 // (`link`・`button`・`heading`・`entry` など。メニューを開くボタンは `combo box`)。
 // 名前は初めが合えばよい (リンクの名前には、題の後に行き先なども入る)
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { waitFor } from './common.mjs';
@@ -14,8 +14,23 @@ const APP_NAME = 'weblav';
 const matches = (query) => (element) =>
 	element.role === query.role && element.name.startsWith(query.name);
 
+let holder = null;
+
+/**
+ * 読み取りを1つ、テストが終わるまでつないだままにする。
+ * FIX: GTK 3 (3.24) は、キーを処理している間にアクセシビリティの最後の利用者が抜けると、解放した監視の関数を呼んで落ちる。
+ * atspi.py は呼ぶたびに終わるので、次に押すキーと重なると、WebLAV が落ちる。
+ */
+function holdConnection() {
+	if (holder) return;
+	holder = spawn('python3', [ATSPI, 'hold'], { stdio: 'ignore' });
+	holder.unref();
+	process.once('exit', () => holder.kill());
+}
+
 /** ウィンドウの中の、名前のある見えている要素 (`{ role, name }`) */
 export async function elements() {
+	holdConnection();
 	const { stdout } = await execFileAsync('python3', [ATSPI, 'elements', APP_NAME], {
 		maxBuffer: 16 * 1024 * 1024
 	});
