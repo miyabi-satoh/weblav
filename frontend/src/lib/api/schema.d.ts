@@ -2821,7 +2821,7 @@ export interface components {
         PasswordPolicyResponse: {
             /**
              * Format: int32
-             * @description 既定の最小の文字数。最初のセットアップはこの値で固定する。画面が、セットアップの案内と「既定値に戻す」に使う。
+             * @description 既定の最小の文字数。画面が「既定値に戻す」に使う。
              */
             defaultPasswordMinLength: number;
             /**

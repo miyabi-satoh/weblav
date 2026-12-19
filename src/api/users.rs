@@ -147,7 +147,7 @@ async fn create_user(
     super::password_policy::check_new_password(&state.pool, &payload.password).await?;
 
     let role = payload.role.unwrap_or(Role::User);
-    let created = auth::create_user(&state.pool, &username, &payload.password, role, None).await?;
+    let created = auth::create_user(&state.pool, &username, &payload.password, role).await?;
     record_or_warn(
         &state.pool,
         &OpRecord::new(Op::CreateUser, &admin).target(created.id, &username),

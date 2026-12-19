@@ -11,7 +11,6 @@
 		confirmLabel,
 		autocomplete = 'new-password',
 		mismatch,
-		useDefault = false,
 		value = $bindable(),
 		confirm = $bindable()
 	}: {
@@ -21,7 +20,6 @@
 		confirmLabel: string;
 		autocomplete?: 'new-password' | 'off';
 		mismatch: boolean;
-		useDefault?: boolean;
 		value: string;
 		confirm: string;
 	} = $props();
@@ -30,7 +28,7 @@
 <Field.Field>
 	<Field.FieldLabel for={id} required>{label}</Field.FieldLabel>
 	<PasswordInput {id} {autocomplete} bind:value required />
-	<PasswordMinLengthHint {useDefault} />
+	<PasswordMinLengthHint />
 </Field.Field>
 <Field.Field data-invalid={mismatch}>
 	<Field.FieldLabel for={confirmId} required>{confirmLabel}</Field.FieldLabel>

@@ -31,11 +31,11 @@ pub struct PasswordPolicy {
 pub struct PasswordPolicyResponse {
     /// 新しいパスワードの最小の文字数。
     pub password_min_length: u32,
-    /// 既定の最小の文字数。最初のセットアップはこの値で固定する。画面が、セットアップの案内と「既定値に戻す」に使う。
+    /// 既定の最小の文字数。画面が「既定値に戻す」に使う。
     pub default_password_min_length: u32,
 }
 
-// 未ログインでも読める。リカバリコードでの再設定とセットアップの画面が、下限を欄の下に出すため。
+// 未ログインでも読める。リカバリコードでの再設定の画面が、下限を欄の下に出すため。
 #[utoipa::path(
     get,
     path = "/password-policy",

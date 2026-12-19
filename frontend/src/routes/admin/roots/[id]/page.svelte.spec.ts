@@ -5,7 +5,9 @@ import RootPage from './+page.svelte';
 
 const { beforeNavigate } = vi.hoisted(() => ({ beforeNavigate: vi.fn() }));
 vi.mock('$app/navigation', () => ({ beforeNavigate, goto: vi.fn(), refreshAll: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/admin/roots/1') } }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/admin/roots/1'), data: { user: null } }
+}));
 it('共有の名前を変更して離れるときは確認する', async () => {
 	const root = {
 		id: 1,

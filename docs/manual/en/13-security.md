@@ -7,6 +7,7 @@
 - Set items you want to limit to “Logged-in users”.
 - Add only folders you are willing to share to “Shares”. Do not add your entire user folder.
 - Give “Add only” or “Full access” on a share only to people who need it. People with “Full access” can delete files in the share.
+- If several people use the computer running WebLAV, run WebLAV in its own account, and lock the screen when you step away. Anyone who uses the same account can open the admin pages in the WebLAV window.
 - Delete accounts you no longer use.
 - Do not use the same password for an administrator as for other services.
 - Do not set the minimum password length below the default of 8 characters.

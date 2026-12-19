@@ -353,9 +353,8 @@ pub(super) async fn stage(
 /// 置いておいたバックアップ `id` で、今のデータを置き換える。
 ///
 /// 呼び出し側は `users_write_lock` を持っていること (鍵の順は `users_write_lock` が先、
-/// → `AppState::users_write_lock`)。セットアップの口は、「admin が0人」の確認から
-/// 戻し終えるまでを同じ鍵で直列化するため、鍵を外で取る。
-pub(super) async fn restore_staged(state: &AppState, id: &str) -> Result<(), AppError> {
+/// → `AppState::users_write_lock`)。
+async fn restore_staged(state: &AppState, id: &str) -> Result<(), AppError> {
     let _contents_guard = state.contents_write_lock.lock().await;
     // 走査は `contents_write_lock` を取らずに結果を書き込むので、走っている間は戻さない。
     if !state.archive_scans.is_idle() {
@@ -397,14 +396,14 @@ pub(super) async fn restore_staged(state: &AppState, id: &str) -> Result<(), App
 
 /// 戻した後で、この要求のセッションを消す。
 /// 戻した DB では、このセッションの利用者 id が別の人を指しうるため。
-pub(super) async fn end_session(session: &Session) -> Result<(), AppError> {
+async fn end_session(session: &Session) -> Result<(), AppError> {
     session.flush().await.map_err(auth::Error::Session)?;
     Ok(())
 }
 
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     // ADR: 受け取る大きさに上限を設けない。DB が丸ごと入り、その大きさは使い方しだいなので、
-    // 決まった上限では足りなくなりうる。使えるのは admin と、この PC の中からのセットアップだけ。
+    // 決まった上限では足りなくなりうる。使えるのは admin だけ。
     let upload_routes = OpenApiRouter::new()
         .routes(routes!(stage_restore))
         .layer(DefaultBodyLimit::disable());

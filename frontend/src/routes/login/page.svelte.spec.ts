@@ -13,7 +13,7 @@ it('パスワードが違うとエラーダイアログを表示する', async (
 		error: { error: { code: 'invalid_credentials', message: 'invalid' } },
 		response: new Response(null, { status: 401 })
 	});
-	await render(LoginPage, { params: {}, data: {} as never });
+	await render(LoginPage);
 	await userEvent.fill(page.getByLabelText('ユーザー名'), 'alice');
 	await userEvent.fill(page.getByLabelText('パスワード'), 'wrong');
 	await page.getByRole('button', { name: 'ログイン' }).click();

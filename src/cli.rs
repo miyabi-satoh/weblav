@@ -138,9 +138,7 @@ fn create_user(username: Option<&str>, is_admin: bool) {
         fail("passwords do not match");
     }
 
-    match rt.block_on(crate::auth::create_user(
-        &pool, username, &password, role, None,
-    )) {
+    match rt.block_on(crate::auth::create_user(&pool, username, &password, role)) {
         Ok(_) => {
             let role_label = if is_admin { "admin" } else { "user" };
             println!("created user '{username}' ({role_label})");

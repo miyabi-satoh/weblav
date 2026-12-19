@@ -1,7 +1,6 @@
 <script lang="ts">
 	/**
 	 * 「バックアップから戻す...」のボタンと確認ダイアログ (→ docs/access.md「バックアップとリストア」)。
-	 * サイト設定とセットアップの画面で使う。違うのは送り先 (とトークン) だけなので、要求は呼び出し側が渡す。
 	 *
 	 * ファイルを選んだらまず受け取らせ (`stage`)、返った目録 (作った日時と版) を確認に出してから戻す。
 	 */
@@ -23,21 +22,12 @@
 		restore: (id: string) => Promise<ApiResult>;
 		/** 戻し終えたあとの後処理 (ログインへ送るなど)。 */
 		onrestored: () => void | Promise<void>;
-		/** 404 のときの文言。受け取ったものの期限切れのほか、セットアップではトークンの失効も 404 になる。 */
-		notFoundMessage?: string;
 		/** 確認ダイアログの説明に足す文 (ログインし直す旨など)。 */
 		confirmNote?: Snippet;
 		class?: string;
 	};
 
-	let {
-		stage,
-		restore,
-		onrestored,
-		notFoundMessage = m.backup_restore_expired(),
-		confirmNote,
-		class: className
-	}: Props = $props();
+	let { stage, restore, onrestored, confirmNote, class: className }: Props = $props();
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let staging = $state(false);
@@ -47,7 +37,8 @@
 	const errorDialog = new ErrorDialogState();
 
 	function showFailure(result: ApiResult) {
-		if (result.response.status === 404) errorDialog.show(notFoundMessage);
+		// 受け取ったものの期限切れ。
+		if (result.response.status === 404) errorDialog.show(m.backup_restore_expired());
 		else errorDialog.showError(result.error);
 	}
 

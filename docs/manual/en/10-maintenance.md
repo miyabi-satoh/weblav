@@ -21,7 +21,7 @@
 - Quit: Choose “Quit” from the WebLAV icon in the top right of the screen.
 <!-- /os -->
 
-- Menu language: Choose it under “Language” in the WebLAV icon menu. “System” follows the OS display language. The language of the browser screens is chosen separately with the globe icon at the top right of the screen.
+- Menu language: Choose it under “Language” in the WebLAV icon menu. “System” follows the OS display language. The language of the WebLAV window and browser pages is chosen separately with the globe icon at the top right of the screen.
 
 WebLAV runs only while you are signed in to the computer.
 
@@ -35,7 +35,7 @@ Change these on the “Site settings” tab in the admin pages.
 
   ![The Home page section in Site settings](images/settings-home.webp)
 
-- Passwords: The minimum length for new passwords. The default is 8 characters. It applies when you add a user, reset a password, change your password on the account page, or reset it with a recovery code. The administrator password chosen during the first setup is always at least 8 characters. Existing passwords that are shorter still work for logging in.
+- Passwords: The minimum length for new passwords. The default is 8 characters. It applies when you add a user, reset a password, change your password on the account page, or reset it with a recovery code. Existing passwords that are shorter still work for logging in.
 
 - Server: The port, upload limit, and how long to stay logged in (days). Changes take effect the next time WebLAV starts.
   The upload limit is the maximum size of each file uploaded to a share. The default is 0 (no limit). If you enter a number of MB, larger files cannot be uploaded. If you set how long to stay logged in to 0, you stay logged in with no time limit.
@@ -44,7 +44,7 @@ Change these on the “Site settings” tab in the admin pages.
   ![The Server section in Site settings](images/settings-server.webp)
 
 - Hidden items: What never appears on any page in any share. By default, names that start with a dot and files and folders that the OS or a NAS creates (`Thumbs.db`, `@eaDir`, and so on) are hidden. In “Name patterns”, write one pattern per line. Patterns match names. To hide items in a single share, use that share's “Hidden items” (→ [Add shares](04-shares.md)).
-  You can change these only when you open WebLAV with a `localhost` address on the computer running it.
+  You can change these only in the WebLAV window, on the computer running WebLAV.
 
 - Logs: Use “Detailed logs” when looking into a problem. It turns off when WebLAV restarts. Use “Download logs” to save up to 14 days of logs in one file.
 

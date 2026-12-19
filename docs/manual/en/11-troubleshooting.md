@@ -77,26 +77,23 @@ A NAS that was asleep takes a moment to wake up. Wait a little, then open it aga
 
 On a network that needs a proxy to reach the internet, WebLAV cannot fetch titles and cards from linked sites, because it connects to them without a proxy. You can fix the title on the edit page (→ [Register content](06-register-content.md)).
 
+<!-- os: windows -->
+## The WebLAV window does not open
+
+If a message says that WebLAV needs the Microsoft Edge WebView2 Runtime, select “OK”, install the runtime from the Microsoft page, then open WebLAV again.
+<!-- /os -->
+
+<!-- os: linux -->
+## Video or audio does not play in the WebLAV window
+
+Run `sudo apt install gstreamer1.0-libav` in a terminal, then restart WebLAV.
+<!-- /os -->
+
 ## WebLAV does not start
 
 Send the logs in the `logs` folder at the data location (→ [Maintain WebLAV](10-maintenance.md)) to the person who prepared WebLAV, and ask them for help.
 
 ## Forgot the administrator password
 
-<!-- os: macos -->
-For this computer’s user, set a new password under “Access from other devices” in the app window. For other accounts, use a recovery code or reset the password on the admin pages in the app window.
-<!-- /os -->
-
-<!-- os: windows linux -->
-
-Reset it with your recovery code (→ “Forgot your password” in [Log in and display](03-account.md)).
-You can also ask another administrator to reset it (→ [Manage users](09-users.md)).
-
-If you have also lost the recovery code and there is no other administrator, WebLAV cannot recover it.
-Remove the data and start over from “Set up an account” in [Set up](02-setup.md). All users and registered content are removed too.
-
-1. Quit WebLAV.
-2. Move `weblav.db` out of the data location (→ [Maintain WebLAV](10-maintenance.md)).
-3. Start WebLAV and create an administrator again from “Setup”.
-
-<!-- /os -->
+For “This computer’s user”, set a new password under “Access from other devices” in the WebLAV window.
+Other administrators can reset their password with their recovery code (→ “Forgot your password” in [Log in and display](03-account.md)), or you can reset it on the admin pages in the WebLAV window (→ [Manage users](09-users.md)).

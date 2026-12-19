@@ -254,7 +254,7 @@ fn build_tray(menu: Menu, tooltip: &str) -> TrayIcon {
         .expect("failed to build tray icon")
 }
 
-/// ブラウザーで開くURL用のアドレスを返す。
+/// ウィンドウで開く URL 用のアドレスを返す。
 /// `bind = 0.0.0.0` 等の未指定アドレスをそのまま使うとブラウザーで開けないため、
 /// その場合はループバックアドレスに読み替える。
 fn open_addr(addr: SocketAddr) -> SocketAddr {
@@ -272,7 +272,7 @@ fn open_addr(addr: SocketAddr) -> SocketAddr {
     }
 }
 
-/// ブラウザーで開くときのオリジン (`http://localhost:8370` など)。
+/// ウィンドウで開くときのオリジン (`http://localhost:8370` など)。
 ///
 /// ループバックは `127.0.0.1` ではなく `localhost` と書く。`session.secure_cookie` を有効にすると、
 /// Edge・Chrome は HTTP の `127.0.0.1` ではログインの Cookie を受け取らず、`localhost` だけを

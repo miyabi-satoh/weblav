@@ -5,7 +5,9 @@ import RootsPage from './+page.svelte';
 
 const { post, pick } = vi.hoisted(() => ({ post: vi.fn(), pick: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), refreshAll: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/admin/roots') } }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/admin/roots'), data: { user: null } }
+}));
 vi.mock('#lib/api/client.ts', () => ({ client: { POST: post } }));
 vi.mock('#lib/root-picker.ts', () => ({ pickRootFolder: pick }));
 

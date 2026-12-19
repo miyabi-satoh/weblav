@@ -32,12 +32,8 @@ On Windows, PDF files get thumbnails only when a PDF app that makes thumbnails (
 ## Can I register or manage from a phone?
 
 Yes. Log in and use it in a browser.
-<!-- os: windows linux -->
-However, you can add “Shares” and create the first administrator only on the computer running WebLAV.
-<!-- /os -->
-<!-- os: macos -->
-However, you can add “Shares” only on the Mac running WebLAV.
-<!-- /os -->
+Only adding “Shares” has to be done on the computer running WebLAV.
+To log in as “This computer’s user”, set a password first (→ [Log in and display](03-account.md)).
 
 ## Does every viewer need an account?
 
