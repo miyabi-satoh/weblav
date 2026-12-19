@@ -128,7 +128,12 @@ scenario('ビューアーの「ダウンロード」で、ダウンロードの�
 	await press('a', 'ダウンロード');
 	await waitFor(() => fileExists(saved), Boolean, { label: '保存される', timeout: 20_000 });
 	assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
-	console.log('DIAG', JSON.stringify(await visibleWindows()));
+	// 右上の一覧は、WebView2 のプロセスの、題のない別の窓で出る
+	await waitFor(
+		visibleWindows,
+		(windows) => windows.some((w) => w.className === 'Chrome_WidgetWin_1' && w.title === ''),
+		{ label: 'ダウンロードの一覧が出る' }
+	);
 	assert.equal((await appWindows(running.pid)).length, 1);
 });
 
