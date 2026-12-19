@@ -106,8 +106,15 @@ impl AppDirs {
     }
 
     /// アプリのウィンドウの WebView が、Cookie・画面の設定・キャッシュを置くディレクトリ。macOS では OS が決める。
+    ///
+    /// FIX: Windows 10 では、WebView2 のプロセスがパッケージの外で動き、`%LOCALAPPDATA%` に書いたものがパッケージごとの場所に
+    /// リダイレクトされない。実際の `%LOCALAPPDATA%` にディレクトリができると、アンインストールしても残り、アプリが次に書くものも
+    /// そちらに入ることがあるので、リダイレクト先のパスを渡す。
     pub fn webview_dir(&self) -> PathBuf {
-        self.data_dir.join(WEBVIEW_DIR_NAME)
+        let dir = self.data_dir.join(WEBVIEW_DIR_NAME);
+        PackageRedirect::current()
+            .and_then(|redirect| redirect.redirected(&dir))
+            .unwrap_or(dir)
     }
 
     /// シングルインスタンス化(`single_instance` モジュール)用のロックファイルの場所。

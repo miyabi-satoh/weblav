@@ -85,6 +85,7 @@ pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bo
         return Ok(false);
     }
     if adopt_only_admin(pool).await? {
+        tracing::info!("the only administrator became the user of this computer");
         return Ok(true);
     }
     let valid = crate::api::validate::trimmed_non_empty(os_name, "username is required");
