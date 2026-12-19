@@ -7,12 +7,14 @@ import {
 	KEY,
 	activeWindow,
 	appWindows,
+	fileExists,
 	openedUrls,
 	platform,
 	pressKeys,
 	pressMenuItem,
 	sleep,
 	typeText,
+	waitDialog,
 	waitFor,
 	weblavPids
 } from '../lib/linux.mjs';
@@ -26,6 +28,18 @@ const USER_MENU = { role: 'combo box', name: os.userInfo().username };
 const SITE_NAME = { role: 'entry', name: 'Site name' };
 
 const { scenario } = defineScenarios(platform);
+
+/** ホームか、そのすぐ下のフォルダー (「ダウンロード」など) にある、`name` のファイル */
+async function findInHome(name) {
+	const home = os.homedir();
+	const entries = await fs.readdir(home, { withFileTypes: true });
+	const folders = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+	for (const folder of ['.', ...folders]) {
+		const file = path.join(home, folder, name);
+		if (await fileExists(file)) return file;
+	}
+	return null;
+}
 
 const waitWindows = (count) =>
 	waitFor(appWindows, (windows) => windows.length === count, {
@@ -97,21 +111,20 @@ scenario('Ctrl+F で検索バーが出て、Esc で閉じる', async (ctx) => {
 scenario('ビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する', async (ctx) => {
 	const running = await launchWindow(ctx);
 	await openShare(ctx, running, { 'note.txt': 'hello from weblav e2e' });
-	const saved = path.join(await ctx.work('save'), 'saved.txt');
+	const name = `weblav-e2e-${Date.now()}.txt`;
 	await press({ role: 'link', name: 'note.txt' });
-	await press({ role: 'link', name: 'Download' });
-	await waitFor(appWindows, (windows) => windows.length === 2, { label: '保存の窓が出る' });
-	await sleep(500);
-	await pressKeys(KEY.ctrl, KEY.a);
-	await typeText(saved);
+	await focus({ role: 'link', name: 'Download' });
+	const before = await activeWindow();
 	await pressKeys(KEY.enter);
-	await waitFor(
-		() => fs.readFile(saved, 'utf8').catch(() => null),
-		(text) => text !== null,
-		{
-			label: '保存される'
-		}
-	);
+	await waitDialog(before);
+	// 前面に出た直後は、中身ができる前でキーが落ちることがある
+	await sleep(1000);
+	// 名前の欄に打つ。初めに開くフォルダーはデスクトップで違うので、保存した所は名前で探す
+	await pressKeys(KEY.ctrl, KEY.a);
+	await typeText(name);
+	await pressKeys(KEY.enter);
+	const saved = await waitFor(() => findInHome(name), Boolean, { label: '選んだ名前で保存される' });
+	ctx.defer(() => fs.rm(saved, { force: true }));
 	assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
 });
 

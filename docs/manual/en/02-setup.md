@@ -36,12 +36,7 @@ WebLAV opens in its window, where you can do everything without logging in. WebL
 
 To use the admin pages from other devices too, set a password under “Access from other devices” in the window (→ [Log in and display](03-account.md)).
 
-<!-- os: windows linux -->
 Anyone who uses the same account on this computer can open the admin pages in the WebLAV window. If several people share the computer, run WebLAV in an account that the others do not use. Lock the screen when you step away.
-<!-- /os -->
-<!-- os: macos -->
-Anyone who uses the same account on this Mac can open the admin pages in the WebLAV window. If several people share the computer, run WebLAV in an account that the others do not use. Lock the screen when you step away.
-<!-- /os -->
 
 ## 3. Open the admin pages
 

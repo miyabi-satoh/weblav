@@ -64,6 +64,11 @@ def find_button(node, name, depth=0):
     return None
 
 
+def role_name(node):
+    # ボタンの役割の名前は、AT-SPI のバージョンで違う (Ubuntu 24.04 は「push button」)
+    return node.get_role_name().removeprefix("push ")
+
+
 def showing_elements(app_name):
     """見えている要素を、後から開いた窓のものが先になる順にたどる"""
     stack = [win for app, win in top_windows() if app.get_name() == app_name]
@@ -111,7 +116,7 @@ elif sys.argv[1] == "elements":
     for node in showing_elements(sys.argv[2]):
         try:
             if node.get_name():
-                found.append({"role": node.get_role_name(), "name": node.get_name()})
+                found.append({"role": role_name(node), "name": node.get_name()})
         except Exception:
             continue
     print(json.dumps(found, ensure_ascii=False))
@@ -119,7 +124,7 @@ elif sys.argv[1] == "focus":
     _, _, app_name, role, name = sys.argv
     for node in showing_elements(app_name):
         try:
-            if node.get_role_name() != role or not node.get_name().startswith(name):
+            if role_name(node) != role or not node.get_name().startswith(name):
                 continue
             done = node.get_component_iface().grab_focus()
         except Exception:
