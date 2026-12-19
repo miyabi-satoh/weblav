@@ -36,7 +36,7 @@ pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
 }
 
 /// ADR: ダウンロードは WebView2 に任せ、Edge と同じく「ダウンロード」フォルダーに保存して、右上の一覧に出す。
-/// wry のハンドラは使わない。付けると、その一覧が出なくなるため。
+/// 一覧を出すために、wry のハンドラの結果を戻す (→ `watch_downloads`)。
 pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, _hooks: &Hooks) -> WebViewBuilder<'a> {
     builder
 }
@@ -93,6 +93,8 @@ fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result
                 hooks.close_if_unshown("a download");
                 return Ok(());
             }
+            // FIX: wry (0.58.2) は、ハンドラを渡さなくても既定のものを付け、先に「処理済み」にして一覧を隠す。
+            args.SetHandled(false)?;
             hooks.download_started();
             let finishing = hooks.clone();
             let finished = std::cell::Cell::new(false);

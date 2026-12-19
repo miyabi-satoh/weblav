@@ -119,7 +119,8 @@ scenario(
 	'ウィンドウの中の外へのリンクは、既定のブラウザーで開き、ウィンドウは移らない',
 	async (ctx) => {
 		const running = await launchWindow(ctx);
-		const url = 'http://127.0.0.1:9/weblav-e2e';
+		// 開いた先は読まないので、待ち受けのない番号でよい (9 などの番号は、WebKitGTK が開くのを断る)
+		const url = 'http://127.0.0.1:18399/weblav-e2e';
 		const link = { role: 'link', name: 'e2e-outside' };
 		await running.api.createAdmin();
 		await running.api.json('POST', '/contents', {

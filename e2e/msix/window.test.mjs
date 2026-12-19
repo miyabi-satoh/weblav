@@ -14,6 +14,7 @@ import {
 	platform,
 	sleep,
 	uiLanguageId,
+	visibleWindows,
 	waitFor,
 	workDir
 } from '../lib/windows.mjs';
@@ -127,6 +128,7 @@ scenario('ビューアーの「ダウンロード」で、ダウンロードの�
 	await press('a', 'ダウンロード');
 	await waitFor(() => fileExists(saved), Boolean, { label: '保存される', timeout: 20_000 });
 	assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
+	console.log('DIAG', JSON.stringify(await visibleWindows()));
 	assert.equal((await appWindows(running.pid)).length, 1);
 });
 

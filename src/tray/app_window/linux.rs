@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use gtk::gdk;
 use gtk::glib;
+use gtk::glib::translate::IntoGlib;
 use gtk::prelude::*;
 use tao::platform::unix::WindowExtUnix;
 use tao::window::{Window, WindowBuilder};
@@ -119,6 +120,7 @@ fn save_download(download: &webkit2gtk::Download, hooks: Hooks) {
     let name: Rc<RefCell<String>> = Rc::default();
     let failure: Rc<RefCell<Option<DownloadOutcome>>> = Rc::default();
     hooks.download_started();
+    disconnect_decide_destination(download);
 
     let chosen = Rc::clone(&destination);
     let named = Rc::clone(&name);
@@ -175,6 +177,25 @@ fn save_download(download: &webkit2gtk::Download, hooks: Hooks) {
             DownloadOutcome::Saved(destination.borrow_mut().take().unwrap_or_default())
         }));
     });
+}
+
+/// FIX: wry (0.58.2) は、ハンドラを渡さなくても、`decide-destination` に「ダウンロード」フォルダーへ保存するハンドラを
+/// 付ける。先に付いたほうが保存先を決め、ここの保存の窓が出なくなるので、先に付いているものを外す。
+fn disconnect_decide_destination(download: &webkit2gtk::Download) {
+    let signal = glib::subclass::SignalId::lookup("decide-destination", download.type_())
+        .expect("WebKitDownload has the decide-destination signal");
+    // SAFETY: 有効な GObject から、シグナルの ID だけで選んでハンドラを外す。
+    unsafe {
+        glib::gobject_ffi::g_signal_handlers_disconnect_matched(
+            download.as_ptr().cast(),
+            glib::gobject_ffi::G_SIGNAL_MATCH_ID,
+            signal.into_glib(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+    }
 }
 
 /// ページの中の検索バー。
