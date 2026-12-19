@@ -50,7 +50,7 @@ scenario('押すと、起動する実行ファイルを指す .desktop を置き
 	const text = await waitFor(() => fs.readFile(AUTOSTART_FILE, 'utf8').catch(() => null), Boolean, {
 		label: '.desktop が置かれる'
 	});
-	assert.match(text, new RegExp(`^Exec="${APP}"$`, 'm'));
+	assert.match(text, new RegExp(`^Exec="${APP}" --background$`, 'm'));
 	await waitFor(
 		() => loginItem(running.pid),
 		(item) => item.checked,

@@ -22,7 +22,7 @@ const titles = (items) => items.map((item) => item.title);
 
 const { scenario } = defineScenarios(platform);
 
-scenario('メニューは OS の表示言語で出て、セットアップとブラウザーの項目はない', async (ctx) => {
+scenario('メニューは OS の表示言語で出る', async (ctx) => {
 	const labels = labelsFor(await preferredLanguage());
 	const running = await ctx.launch();
 	const items = await readMenu(running.pid);
@@ -38,8 +38,6 @@ scenario('メニューは OS の表示言語で出て、セットアップとブ
 		'',
 		labels.quit
 	]);
-	assert.ok(!shown.includes(labels.setup));
-	assert.ok(!shown.includes(labels.open));
 });
 
 scenario(
@@ -106,7 +104,7 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 	await waitFor(
 		() => fs.readFile(path.join(HOME, 'config.toml'), 'utf8'),
 		(text) =>
-			text.includes(`language = "${other}"`) && text.includes('open_setup_on_launch = false'),
+			text.includes(`language = "${other}"`) && text.includes('open_window_on_launch = false'),
 		{ label: 'config.toml に選んだ言語が書かれる' }
 	);
 });

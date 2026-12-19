@@ -26,7 +26,7 @@ const { scenario } = defineScenarios(platform);
 scenario(
 	'ビューアーの「新しいタブで開く」は、アプリの2つ目のウィンドウで開き、閉じられる',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront } = windowActions(running, shareName);
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
@@ -46,7 +46,7 @@ scenario(
 scenario(
 	'⌘クリックと中ボタンのクリックは、今のページを残して2つ目のウィンドウで開く',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront } = windowActions(running, shareName);
 		for (const options of [{ command: true }, { button: 'middle' }]) {
@@ -67,7 +67,7 @@ scenario(
 scenario(
 	'右クリックの「リンクを新規ウインドウで開く」は、アプリの2つ目のウィンドウで開く',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront } = windowActions(running, shareName);
 		await click(
@@ -83,7 +83,7 @@ scenario(
 );
 
 scenario('右クリックのメニューに、動かない「ダウンロード」の項目が無い', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx, { photo: true });
 
 	await click(
@@ -105,7 +105,7 @@ scenario('右クリックのメニューに、動かない「ダウンロード�
 scenario(
 	'埋め込みの動画 (YouTube) は、ウィンドウの中で読み込んで再生し、既定のブラウザーを開かない',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await withShareWindow(ctx);
 
 		const opened = async () =>
@@ -134,7 +134,7 @@ scenario(
 scenario(
 	'ウィンドウの中の外へのリンクは、既定のブラウザーで開き、ウィンドウは移らない',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount } = windowActions(running, shareName);
 		// 既定のブラウザーが開く先。開いたタブは自分で閉じる (外から開いたタブは、履歴が1つなのでスクリプトで閉じられる)

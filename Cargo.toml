@@ -35,6 +35,8 @@ section = "net"
 revision = ""
 # トレイの部品 (tray-icon) は AppIndicator を実行時に読み込むので、$auto の自動の検出に出ない
 depends = "$auto, libayatana-appindicator3-1, zenity"
+# ウィンドウ (WebKitGTK) で H.264 の動画や AAC の音声を再生するのに要る。無くてもほかの画面は使える
+recommends = "gstreamer1.0-libav"
 assets = [
     ["target/release/weblav", "usr/bin/", "755"],
     ["installer/linux/weblav.desktop", "usr/share/applications/", "644"],

@@ -18,7 +18,7 @@ import { withShareWindow, windowActions } from './fixtures.mjs';
 const { scenario } = defineScenarios(platform);
 
 scenario('動画は再生でき、全画面表示に入って戻れる', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx, { video: true });
 
 	await press(running.pid, { role: 'AXLink', name: 'clip.mp4', contains: true });
@@ -41,7 +41,7 @@ scenario('動画は再生でき、全画面表示に入って戻れる', async (
 });
 
 scenario('ウィンドウをしまっている間も、動画の再生は続く', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx, { video: true });
 
 	await press(running.pid, { role: 'AXLink', name: 'clip.mp4', contains: true });
@@ -65,7 +65,7 @@ scenario('ウィンドウをしまっている間も、動画の再生は続く'
 });
 
 scenario('動画の再生中も終了は5秒以内に終わる', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx, { video: true });
 	const { windowCount } = windowActions(running);
 	const tray = labelsFor(await preferredLanguage());

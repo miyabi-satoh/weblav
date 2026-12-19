@@ -99,6 +99,9 @@ function layout(version, store, { e2e = false, revision } = {}) {
 				'<DisplayName>WebLAV</DisplayName>',
 				`<DisplayName>${E2E_DISPLAY_NAME}</DisplayName>`
 			);
+		// 版の1つ目は更新の前の版の役 (e2e/msix/package.test.mjs)。1.0 の版は、サインイン時に起動が初めからオンだった
+		if (revision === '1')
+			manifest = manifest.replace('Enabled="false" DisplayName', 'Enabled="true" DisplayName');
 	}
 	writeFileSync(join(LAYOUT_DIR, 'AppxManifest.xml'), manifest);
 }

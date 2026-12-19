@@ -38,9 +38,9 @@
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
-        <!-- ログインしたときに起動する。利用者が一度起動した後に有効になり、「設定」やタスクマネージャーで止められる。 -->
+        <!-- ログインしたときに起動する。初めはオフで、利用者がトレイのメニューか「設定」で有効にする。 -->
         <desktop:Extension Category="windows.startupTask" Executable="weblav.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="WebLAV" Enabled="true" DisplayName="WebLAV" />
+          <desktop:StartupTask TaskId="WebLAV" Enabled="false" DisplayName="WebLAV" />
         </desktop:Extension>
       </Extensions>
     </Application>

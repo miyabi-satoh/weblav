@@ -6,4 +6,6 @@ Comment[ja]=このコンピューターのファイルを、同じネットワ�
 Exec=weblav
 Icon=weblav
 Terminal=false
+StartupNotify=true
+StartupWMClass=weblav
 Categories=Network;FileTransfer;

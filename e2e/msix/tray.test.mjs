@@ -29,8 +29,9 @@ import { labelsForLangId } from '../lib/tray-labels.mjs';
 // システムトレイ (src/tray/)・サインイン時に起動 (src/tray/login_item.rs の StartupTask)・多重起動 (src/single_instance.rs)。
 // 文言は OS の表示言語で出る。メニューの項目は本物のマウスで押す
 
-// 2つ目の起動が、動いているほうの画面を開いたときのログ (src/tray/mod.rs の open_in_browser)
-const OPENED = 'opened the running instance in the browser';
+// 2つ目の起動が、動いているほうにウィンドウを出させたときのログ (src/tray/mod.rs の show_running_window)
+const SHOWN = 'asked the running instance to show its window';
+const count = (text, needle) => text.split(needle).length - 1;
 const texts = (items) => items.map((item) => (item.separator ? '' : item.text));
 
 /** メニューを出して読み、閉じる */
@@ -44,8 +45,8 @@ async function menuOnce(pid) {
 }
 
 /**
- * 読んだメニューが `ok` を満たすまで、出し直して読む。メニューの中身は、アイコンを押したときや管理者の有無の
- * 問い合わせ (3秒ごと) の後に替わり、出ている間には替わらないことがあるため
+ * 読んだメニューが `ok` を満たすまで、出し直して読む。メニューの中身は、アイコンを押した後に
+ * 替わり、出ている間には替わらないことがあるため
  */
 function menuUntil(pid, ok, label) {
 	return waitFor(() => menuOnce(pid), ok, { label, timeout: 20_000, interval: 500 });
@@ -67,33 +68,24 @@ async function launchTray(ctx, options) {
 	return { labels, running };
 }
 
-scenario(
-	'管理者がいないうちは先頭に「セットアップ」が出て、作ると消える。文言は OS の表示言語で出る',
-	async (ctx) => {
-		const { labels, running } = await launchTray(ctx);
-		const before = await menuUntil(
-			running.pid,
-			(items) => items[0]?.text === labels.setup,
-			'「セットアップ」が出る'
-		);
-		assert.deepEqual(texts(before), [
-			labels.setup,
-			labels.open,
-			labels.manual,
-			'',
-			labels.language,
-			labels.signInItem,
-			'',
-			labels.quit
-		]);
-		await running.api.createAdmin();
-		await menuUntil(
-			running.pid,
-			(items) => !texts(items).includes(labels.setup),
-			'管理者を作ると「セットアップ」が消える'
-		);
-	}
-);
+scenario('メニューは OS の表示言語で出て、「サインイン時に起動」は初めオフ', async (ctx) => {
+	const { labels, running } = await launchTray(ctx);
+	const items = await menuUntil(
+		running.pid,
+		(found) => texts(found).includes(labels.signInItem),
+		'「サインイン時に起動」が出る'
+	);
+	assert.deepEqual(texts(items), [
+		labels.appOpen,
+		labels.manual,
+		'',
+		labels.language,
+		labels.signInItem,
+		'',
+		labels.quit
+	]);
+	assert.equal(items.find((item) => item.text === labels.signInItem).checked, false);
+});
 
 scenario('アイコンは1つだけ出る', async (ctx) => {
 	const { running } = await launchTray(ctx);
@@ -164,34 +156,25 @@ scenario(
 	}
 );
 
-scenario(
-	'動いている間にもう一度起動すると、2つ目は動いているほうの画面を開いてすぐ終わり、プロセスもアイコンも増えない',
-	async (ctx) => {
-		const { running } = await launchTray(ctx);
-		const { pkg } = running;
-		await running.api.createAdmin();
-		const count = (text, needle) => text.split(needle).length - 1;
-		const logBefore = await readLog(pkg);
-		const openedBefore = count(logBefore, OPENED);
-		await openApp(pkg);
-		const log = await waitFor(
-			() => readLog(pkg),
-			(text) => count(text, OPENED) > openedBefore,
-			{ label: '2つ目が、動いているほうの画面を開く', timeout: 30_000 }
-		);
-		// 管理者がいるので、セットアップでなくホームを開く
-		const opened = log.split(/\r?\n/).findLast((line) => line.includes(OPENED));
-		assert.match(opened, new RegExp(`url="?http://localhost:${running.port}(?![\\d/])`));
-		await waitFor(
-			() => packagePids(pkg),
-			(pids) => pids.length === 1 && pids[0] === running.pid,
-			{ label: '2つ目が終わり、動いているほうは残る' }
-		);
-		// 終わったあとにアイコンが残らないことも見る
-		await sleep(1000);
-		assert.equal(await countTrayIcons(), 1);
-	}
-);
+scenario('動いている間にもう一度起動しても、プロセスもアイコンも増えない', async (ctx) => {
+	const { running } = await launchTray(ctx);
+	const { pkg } = running;
+	const shownBefore = count(await readLog(pkg), SHOWN);
+	await openApp(pkg);
+	await waitFor(
+		() => readLog(pkg),
+		(text) => count(text, SHOWN) > shownBefore,
+		{ label: '2つ目が、動いているほうにウィンドウを出させる', timeout: 30_000 }
+	);
+	await waitFor(
+		() => packagePids(pkg),
+		(pids) => pids.length === 1 && pids[0] === running.pid,
+		{ label: '2つ目が終わり、動いているほうは残る' }
+	);
+	// 終わったあとにアイコンが残らないことも見る
+	await sleep(1000);
+	assert.equal(await countTrayIcons(), 1);
+});
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const { labels, running } = await launchTray(ctx);

@@ -133,6 +133,8 @@ impl WindowContext {
 #[derive(Clone)]
 struct Hooks {
     id: WindowId,
+    // Windows は、保存の窓を出さない。
+    #[cfg_attr(windows, allow(dead_code))]
     window: Weak<Window>,
     /// ウィンドウを出したか。追加のウィンドウは、ページを読み始めてから出す。
     shown: Rc<Cell<bool>>,
@@ -142,6 +144,7 @@ struct Hooks {
 
 impl Hooks {
     /// 出ているウィンドウ。出していなければ `None`。
+    #[cfg(not(windows))]
     fn shown_window(&self) -> Option<Rc<Window>> {
         self.shown.get().then(|| self.window.upgrade()).flatten()
     }
@@ -574,6 +577,8 @@ enum Placement<'a> {
 }
 
 /// 確かめの窓の文言。
+// Windows の窓は、ボタンの文言を変えられない。
+#[cfg_attr(windows, allow(dead_code))]
 struct Confirm {
     title: &'static str,
     description: &'static str,

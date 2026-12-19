@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-# GNOME の Wayland では、ほかのアプリの窓とフォーカスを読む口 (hyprctl のようなもの) が無く、GNOME Shell の Eval も閉じている。
-# アクセシビリティ (AT-SPI) からアプリごとの窓を読み、押せるボタンを押す (linux-gnome.mjs が使う)。
+# アクセシビリティ (AT-SPI) から、アプリごとの窓とその中の要素を読んで操作する。GNOME の Wayland には、ほかのアプリの窓と
+# フォーカスを読む口 (hyprctl のようなもの) が無いので、窓もこれで読む (linux-gnome.mjs)。WebLAV のウィンドウの中のページは、
+# どのデスクトップでもこれで読む (linux-web.mjs)。
 #   atspi.py windows                 窓の一覧 (アプリ・題・見えているか・前面か) を JSON で出す
 #   atspi.py press <ボタンの名前>     見えている窓のうち、その名前のボタンを1つ押す。押せたら 0、無ければ 1 で終わる
+#   atspi.py elements <アプリ>        そのアプリの窓の中の、名前のある見えている要素 (役割・名前) を JSON で出す
+#   atspi.py act <アプリ> <役割> <名前> <press|focus>   要素を1つ押すか、フォーカスを移す。できたら 0、無ければ 1 で終わる
 import json
 import sys
 
@@ -55,6 +58,22 @@ def find_button(node, name, depth=0):
     return None
 
 
+def showing_elements(app_name):
+    """見えている要素を、後から開いた窓のものが先になる順にたどる"""
+    stack = [win for app, win in top_windows() if app.get_name() == app_name]
+    while stack:
+        node = stack.pop()
+        # 読んでいる間に消えた要素は飛ばす
+        try:
+            if not node.get_state_set().contains(Atspi.StateType.SHOWING):
+                continue
+            yield node
+            children = [node.get_child_at_index(k) for k in range(node.get_child_count())]
+        except Exception:
+            continue
+        stack.extend(child for child in reversed(children) if child is not None)
+
+
 if sys.argv[1] == "windows":
     windows = []
     for app, win in top_windows():
@@ -80,4 +99,27 @@ elif sys.argv[1] == "press":
         if button is not None:
             button.get_action_iface().do_action(0)
             sys.exit(0)
+    sys.exit(1)
+elif sys.argv[1] == "elements":
+    found = []
+    for node in showing_elements(sys.argv[2]):
+        try:
+            if node.get_name():
+                found.append({"role": node.get_role_name(), "name": node.get_name()})
+        except Exception:
+            continue
+    print(json.dumps(found, ensure_ascii=False))
+elif sys.argv[1] == "act":
+    _, _, app_name, role, name, action = sys.argv
+    for node in showing_elements(app_name):
+        try:
+            if node.get_role_name() != role or node.get_name() != name:
+                continue
+            if action == "focus":
+                done = node.get_component_iface().grab_focus()
+            else:
+                done = node.get_action_iface().do_action(0)
+        except Exception:
+            continue
+        sys.exit(0 if done else 1)
     sys.exit(1)

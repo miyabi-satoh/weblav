@@ -23,15 +23,8 @@ const { scenario } = defineScenarios(platform);
 
 async function checkLocale(ctx, locale, labels) {
 	const running = await ctx.launch({ locale });
-	// 管理者がいるかは起動の後に問い合わせるので、出るまで待つ
-	const before = await waitFor(
-		() => readMenu(running.pid),
-		(items) => items[0]?.title === labels.setup,
-		{ label: '「セットアップ」が出る' }
-	);
-	assert.deepEqual(titles(before), [
-		labels.setup,
-		labels.open,
+	assert.deepEqual(titles(await readMenu(running.pid)), [
+		labels.appOpen,
 		labels.manual,
 		'',
 		labels.language,
@@ -39,22 +32,13 @@ async function checkLocale(ctx, locale, labels) {
 		'',
 		labels.quit
 	]);
-
-	await running.api.createAdmin();
-	await waitFor(
-		() => readMenu(running.pid),
-		(items) => !titles(items).includes(labels.setup),
-		{ label: '管理者を作ると「セットアップ」が消える' }
-	);
 }
 
-scenario(
-	'LANG=ja_JP.UTF-8 では、管理者がいないうちは先頭に「セットアップ」が出て、作ると消える',
-	(ctx) => checkLocale(ctx, 'ja_JP.UTF-8', TRAY_LABELS.ja)
+scenario('LANG=ja_JP.UTF-8 では、メニューが日本語で出る', (ctx) =>
+	checkLocale(ctx, 'ja_JP.UTF-8', TRAY_LABELS.ja)
 );
-scenario(
-	'LANG=en_US.UTF-8 では、管理者がいないうちは先頭に「セットアップ」が出て、作ると消える',
-	(ctx) => checkLocale(ctx, 'en_US.UTF-8', TRAY_LABELS.en)
+scenario('LANG=en_US.UTF-8 では、メニューが英語で出る', (ctx) =>
+	checkLocale(ctx, 'en_US.UTF-8', TRAY_LABELS.en)
 );
 
 scenario(
@@ -100,7 +84,7 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 	);
 	await waitFor(
 		() => fs.readFile(path.join(HOME, 'config.toml'), 'utf8'),
-		(text) => text.includes('language = "en"') && text.includes('open_setup_on_launch = false'),
+		(text) => text.includes('language = "en"') && text.includes('open_window_on_launch = false'),
 		{ label: 'config.toml に選んだ言語が書かれる' }
 	);
 });

@@ -57,7 +57,19 @@ const YDOTOOL_SOCKET =
 	process.env.YDOTOOL_SOCKET ?? `/run/user/${process.getuid()}/.ydotool_socket`;
 
 /** Linux の入力のキーコード (linux/input-event-codes.h) */
-export const KEY = { esc: 1, enter: 28, ctrl: 29, l: 38, alt: 56, home: 102, delete: 111 };
+export const KEY = {
+	esc: 1,
+	w: 17,
+	r: 19,
+	enter: 28,
+	ctrl: 29,
+	a: 30,
+	f: 33,
+	l: 38,
+	alt: 56,
+	home: 102,
+	delete: 111
+};
 
 // 2つ目の起動が開くブラウザーの代わり。開いた URL をファイルに書くだけにする。本物のブラウザーを開くと、
 // VM の中に窓が残り、続くテストの前面を乱すため。xdg-open (と GNOME の gio open) は mimeapps.list の既定を使う
@@ -179,6 +191,12 @@ async function which(command) {
 /** フォーカスのある窓 (`{ app, title }`)。無ければ null */
 export async function activeWindow() {
 	return (await ensureSessionEnv()).activeWindow();
+}
+
+/** WebLAV のウィンドウ (`{ app, title }`) */
+export async function appWindows() {
+	const windows = await (await ensureSessionEnv()).windows();
+	return windows.filter((w) => w.app === 'weblav' && w.showing !== false);
 }
 
 /**
@@ -350,29 +368,43 @@ export function readLog() {
 
 /**
  * 確かめ用の WebLAV を、ログインしたときと同じく画面のセッションの子として起動し、プロセス番号を返す。
- * `locale` はトレイの表示言語を決める `LANG` (src/tray/mod.rs の tray_locale)
+ * `locale` はトレイの表示言語を決める `LANG` (src/tray/mod.rs の tray_locale)。`background` はログイン時の自動の起動と
+ * 同じ引数を付ける
  */
-export function startApp({ locale = 'ja_JP.UTF-8' } = {}) {
+export function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
 	const env = { ...process.env, WEBLAV_HOME: HOME, LANG: locale };
 	delete env.LC_ALL;
 	delete env.LC_MESSAGES;
-	const child = spawn(APP, [], { stdio: 'ignore', detached: true, env });
+	const child = spawn(APP, background ? ['--background'] : [], {
+		stdio: 'ignore',
+		detached: true,
+		env
+	});
 	child.unref();
 	return child.pid;
 }
 
 /**
  * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
+ * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
-export async function launch({ fresh = true, port = PORT, trayLanguage, locale } = {}) {
+export async function launch({
+	fresh = true,
+	port = PORT,
+	trayLanguage,
+	locale,
+	openWindowOnLaunch = false,
+	firstRun = false,
+	background = false
+} = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
-	if (fresh) await writeTestConfig(HOME, port, false, trayLanguage);
+	if (fresh && !firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
-	const pid = startApp({ locale });
+	const pid = startApp({ locale, background });
 	try {
 		return await waitReady(pid);
 	} catch (error) {
@@ -385,7 +417,7 @@ async function waitReady(pid) {
 	const port = await waitAddr(() =>
 		fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null)
 	);
-	const api = await waitApi(port);
+	const api = await waitApi(port, { database: path.join(HOME, 'weblav.db') });
 	// トレイのアイコンが出るまで (イベントループが回り始めるまで)
 	await waitFor(
 		() => trayIconCount(pid).catch(() => 0),

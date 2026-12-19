@@ -24,7 +24,7 @@ const LOGIN_RETRY_INTERVAL = 10_000;
 const { scenario } = defineScenarios(platform);
 
 scenario('ログインが切れると、ウィンドウの中で入り直し、開いていたページに戻る', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx);
 
 	const reload = () => pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
@@ -41,7 +41,7 @@ scenario('ログインが切れると、ウィンドウの中で入り直し、�
 scenario(
 	'入り直してもすぐ切れるときは、繰り返さずにログインの画面を出し、間をおけばまた入り直す',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, openShare } = windowActions(running, shareName);
 		const reload = () => pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
