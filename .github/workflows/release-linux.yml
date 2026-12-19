@@ -160,6 +160,10 @@ jobs:
   apt:
     needs: deb
     runs-on: ubuntu-24.04
+    # 署名の鍵は、v* のタグからだけ使える apt-signing の環境の secret。公開しない回 (PR・手で流す) はこの環境に入れない (名前が空だと環境なし)
+    environment:
+      name: ${{ needs.deb.outputs.publish == 'true' && 'apt-signing' || '' }}
+      deployment: false
     env:
       PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:

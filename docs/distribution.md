@@ -249,7 +249,7 @@ Mac App Store に出すバージョンを `just release-mas` で作成して上�
 - .deb は、支える中でいちばん古い Ubuntu (24.04) で作成する。glibc などのライブラリは、古いバージョンに合わせて作成すれば新しいバージョンでも動くため。
 - apt リポジトリは GitHub Pages (`https://miyabi-satoh.github.io/weblav`) に置く (`packaging/apt/build-repo.sh`)。apt は Packages の `Filename` をリポジトリの URL からの相対で引くので、GitHub Releases の .deb は指せず、.deb も Pages に置く。置くのは現在の版だけにし、前のバージョンは GitHub Releases に残す。apt が更新に使うのは最新バージョンだけで、バージョンを重ねると Pages の容量の上限 (1 GB) に近づくため。
 - 初めてタグを打つ前に、Pages の公開元を GitHub Actions にし、`github-pages` の環境の配備のルールに `v*` のタグを追加する (既定では main からしか配備できず、タグの push からの配備が止められる)。
-- apt リポジトリの署名の鍵は GitHub の secret (`APT_SIGNING_KEY`) に置く。公開鍵は workflow がその鍵から書き出して `weblav.gpg` として Pages に置き、利用者は `signed-by` でこのリポジトリにだけ結ぶ。
+- apt リポジトリの署名の鍵は GitHub の環境 `apt-signing` の secret (`APT_SIGNING_KEY`) に置く。この環境は `v*` のタグからだけ使える。公開鍵は workflow がその鍵から書き出して `weblav.gpg` として Pages に置き、利用者は `signed-by` でこのリポジトリにだけ結ぶ。
 - AUR へは、`packaging/aur/PKGBUILD.in` に版とハッシュを埋め、`.SRCINFO` を作成して、secret (`AUR_SSH_PRIVATE_KEY`) の鍵で push する。secret がなければ、警告を出して AUR だけを飛ばす。配るアプリはソースの `LICENSE` でなく利用規約で扱うので、ライセンスには利用規約の URL を書いたファイルを入れる。
 
 ## MSIX (Windows)
