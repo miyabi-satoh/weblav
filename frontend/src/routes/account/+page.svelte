@@ -338,10 +338,7 @@
 	</div>
 	{#if !me.isOwner}
 		<DeleteSection
-			notes={[
-				m.common_delete_section_irreversible(),
-				m.account_delete_section_note()
-			]}
+			notes={[m.common_delete_section_irreversible(), m.account_delete_section_note()]}
 			onclick={() => (deleteOpen = true)}
 		/>
 	{/if}
