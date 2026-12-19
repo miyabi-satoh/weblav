@@ -22,7 +22,8 @@ import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 
 const tray = TRAY_LABELS.ja;
 const USER_MENU = { role: 'button', name: os.userInfo().username };
-const SITE_NAME = { role: 'entry', name: 'サイト名' };
+// ページは英語で出る (WebKitGTK は setlocale で決まる言語を使い、VM に日本語のロケールが無い)。窓とメニューは `LANG` で日本語になる
+const SITE_NAME = { role: 'entry', name: 'Site name' };
 
 const { scenario } = defineScenarios(platform);
 
@@ -33,7 +34,34 @@ const waitWindows = (count) =>
 
 async function launchWindow(ctx) {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
-	await waitElement(USER_MENU);
+	await waitElement(USER_MENU).catch(async (e) => {
+		const { execFileSync } = await import('node:child_process');
+		console.log(
+			execFileSync(
+				'python3',
+				[path.join(import.meta.dirname, '../lib/atspi.py'), 'tree', 'weblav'],
+				{ encoding: 'utf8' }
+			)
+		);
+		console.log(
+			execFileSync(
+				'gdbus',
+				[
+					'call',
+					'--session',
+					'--dest',
+					'org.a11y.Bus',
+					'--object-path',
+					'/org/a11y/bus',
+					'--method',
+					'org.freedesktop.DBus.Properties.GetAll',
+					'org.a11y.Status'
+				],
+				{ encoding: 'utf8' }
+			)
+		);
+		throw e;
+	});
 	// キーを打つ前に、前面に出るまで待つ
 	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
 	return running;
@@ -70,8 +98,8 @@ scenario(
 scenario('保存していない変更があると、閉じる前に確かめ、取り消せる', async (ctx) => {
 	await launchWindow(ctx);
 	await press(USER_MENU);
-	await press({ role: 'menu item', name: '管理ページ' });
-	await press({ role: 'link', name: 'サイト設定' });
+	await press({ role: 'menu item', name: 'Admin' });
+	await press({ role: 'link', name: 'Site settings' });
 	await focus(SITE_NAME);
 	await typeText('e2e-unsaved');
 	await pressKeys(KEY.ctrl, KEY.w);
@@ -98,7 +126,7 @@ scenario('ビューアーの「ダウンロード」は、保存の窓で選ん�
 	await openShare(ctx, running, { 'note.txt': 'hello from weblav e2e' });
 	const saved = path.join(await ctx.work('save'), 'saved.txt');
 	await press({ role: 'link', name: 'note.txt' });
-	await press({ role: 'link', name: 'ダウンロード' });
+	await press({ role: 'link', name: 'Download' });
 	await waitFor(appWindows, (windows) => windows.length === 2, { label: '保存の窓が出る' });
 	await sleep(500);
 	await pressKeys(KEY.ctrl, KEY.a);

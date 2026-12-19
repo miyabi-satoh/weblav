@@ -65,9 +65,9 @@ def showing_elements(app_name):
         node = stack.pop()
         # 読んでいる間に消えた要素は飛ばす
         try:
-            if not node.get_state_set().contains(Atspi.StateType.SHOWING):
-                continue
-            yield node
+            # 見えていない要素の中も見る (WebKitGTK は、ページの入れ物を見えているものとして出さない)
+            if node.get_state_set().contains(Atspi.StateType.SHOWING):
+                yield node
             children = [node.get_child_at_index(k) for k in range(node.get_child_count())]
         except Exception:
             continue
@@ -123,3 +123,16 @@ elif sys.argv[1] == "act":
             continue
         sys.exit(0 if done else 1)
     sys.exit(1)
+elif sys.argv[1] == "tree":
+    Atspi.init()
+    def walk(node, depth):
+        try:
+            print("  " * depth, node.get_role_name(), repr(node.get_name()), node.get_child_count(), "S" if node.get_state_set().contains(Atspi.StateType.SHOWING) else "-")
+            if depth < 25:
+                for k in range(node.get_child_count()):
+                    walk(node.get_child_at_index(k), depth + 1)
+        except Exception as e:
+            print("  " * depth, "!", e)
+    for app, win in top_windows():
+        if app.get_name() == sys.argv[2]:
+            walk(win, 0)
