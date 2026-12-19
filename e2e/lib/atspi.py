@@ -5,7 +5,7 @@
 #   atspi.py windows                 窓の一覧 (アプリ・題・見えているか・前面か) を JSON で出す
 #   atspi.py press <ボタンの名前>     見えている窓のうち、その名前のボタンを1つ押す。押せたら 0、無ければ 1 で終わる
 #   atspi.py elements <アプリ>        そのアプリの窓の中の、名前のある見えている要素 (役割・名前) を JSON で出す
-#   atspi.py act <アプリ> <役割> <名前> <press|focus>   要素を1つ押すか、フォーカスを移す。できたら 0、無ければ 1 で終わる
+#   atspi.py focus <アプリ> <役割> <名前の初め>   要素の1つにフォーカスを移す。できたら 0、無ければ 1 で終わる
 import json
 import sys
 
@@ -109,30 +109,14 @@ elif sys.argv[1] == "elements":
         except Exception:
             continue
     print(json.dumps(found, ensure_ascii=False))
-elif sys.argv[1] == "act":
-    _, _, app_name, role, name, action = sys.argv
+elif sys.argv[1] == "focus":
+    _, _, app_name, role, name = sys.argv
     for node in showing_elements(app_name):
         try:
-            if node.get_role_name() != role or node.get_name() != name:
+            if node.get_role_name() != role or not node.get_name().startswith(name):
                 continue
-            if action == "focus":
-                done = node.get_component_iface().grab_focus()
-            else:
-                done = node.get_action_iface().do_action(0)
+            done = node.get_component_iface().grab_focus()
         except Exception:
             continue
         sys.exit(0 if done else 1)
     sys.exit(1)
-elif sys.argv[1] == "tree":
-    Atspi.init()
-    def walk(node, depth):
-        try:
-            print("  " * depth, node.get_role_name(), repr(node.get_name()), node.get_child_count(), "S" if node.get_state_set().contains(Atspi.StateType.SHOWING) else "-")
-            if depth < 25:
-                for k in range(node.get_child_count()):
-                    walk(node.get_child_at_index(k), depth + 1)
-        except Exception as e:
-            print("  " * depth, "!", e)
-    for app, win in top_windows():
-        if app.get_name() == sys.argv[2]:
-            walk(win, 0)

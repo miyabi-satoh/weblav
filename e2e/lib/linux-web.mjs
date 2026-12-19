@@ -1,15 +1,18 @@
 // WebLAV のウィンドウの中のページを、アクセシビリティ (AT-SPI。atspi.py) で読んで操作する。役割の名前は AT-SPI のもの
-// (`link`・`button`・`heading`・`entry` など)
+// (`link`・`button`・`heading`・`entry` など。メニューを開くボタンは `combo box`)。
+// 名前は初めが合えばよい (リンクの名前には、題の後に行き先なども入る)
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { waitFor } from './common.mjs';
+import { KEY, pressKeys } from './linux.mjs';
 
 const execFileAsync = promisify(execFile);
 const ATSPI = path.join(import.meta.dirname, 'atspi.py');
 const APP_NAME = 'weblav';
 
-const matches = (query) => (element) => element.role === query.role && element.name === query.name;
+const matches = (query) => (element) =>
+	element.role === query.role && element.name.startsWith(query.name);
 
 /** ウィンドウの中の、名前のある見えている要素 (`{ role, name }`) */
 export async function elements() {
@@ -31,10 +34,13 @@ export function waitElement(query) {
 	});
 }
 
-async function act(query, action) {
+export async function focus(query) {
 	await waitElement(query);
-	await execFileAsync('python3', [ATSPI, 'act', APP_NAME, query.role, query.name, action]);
+	await execFileAsync('python3', [ATSPI, 'focus', APP_NAME, query.role, query.name]);
 }
 
-export const press = (query) => act(query, 'press');
-export const focus = (query) => act(query, 'focus');
+/** フォーカスを移して Enter で押す (アクセシビリティの押す操作は、ページのメニューを開けない) */
+export async function press(query) {
+	await focus(query);
+	await pressKeys(KEY.enter);
+}

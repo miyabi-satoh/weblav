@@ -13,29 +13,36 @@ export async function pages() {
 	return targets.filter((target) => target.type === 'page');
 }
 
-/** ページの中で式を評価し、結果を返す */
-async function evaluate(page, expression) {
+/** プロトコルの命令を順に送り、最後の答えを返す */
+async function send(page, ...commands) {
 	const socket = new WebSocket(page.webSocketDebuggerUrl);
 	try {
 		return await new Promise((resolve, reject) => {
 			// ページが確かめの窓などで止まると答えが返らないので、待ち続けない
 			const timer = setTimeout(() => reject(new Error('ページが応えない')), 10_000);
-			socket.onerror = () => reject(new Error('ページにつなげない'));
-			socket.onopen = () =>
-				socket.send(
-					JSON.stringify({
-						id: 1,
-						method: 'Runtime.evaluate',
-						// 利用者の操作として扱わせる (離れる前の確かめは、操作したページでしか出ない)
-						params: { expression, userGesture: true, awaitPromise: true, returnByValue: true }
-					})
-				);
-			socket.onmessage = ({ data }) => {
+			const fail = (message) => {
 				clearTimeout(timer);
-				const { result, error } = JSON.parse(data);
-				if (error || result.exceptionDetails)
-					reject(new Error(JSON.stringify(error ?? result.exceptionDetails)));
-				else resolve(result.result.value);
+				reject(new Error(message));
+			};
+			let next = 0;
+			const sendNext = () => {
+				const [method, params] = commands[next];
+				next += 1;
+				socket.send(JSON.stringify({ id: next, method, params }));
+			};
+			socket.onerror = () => fail('ページにつなげない');
+			socket.onopen = sendNext;
+			socket.onmessage = ({ data }) => {
+				const { id, result, error } = JSON.parse(data);
+				if (id !== next) return;
+				if (error || result.exceptionDetails) {
+					fail(JSON.stringify(error ?? result.exceptionDetails));
+				} else if (next < commands.length) {
+					sendNext();
+				} else {
+					clearTimeout(timer);
+					resolve(result);
+				}
 			};
 		});
 	} finally {
@@ -43,9 +50,18 @@ async function evaluate(page, expression) {
 	}
 }
 
-// `name` は、文言か読み上げの名前。見えているものだけを相手にする
+/** ページの中で式を評価し、結果を返す */
+async function evaluate(page, expression) {
+	const { result } = await send(page, [
+		'Runtime.evaluate',
+		{ expression, awaitPromise: true, returnByValue: true }
+	]);
+	return result.value;
+}
+
+// `name` は、読み上げの名前か、文言の初め (リンクには、題の後に行き先なども入る)。見えているものだけを相手にする
 const FIND = `(selector, name) => [...document.querySelectorAll(selector)].find(
-	(e) => e.checkVisibility() && [e.ariaLabel, e.textContent.trim()].includes(name))`;
+	(e) => e.checkVisibility() && (e.ariaLabel === name || e.textContent.trim().startsWith(name)))`;
 
 /** `selector` のうち名前が `name` の要素が、どれかのページに出るまで待ち、そのページを返す */
 export function waitElement(selector, name) {
@@ -61,15 +77,22 @@ export function waitElement(selector, name) {
 	);
 }
 
-/** 要素を押す。メニューは pointerdown で開くので、マウスで押したときと同じ順に送る */
+/** 要素の真ん中を、マウスで押す */
 export async function press(selector, name) {
 	const page = await waitElement(selector, name);
-	await evaluate(
+	const { x, y } = await evaluate(
 		page,
 		`{ const e = (${FIND})(${JSON.stringify(selector)}, ${JSON.stringify(name)});
-		for (const type of ['pointerdown', 'pointerup'])
-			e.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: 'mouse' }));
-		e.click(); }`
+		e.scrollIntoView({ block: 'center' });
+		const { x, y, width, height } = e.getBoundingClientRect();
+		({ x: x + width / 2, y: y + height / 2 }); }`
+	);
+	const at = { x, y, button: 'left', clickCount: 1 };
+	await send(
+		page,
+		['Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }],
+		['Input.dispatchMouseEvent', { type: 'mousePressed', ...at }],
+		['Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }]
 	);
 }
 

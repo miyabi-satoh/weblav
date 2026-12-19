@@ -21,7 +21,7 @@ import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 
 const tray = TRAY_LABELS.ja;
-const USER_MENU = { role: 'button', name: os.userInfo().username };
+const USER_MENU = { role: 'combo box', name: os.userInfo().username };
 // ページは英語で出る (WebKitGTK は setlocale で決まる言語を使い、VM に日本語のロケールが無い)。窓とメニューは `LANG` で日本語になる
 const SITE_NAME = { role: 'entry', name: 'Site name' };
 
@@ -34,34 +34,7 @@ const waitWindows = (count) =>
 
 async function launchWindow(ctx) {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
-	await waitElement(USER_MENU).catch(async (e) => {
-		const { execFileSync } = await import('node:child_process');
-		console.log(
-			execFileSync(
-				'python3',
-				[path.join(import.meta.dirname, '../lib/atspi.py'), 'tree', 'weblav'],
-				{ encoding: 'utf8' }
-			)
-		);
-		console.log(
-			execFileSync(
-				'gdbus',
-				[
-					'call',
-					'--session',
-					'--dest',
-					'org.a11y.Bus',
-					'--object-path',
-					'/org/a11y/bus',
-					'--method',
-					'org.freedesktop.DBus.Properties.GetAll',
-					'org.a11y.Status'
-				],
-				{ encoding: 'utf8' }
-			)
-		);
-		throw e;
-	});
+	await waitElement(USER_MENU);
 	// キーを打つ前に、前面に出るまで待つ
 	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
 	return running;
@@ -147,10 +120,14 @@ scenario(
 	async (ctx) => {
 		const running = await launchWindow(ctx);
 		const url = 'http://127.0.0.1:9/weblav-e2e';
-		await openShare(ctx, running, { 'page.md': `[e2e-link](${url})\n` });
-		await press({ role: 'link', name: 'page.md' });
-		await press({ role: 'link', name: 'e2e-link' });
+		const link = { role: 'link', name: 'e2e-outside' };
+		await running.api.createAdmin();
+		await running.api.json('POST', '/contents', {
+			json: { type: 'link', title: link.name, url }
+		});
+		await pressKeys(KEY.ctrl, KEY.r);
+		await press(link);
 		await waitFor(openedUrls, (urls) => urls.includes(url), { label: 'ブラウザーに URL が渡る' });
-		assert.ok(await hasElement({ role: 'link', name: 'e2e-link' }));
+		assert.ok(await hasElement(link));
 	}
 );
