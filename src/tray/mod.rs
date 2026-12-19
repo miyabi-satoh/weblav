@@ -1,18 +1,13 @@
 //! システムトレイ。サーバーを同じプロセスで動かす (→ docs/distribution.md「常駐 (Windows)」)。
 
-#[cfg(target_os = "macos")]
 mod app_window;
 mod embedded;
-#[cfg(not(target_os = "macos"))]
-mod http;
 mod login_item;
 #[cfg(target_os = "macos")]
 mod press;
-#[cfg(not(target_os = "macos"))]
-mod setup;
+mod window_set;
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-#[cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant};
 
 use tray_icon::menu::Menu;
@@ -33,20 +28,13 @@ fn detach_console() {
 #[cfg(not(windows))]
 fn detach_console() {}
 
-/// セットアップが要るかをサーバーへ問い合わせる間隔。
-#[cfg(not(target_os = "macos"))]
-const POLL_INTERVAL: Duration = Duration::from_secs(3);
-/// 1回の問い合わせを諦めるまでの時間。自分の PC の中への問い合わせなので、応答が
-/// これより遅ければ動いていないのと変わらない。
-#[cfg(not(target_os = "macos"))]
-const POLL_TIMEOUT: Duration = Duration::from_secs(2);
-
 /// 二重起動したときに、動いているほうが応答できるようになるのを待つ上限。
-#[cfg(not(target_os = "macos"))]
 const STARTUP_WAIT: Duration = Duration::from_secs(15);
 /// 応答できるようになったかを確かめ直す間隔。
-#[cfg(not(target_os = "macos"))]
 const STARTUP_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+/// 動いているほうへの問い合わせを諦めるまでの時間。自分の PC の中への問い合わせなので、応答が
+/// これより遅ければ動いていないのと変わらない。
+const SHOW_WINDOW_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// システムトレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。ツールチップは言語で変えない。
 /// フロントエンドの言語の選択とは独立の、日本語/英語の二択。
@@ -57,19 +45,10 @@ enum TrayLocale {
 }
 
 impl TrayLocale {
-    #[cfg(target_os = "macos")]
-    fn app_open_label(self) -> &'static str {
+    fn open_label(self) -> &'static str {
         match self {
             TrayLocale::Ja => "WebLAV を開く",
             TrayLocale::En => "Open WebLAV",
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn open_label(self) -> &'static str {
-        match self {
-            TrayLocale::Ja => "ブラウザーで開く",
-            TrayLocale::En => "Open in Browser",
         }
     }
 
@@ -78,15 +57,6 @@ impl TrayLocale {
         match self {
             TrayLocale::Ja => "マニュアル",
             TrayLocale::En => "Manual",
-        }
-    }
-
-    /// 別の画面 (ブラウザーのセットアップ画面) へ移る項目なので体言止めにする (→ docs/ui.md「UI 全般」)。
-    #[cfg(not(target_os = "macos"))]
-    fn setup_label(self) -> &'static str {
-        match self {
-            TrayLocale::Ja => "セットアップ",
-            TrayLocale::En => "Setup",
         }
     }
 
@@ -255,6 +225,13 @@ fn make_tray_icon() -> Icon {
     Icon::from_rgba(TRAY_ICON_RGBA.to_vec(), side, side).expect("failed to build tray icon")
 }
 
+/// ウィンドウのアイコン (タスクバーと、ウィンドウの左上)。macOS のウィンドウには無い。
+#[cfg(not(target_os = "macos"))]
+fn window_icon() -> Option<tao::window::Icon> {
+    let side = tray_icon_side(TRAY_ICON_RGBA.len())?;
+    tao::window::Icon::from_rgba(TRAY_ICON_RGBA.to_vec(), side, side).ok()
+}
+
 /// Windows で、トレイのアイコンを見分ける GUID。変えない (→ docs/distribution.md「システムトレイ (`weblav`)」)。
 /// ほかの OS では使われない。
 const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
@@ -311,39 +288,70 @@ fn browser_origin(addr: SocketAddr) -> String {
     }
 }
 
-/// 既に動いているアプリの画面を開く。macOS は OS から届く Reopen に任せる。
-pub fn reopen_existing(running: AlreadyRunning) {
-    #[cfg(target_os = "macos")]
-    tracing::info!("another instance is already running");
-    #[cfg(not(target_os = "macos"))]
-    {
-        // 動いているほうがまだ起動の途中 (初回のマイグレーションなど) なら、応答できるようになるまで少し待つ。
-        // 待たずに問い合わせると「セットアップは要らない」と取り違え、つながらない画面を開いてしまう。
-        // 実際のアドレスは応答できるようになってから書かれるので、それが現れるのを待つ。
-        let deadline = Instant::now() + STARTUP_WAIT;
-        let addr = loop {
-            if let Some(addr) = running.addr() {
-                break addr;
-            }
-            if Instant::now() >= deadline {
-                break running.configured;
-            }
-            std::thread::sleep(STARTUP_RETRY_INTERVAL);
-        };
-        let addr = open_addr(addr);
-        let url = if setup::required(addr, POLL_TIMEOUT) {
-            setup::url(addr, POLL_TIMEOUT)
-        } else {
-            browser_origin(addr)
-        };
-        let shown = url.split_once('?').map_or(url.as_str(), |(path, _)| path);
-        match open::that_detached(&url) {
-            Ok(()) => tracing::info!(url = shown, "opened the running instance in the browser"),
-            Err(err) => tracing::warn!(url = shown, error = %err, "failed to open the browser"),
+/// 既に動いている WebLAV に、ウィンドウを前に出してもらう。出せなければ、画面に出す文言を返す。
+/// macOS で Finder などから開いたときは、2つ目は起動せず、動いているほうに Reopen が届く。
+pub fn show_running_window(running: AlreadyRunning) -> Result<(), String> {
+    // 動いているほうがまだ起動の途中 (初回のマイグレーションなど) なら、応答できるようになるまで少し待つ。
+    // 実際のアドレスは応答できるようになってから書かれるので、それが現れるのを待つ。
+    let deadline = Instant::now() + STARTUP_WAIT;
+    let addr = loop {
+        if let Some(addr) = running.addr() {
+            break addr;
         }
-    }
+        if Instant::now() >= deadline {
+            break running.configured;
+        }
+        std::thread::sleep(STARTUP_RETRY_INTERVAL);
+    };
+    allow_foreground();
+    let url = format!("{}/api/v1/app/show-window", browser_origin(addr));
+    let body = serde_json::json!({ "activationToken": activation_token() }).to_string();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(SHOW_WINDOW_TIMEOUT))
+        // 環境変数のプロキシを通すと、自分の PC に届かない。
+        .proxy(None)
+        .build()
+        .into();
+    let result = agent
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .send(&body);
+    let result = match result {
+        Ok(_) => {
+            tracing::info!(%addr, "asked the running instance to show its window");
+            Ok(())
+        }
+        Err(error) => {
+            tracing::error!(%addr, %error, "the running instance did not show its window");
+            Err(format!(
+                "WebLAV is already running, but its window could not be shown: {error}"
+            ))
+        }
+    };
     // 書いたログを書き出して閉じる。
     drop(running);
+    result
+}
+
+/// 動いているほうがウィンドウを前に出すのを許す。Windows は、利用者がいま操作したプロセスにしか前に出させない。
+fn allow_foreground() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+        if let Err(error) = unsafe { AllowSetForegroundWindow(ASFW_ANY) } {
+            tracing::info!(%error, "could not hand over the foreground");
+        }
+    }
+}
+
+/// 起動したときにデスクトップから受け取った、ウィンドウを前に出してよい印 (Wayland・X11)。
+fn activation_token() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"]
+        .into_iter()
+        .find_map(|name| std::env::var(name).ok().filter(|token| !token.is_empty()))
 }
 
 /// システムトレイのツールチップの内容。アドレスは出さない (→ docs/architecture.md「LAN からの到達性」)。

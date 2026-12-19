@@ -1,0 +1,772 @@
+//! WebLAV の画面 (ログイン・管理・閲覧) を、アプリのウィンドウの WebView で開く
+//! (→ docs/architecture.md「アプリのウィンドウ」)。OS で違う部分は `platform` に分ける。
+
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod platform;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod platform;
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
+
+use tao::dpi::{LogicalSize, PhysicalPosition};
+use tao::event_loop::EventLoopWindowTarget;
+use tao::window::{Window, WindowBuilder, WindowId};
+use url::Url;
+use wry::{NewWindowResponse, PageLoadEvent, WebView};
+
+use super::TrayLocale;
+
+pub use platform::show_error;
+#[cfg(target_os = "macos")]
+pub use platform::{AppMenu, announce_download, install_menu};
+#[cfg(target_os = "linux")]
+pub use platform::{prepare_event_loop, set_activation_token};
+
+/// ウィンドウのログインし直しが効かなかったとみなす間 (→ `create` の navigation handler)。
+const LOGIN_RETRY_INTERVAL: Duration = Duration::from_secs(10);
+
+// ADR: SvelteKit はログイン画面への移動に History API を使うため、通常のナビゲーションとして WebView に渡す。
+// `NEW_WINDOW_MODIFIER` は、OS ごとのキーの名前に置き換えて使う。
+const INITIALIZATION_SCRIPT: &str = r#"
+                // FIX: wry の navigation handler は修飾キーを渡さず、SvelteKit は修飾クリックをブラウザーに任せる。
+                for (const type of ['click', 'auxclick']) {
+                    document.addEventListener(type, (event) => {
+                        if (!(type === 'click' && event.NEW_WINDOW_MODIFIER && event.button === 0) &&
+                            !(type === 'auxclick' && event.button === 1)) return;
+                        const a = event.target instanceof Element && event.target.closest('a[href]');
+                        if (!a || a.hasAttribute('download')) return;
+                        const url = new URL(a.href, location.href);
+                        if (url.protocol === 'javascript:' || url.origin !== location.origin) return;
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        window.open(a.href, '_blank', 'noopener');
+                    }, true);
+                }
+                // FIX: SvelteKit は立ち上がるときに今の URL で replaceState を呼ぶ。ログインの画面 (入り直しが効かずに
+                // 出したもの) でそれも読み込み直すと、立ち上がるたびに読み込み直しが続くので、今の URL と同じなら任せる。
+                for (const name of ['pushState', 'replaceState']) {
+                    const original = history[name];
+                    history[name] = function(state, title, url) {
+                        if (url != null) {
+                            const target = new URL(url, location.href);
+                            if (target.origin === location.origin && target.pathname === '/login' &&
+                                target.href !== location.href) {
+                                location.assign(target.href);
+                                return;
+                            }
+                        }
+                        return original.apply(this, arguments);
+                    };
+                }
+            "#;
+
+/// ダウンロードの終わり方。
+pub enum DownloadOutcome {
+    Saved(PathBuf),
+    /// 利用者が取りやめた。macOS では、保存の窓で取りやめたものは始まらない。
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Canceled,
+    /// 失敗した。ファイルの名前を持つ。
+    Failed(String),
+}
+
+impl DownloadOutcome {
+    /// `path` へのダウンロードが失敗した。
+    #[cfg(not(target_os = "linux"))]
+    fn failed(path: &std::path::Path) -> Self {
+        Self::Failed(
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
+}
+
+type UrlCallback = Box<dyn Fn(String)>;
+
+/// ウィンドウから、トレイのイベントループへ知らせること。
+pub struct WindowCallbacks {
+    pub(super) login_redirect: Box<dyn Fn(WindowId, String)>,
+    pub(super) open_new_window: UrlCallback,
+    pub(super) download_finished: Box<dyn Fn(WindowId, DownloadOutcome)>,
+    /// ページを出さないまま用の済んだ追加のウィンドウを閉じる。
+    pub(super) close_unshown: Box<dyn Fn(WindowId)>,
+    /// 出していないウィンドウで始まったダウンロードを、出ているウィンドウでやり直す。
+    #[cfg(windows)]
+    pub(super) download_elsewhere: UrlCallback,
+    /// ウィンドウのキー操作。
+    #[cfg(target_os = "linux")]
+    pub(super) action: Box<dyn Fn(WindowId, BrowserAction)>,
+}
+
+/// すべてのウィンドウで使い回す、WebView のデータの置き場 (Cookie・画面の設定・キャッシュ)。
+pub struct WindowContext {
+    // macOS の WebView は、アプリの既定のデータストアを使う。
+    #[cfg(not(target_os = "macos"))]
+    web: wry::WebContext,
+    #[cfg(target_os = "linux")]
+    downloads: platform::Downloads,
+}
+
+impl WindowContext {
+    #[cfg_attr(target_os = "macos", allow(unused_variables))]
+    pub fn new(data_dir: PathBuf) -> Self {
+        Self {
+            #[cfg(not(target_os = "macos"))]
+            web: wry::WebContext::new(Some(data_dir)),
+            #[cfg(target_os = "linux")]
+            downloads: Default::default(),
+        }
+    }
+}
+
+/// 1つのウィンドウのダウンロードの扱いで、OS ごとの実装から使うもの。
+#[derive(Clone)]
+struct Hooks {
+    id: WindowId,
+    window: Weak<Window>,
+    /// ウィンドウを出したか。追加のウィンドウは、ページを読み始めてから出す。
+    shown: Rc<Cell<bool>>,
+    downloading: Rc<Cell<usize>>,
+    callbacks: Rc<WindowCallbacks>,
+}
+
+impl Hooks {
+    /// 出ているウィンドウ。出していなければ `None`。
+    fn shown_window(&self) -> Option<Rc<Window>> {
+        self.shown.get().then(|| self.window.upgrade()).flatten()
+    }
+
+    fn download_started(&self) {
+        self.downloading.set(self.downloading.get() + 1);
+    }
+
+    fn download_finished(&self, outcome: DownloadOutcome) {
+        self.downloading
+            .set(self.downloading.get().saturating_sub(1));
+        (self.callbacks.download_finished)(self.id, outcome);
+    }
+
+    /// まだ出していない追加のウィンドウなら閉じる。空のウィンドウを残さないため。
+    fn close_if_unshown(&self, reason: &str) {
+        if !self.shown.get() {
+            tracing::info!(window = ?self.id, reason, "closing an unshown extra window");
+            (self.callbacks.close_unshown)(self.id);
+        }
+    }
+}
+
+/// 開いているウィンドウ。閉じたら捨てて、次に開くときに作り直す。
+pub struct AppWindow {
+    // 載せている窓より先に捨てる (フィールドは書いた順に捨てられる)。
+    #[cfg_attr(windows, allow(dead_code))]
+    native: platform::Native,
+    webview: WebView,
+    window: Rc<Window>,
+    #[cfg(not(windows))]
+    zoom_index: usize,
+    downloading: Rc<Cell<usize>>,
+    #[cfg(windows)]
+    shown: Rc<Cell<bool>>,
+}
+
+/// ウィンドウを開けなかった理由。
+pub type OpenError = Box<dyn std::error::Error>;
+
+impl AppWindow {
+    /// ウィンドウを開いて前面に出す。開いていれば、`url` があるときだけそこへ移す。
+    /// `slot` が無ければ作る。イベントループ (メインスレッド) の中で呼ぶこと。
+    pub fn open<T>(
+        slot: &mut Option<Self>,
+        target: &EventLoopWindowTarget<T>,
+        context: &mut WindowContext,
+        origin: &str,
+        url: Option<&str>,
+        callbacks: WindowCallbacks,
+        locale: TrayLocale,
+    ) -> Result<(), OpenError> {
+        if let Some(existing) = slot {
+            if let Some(url) = url {
+                existing.load_url(url);
+            }
+            tracing::info!(window = ?existing.id(), "app window brought to front");
+            platform::activate();
+            platform::bring_to_front(&existing.window);
+            return Ok(());
+        }
+        let window = Self::create(
+            target,
+            context,
+            origin,
+            url.unwrap_or(origin),
+            callbacks,
+            Placement::Centered,
+            locale,
+        )?;
+        tracing::info!(window = ?window.id(), "app window opened");
+        platform::activate();
+        window.window.set_visible(true);
+        window.window.set_focus();
+        *slot = Some(window);
+        Ok(())
+    }
+
+    /// 追加のウィンドウを作る。直前のウィンドウがあれば少しずらす。
+    /// 出すのはページを読み始めてから (→ `create` の `shown`)。
+    pub fn open_extra<T>(
+        target: &EventLoopWindowTarget<T>,
+        context: &mut WindowContext,
+        origin: &str,
+        url: &str,
+        callbacks: WindowCallbacks,
+        previous: Option<&Self>,
+        locale: TrayLocale,
+    ) -> Result<Self, OpenError> {
+        let window = Self::create(
+            target,
+            context,
+            origin,
+            url,
+            callbacks,
+            Placement::Extra(previous),
+            locale,
+        )?;
+        // 出すのはページを読み始めてから。出なければ、この後に "extra window shown" が無い
+        tracing::info!(window = ?window.id(), %url, "extra window created");
+        platform::activate();
+        Ok(window)
+    }
+
+    fn create<T>(
+        target: &EventLoopWindowTarget<T>,
+        context: &mut WindowContext,
+        origin: &str,
+        url: &str,
+        callbacks: WindowCallbacks,
+        placement: Placement<'_>,
+        locale: TrayLocale,
+    ) -> Result<Self, OpenError> {
+        let (previous, extra) = match placement {
+            Placement::Centered => (None, false),
+            Placement::Extra(previous) => (previous, true),
+        };
+        let window = platform::window_builder(
+            WindowBuilder::new()
+                .with_title("WebLAV")
+                .with_inner_size(LogicalSize::new(1200.0, 800.0))
+                .with_min_inner_size(LogicalSize::new(400.0, 500.0))
+                .with_visible(false),
+        )
+        .build(target)?;
+        if let Some((position, scale)) = previous.and_then(|previous| {
+            previous
+                .window
+                .outer_position()
+                .ok()
+                .map(|position| (position, previous.window.scale_factor()))
+        }) {
+            let offset = (30.0 * scale).round() as i32;
+            window.set_outer_position(PhysicalPosition::new(
+                position.x + offset,
+                position.y + offset,
+            ));
+        } else if let Some(monitor) = window
+            .current_monitor()
+            .or_else(|| window.primary_monitor())
+        {
+            let position = monitor.position();
+            let size = monitor.size();
+            let outer = window.outer_size();
+            window.set_outer_position(PhysicalPosition::new(
+                position.x + (size.width as i32 - outer.width as i32) / 2,
+                position.y + (size.height as i32 - outer.height as i32) / 2,
+            ));
+        }
+        let monitor = window.current_monitor();
+        tracing::info!(
+            window = ?window.id(),
+            position = ?window.outer_position().ok(),
+            size = ?window.outer_size(),
+            scale = window.scale_factor(),
+            monitor = ?monitor.as_ref().and_then(|m| m.name()),
+            monitor_position = ?monitor.as_ref().map(|m| m.position()),
+            monitor_scale = ?monitor.as_ref().map(|m| m.scale_factor()),
+            previous = ?previous.map(|p| (p.id(), p.window.outer_position().ok(), p.window.scale_factor())),
+            "app window placed"
+        );
+        let window = Rc::new(window);
+        // 窓の題はページの題にする (ブラウザーのタブと同じ)。WebView より窓が先に捨てられることはないが、弱い参照で持つ。
+        let titled = Rc::downgrade(&window);
+        let showing = Rc::downgrade(&window);
+        // ADR: 追加のウィンドウは、ページを読み始めてから出す。新しいタブで開いた先がダウンロードなら、
+        // ページを出さずに保存だけをし、ウィンドウは閉じる (Safari の新しいタブと同じ)。空のウィンドウを残さないため。
+        let hooks = Hooks {
+            id: window.id(),
+            window: Rc::downgrade(&window),
+            shown: Rc::new(Cell::new(!extra)),
+            downloading: Rc::default(),
+            callbacks: Rc::new(callbacks),
+        };
+        let window_id = window.id();
+        let navigation = hooks.clone();
+        let new_window = hooks.clone();
+        let shown = Rc::clone(&hooks.shown);
+        let own_origin = origin.to_owned();
+        let new_window_origin = origin.to_owned();
+        // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
+        // 自身の新しいウィンドウもアプリで開く。ほかのサイトは既定のブラウザーに渡す。
+        let last_login_redirect = std::sync::Mutex::new(None);
+        let builder = platform::webview_builder(context)
+            .with_url(url)
+            .with_initialization_script(
+                INITIALIZATION_SCRIPT.replace("NEW_WINDOW_MODIFIER", platform::NEW_WINDOW_MODIFIER),
+            )
+            .with_navigation_handler(move |url| {
+                if is_own_page(&url, &own_origin) {
+                    if let Ok(parsed) = Url::parse(&url)
+                        && is_login_path(parsed.path())
+                    {
+                        // ログインし直した直後にまたログインの画面へ送られたときは、鍵でのログインが効いていない
+                        // (Cookie を残せないなど)。繰り返すと読み込み直しが止まらないので、ログインの画面を出す。
+                        let mut last = last_login_redirect
+                            .lock()
+                            .expect("login redirect lock poisoned");
+                        if last.is_some_and(|at: Instant| at.elapsed() < LOGIN_RETRY_INTERVAL) {
+                            tracing::warn!("window login did not stick; showing the login page");
+                            return true;
+                        }
+                        *last = Some(Instant::now());
+                        let next = parsed
+                            .query_pairs()
+                            .find(|(key, _)| key == "redirect")
+                            .map(|(_, value)| value.into_owned())
+                            .filter(|next| !is_login_path(next))
+                            .unwrap_or_else(|| "/".to_string());
+                        (navigation.callbacks.login_redirect)(window_id, next);
+                        return false;
+                    }
+                    true
+                } else {
+                    open_in_browser(url);
+                    navigation.close_if_unshown("an outside page");
+                    false
+                }
+            })
+            .with_new_window_req_handler(move |url, _| {
+                let in_app = opens_in_app_window(&url, &new_window_origin);
+                tracing::info!(%url, in_app, "new window requested");
+                if in_app {
+                    (new_window.callbacks.open_new_window)(url);
+                } else {
+                    open_in_browser(url);
+                }
+                NewWindowResponse::Deny
+            })
+            .with_on_page_load_handler(move |event, _url| {
+                if matches!(event, PageLoadEvent::Started)
+                    && !shown.replace(true)
+                    && let Some(window) = showing.upgrade()
+                {
+                    tracing::info!(
+                        window = ?window_id,
+                        position = ?window.outer_position().ok(),
+                        monitor = ?window.current_monitor().and_then(|m| m.name()),
+                        "extra window shown"
+                    );
+                    window.set_visible(true);
+                    window.set_focus();
+                }
+            })
+            .with_document_title_changed_handler(move |title| {
+                if let Some(window) = titled.upgrade() {
+                    window.set_title(&title);
+                }
+            });
+        let webview = platform::build(platform::handle_downloads(builder, &hooks), &window)?;
+        let native = platform::Native::attach(&webview, &window, context, &hooks, locale)?;
+        Ok(Self {
+            native,
+            webview,
+            window,
+            #[cfg(not(windows))]
+            zoom_index: DEFAULT_ZOOM_INDEX,
+            downloading: hooks.downloading,
+            #[cfg(windows)]
+            shown: hooks.shown,
+        })
+    }
+
+    pub fn downloading(&self) -> bool {
+        self.downloading.get() > 0
+    }
+
+    /// ウィンドウを出したか。
+    #[cfg(windows)]
+    pub fn shown(&self) -> bool {
+        self.shown.get()
+    }
+
+    /// `url` を、このウィンドウのページからダウンロードする。
+    #[cfg(windows)]
+    pub fn download(&self, url: &str) {
+        // JSON の文字列は、そのまま JavaScript の文字列になる。
+        let url = serde_json::Value::from(url);
+        self.script(&format!(
+            "(() => {{ const a = document.createElement('a'); a.href = {url}; a.download = ''; a.click(); }})()"
+        ));
+    }
+
+    pub fn retire(
+        slot: &mut Option<Self>,
+        extras: &mut Vec<Self>,
+        retired: &mut Vec<Self>,
+        id: WindowId,
+    ) {
+        Self::remove_window(slot, extras, id, Some(retired));
+    }
+
+    /// 破棄の通知を受けたウィンドウを一覧から外す。閉じる要求は start_leave で先に扱う。
+    pub fn forget(slot: &mut Option<Self>, extras: &mut Vec<Self>, id: WindowId) {
+        Self::remove_window(slot, extras, id, None);
+    }
+
+    fn remove_window(
+        slot: &mut Option<Self>,
+        extras: &mut Vec<Self>,
+        id: WindowId,
+        retired: Option<&mut Vec<Self>>,
+    ) {
+        let window = if slot.as_ref().is_some_and(|window| window.id() == id) {
+            slot.take()
+        } else {
+            extras
+                .iter()
+                .position(|window| window.id() == id)
+                .map(|index| extras.remove(index))
+        };
+        if let Some(window) = &window {
+            if retired.is_some() {
+                tracing::info!(window = ?id, downloading = window.downloading(), "app window closed");
+            } else {
+                tracing::info!(window = ?id, event = %"Destroyed", "app window closed");
+            }
+        }
+        // 既に一覧から外したウィンドウの破棄通知では、メニューバーの状態を変えない。
+        if window.is_none() && retired.is_none() {
+            return;
+        }
+        if let (Some(window), Some(retired)) = (window, retired)
+            && window.downloading()
+        {
+            window.window.set_visible(false);
+            retired.push(window);
+        }
+        #[cfg(target_os = "macos")]
+        if slot.is_none() && extras.is_empty() {
+            platform::set_menu_bar_only();
+        }
+    }
+
+    pub fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    pub fn load_url(&self, url: &str) {
+        if let Err(error) = self.webview.load_url(url) {
+            tracing::error!(%error, "failed to load app window URL");
+        }
+    }
+
+    pub fn script(&self, script: &str) {
+        if let Err(error) = self.webview.evaluate_script(script) {
+            tracing::warn!(%error, "failed to evaluate script");
+        }
+    }
+
+    pub fn check_leave(&self, callback: impl Fn(String) + Send + 'static) -> wry::Result<()> {
+        const CHECK_LEAVE: &str = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()";
+        self.webview
+            .evaluate_script_with_callback(CHECK_LEAVE, callback)
+    }
+
+    /// 離れてよいかを確かめる窓を出す。`window` があれば、そのウィンドウの前に出す。
+    /// `downloading` なら、途中のダウンロードも失われると添える (終了のとき)。
+    pub fn confirm_leave(
+        window: Option<&Self>,
+        action: LeaveAction,
+        locale: TrayLocale,
+        downloading: bool,
+    ) -> bool {
+        let ja = locale == TrayLocale::Ja;
+        let (title, button) = match (action, ja) {
+            // 「ウインドウ」は macOS の表記、「ウィンドウ」は Windows・Linux の表記。
+            (LeaveAction::Close, true) if cfg!(target_os = "macos") => {
+                ("このウインドウを閉じますか?", "閉じる")
+            }
+            (LeaveAction::Close, true) => ("このウィンドウを閉じますか?", "閉じる"),
+            #[cfg(not(windows))]
+            (LeaveAction::Reload, true) => ("ページを再読み込みしますか?", "再読み込み"),
+            (LeaveAction::Quit, true) => ("WebLAV を終了しますか?", "終了"),
+            (LeaveAction::Close, false) => ("Close this window?", "Close"),
+            #[cfg(not(windows))]
+            (LeaveAction::Reload, false) => ("Reload this page?", "Reload"),
+            (LeaveAction::Quit, false) => ("Quit WebLAV?", "Quit"),
+        };
+        let description = match (downloading, ja) {
+            (false, true) => "保存していない変更や、途中のアップロードは失われます。",
+            (true, true) => "保存していない変更や、途中のアップロード・ダウンロードは失われます。",
+            (false, false) => "Unsaved changes and uploads in progress will be lost.",
+            (true, false) => "Unsaved changes, uploads and downloads in progress will be lost.",
+        };
+        platform::confirm(
+            window,
+            &Confirm {
+                title,
+                description,
+                button,
+                cancel: if ja { "キャンセル" } else { "Cancel" },
+            },
+        )
+    }
+
+    #[cfg(not(windows))]
+    pub fn zoom(&mut self, direction: i8) {
+        self.zoom_index = zoom_index(self.zoom_index, direction);
+        if let Err(error) = self.webview.zoom(ZOOM_STEPS[self.zoom_index]) {
+            tracing::warn!(%error, "failed to zoom webview");
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn find(&self, action: FindAction) {
+        self.native.find(action);
+    }
+}
+
+/// ウィンドウを開けなかったことを伝える。サーバーは動いているので、ほかの端末からは使える。
+pub fn explain_open_failure(error: &dyn std::error::Error, locale: TrayLocale) {
+    #[cfg(windows)]
+    if platform::explain_missing_runtime(locale) {
+        return;
+    }
+    let title = match locale {
+        TrayLocale::Ja => "WebLAV の画面を開けませんでした",
+        TrayLocale::En => "Couldn't open the WebLAV window",
+    };
+    show_error(title, &error.to_string());
+}
+
+/// 新しいウィンドウの置き場所と、出し方。
+enum Placement<'a> {
+    /// 画面の中央に置き、作ったらすぐに出す。
+    Centered,
+    /// 直前のウィンドウから少しずらし、ページを読み始めてから出す。
+    Extra(Option<&'a AppWindow>),
+}
+
+/// 確かめの窓の文言。
+struct Confirm {
+    title: &'static str,
+    description: &'static str,
+    button: &'static str,
+    cancel: &'static str,
+}
+
+/// ウィンドウの操作。macOS はアプリのメニュー、Linux はキーから届く。Windows は WebView2 が自分で受ける。
+#[cfg(not(windows))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserAction {
+    Back,
+    Forward,
+    Reload,
+    ActualSize,
+    ZoomIn,
+    ZoomOut,
+    Find(FindAction),
+    /// macOS は、メニューの標準の「ウインドウを閉じる」が受ける。
+    #[cfg(target_os = "linux")]
+    Close,
+}
+
+#[cfg(not(windows))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindAction {
+    Show,
+    Next,
+    Previous,
+    /// 選んでいる文字を検索の欄に入れる (macOS の ⌘E)。
+    #[cfg(target_os = "macos")]
+    UseSelection,
+}
+
+#[cfg(not(windows))]
+const DEFAULT_ZOOM_INDEX: usize = 5;
+#[cfg(not(windows))]
+const ZOOM_STEPS: [f64; 13] = [
+    0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
+];
+
+#[cfg(not(windows))]
+fn zoom_index(current: usize, direction: i8) -> usize {
+    if direction == 0 {
+        DEFAULT_ZOOM_INDEX
+    } else {
+        current
+            .saturating_add_signed(direction as isize)
+            .min(ZOOM_STEPS.len() - 1)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum LeaveAction {
+    Close,
+    // Windows では、WebView2 が自分で確かめてから読み込み直す。
+    #[cfg(not(windows))]
+    Reload,
+    Quit,
+}
+
+/// ログインの画面のパスか (クエリ・断片が付いていてもよい)。`/login` で始まるほかのパスは含めない。
+fn is_login_path(path: &str) -> bool {
+    path.strip_prefix("/login")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '#', '/']))
+}
+
+/// 既定のブラウザーで開く。`that_detached` は待つことがあるので、イベントループを止めないよう別スレッドで開く。
+/// 渡すのは `http`・`https`・`mailto` だけ。ページの中のリンクは利用者が登録したものなので、`file:` やほかのアプリの
+/// スキームを OS に開かせない。
+fn open_in_browser(url: String) {
+    if !is_browser_url(&url) {
+        tracing::warn!(%url, "refused to hand a non-web URL to the browser");
+        return;
+    }
+    tracing::info!(%url, "opening in the default browser");
+    std::thread::spawn(move || {
+        if let Err(error) = open::that_detached(&url) {
+            tracing::warn!(%error, "failed to open URL in browser");
+        }
+    });
+}
+
+fn is_browser_url(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
+}
+
+/// 動画サイトの埋め込みのプレイヤー (`frontend/src/lib/video-embed.ts` が作る URL)。
+/// FIX: wry は iframe の中の移動も、どのフレームかを渡さずに同じ判定に通す (wry 0.58.2)。
+/// 埋め込みを WebLAV のページの外と見なすと、プレイヤーを読まずにブラウザーが開く。
+const EMBED_PREFIXES: &[&str] = &["https://www.youtube-nocookie.com/embed/"];
+
+/// 新しいウィンドウとしてアプリで開くか。WebLAV 自身のページだけ。動画サイトの埋め込みはページの中で読むために
+/// 許しているもので、それ自体を新しいウィンドウで開くなら、ほかのサイトと同じくブラウザーに渡す。
+fn opens_in_app_window(url: &str, origin: &str) -> bool {
+    !EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) && is_own_page(url, origin)
+}
+
+/// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
+/// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
+fn is_own_page(url: &str, origin: &str) -> bool {
+    if url == "about:blank" || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
+        return true;
+    }
+    if let Some(inner) = url.strip_prefix("blob:") {
+        return is_own_page(inner, origin);
+    }
+    let (Ok(url), Ok(origin)) = (Url::parse(url), Url::parse(origin)) else {
+        return false;
+    };
+    url.scheme() == origin.scheme()
+        && url.host() == origin.host()
+        && url.port_or_known_default() == origin.port_or_known_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_players_opened_as_new_windows_go_to_the_browser() {
+        let origin = "http://localhost:8370";
+        assert!(opens_in_app_window("http://localhost:8370/s/1", origin));
+        assert!(!opens_in_app_window(
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            origin
+        ));
+        assert!(!opens_in_app_window("https://example.com/", origin));
+    }
+
+    #[test]
+    fn zoom_steps_stop_at_limits_and_reset() {
+        assert_eq!(zoom_index(0, -1), 0);
+        assert_eq!(zoom_index(12, 1), 12);
+        assert_eq!(zoom_index(5, 1), 6);
+        assert_eq!(zoom_index(6, -1), 5);
+        assert_eq!(zoom_index(12, 0), 5);
+    }
+
+    #[test]
+    fn only_web_urls_are_handed_to_the_browser() {
+        for url in [
+            "https://example.com/",
+            "http://192.168.1.2:8370/",
+            "mailto:a@example.com",
+        ] {
+            assert!(is_browser_url(url), "{url}");
+        }
+        for url in [
+            "file:///Applications/Calculator.app",
+            "vnc://host",
+            "x-apple.systempreferences:",
+            "not a url",
+        ] {
+            assert!(!is_browser_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn only_the_login_page_counts_as_a_login_path() {
+        for path in ["/login", "/login?redirect=/admin", "/login#top", "/login/"] {
+            assert!(is_login_path(path), "{path}");
+        }
+        for path in ["/", "/loginfoo", "/admin/login", "login"] {
+            assert!(!is_login_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn navigation_is_restricted_to_the_site_origin() {
+        let origin = "http://localhost:8370";
+        for url in [
+            "http://localhost:8370/login",
+            "about:blank",
+            "blob:http://localhost:8370/abc",
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+        ] {
+            assert!(is_own_page(url, origin), "{url}");
+        }
+        for url in [
+            "http://localhost:8371/",
+            "http://127.0.0.1:8370/",
+            "https://example.com/",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "data:text/html,hello",
+            "blob:http://localhost:8371/abc",
+        ] {
+            assert!(!is_own_page(url, origin), "{url}");
+        }
+    }
+
+    #[test]
+    fn is_own_page_rejects_unparseable_url() {
+        assert!(!is_own_page("not a url", "http://localhost:8370"));
+    }
+}

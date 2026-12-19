@@ -1,24 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { client } from '#lib/api/client.ts';
 import { isApiTarget, safeRedirectTarget } from '#lib/auth.ts';
-import { isLoopbackHost } from '#lib/loopback.ts';
 import type { PageLoad } from './$types';
-
-/**
- * 最初の管理者を作る手順への案内を出すか。サーバーの PC から開いていて、管理者がまだいないときだけ
- * (→ docs/help.md)。問い合わせ先はループバックからしか通らないので、ほかの端末では問い合わせない。
- * 問い合わせられないときは出さない (トレイの「セットアップ」と同じ)。
- */
-async function setupRequired(url: URL): Promise<boolean> {
-	if (!isLoopbackHost(url.hostname)) return false;
-	try {
-		const { response } = await client.GET('/api/v1/setup/status');
-		return response.status === 200;
-	} catch {
-		return false;
-	}
-}
 
 /**
  * ログイン済みでこのページを開いたときは、フォームを見せずに行き先へ送る。
@@ -34,7 +17,7 @@ async function setupRequired(url: URL): Promise<boolean> {
  */
 export const load: PageLoad = async ({ parent, url }) => {
 	const { user } = await parent();
-	if (user === null) return { setupRequired: await setupRequired(url) };
+	if (user === null) return {};
 
 	const target = safeRedirectTarget(url.searchParams.get('redirect'));
 	// トップへ落とす場合:

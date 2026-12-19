@@ -1,5 +1,4 @@
 //! 管理画面からのバックアップとリストア (→ docs/access.md「バックアップとリストア」)。`admin` だけが使える。
-//! セットアップの画面から戻す口は `api::setup` にあり、ここの `stage` と `restore_staged` を使う。
 //!
 //! 戻すのは2段にする。受け取ったファイルをいったん置いて目録を返し、画面で日時と版を
 //! 確かめてもらってから、置いたものの id を指して戻す。
@@ -56,7 +55,7 @@ const DOWNLOAD_BUFFER_BYTES: usize = 256 * 1024;
 /// 受け取って、戻すのを待っているバックアップ。同時に置くのは最後に受け取った1つだけ。
 ///
 /// `tokio::sync::Mutex` ではなく `std::sync::Mutex` を使う。保持するのは値を差し替える
-/// 一瞬だけで、この鍵を持ったまま await しないため (`SetupTokens` と同じ)。
+/// 一瞬だけで、この鍵を持ったまま await しないため。
 #[derive(Default)]
 pub struct RestoreStaging {
     staged: Mutex<Option<Staged>>,
@@ -378,7 +377,7 @@ pub(super) async fn restore_staged(state: &AppState, id: &str) -> Result<(), App
         // 戻した DB の公開フォルダーを読めるようにする (→ docs/distribution.md「ビルド・配布の方法」)。
         Ok(()) => {
             crate::folder_access::restore(&state.pool).await;
-            // 戻した DB に、このコンピューターのユーザーが無ければ作る (→ docs/access.md「このコンピューターのユーザー (macOS)」)。
+            // 戻した DB に、このコンピューターのユーザーが無ければ作る (→ docs/access.md「このコンピューターのユーザー」)。
             // 戻すのはもう済んでいるので、作れなくても戻しは失敗にしない。次に起動したときに作り直す。
             if let Some(owner) = &state.owner
                 && let Err(error) =

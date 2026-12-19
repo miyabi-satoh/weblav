@@ -340,8 +340,7 @@
 		<DeleteSection
 			notes={[
 				m.common_delete_section_irreversible(),
-				m.account_delete_section_note(),
-				...(me.onlyAdmin ? [m.account_delete_only_admin_note()] : [])
+				m.account_delete_section_note()
 			]}
 			onclick={() => (deleteOpen = true)}
 		/>

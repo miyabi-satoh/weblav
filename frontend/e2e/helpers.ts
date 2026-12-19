@@ -87,12 +87,6 @@ export const RESET_PASSWORD_MENU_ITEM_NAME = /パスワードを再設定|Reset 
 /** ユーザーメニューの「アカウント」。 */
 export const ACCOUNT_MENU_ITEM_NAME = /^アカウント$|^Account$/;
 
-/** 初回セットアップで、使えないリンクを開いたときの案内。 */
-export const INVALID_SETUP_LINK_TEXT = /このリンクは使用できません|This link cannot be used/;
-/** ログイン画面の、最初の管理者を作る手順への案内。 */
-export const SETUP_HELP_LINK_TEXT =
-	/最初の管理者をまだ作成していない場合|Haven't created the first administrator yet\?/;
-
 /** リカバリコードを見せる部品 (→ docs/access.md「リカバリコード」) の操作。 */
 export const RECOVERY_CODE_SAVE_BUTTON_NAME = /^ファイルに保存$|^Save to file$/;
 export const RECOVERY_CODE_KEPT_BUTTON_NAME = /^保管しました$|^I've kept it$/;

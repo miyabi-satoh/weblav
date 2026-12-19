@@ -157,17 +157,6 @@ export const shots: Record<string, ShotEntry> = {
 		}
 	},
 
-	// トークン無しでセットアップページを開き、使えないリンクだと案内された状態。
-	// フォームが出た状態は撮れない (仕様書用のサーバーには管理者を入れてある)。
-	setup_invalid_link: {
-		async run(page, ctx) {
-			await page.goto(`${ctx.baseURL}/setup`);
-			await waitForPageReady(page);
-			await page.screenshot({ path: ctx.outFile });
-		},
-		viewports: ['desktop']
-	},
-
 	// パスワードを誤ってログインし、エラーダイアログが表示された状態。
 	login_error: {
 		async run(page, ctx) {

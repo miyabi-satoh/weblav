@@ -30,7 +30,7 @@ pub struct UserResponse {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。管理画面で作るよう促すのに使う。
     pub has_recovery_code: bool,
-    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。
     pub is_owner: bool,
 }
 
@@ -57,15 +57,13 @@ pub struct MeResponse {
     /// リカバリコードを作った時刻。コードが無いときは `None`。
     /// アカウントのページで、控えの作成日時と見比べられるよう出す。
     pub recovery_code_created_at: Option<String>,
-    /// この利用者が唯一の管理者か。
-    pub only_admin: bool,
     /// アプリウィンドウからのセッションか。
     pub window_session: bool,
     /// ブラウザー用のパスワードを設定しているか。
     pub has_password: bool,
 }
 
-/// 利用者と、その人に作ったリカバリコード。初回セットアップとリカバリコードでの
+/// 利用者と、その人に作ったリカバリコード。リカバリコードでの
 /// 再設定が返す。コードはこの応答でしか返さない。
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -155,7 +153,7 @@ async fn record_failed_sign_in(state: &AppState, op: Op, username: &str, err: &A
     .await;
 }
 
-/// `user_id` でログインした状態にする。ログイン・初回セットアップ・リカバリコードでの戻しで共有する。
+/// `user_id` でログインした状態にする。ログイン・リカバリコードでの戻しで共有する。
 /// `credential` は、入れたパスワードの指紋 (`auth::credential_fingerprint`)。
 /// `session_generation` は、照合した行の世代 (`users.session_generation`)。
 ///
@@ -211,8 +209,6 @@ async fn logout(
 )]
 async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResponse>, AppError> {
     let hidden_content_count = super::contents::hidden_content_count(&state.pool, &user).await?;
-    let admin_count = super::users::admin_count(&state.pool).await?;
-    let only_admin = user.role == Role::Admin && admin_count == 1;
     let recovery_code_created_at = sqlx::query_scalar!(
         "SELECT recovery_code_created_at FROM users WHERE id = ?",
         user.id
@@ -226,7 +222,6 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         user: user.into(),
         hidden_content_count,
         recovery_code_created_at,
-        only_admin,
         window_session,
         has_password,
     }))
@@ -240,6 +235,7 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         (status = 401, description = "未ログイン", body = crate::error::ErrorResponse),
         (status = 403, description = "パスワードの確かめ直しが要る", body = crate::error::ErrorResponse),
         (status = 409, description = "このコンピューターのユーザーは削除できない", body = crate::error::ErrorResponse),
+        (status = 422, description = "最後の管理者は削除できない", body = crate::error::ErrorResponse),
     )
 )]
 async fn delete_account(
@@ -254,6 +250,8 @@ async fn delete_account(
     super::users::reject_owner(&state.pool, user.id).await?;
     let _contents_guard = state.contents_write_lock.lock().await;
     let mut tx = crate::db::begin_write(&state.pool).await?;
+    let role = super::users::current_role(&mut tx, user.id).await?;
+    super::users::reject_if_last_admin(&mut tx, role, Role::User).await?;
     super::users::delete_user_data(&mut tx, user.id).await?;
     tx.commit().await?;
     record_or_warn(
@@ -521,7 +519,7 @@ async fn recover(
                   recovery_code_created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                   session_generation = session_generation + 1
            WHERE id = ? AND recovery_code_hash = ?
-           RETURNING username, role as "role: Role", session_generation"#,
+           RETURNING username, role as "role: Role", is_owner as "is_owner: bool", session_generation"#,
         password_hash,
         recovery_hash,
         user_id,
@@ -549,7 +547,7 @@ async fn recover(
             username: user.username,
             role: user.role,
             has_recovery_code: true,
-            is_owner: false,
+            is_owner: user.is_owner,
         },
         recovery_code,
     }))
@@ -561,7 +559,7 @@ struct WindowQuery {
     next: Option<String>,
 }
 
-/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー」）。
 #[utoipa::path(
     get,
     path = "/auth/window",
@@ -632,8 +630,10 @@ async fn set_owner_hash(
     state: &AppState,
     hash: &str,
 ) -> Result<StatusCode, AppError> {
+    // 前の版で作ったリカバリコードがあれば、一緒に消す。この利用者はコードを作り直せないので、
+    // 人に知られたコードを無効にする手段が、ほかに無いため。
     let generation = sqlx::query_scalar!(
-        "UPDATE users SET password_hash = ?, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
+        "UPDATE users SET password_hash = ?, recovery_code_hash = NULL, recovery_code_created_at = NULL, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
         hash,
         user.id
     )
@@ -663,7 +663,7 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     }
 }
 
-/// ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー」）。
 #[utoipa::path(
     put,
     path = "/auth/owner-password",
@@ -684,7 +684,7 @@ async fn set_owner_password(
     set_owner_hash(&window, &state, &hash).await
 }
 
-/// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー」）。
 #[utoipa::path(
     delete,
     path = "/auth/owner-password",

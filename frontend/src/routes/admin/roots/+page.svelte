@@ -39,7 +39,7 @@
 	let { data }: PageProps = $props();
 
 	// 追加は OS のフォルダー選択の窓で選ぶので、サーバーの PC から開いたときだけ出す (→ docs/folders.md「選び方」)。
-	let canAdd = $derived(canAddRoots(page.url.hostname));
+	let canAdd = $derived(canAddRoots(page.url.hostname, page.data.user));
 
 	// 窓を開いてから、選ばれたフォルダーを登録し終えるまで。
 	let adding = $state(false);

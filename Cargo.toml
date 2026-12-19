@@ -3,7 +3,7 @@ name = "weblav"
 version = "1.0.0"
 description = "Web-based Local Access Viewer"
 edition = "2024"
-# Atomic の try_update (Windows の縮小画像) が Rust 1.95 を要する (tray-icon 0.26 と muda 0.21 は 1.90)。
+# Atomic の try_update (Windows の縮小画像) が Rust 1.95 を要する (tray-icon 0.28・muda 0.22・wry 0.58 は 1.92)。
 rust-version = "1.95"
 # crates.io には出さない。cargo-about の `private.ignore` もこれを見て、ライセンス表示から weblav 自身を外す。
 publish = false
@@ -82,7 +82,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 sha2 = "0.11.0"
 sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
-tao = "0.37.0"
+tao = "0.38.0"
 thiserror = "2.0.20"
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "net", "macros", "fs", "io-util", "signal", "sync", "time"] }
@@ -103,7 +103,7 @@ tower-sessions-sqlx-store = { version = "0.16.0", features = ["sqlite"] }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-tray-icon = "0.26.0"
+tray-icon = "0.28.0"
 # リンクの作成時にページのタイトルを取る (→ src/api/link_title.rs)。TLS は OS の
 # 証明書ストアを使う native-tls にする。学校や事務所のプロキシが入れた証明書も通り、
 # ring のような C のビルドも要らない。native-tls は同梱の Mozilla のルート証明書も引くが、
@@ -114,6 +114,8 @@ url = "2.5.8"
 utoipa = { version = "6.0.0", features = ["axum_extras"] }
 utoipa-axum = "0.3.0"
 walkdir = "2.5.0"
+# WebLAV の画面をアプリのウィンドウで開く (→ src/tray/app_window/)。
+wry = { version = "0.58.2", default-features = false }
 # バックアップを1つの zip にする (→ src/api/backup)。圧縮は deflate だけにし、
 # 既に依存に入っている flate2 (zlib-rs) を使う。
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -123,11 +125,15 @@ globset = "0.4.21"
 windows = { version = "0.62.2", features = [
     # トレイの「ログイン時に起動」(→ src/tray/login_item.rs) は MSIX の StartupTask を使う。
     "ApplicationModel",
+    # 自動での起動かを見分ける (→ src/tray/login_item.rs)。
+    "ApplicationModel_Activation",
     "Win32_Foundation",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Console",
     # Store の更新の後に起動し直してもらう (→ src/tray/login_item.rs)。
     "Win32_System_Recovery",
+    # OS のログイン名 (→ src/main.rs)。
+    "Win32_System_WindowsProgramming",
     "Win32_Globalization",
     "Win32_UI_WindowsAndMessaging",
     # OS が作る縮小画像 (→ src/os_thumbnail/windows.rs)。
@@ -139,17 +145,26 @@ windows = { version = "0.62.2", features = [
 ] }
 # フォルダー選択の窓の持ち主を rfd に渡す (→ src/folder_picker.rs)。
 raw-window-handle = "0.6.2"
+# アプリのウィンドウのダウンロードと全画面表示 (→ src/tray/app_window/windows.rs)。wry が引いている版。
+webview2-com = "0.39.1"
+
+[target."cfg(unix)".dependencies]
+# このコンピューターのユーザーの名前にする OS のログイン名 (→ src/main.rs)。
+# macOS では、共有がこの Mac のディスクにあるか (ごみ箱を使えるか。→ src/api/shares/fsops.rs) にも使う。既に引いている版。
+libc = "0.2.189"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# アプリのウィンドウの中の検索・キー操作・確かめの窓・ダウンロード (→ src/tray/app_window/linux.rs)。wry と tao が引いている版。
+gtk = "0.19.0"
+webkit2gtk = { version = "3.1.0", features = ["v2_38"] }
+wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# WebLAV の画面をアプリのウィンドウで開く (→ src/tray/app_window.rs)。
-wry = { version = "0.58.2", default-features = false }
-# 共有がこの Mac のディスクにあるか (ごみ箱を使えるか。→ src/api/shares/fsops.rs)。既に引いている版。
-libc = "0.2.189"
 # 「ログイン時に起動」を出せる OS の版の判定 (→ src/tray/login_item.rs)。
 objc2 = "0.6.4"
 # フォルダー選択の窓を前面に出す (→ src/folder_picker.rs)。
 # VoiceOver などから押したメニューバーのアイコンでメニューを開く (→ src/tray/press.rs)。
-# 離れる確認をシートで出す (→ src/tray/app_window.rs の confirm_leave)。
+# 離れる確認をシートで出す (→ src/tray/app_window/macos.rs の confirm)。
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",
     "block2",
@@ -168,7 +183,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSWindow",
     "NSView",
 ] }
-# アプリのウィンドウの WebView の設定 (→ src/tray/app_window.rs)。wry が引いている版。
+# アプリのウィンドウの WebView の設定 (→ src/tray/app_window/macos.rs)。wry が引いている版。
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
     "std",
     "objc2-app-kit",
@@ -211,7 +226,7 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
     "SMAppService",
 ] }
 # OS が作る縮小画像 (→ src/os_thumbnail)。Quick Look に PNG で書かせる。
-# block2 は、離れる確認のシートの完了ハンドラにも使う (→ src/tray/app_window.rs の confirm_leave)。
+# block2 は、離れる確認のシートの完了ハンドラにも使う (→ src/tray/app_window/macos.rs の confirm)。
 block2 = "0.6.2"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-quick-look-thumbnailing = { version = "0.3.2", default-features = false, features = [

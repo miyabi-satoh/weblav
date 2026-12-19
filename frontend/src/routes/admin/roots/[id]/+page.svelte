@@ -59,7 +59,7 @@
 	let root = $derived(data.root);
 	// サーバーの PC から開いたときだけ、場所を選び直せ (OS のフォルダー選択の窓を使うため。→ docs/folders.md「選び方」)、
 	// 表示しないものを変えられる (見える範囲を広げられるため。→ docs/folders.md「登録と削除」)。
-	let onServerPc = $derived(canAddRoots(page.url.hostname));
+	let onServerPc = $derived(canAddRoots(page.url.hostname, page.data.user));
 
 	// 区画ごとに保存する (→ docs/ui.md「編集ページの区画」)。保存した後は応答の値で入れ直すので、読み込みは初回だけでよい。
 	let name = $state(untrack(() => data.root.name));

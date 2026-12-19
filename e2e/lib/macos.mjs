@@ -6,7 +6,6 @@
 //
 // 別の束・コンテナ・登録・ポートで動かす。常用の WebLAV は止めず、そのデータや登録にも触れない。
 import { execFile } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH } from './macos-jxa.mjs';
 
 import {
+	adminInsertSql,
 	readLogs,
 	writeTestConfig,
 	waitAddr,
@@ -369,25 +369,11 @@ export function readLog() {
 
 /**
  * 確かめ用の管理者を DB に直に入れて、ログインする。macOS にはセットアップが無く
- * (docs/access.md「このコンピューターのユーザー (macOS)」)、このコンピューターのユーザーは
+ * (docs/access.md「このコンピューターのユーザー」)、このコンピューターのユーザーは
  * アプリのウィンドウからしかログインできないため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
  */
 export async function createAdmin(running) {
-	const salt = crypto.randomBytes(16);
-	const params = {
-		message: PASSWORD,
-		nonce: salt,
-		parallelism: 1,
-		tagLength: 32,
-		memory: 19456,
-		passes: 2
-	};
-	const hash = crypto.argon2Sync('argon2id', params);
-	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
-	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
-	await runSql(
-		`INSERT INTO users (username, password_hash, role) VALUES ('${running.api.username}', '${phc}', 'admin')`
-	);
+	await runSql(adminInsertSql(running.api.username));
 	await running.api.login();
 }
 

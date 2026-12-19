@@ -1,3 +1,4 @@
+mod app_window;
 mod archive;
 mod archive_axes;
 mod archive_axis_hints;
@@ -21,7 +22,7 @@ pub mod link_preview;
 mod link_title;
 mod links_file;
 mod list_filter;
-mod local;
+pub(crate) mod local;
 mod logs;
 mod operations;
 mod page_dates;
@@ -31,7 +32,6 @@ pub(crate) mod roots;
 mod schedule;
 mod search;
 pub mod server_settings;
-pub mod setup;
 mod shares;
 mod site_settings;
 mod sort;
@@ -115,10 +115,10 @@ fn routes(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
         .merge(remote_file::router())
         .merge(fs::router())
         .merge(help::router())
+        .merge(app_window::router())
         .merge(link_preview::router())
         .merge(roots::router())
         .merge(search::router())
-        .merge(setup::router())
         .merge(shares::router(max_upload_bytes))
         .merge(logs::router())
         .merge(operations::router())

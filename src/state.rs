@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use sqlx::SqlitePool;
 use tokio::sync::Mutex;
 
-use crate::api::setup::SetupTokens;
 use crate::auth::LoginRateLimiter;
 
 /// axumハンドラ間で共有するアプリケーション状態。
@@ -81,13 +80,9 @@ pub struct AppState {
     /// 無関係なテーブルのため`contents_write_lock`とは分ける。
     /// ただしユーザーの削除は作成者の記録を消すため`contents_write_lock`も取る
     /// (→ docs/access.md「ユーザーの削除と作成者」)。両方を取るのはそこだけで、順はこの鍵が先。
-    /// 初回セットアップの管理者作成も、「adminが0人」の確認から作成までをこの鍵で
-    /// 直列化する(→ `api::setup`)。
     pub users_write_lock: Arc<Mutex<()>>,
-    /// このコンピューターのユーザーを使うときの設定（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    /// このコンピューターのユーザーを使うときの設定（docs/access.md「このコンピューターのユーザー」）。
     pub owner: Option<crate::owner::OwnerMode>,
-    /// 初回セットアップ用に発行したトークン(→ docs/access.md「初回セットアップ」)。
-    pub setup_tokens: Arc<SetupTokens>,
     /// バックアップを作る・戻すときの作業用の置き場 (`AppDirs::backup_work_dir`)。
     pub backup_work_dir: PathBuf,
     /// 受け取って、戻すのを待っているバックアップ (→ `api::backup`)。
@@ -332,7 +327,6 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         archive_index: Arc::default(),
         users_write_lock: Arc::default(),
         owner: None,
-        setup_tokens: Arc::default(),
         backup_work_dir: dirs.backup_work_dir(),
         restore_staging: Arc::default(),
         max_upload_bytes: None,

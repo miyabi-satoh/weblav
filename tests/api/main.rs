@@ -43,7 +43,6 @@ mod remote_files;
 mod roots;
 mod search;
 mod settings;
-mod setup;
 mod shares;
 mod shortcuts;
 mod system;
@@ -214,6 +213,15 @@ async fn test_app(pool: SqlitePool) -> Router {
 }
 
 async fn owner_app(pool: SqlitePool, os_name: &str) -> (Router, Arc<WindowKeys>) {
+    owner_app_showing(pool, os_name, |_| false).await
+}
+
+/// `show_window` は、ウィンドウを前に出すよう伝えられたときに呼ぶ (トレイの代わり)。
+async fn owner_app_showing(
+    pool: SqlitePool,
+    os_name: &str,
+    show_window: impl Fn(Option<String>) -> bool + Send + Sync + 'static,
+) -> (Router, Arc<WindowKeys>) {
     let dir = next_app_dir();
     let keys = Arc::new(WindowKeys::default());
     let app = build_app(
@@ -230,6 +238,7 @@ async fn owner_app(pool: SqlitePool, os_name: &str) -> (Router, Arc<WindowKeys>)
         Some(OwnerMode {
             os_name: os_name.into(),
             keys: keys.clone(),
+            show_window: Arc::new(show_window),
         }),
     )
     .await
@@ -762,11 +771,8 @@ async fn user_id(app: Router, cookie: &str, username: &str) -> i64 {
         .expect("idが数値でない")
 }
 
-const SETUP_STATUS_URI: &str = "/api/v1/setup/status";
-const SETUP_TOKEN_URI: &str = "/api/v1/setup/token";
-
 /// 接続元を載せる。実サーバーは `into_make_service_with_connect_info` で載せるが、
-/// `oneshot` では付かないため、テスト側で入れる (→ `api::setup`)。
+/// `oneshot` では付かないため、テスト側で入れる (→ `api::local`)。
 fn from_peer(mut request: Request<Body>, addr: &str) -> Request<Body> {
     request.extensions_mut().insert(ConnectInfo(
         addr.parse::<SocketAddr>()
@@ -786,17 +792,6 @@ fn with_host(mut request: Request<Body>, host: &str) -> Request<Body> {
         host.parse().expect("Host を組み立てられなかった"),
     );
     request
-}
-
-/// トレイが押されたときと同じ手順でトークンを受け取る。
-async fn issue_setup_token(app: Router) -> String {
-    let (status, token) = send(
-        app,
-        from_loopback(build_request("POST", SETUP_TOKEN_URI, None, None)),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    token
 }
 
 const ROOTS_URI: &str = "/api/v1/admin/roots";

@@ -1,5 +1,6 @@
 // macOS・Windows・Linux の確認で共通の部品 (待ち・後片付け・確かめ用の WebLAV の API)。
 import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -72,7 +73,7 @@ export async function waitAddr(read) {
 export async function waitApi(port) {
 	const api = new Api(port);
 	await waitFor(
-		() => api.status('GET', '/setup/status').catch(() => 0),
+		() => api.status('GET', '/password-policy').catch(() => 0),
 		(code) => code > 0,
 		{ label: 'API が応える' }
 	);
@@ -188,14 +189,6 @@ export class Api {
 		return text ? JSON.parse(text) : null;
 	}
 
-	/** 最初の管理者を作り、ログインした状態にする */
-	async createAdmin() {
-		const token = await (await this.request('POST', '/setup/token')).text();
-		await this.json('POST', '/setup/admin', {
-			json: { token, username: this.username, password: PASSWORD }
-		});
-	}
-
 	login() {
 		return this.json('POST', '/auth/login', {
 			json: { username: this.username, password: PASSWORD }
@@ -292,4 +285,24 @@ export function evidenceWriter(dir, { wrap = (action) => action() } = {}) {
 			if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
 		}
 	};
+}
+
+/**
+ * 確認用の管理者を DB に直に入れる SQL 文。このコンピューターのユーザーはアプリのウィンドウからしかログインできず、
+ * ほかの管理者はその画面から作るため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
+ */
+export function adminInsertSql(username) {
+	const salt = crypto.randomBytes(16);
+	const params = {
+		message: PASSWORD,
+		nonce: salt,
+		parallelism: 1,
+		tagLength: 32,
+		memory: 19456,
+		passes: 2
+	};
+	const hash = crypto.argon2Sync('argon2id', params);
+	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
+	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
+	return `INSERT INTO users (username, password_hash, role) VALUES ('${username.replaceAll("'", "''")}', '${phc}', 'admin')`;
 }

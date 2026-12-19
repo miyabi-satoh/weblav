@@ -20,7 +20,7 @@ import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
-// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー (macOS)」)。
+// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー」)。
 // ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (window.test.mjs の「開く・終わる経路」)
 
 const ALREADY_RUNNING = 'another instance is already running';

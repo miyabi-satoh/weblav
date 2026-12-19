@@ -263,11 +263,10 @@ const ADMIN_SHOTS = [
 	'viewing-viewer'
 ];
 /** 管理者がまだいない backend で撮るもの。 */
-const SETUP_SHOTS = ['quickstart-setup'];
 const DIAGRAM_SHOTS = ['how-it-works'];
 /** 別のデータで撮る、はじめにの画像 (3つの画面を並べたもの)。 */
 const INTRO_SHOTS = ['intro-overview'];
-const ALL_SHOTS = [...ADMIN_SHOTS, ...SETUP_SHOTS, ...DIAGRAM_SHOTS, ...INTRO_SHOTS];
+const ALL_SHOTS = [...ADMIN_SHOTS, ...DIAGRAM_SHOTS, ...INTRO_SHOTS];
 /** コンテンツを追加の画面を順に進めて撮るもの。 */
 const FOLDER_SHOTS = [
 	'quickstart-add-folder',
@@ -1387,40 +1386,6 @@ async function shootAdmin() {
 	}
 }
 
-/** セットアップの画面。管理者がまだいない backend でしか開けないので、別に起動する。 */
-async function shootSetup() {
-	if (!want('quickstart-setup')) return;
-	let backend: Backend;
-	starting = true;
-	try {
-		backend = await startBackend('weblav-manual-shots-setup-');
-	} finally {
-		starting = false;
-	}
-	liveBackends.add(backend);
-	try {
-		const phone = await newPage(backend, PLAYER_WIDTH, undefined, { anonymous: true });
-		// トレイの「セットアップ」と同じ口で、開くためのトークンを受け取る (この PC の中からだけ通る)。
-		const issued = await phone.request.post('/api/v1/setup/token');
-		if (!issued.ok())
-			throw new Error(`quickstart-setup: トークンを受け取れません (${issued.status()})`);
-		await gotoReady(phone, withQuery('/setup', { token: await issued.text() }));
-		// 入れ終えて、作成のボタンを押す前の形にする。
-		await phone.getByLabel(USERNAME_LABEL).fill('admin');
-		await phone.getByLabel(PASSWORD_LABEL).fill('password');
-		await phone.getByLabel(PASSWORD_CONFIRM_LABEL).fill('password');
-		await shotBetween(
-			phone,
-			'quickstart-setup',
-			phone.locator('[data-slot="card"]').first(),
-			phone.getByRole('button', { name: t('setup_submit') }),
-			{ padBottom: 16 }
-		);
-	} finally {
-		await closePagesAndStop(backend);
-	}
-}
-
 /** 文の行を並べた PDF。ブラウザーの印刷で作るので、日本語の書体を埋め込める。 */
 async function makePdf(lines: string[], { scale = 1 } = {}): Promise<Buffer> {
 	const context = await browser.newContext();
@@ -1738,7 +1703,6 @@ try {
 		lang = l;
 		await launchBrowser();
 		if (ADMIN_SHOTS.some(want)) await shootAdmin();
-		await shootSetup();
 		await shootDiagram();
 		await shootIntro();
 		await browser.close();

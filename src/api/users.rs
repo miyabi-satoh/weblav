@@ -28,7 +28,7 @@ pub struct UserListItem {
     /// そのユーザーが作成者の `private` の件数。削除の確認で、`hidden` として残る件数を
     /// 示すため (→ docs/access.md「ユーザーの削除と作成者」)。
     pub private_content_count: i64,
-    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。
     pub is_owner: bool,
 }
 
@@ -54,7 +54,7 @@ impl From<UserRow> for UserListItem {
     }
 }
 
-async fn current_role(conn: &mut SqliteConnection, id: i64) -> Result<Role, AppError> {
+pub(super) async fn current_role(conn: &mut SqliteConnection, id: i64) -> Result<Role, AppError> {
     sqlx::query_scalar!(r#"SELECT role as "role: Role" FROM users WHERE id = ?"#, id)
         .fetch_optional(conn)
         .await?
@@ -188,7 +188,7 @@ pub(super) async fn admin_count(
 /// (→ docs/access.md「admin の最後の1人」)。呼び出し側のトランザクション内で使うこと
 /// (カウントと更新の間に別リクエストの変更が割り込むと、admin不在の状態が
 /// 一時的にでも生じ得るため)。
-async fn reject_if_last_admin(
+pub(super) async fn reject_if_last_admin(
     tx: &mut sqlx::SqliteConnection,
     current_role: Role,
     new_role: Role,
@@ -216,7 +216,7 @@ async fn reject_self_then_confirm(admin: &AuthUser, id: i64) -> Result<(), AppEr
     admin.require_confirmation().await
 }
 
-/// このコンピューターのユーザーの行は変えさせない (→ docs/access.md「このコンピューターのユーザー (macOS)」)。
+/// このコンピューターのユーザーの行は変えさせない (→ docs/access.md「このコンピューターのユーザー」)。
 /// 本人が自分の行を操作しても、`reject_self_then_confirm` の 403 より先にこの 409 を返す。
 pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(), AppError> {
     if sqlx::query_scalar!(

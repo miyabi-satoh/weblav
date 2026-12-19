@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET is_owner = 1 WHERE role = 'admin' AND (SELECT COUNT(*) FROM users WHERE role = 'admin') = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "549521a8fb9b628a4b11f604c72eac1b2a1683f3c3af60b7ff590c8ea8eb23b4"
+}

@@ -1,6 +1,6 @@
 type WindowSessionUser = { windowSession: boolean } | null | undefined;
 
-/** Mac のアプリのウィンドウで開いているか (→ docs/access.md「このコンピューターのユーザー (macOS)」) */
+/** アプリのウィンドウで開いているか (→ docs/access.md「このコンピューターのユーザー」) */
 export function isWindowSession(user: WindowSessionUser): boolean {
 	return user?.windowSession === true;
 }

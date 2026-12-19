@@ -37,7 +37,7 @@ impl State {
 }
 
 #[cfg(windows)]
-pub use platform::register_restart_after_update;
+pub use platform::{launched_as_startup_task, register_restart_after_update};
 pub use platform::{open_settings, set, state, supported};
 
 #[cfg(target_os = "macos")]
@@ -124,22 +124,42 @@ mod platform {
     /// Windows では `NeedsApproval` にならないので呼ばれない。
     pub fn open_settings() {}
 
+    /// サインイン時の起動 (`StartupTask`) で動き出したか。パッケージの外では、いつも `false`。
+    pub fn launched_as_startup_task() -> bool {
+        use windows::ApplicationModel::Activation::ActivationKind;
+        use windows::ApplicationModel::AppInstance;
+
+        if !packaged() {
+            return false;
+        }
+        match AppInstance::GetActivatedEventArgs().and_then(|args| args.Kind()) {
+            Ok(kind) => {
+                tracing::info!(kind = kind.0, "launch reason");
+                kind == ActivationKind::StartupTask
+            }
+            Err(error) => {
+                tracing::warn!(%error, "failed to read the launch reason");
+                false
+            }
+        }
+    }
+
     /// Store の更新で閉じられたら、更新の後に起動し直してもらう (→ docs/distribution.md「MSIX (Windows)」)。
     /// 頼むのは更新される側の版なので、最初に出す版から入れておく。
     /// 落ちた・応答しない・OS の再起動では起動し直さない (ログイン時の起動は `StartupTask` が受け持つ)。
-    /// 本体は引数を断るので、起動し直すときの引数は空にする。
+    /// 利用者の操作で起動するのではないので、ウィンドウは開かない。
     pub fn register_restart_after_update() {
         use windows::Win32::System::Recovery::{
             RESTART_NO_CRASH, RESTART_NO_HANG, RESTART_NO_REBOOT, RegisterApplicationRestart,
         };
-        use windows::core::PCWSTR;
+        use windows::core::w;
 
         if !packaged() {
             return;
         }
         let result = unsafe {
             RegisterApplicationRestart(
-                PCWSTR::null(),
+                w!("--background"),
                 RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT,
             )
         };
@@ -229,10 +249,10 @@ mod platform {
 /// XDG Autostart の `.desktop` ファイル (Desktop Entry Specification) の読み書き。
 #[cfg(any(target_os = "linux", test))]
 mod desktop_entry {
-    /// 起動するファイルのパスを `Exec` に入れて、エントリの全文を作る。
+    /// 起動するファイルのパスを `Exec` に入れて、エントリの全文を作る。`--background` で、ウィンドウを開かずに起動する。
     pub fn render(exe: &str) -> String {
         format!(
-            "[Desktop Entry]\nType=Application\nName=WebLAV\nExec={}\nTerminal=false\n",
+            "[Desktop Entry]\nType=Application\nName=WebLAV\nExec={} --background\nTerminal=false\n",
             quote_exec_arg(exe)
         )
     }
@@ -323,11 +343,11 @@ mod tests {
     fn desktop_entry_quotes_the_executable_path() {
         assert_eq!(
             desktop_entry::render("/opt/Web LAV/weblav"),
-            "[Desktop Entry]\nType=Application\nName=WebLAV\nExec=\"/opt/Web LAV/weblav\"\nTerminal=false\n"
+            "[Desktop Entry]\nType=Application\nName=WebLAV\nExec=\"/opt/Web LAV/weblav\" --background\nTerminal=false\n"
         );
         // `$` は Exec の引用で `\$`、`.desktop` の文字列値で `\\$` になる。`%` は `%%`。
-        assert!(desktop_entry::render("/a$b%c").contains(r#"Exec="/a\\$b%%c""#));
-        assert!(desktop_entry::render(r"/a\b").contains(r#"Exec="/a\\\\b""#));
+        assert!(desktop_entry::render("/a$b%c").contains(r#"Exec="/a\\$b%%c" --background"#));
+        assert!(desktop_entry::render(r"/a\b").contains(r#"Exec="/a\\\\b" --background"#));
     }
 
     #[test]

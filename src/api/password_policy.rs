@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn min_length_defaults_to_the_setup_minimum(pool: sqlx::SqlitePool) {
+    async fn min_length_defaults_to_eight(pool: sqlx::SqlitePool) {
         assert_eq!(
             min_length(&pool).await.expect("下限を読めなかった"),
             crate::auth::DEFAULT_PASSWORD_MIN_LENGTH

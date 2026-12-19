@@ -37,7 +37,7 @@ pub enum AppError {
     /// 区別できるようにするため。
     #[error("forbidden")]
     Forbidden,
-    /// このコンピューターのユーザーで許されない操作（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    /// このコンピューターのユーザーで許されない操作（docs/access.md「このコンピューターのユーザー」）。
     #[error("this computer's user is protected")]
     OwnerAccountLocked,
     #[error("invalid credentials")]
@@ -184,7 +184,7 @@ impl From<tokio::task::JoinError> for AppError {
     }
 }
 
-/// ユーザー作成の失敗。ユーザー管理と初回セットアップで、画面に返す形を揃える。
+/// ユーザー作成の失敗。ユーザー管理で画面に返す。
 impl From<crate::auth::CreateUserError> for AppError {
     fn from(err: crate::auth::CreateUserError) -> Self {
         use crate::auth::CreateUserError;

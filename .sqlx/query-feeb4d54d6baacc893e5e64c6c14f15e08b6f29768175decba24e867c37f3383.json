@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE users SET password_hash = ?, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
+  "query": "UPDATE users SET password_hash = ?, recovery_code_hash = NULL, recovery_code_created_at = NULL, session_generation = session_generation + 1 WHERE id = ? AND is_owner = 1 RETURNING session_generation",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "921e5f0b3be7f689b7cc5160645e1bfa1c065ac7a017ad81e834526629c502b6"
+  "hash": "feeb4d54d6baacc893e5e64c6c14f15e08b6f29768175decba24e867c37f3383"
 }

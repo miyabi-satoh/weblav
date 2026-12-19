@@ -175,7 +175,7 @@ CI では測っておらず、ランナーの既定の 2 (4 vCPU) で長く崩�
 just build  # frontend をビルドしてから release バイナリをビルド (`just --list` には出ない内部用。打てば動く)
 ```
 
-サインアップ UI はない。最初の管理者は、トレイの「セットアップ」で開く画面 (`/setup`) で作成する (開発中は `just dev-cli --create-user <name> --admin` でもよい)。以降のユーザーは管理画面 (`/admin/users`) から足す。
+サインアップ UI はない。最初の管理者は `just dev-cli --create-user <name> --admin` で作成する。以降のユーザーは管理画面 (`/admin/users`) から足す。
 管理者がパスワードを忘れたときは、リカバリコードでログイン画面から再設定する (→ docs/access.md「リカバリコード」)。
 
 ## 配布

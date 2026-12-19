@@ -1,7 +1,6 @@
 //! この PC の中からの要求だけを通す extractor。
 //!
-//! 初回セットアップ (→ docs/access.md「初回セットアップ」) と「共有」の管理 (→ docs/folders.md「共有」) が使う。
-//! どちらも、サーバーの PC の前にいる人だけに許す操作。
+//! 「共有」の管理 (→ docs/folders.md「共有」) など、サーバーの PC の前にいる人だけに許す操作が使う。
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -15,17 +14,38 @@ use crate::error::AppError;
 /// ボディを読む前に 404 で弾ける (LAN の端末には、この口が JSON を受けることも見せない)。
 ///
 /// 接続元と宛先 (`Host`) の両方がループバックであることを見る。接続元だけでは足りない
-/// (→ docs/access.md「初回セットアップ」)。
+/// (→ docs/access.md「この PC の中からだけの口」)。
 /// - 同じ PC の前段にリバースプロキシを置かれると (→ docs/architecture.md「LAN からの到達性」)、LAN からの要求もループバックで届く。
 /// - 名前を 127.0.0.1 に振り直したページ (DNS リバインディング) は、ブラウザーから見て
 ///   同一オリジンになり、トークンの応答を読めてしまう。
 ///
+/// `config.toml` の `bind` に特定のアドレスを書いたときは、この PC からの要求も接続元と `Host` がそのアドレスになる
+/// (ループバックでは待ち受けていない)。両方がそのアドレスなら、ループバックと同じに扱う (→ `OwnAddress`)。
+///
 /// プロキシが転送した印のある要求も通さない。LAN の端末が `Host: localhost` を名乗ると、
 /// プロキシ越しでも接続元と `Host` の両方がループバックになるため。
 ///
-/// トレイがブラウザーで開くのは `localhost:<port>`、問い合わせるのは `127.0.0.1:<port>` なので、
-/// 正規の経路はどちらの条件も満たす。
+/// アプリのウィンドウが開くのは `localhost:<port>` なので、正規の経路はどちらの条件も満たす。
 pub(super) struct LocalRequest;
+
+/// サーバーが待ち受けている、この PC の特定のアドレス。`0.0.0.0` やループバックで待ち受けているときは載せない。
+#[derive(Clone, Copy)]
+pub(crate) struct OwnAddress(IpAddr);
+
+impl OwnAddress {
+    pub(crate) fn of(listening: SocketAddr) -> Option<Self> {
+        let ip = listening.ip().to_canonical();
+        (!ip.is_unspecified() && !ip.is_loopback()).then_some(Self(ip))
+    }
+
+    fn is_peer(self, addr: SocketAddr) -> bool {
+        addr.ip().to_canonical() == self.0
+    }
+
+    fn is_host(self, host: &str) -> bool {
+        host_ip(host) == Some(self.0)
+    }
+}
 
 impl<S: Send + Sync> FromRequestParts<S> for LocalRequest {
     type Rejection = AppError;
@@ -33,10 +53,10 @@ impl<S: Send + Sync> FromRequestParts<S> for LocalRequest {
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         // `ConnectInfo` を載せるのはサーバー本体だけ (→ `server::spawn`)。
         // 載っていなければ接続元が分からないということなので、通さない。
-        let peer_is_loopback = matches!(
-            parts.extensions.get::<ConnectInfo<SocketAddr>>(),
-            Some(ConnectInfo(addr)) if is_loopback(*addr)
-        );
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|ConnectInfo(addr)| *addr);
         // HTTP/1.1 は `Host` ヘッダ、HTTP/2 は `:authority` (hyper が URI に入れる)。
         let host = parts
             .uri
@@ -49,7 +69,15 @@ impl<S: Send + Sync> FromRequestParts<S> for LocalRequest {
                     .and_then(|value| value.to_str().ok())
             });
 
-        if peer_is_loopback && host.is_some_and(is_loopback_host) && !is_forwarded(&parts.headers) {
+        let own = parts.extensions.get::<OwnAddress>().copied();
+        let is_local = match (peer, host) {
+            (Some(peer), Some(host)) => {
+                (is_loopback(peer) && is_loopback_host(host))
+                    || own.is_some_and(|own| own.is_peer(peer) && own.is_host(host))
+            }
+            _ => false,
+        };
+        if is_local && !is_forwarded(&parts.headers) {
             Ok(LocalRequest)
         } else {
             Err(AppError::NotFound)
@@ -73,17 +101,22 @@ fn is_loopback(addr: SocketAddr) -> bool {
 
 /// `Host` がループバックを指すか (`127.0.0.1:3000`・`localhost`・`[::1]:3000` など)。
 fn is_loopback_host(host: &str) -> bool {
+    match host_ip(host) {
+        Some(addr) => addr.is_loopback(),
+        // 名前で引けるループバックは `localhost` だけとみなす。ほかの名前は、
+        // 127.0.0.1 に向いていても DNS リバインディングと区別が付かない。
+        None => host_without_port(host).eq_ignore_ascii_case("localhost"),
+    }
+}
+
+/// `Host` がアドレスで書かれていれば、そのアドレス。
+fn host_ip(host: &str) -> Option<IpAddr> {
     let host = host_without_port(host);
     let host = host
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'))
         .unwrap_or(host);
-    match host.parse::<IpAddr>() {
-        Ok(addr) => addr.to_canonical().is_loopback(),
-        // 名前で引けるループバックは `localhost` だけとみなす。ほかの名前は、
-        // 127.0.0.1 に向いていても DNS リバインディングと区別が付かない。
-        Err(_) => host.eq_ignore_ascii_case("localhost"),
-    }
+    host.parse().ok().map(|addr: IpAddr| addr.to_canonical())
 }
 
 /// `Host` からポートを落とす。IPv6 は `[::1]:3000` の形なので、角括弧の後ろだけを見る。
@@ -235,6 +268,60 @@ mod tests {
                     assert!(matches!(error, AppError::NotFound), "{label}: {error:?}");
                 }
             }
+        }
+    }
+
+    /// `bind` に特定のアドレスを書いたとき。この PC からの要求だけが、接続元と `Host` の両方で一致する。
+    #[tokio::test]
+    async fn the_address_it_listens_on_counts_as_this_computer() {
+        let listening = peer("192.168.1.5:3000");
+        for (label, peer_addr, host, forwarded, allowed) in [
+            (
+                "この PC",
+                "192.168.1.5:50000",
+                "192.168.1.5:3000",
+                false,
+                true,
+            ),
+            (
+                "LAN の端末",
+                "192.168.1.10:50000",
+                "192.168.1.5:3000",
+                false,
+                false,
+            ),
+            (
+                "ほかの名前",
+                "192.168.1.5:50000",
+                "evil.example:3000",
+                false,
+                false,
+            ),
+            (
+                "プロキシ越し",
+                "192.168.1.5:50000",
+                "192.168.1.5:3000",
+                true,
+                false,
+            ),
+        ] {
+            let mut request = axum::http::Request::builder().header(header::HOST, host);
+            if forwarded {
+                request = request.header("x-forwarded-for", "192.168.1.10");
+            }
+            let (mut parts, ()) = request
+                .body(())
+                .expect("リクエストを組み立てられなかった")
+                .into_parts();
+            parts.extensions.insert(ConnectInfo(peer(peer_addr)));
+            parts
+                .extensions
+                .insert(OwnAddress::of(listening).expect("特定のアドレスのはず"));
+            let result = LocalRequest::from_request_parts(&mut parts, &()).await;
+            assert_eq!(result.is_ok(), allowed, "{label}");
+        }
+        for addr in ["0.0.0.0:3000", "127.0.0.1:3000", "[::]:3000"] {
+            assert!(OwnAddress::of(peer(addr)).is_none(), "{addr}");
         }
     }
 
