@@ -133,13 +133,8 @@ const ADMIN_ONLY_APIS: &[(&str, &str)] = &[
 
 /// この PC の中からだけ使える口 (→ `api::local::LocalRequest`)。「共有」の追加は管理者だけの口でもある。
 const LOCAL_ONLY_APIS: &[(&str, &str)] = &[
-    ("GET", "/api/v1/setup/status"),
-    ("POST", "/api/v1/setup/token"),
     ("GET", "/api/v1/auth/window"),
-    ("POST", "/api/v1/setup/token/verify"),
-    ("POST", "/api/v1/setup/admin"),
-    ("POST", "/api/v1/setup/restore/stage"),
-    ("POST", "/api/v1/setup/restore"),
+    ("POST", "/api/v1/app/show-window"),
     ("POST", "/api/v1/admin/roots"),
     ("POST", "/api/v1/admin/roots/pick"),
     ("GET", "/api/v1/admin/roots/pick/9999"),

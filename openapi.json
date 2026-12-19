@@ -1803,6 +1803,38 @@
         }
       }
     },
+    "/api/v1/app/show-window": {
+      "post": {
+        "summary": "アプリのウィンドウを前に出す。開いていなければ開く。",
+        "description": "ADR: 本文を JSON に限る。ほかのサイトのページがこの PC のブラウザーから送ろうとしても、\nJSON は CORS の事前の確認が要り、そこで止まるため。",
+        "operationId": "show_window",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowWindowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "ウィンドウを出すよう伝えた"
+          },
+          "404": {
+            "description": "ウィンドウを持たないか、この PC の中からの要求でない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/account": {
       "delete": {
         "operationId": "delete_account",
@@ -1832,6 +1864,16 @@
           },
           "409": {
             "description": "このコンピューターのユーザーは削除できない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "最後の管理者は削除できない",
             "content": {
               "application/json": {
                 "schema": {
@@ -2000,7 +2042,7 @@
     },
     "/api/v1/auth/owner-password": {
       "put": {
-        "summary": "ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー (macOS)」）。",
+        "summary": "ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー」）。",
         "operationId": "set_owner_password",
         "requestBody": {
           "content": {
@@ -2039,7 +2081,7 @@
         }
       },
       "delete": {
-        "summary": "ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。",
+        "summary": "ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー」）。",
         "operationId": "delete_owner_password",
         "responses": {
           "204": {
@@ -2278,7 +2320,7 @@
     },
     "/api/v1/auth/window": {
       "get": {
-        "summary": "アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー (macOS)」）。",
+        "summary": "アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー」）。",
         "operationId": "window_login",
         "parameters": [
           {
@@ -5703,240 +5745,6 @@
         }
       }
     },
-    "/api/v1/setup/admin": {
-      "post": {
-        "operationId": "create_admin",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAdminRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "作成した管理者 (このセッションでログイン済み) とリカバリコード",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserWithRecoveryCodeResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "セットアップ済み・トークンが違う・期限切れ・この PC の外からの要求",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "ユーザー名重複・ユーザー名未入力・パスワードが下限より短い",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/setup/restore": {
-      "post": {
-        "summary": "受け取ったバックアップで、今のデータを置き換える。ログインはさせない (戻したデータの管理者でログインし直す)。",
-        "operationId": "setup_restore",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetupRestoreRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "戻した"
-          },
-          "404": {
-            "description": "セットアップ済み・トークンが違う・期限切れ・受け取ったものが無い・この PC の外からの要求",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "アーカイブの走査中",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "バックアップが壊れている",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/setup/restore/stage": {
-      "post": {
-        "summary": "管理者を作る代わりに、バックアップから戻す (→ docs/access.md「バックアップとリストア」)。まず受け取って目録を返す。",
-        "operationId": "setup_stage_restore",
-        "parameters": [
-          {
-            "name": "x-setup-token",
-            "in": "header",
-            "description": "発行したトークン",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/StageBackupRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "受け取ったバックアップの目録",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StagedBackupResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "セットアップ済み・トークンが違う・期限切れ・この PC の外からの要求",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "バックアップではない・新しい版で作られた",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/setup/status": {
-      "get": {
-        "operationId": "status",
-        "responses": {
-          "200": {
-            "description": "管理者がまだいない (セットアップが要る)"
-          },
-          "404": {
-            "description": "セットアップ済み・この PC の外からの要求",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/setup/token": {
-      "post": {
-        "operationId": "issue_token",
-        "responses": {
-          "200": {
-            "description": "発行したトークン",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "セットアップ済み・この PC の外からの要求",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/setup/token/verify": {
-      "post": {
-        "operationId": "verify_token",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerifyTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "使えるトークン"
-          },
-          "404": {
-            "description": "セットアップ済み・トークンが違う・期限切れ・この PC の外からの要求",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/shares": {
       "get": {
         "summary": "見える共有の一覧。名前の順。",
@@ -8002,25 +7810,6 @@
           }
         }
       },
-      "CreateAdminRequest": {
-        "type": "object",
-        "required": [
-          "token",
-          "username",
-          "password"
-        ],
-        "properties": {
-          "password": {
-            "type": "string"
-          },
-          "token": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          }
-        }
-      },
       "CreateContentRequest": {
         "type": "object",
         "description": "`type` は作成時のみ指定する(更新では変更不可、`UpdateContentRequest` に無い)。\ntagged enumではなくフラット構造にしているのは、url/pathの欠落をデシリアライズの\n失敗(400)ではなく、ハンドラの検証(422)で返すため。",
@@ -9394,7 +9183,6 @@
             "type": "object",
             "required": [
               "hiddenContentCount",
-              "onlyAdmin",
               "windowSession",
               "hasPassword"
             ],
@@ -9407,10 +9195,6 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "非表示のコンテンツの一覧 (`GET /contents/hidden`) に並ぶ件数。ユーザーメニューに出す。"
-              },
-              "onlyAdmin": {
-                "type": "boolean",
-                "description": "この利用者が唯一の管理者か。"
               },
               "recoveryCodeCreatedAt": {
                 "type": [
@@ -9715,7 +9499,7 @@
           "defaultPasswordMinLength": {
             "type": "integer",
             "format": "int32",
-            "description": "既定の最小の文字数。最初のセットアップはこの値で固定する。画面が、セットアップの案内と「既定値に戻す」に使う。",
+            "description": "既定の最小の文字数。画面が「既定値に戻す」に使う。",
             "minimum": 0
           },
           "passwordMinLength": {
@@ -10424,22 +10208,6 @@
           }
         }
       },
-      "SetupRestoreRequest": {
-        "type": "object",
-        "required": [
-          "token",
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "受け取ったときに返した id。"
-          },
-          "token": {
-            "type": "string"
-          }
-        }
-      },
       "ShareAccess": {
         "type": "string",
         "description": "共有の中でできること。弱い順に並べ、`Ord` で比べる (入れ子では強い方を採る)。",
@@ -10715,6 +10483,18 @@
               "format": "binary"
             },
             "description": "置くファイル。いくつでも並べられる。"
+          }
+        }
+      },
+      "ShowWindowRequest": {
+        "type": "object",
+        "properties": {
+          "activationToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "起動したときにデスクトップから受け取った、ウィンドウを前に出してよい印 (Linux)。"
           }
         }
       },
@@ -11168,7 +10948,7 @@
           },
           "isOwner": {
             "type": "boolean",
-            "description": "このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。"
+            "description": "このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。"
           },
           "privateContentCount": {
             "type": "integer",
@@ -11203,7 +10983,7 @@
           },
           "isOwner": {
             "type": "boolean",
-            "description": "このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。"
+            "description": "このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -11215,7 +10995,7 @@
       },
       "UserWithRecoveryCodeResponse": {
         "type": "object",
-        "description": "利用者と、その人に作ったリカバリコード。初回セットアップとリカバリコードでの\n再設定が返す。コードはこの応答でしか返さない。",
+        "description": "利用者と、その人に作ったリカバリコード。リカバリコードでの\n再設定が返す。コードはこの応答でしか返さない。",
         "required": [
           "user",
           "recoveryCode"
@@ -11721,17 +11501,6 @@
           }
         ],
         "description": "422 の内訳。`kind` で場合分けし、文言に差し込む値を併せて渡す。"
-      },
-      "VerifyTokenRequest": {
-        "type": "object",
-        "required": [
-          "token"
-        ],
-        "properties": {
-          "token": {
-            "type": "string"
-          }
-        }
       },
       "Visibility": {
         "type": "string",

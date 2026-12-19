@@ -11,6 +11,7 @@
   - 認証: tower-sessions + argon2
   - OpenAPI 仕様生成: utoipa
   - システムトレイへの常駐: tao + tray-icon
+  - アプリのウィンドウ: wry (OS の WebView)
   - frontend の埋め込み配信: rust-embed
 - frontend: SvelteKit (SPA モード, `adapter-static`) + TypeScript
   - UI: shadcn-svelte (bits-ui) + Tailwind CSS v4
@@ -21,6 +22,8 @@
 - タスクの実行: just 1.56 以上 (`dev-backend` などが、式を渡したレシピの `[env]` 属性を使うため)
 
 ## セットアップ
+
+Linux では、ウィンドウとトレイのビルドに WebKitGTK と GTK とトレイの開発用のパッケージが必要 (Ubuntu は `libwebkit2gtk-4.1-dev`・`libgtk-3-dev`・`libayatana-appindicator3-dev`、Arch Linux は `webkit2gtk-4.1`・`libayatana-appindicator`)。
 
 ```sh
 just install   # frontend の依存関係と lefthook の hook をインストール (pnpm)
@@ -175,7 +178,7 @@ CI では測っておらず、ランナーの既定の 2 (4 vCPU) で長く崩�
 just build  # frontend をビルドしてから release バイナリをビルド (`just --list` には出ない内部用。打てば動く)
 ```
 
-サインアップ UI はない。最初の管理者は、トレイの「セットアップ」で開く画面 (`/setup`) で作成する (開発中は `just dev-cli --create-user <name> --admin` でもよい)。以降のユーザーは管理画面 (`/admin/users`) から足す。
+サインアップ UI はない。最初の管理者は `just dev-cli --create-user <name> --admin` で作成する。以降のユーザーは管理画面 (`/admin/users`) から足す。
 管理者がパスワードを忘れたときは、リカバリコードでログイン画面から再設定する (→ docs/access.md「リカバリコード」)。
 
 ## 配布
@@ -219,7 +222,7 @@ just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの�
 `weblav-cli` は開発・テスト用 (リリース版には入らない)。
 
 ```
-weblav                                     システムトレイに常駐し、サーバーを同じプロセスで動かす (引数は取らない)
+weblav [--background]                      システムトレイに常駐し、サーバーを同じプロセスで動かす (`--background` はウィンドウを開かない。ログイン時の自動起動が付ける)
 weblav-service                             サーバーだけを動かす (Ctrl+C / SIGTERM まで動く。開発と e2e 用)
 weblav-cli --create-user [<name>] [--admin]  ユーザーを作成する (名前を省くと対話入力、パスワードは常に対話入力)
 weblav-cli --openapi                       OpenAPI 仕様 (JSON) を標準出力に書き出す

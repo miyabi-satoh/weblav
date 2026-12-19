@@ -50,11 +50,12 @@ just msix-check                            # 手元で、手元で流すもの (
 just msix-check wack                       # 手元で msix/wack.test.mjs だけ
 ```
 
-見るもの: パッケージの更新・データの置き場・ファイアウォールの規則・アンインストール (`package`)、トレイのメニューとサインイン時に起動・多重起動 (`tray`)、フォルダー選択の窓・ごみ箱・使用中のファイル (`folders`)、NAS の共有と NAS が戻ったとき (`nas`)、電源の切れた NAS (`offline`)、mDNS の名前 (`mdns`)、WACK (`wack`)。確認する項目は [テストの構成](../docs/testing.md#windows-の確認の一覧) にある。
+見るもの: パッケージの更新・データの置き場・ファイアウォールの規則・アンインストール (`package`)、トレイのメニューとサインイン時に起動・多重起動 (`tray`)、アプリのウィンドウ (`window`)、フォルダー選択の窓・ごみ箱・使用中のファイル (`folders`)、NAS の共有と NAS が戻ったとき (`nas`)、電源の切れた NAS (`offline`)、mDNS の名前 (`mdns`)、WACK (`wack`)。確認する項目は [テストの構成](../docs/testing.md#windows-の確認の一覧) にある。
 
-- **画面・マウス・フォーカスを使うものは VM の中で流す** (`package`・`tray`・`folders`・`offline`・`mdns`。`lib/msix-places.mjs`)。手元の画面と入力を使わないので、回している間も PC を使える。Hyper-V の VM は、vm-checks の流し手 (`vm.ps1 run`。`~/.claude/skills/vm-checks/`、`VM_CHECKS_HOME` で変えられる) が、VM の鍵を取り、決めたチェックポイントに戻して起動し、ファイルを写して流し、記録を持ち帰って止める。VM の名前・アカウント・チェックポイントは流し手の設定 (`~/.claude/vm-checks.json`) にある。
+- **画面・マウス・フォーカスを使うものは VM の中で流す** (`package`・`tray`・`window`・`folders`・`offline`・`mdns`。`lib/msix-places.mjs`)。手元の画面と入力を使わないので、回している間も PC を使える。Hyper-V の VM は、vm-checks の流し手 (`vm.ps1 run`。`~/.claude/skills/vm-checks/`、`VM_CHECKS_HOME` で変えられる) が、VM の鍵を取り、決めたチェックポイントに戻して起動し、ファイルを写して流し、記録を持ち帰って止める。VM の名前・アカウント・チェックポイントは流し手の設定 (`~/.claude/vm-checks.json`) にある。
   - 手元では、確かめ用のパッケージを作り、VM に写すもの (`e2e/`・確かめ用の MSIX・手元の `node.exe`・試しの署名の証明書の公開鍵) をリポジトリと同じ並びで `target/vm-checks/stage-msix/` に置くだけ。VM の中では、昇格したセッションで、証明書を `LocalMachine\TrustedPeople` に入れ、ネットワークをプライベートにしてから (`msix-vm/prepare.ps1`。Hyper-V の既定のスイッチはパブリックになり、WebLAV のファイアウォールの規則の外なので、許可を尋ねる窓が出るため)、ログインしたユーザーの画面で `msix-run.mjs --no-build` を流す (`msix-vm/guest.ps1`)。
-  - Windows 10 のタスクバーの通知領域は UI Automation にアイコンが出ないので、トレイのアイコンは GUID で `Shell_NotifyIconGetRect` から位置を取って押す (`lib/windows-tray.mjs`)。隠れたアイコンは位置が取れないので、VM の中は「常にすべてのアイコンを通知領域に表示する」にする (`msix-vm/guest.ps1`)。Windows 10 の「非表示のアイコン」の中から押す道は見ていない。強制終了した WebLAV のアイコンは、マウスが上を通るまで通知領域に残って同じ GUID で引けてしまうので、トレイの確認は起動の前に通知領域の上をカーソルでなぞって消す (`clearTrayGhosts`)。VM の中では、指定の順によらず `package` を最後に流す。Windows はトレイのアイコンの GUID を最初に登録した実行ファイルのパスに結び付け、試しの署名のパッケージでは、`package` が先に起動する前の版のフォルダーから新しい版のフォルダーへ登録を引き継がず、後の `tray` でアイコンが出なくなるため (`lib/msix-places.mjs`)。タスクバーの天気 (ニュースと関心事項) は、マウスが上を通ると開いてクリックを奪うので、ポリシーで出さない (`msix-vm/prepare.ps1`)。同じく前を覆うものとして、多重起動の確認で開く Edge の初回の案内をポリシーで出さず、ポートを塞ぐ確認で待ち受ける写した `node.exe` には、許可を尋ねる窓が出ないよう先に受信の規則を入れる (`msix-vm/prepare.ps1`)。
+  - Windows 10 のタスクバーの通知領域は UI Automation にアイコンが出ないので、トレイのアイコンは GUID で `Shell_NotifyIconGetRect` から位置を取って押す (`lib/windows-tray.mjs`)。隠れたアイコンは位置が取れないので、VM の中は「常にすべてのアイコンを通知領域に表示する」にする (`msix-vm/guest.ps1`)。Windows 10 の「非表示のアイコン」の中から押す道は見ていない。強制終了した WebLAV のアイコンは、マウスが上を通るまで通知領域に残って同じ GUID で引けてしまうので、トレイの確認は起動の前に通知領域の上をカーソルでなぞって消す (`clearTrayGhosts`)。VM の中では、指定の順によらず `package` を最後に流す。Windows はトレイのアイコンの GUID を最初に登録した実行ファイルのパスに結び付け、試しの署名のパッケージでは、`package` が先に起動する前の版のフォルダーから新しい版のフォルダーへ登録を引き継がず、後の `tray` でアイコンが出なくなるため (`lib/msix-places.mjs`)。タスクバーの天気 (ニュースと関心事項) は、マウスが上を通ると開いてクリックを奪うので、ポリシーで出さない (`msix-vm/prepare.ps1`)。同じく前を覆うものとして、外へのリンクの確認で開く Edge の初回の案内をポリシーで出さず、ポートを塞ぐ確認で待ち受ける写した `node.exe` には、許可を尋ねる窓が出ないよう先に受信の規則を入れる (`msix-vm/prepare.ps1`)。
+  - ウィンドウの中のページは、Chrome DevTools プロトコルで読んで操作する (`lib/windows-web.mjs`)。配る形のアプリには手を加えず、VM の中だけ、WebView2 のポリシー (`AdditionalBrowserArguments`) で `weblav.exe` のデバッグのポートを開ける (`msix-vm/prepare.ps1`)。
   - Windows 10 では、昇格していないと `Get-NetFirewallRule` が拒否されるので、ファイアウォールの規則は COM の API (`HNetCfg.FwPolicy2`) で読む。
   - 記録 (VM の中の出力 `output.txt`・落ちたテストの材料 `out/failures/`・終わった時の画面) は `target/vm-checks/<VM>/<日時>-msix-check/` に持ち帰る。
   - VM の中の出力は、終わってから持ち帰って流す (途中は流れない)。Ctrl+C で止めると、流し手が VM を止める。
@@ -71,7 +72,7 @@ just msix-check wack                       # 手元で msix/wack.test.mjs だけ
 - **シナリオごとの起動**: 各確認の前に、残った確かめ用の WebLAV を止め、画面がロックされていないことを確かめ、トレイの「非表示のアイコン」を閉じ、確かめ用のパッケージを外す。各確認はパッケージを入れ直して、新しいデータで起動する (データとサインイン時に起動の状態を引き継がない)。起動し直しの確認は、そのシナリオの中で作ったデータを引き継ぐ。終わったらパッケージを外す。
 - **落ちた回の記録**: `failures/windows/<ファイル名>/<シナリオ名>/` に、アプリのログ (`app-logs/`)、デスクトップ全体の画像 (`screen.png`)、見えている窓の一覧 (前から順に。プロセスの名前と位置つき) と前面の窓とディスプレイ (`windows.json`)、起動した WebLAV が動いているか (`processes.json`)、シナリオを始めてから weblav が落ちた OS の記録 (アプリケーションのイベントログ。`crashes.json`)、開始時の状態 (`start-state.json`)、メモ (`notes.txt`) とエラー (`error.txt`) を残す。取れなかったものは `evidence-error.txt` に残す。ファイル単位のテスト出力は `failures/windows/<ファイル名>/test-output.log` に残す。
 - **中断**: Ctrl+C は同じコンソールのテストのプロセスにも直に届き、テストは実行中のシナリオの後片付けを流してから止まる。2度目の Ctrl+C か、60 秒たっても止まらなければ強制的に止める。
-- **残るもの**: ごみ箱に、消したものと上書きしたもの (`weblav-e2e-<時刻>`・`weblav-e2e-overwritten-<時刻>`) が入る。多重起動の確認では、2つ目の起動が既定のブラウザーで確かめ用の WebLAV の画面を開き、そのページが残る。共有にしたフォルダーは `target/e2e-msix/` に作る (AppData の下に作ると、パッケージの中から書いたものが外から見えないため)。
+- **残るもの**: ごみ箱に、消したものと上書きしたもの (`weblav-e2e-<時刻>`・`weblav-e2e-overwritten-<時刻>`) が入る。共有にしたフォルダーは `target/e2e-msix/` に作る (AppData の下に作ると、パッケージの中から書いたものが外から見えないため)。
 
 ## Store の版の確認
 
@@ -108,9 +109,10 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 - **止める**: Ctrl+C で、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。テストを回す前 (VM の鍵の待ち・起動・.deb を入れる間) は、1度で VM を止めて終わる。回し終えて材料を写している間は、写し終えるのを待つ (3度目で写すのをやめて終わる)。
 - **確かめ用の WebLAV はデータの置き場を分ける**。データの置き場 (`WEBLAV_HOME`) を `~/weblav-e2e` に、ポートを 18370 にして動かす。トレイの文言は、起動するときの `LANG` で日本語と英語を出し分けて見る。
 - **トレイ**は D-Bus の StatusNotifierItem と dbusmenu で、メニューを読んで項目を押す。
+- **アプリのウィンドウ**の中は、アクセシビリティ (AT-SPI。`lib/atspi.py`) で読み、要素にフォーカスを移して、ydotool で Enter や文字を打つ (`lib/linux-web.mjs`)。アクセシビリティの「押す」操作では、ページのメニューが開かないため。
 - **フォルダー選択の窓**は portal が出すので、ほかのアプリの窓 (Hyprland は foot、GNOME はテキストエディター) を前面にしてから窓を出させ、前面がそこから外れることと、ydotool で場所の欄 (Ctrl+L) に打ったパスが選ばれることで、窓がキーを受ける前面に出たことを見る。前面の窓は、Hyprland は hyprctl、GNOME はアクセシビリティ (AT-SPI。`lib/atspi.py`) で読む (GNOME 46 の窓は前面と読めず、前面の窓が読めなくなる)。
   - 窓の操作はデスクトップで違う。GTK の窓 (Arch) は、場所の欄に打って Enter で決まる。GNOME 47 からの Nautilus の窓 (ubuntu-2604) は、Enter でそのフォルダーへ移るので、選ぶ要求がまだ終わっていなければ、続けて「Select」を押す。窓は「最近使用したもの」で開くことがあり、そこでは打った場所へ移らないので、先にホーム (Alt+Home) へ移る。
-- **多重起動**で2つ目が開くブラウザーは、開いた URL をファイルに書くだけの代わりにする (`x-scheme-handler/http` の既定を書き換える)。VM の中に窓が残り、続くテストの前面を乱さないため。
+- **外へのリンク**を開くブラウザーは、開いた URL をファイルに書くだけの代わりにする (`x-scheme-handler/http` の既定を書き換える)。VM の中に窓が残り、続くテストの前面を乱さないため。
 - **NAS の共有**は、VM の中の samba が出す `smb://localhost/e2e` を、gio (gvfs) でつなぐ。取り外した共有をパスワードを聞かずにつなぎ直せるのは、利用者がパスワードを保存したときなので、Ubuntu の VM は合言葉の無い鍵束にパスワードを保存してある (Arch の gvfs は、保存したものが無くても guest でつなぐ)。
 - **GNOME の画面を消さない**。VM は手で触らないので、回す前に、使われていないときに画面を消す・ロックする設定を切る (`gsettings`)。消えてロックされると、トレイも窓も読めない。
 - **画面を撮る**: 回している間は `vm.sh screenshot weblav-<VM> <ファイル>` で、QEMU の外から VM の画面を撮れる (GNOME は中から撮らせない)。落ちたテストの画面は、GNOME はこれで撮り、Hyprland は VM の中の grim で撮る (egl-headless で描く Hyprland の VM は、QEMU の外からは撮れない)。

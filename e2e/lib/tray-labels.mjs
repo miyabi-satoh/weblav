@@ -2,8 +2,6 @@
 export const TRAY_LABELS = {
 	ja: {
 		appOpen: 'WebLAV を開く',
-		setup: 'セットアップ',
-		open: 'ブラウザーで開く',
 		manual: 'マニュアル',
 		loginItem: 'ログイン時に起動',
 		loginItemNeedsApproval: 'ログイン時に起動 (システム設定で許可してください)',
@@ -17,8 +15,6 @@ export const TRAY_LABELS = {
 	},
 	en: {
 		appOpen: 'Open WebLAV',
-		setup: 'Setup',
-		open: 'Open in Browser',
 		manual: 'Manual',
 		loginItem: 'Start at Login',
 		loginItemNeedsApproval: 'Start at Login (allow it in System Settings)',

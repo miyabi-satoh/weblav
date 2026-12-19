@@ -85,7 +85,7 @@ export const helpSidebarClass = 'md:sticky md:top-20 md:w-56 md:shrink-0';
 export const helpContentClass = 'mt-10 min-w-0 flex-1 md:mt-0';
 
 /**
- * カード1枚だけの画面 (ログイン・セットアップ) の外枠。
+ * カード1枚だけの画面 (ログイン・リカバリコードでの再設定) の外枠。
  *
  * 共通ヘッダー分を差し引いた残り高さではなく、ビューポート全体 (`fixed inset-0`) を基準に
  * 上下中央にする (ヘッダーの高さの分だけ見た目の中心が下にずれるのを避けるため)。

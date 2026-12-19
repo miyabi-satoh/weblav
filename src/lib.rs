@@ -108,7 +108,7 @@ fn is_compressible_content_type(content_type: &str) -> bool {
 ///
 /// `folder_picker` は「共有」を選ぶ窓を出す手段 (→ `folder_picker`)。
 /// `trash` は共有の中で消したものの行き先 (→ `api::TrashPolicy`)。テストでは本物のごみ箱を使わないものを渡す。
-/// `owner` は、このコンピューターのユーザーを使うときだけ渡す（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// `owner` は、このコンピューターのユーザーを使うときだけ渡す（docs/access.md「このコンピューターのユーザー」）。
 #[allow(clippy::too_many_arguments)]
 pub async fn build_app(
     pool: SqlitePool,
@@ -208,7 +208,6 @@ pub async fn build_app(
         archive_index: Arc::default(),
         users_write_lock,
         owner,
-        setup_tokens: Arc::new(api::setup::SetupTokens::default()),
         backup_work_dir,
         restore_staging: Arc::new(api::backup::RestoreStaging::default()),
         max_upload_bytes,

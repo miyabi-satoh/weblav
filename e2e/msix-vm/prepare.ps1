@@ -21,10 +21,16 @@ if ([Environment]::OSVersion.Version.Build -lt 22000) {
     Set-ItemProperty -LiteralPath $feeds -Name EnableFeeds -Value 0 -Type DWord
 }
 
-# 多重起動の確認は既定のブラウザー (Edge) で画面を開く。初めて開くと全画面の案内が出て前を覆うので、ポリシーで出さない
+# 外へのリンクの確認は既定のブラウザー (Edge) で画面を開く。初めて開くと全画面の案内が出て前を覆うので、ポリシーで出さない
 $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
 New-Item -Path $edge -Force | Out-Null
 Set-ItemProperty -LiteralPath $edge -Name HideFirstRunExperience -Value 1 -Type DWord
+
+# ウィンドウの中のページを読むポート (lib/windows-web.mjs の DEBUG_PORT と揃える)。
+# New-Item -Force はあるキーを中のキーごと作り直すので、上の Edge のキーより後に書く
+$webview = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item -Path $webview -Force | Out-Null
+Set-ItemProperty -LiteralPath $webview -Name 'weblav.exe' -Value '--remote-debugging-port=18390' -Type String
 
 # ポートを塞ぐ確認 (lib/common.mjs の occupyPort) は、写した node.exe で待ち受ける。初めて待ち受けると許可を尋ねる窓が出て前を覆うので、
 # 先に受信の規則を入れておく

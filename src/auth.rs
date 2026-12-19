@@ -49,7 +49,7 @@ pub enum Error {
     Random(#[source] getrandom::Error),
 }
 
-/// 新しいパスワードの下限 (文字数) の既定。最初のセットアップはこの値で固定する
+/// 新しいパスワードの下限 (文字数) の既定
 /// (→ docs/access.md「パスワードの下限」)。下限を持つ類似のアプリの多くと同じ値。
 /// サイトの設定の既定 (`site_settings.password_min_length`) もこれに揃える。
 pub const DEFAULT_PASSWORD_MIN_LENGTH: u32 = 8;
@@ -69,31 +69,23 @@ pub enum CreateUserError {
 pub struct CreatedUser {
     pub id: i64,
     pub created_at: String,
-    /// 作ったパスワードの指紋 (`credential_fingerprint`)。作ってそのままログインさせるとき (セットアップ) に使う。
-    pub credential: String,
-    /// ログインの世代 (`users.session_generation`)。作ってそのままログインさせるときに使う。
-    pub session_generation: i64,
 }
 
 /// ユーザーを作成する。CLI (`--create-user`) とユーザー管理APIの両方から呼ぶ共通処理。
-/// `recovery_code_hash` は、作ると同時にリカバリコードを持たせるとき (セットアップ) だけ渡す。
 pub async fn create_user(
     pool: &SqlitePool,
     username: &str,
     password: &str,
     role: Role,
-    recovery_code_hash: Option<&str>,
 ) -> Result<CreatedUser, CreateUserError> {
     let hash = hash_password_blocking(password).await?;
 
     let result = sqlx::query!(
-        r#"INSERT INTO users (username, password_hash, role, recovery_code_hash, recovery_code_created_at)
-           VALUES (?, ?, ?, ?4, CASE WHEN ?4 IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)
-           RETURNING id as "id!", created_at, session_generation"#,
+        r#"INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)
+           RETURNING id as "id!", created_at"#,
         username,
         hash,
-        role,
-        recovery_code_hash
+        role
     )
     .fetch_one(pool)
     .await;
@@ -102,8 +94,6 @@ pub async fn create_user(
         Ok(row) => Ok(CreatedUser {
             id: row.id,
             created_at: row.created_at,
-            credential: credential_fingerprint(&hash),
-            session_generation: row.session_generation,
         }),
         Err(sqlx::Error::Database(db_err)) if db_err.is_unique_violation() => {
             Err(CreateUserError::UsernameTaken(username.to_string()))
@@ -171,7 +161,7 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, Error> {
     }
 }
 
-/// 空のハッシュはパスワード未設定を表す（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// 空のハッシュはパスワード未設定を表す（docs/access.md「このコンピューターのユーザー」）。
 pub fn has_password(hash: &str) -> bool {
     !hash.is_empty()
 }
@@ -267,7 +257,7 @@ static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
 });
 
 pub const SESSION_USER_ID_KEY: &str = "user_id";
-/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「このコンピューターのユーザー」）。
 pub const SESSION_WINDOW_KEY: &str = "window";
 
 /// 最後にパスワードを確かめた記録 (→ docs/access.md「操作の前のパスワードの確認」)。ログインでも入る。
@@ -602,7 +592,7 @@ pub struct AuthUser {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。
     pub has_recovery_code: bool,
-    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。
     pub is_owner: bool,
     /// ブラウザー用のパスワードがあるか。
     pub has_password: bool,
@@ -1061,11 +1051,11 @@ mod tests {
     /// ユーザー名は大文字小文字を区別せずに重なりを調べる (`users_username_nocase` の一意インデックス)。
     #[sqlx::test]
     async fn create_user_rejects_a_username_differing_only_in_case(pool: SqlitePool) {
-        create_user(&pool, "alice", "password", Role::User, None)
+        create_user(&pool, "alice", "password", Role::User)
             .await
             .expect("最初のユーザーは作れるはず");
 
-        let result = create_user(&pool, "ALICE", "password", Role::User, None).await;
+        let result = create_user(&pool, "ALICE", "password", Role::User).await;
 
         assert!(
             matches!(result, Err(CreateUserError::UsernameTaken(_))),
@@ -1076,7 +1066,7 @@ mod tests {
 
     #[sqlx::test]
     async fn rename_user_changes_the_name_used_to_authenticate(pool: SqlitePool) {
-        let alice = create_user(&pool, "alice", "password", Role::User, None)
+        let alice = create_user(&pool, "alice", "password", Role::User)
             .await
             .expect("作れるはず");
 
@@ -1093,10 +1083,10 @@ mod tests {
     /// 大文字小文字だけの違いもほかの人の名前とは重ねられないが、自分の名前の大文字小文字は変えられる。
     #[sqlx::test]
     async fn rename_user_rejects_another_users_name_ignoring_case(pool: SqlitePool) {
-        create_user(&pool, "alice", "password", Role::User, None)
+        create_user(&pool, "alice", "password", Role::User)
             .await
             .expect("作れるはず");
-        let bob = create_user(&pool, "bob", "password", Role::User, None)
+        let bob = create_user(&pool, "bob", "password", Role::User)
             .await
             .expect("作れるはず");
 

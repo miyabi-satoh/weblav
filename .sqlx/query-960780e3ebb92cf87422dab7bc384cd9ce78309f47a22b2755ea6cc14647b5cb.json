@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE users SET password_hash = ?, recovery_code_hash = ?,\n                  recovery_code_created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),\n                  session_generation = session_generation + 1\n           WHERE id = ? AND recovery_code_hash = ?\n           RETURNING username, role as \"role: Role\", session_generation",
+  "query": "UPDATE users SET password_hash = ?, recovery_code_hash = ?,\n                  recovery_code_created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),\n                  session_generation = session_generation + 1\n           WHERE id = ? AND recovery_code_hash = ?\n           RETURNING username, role as \"role: Role\", is_owner as \"is_owner: bool\", session_generation",
   "describe": {
     "columns": [
       {
@@ -26,8 +26,19 @@
         }
       },
       {
-        "name": "session_generation",
+        "name": "is_owner: bool",
         "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_owner"
+          }
+        }
+      },
+      {
+        "name": "session_generation",
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -43,8 +54,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "b7a601e51deda3f63fb03467fa1ccc68289de36537845dbd186e5e2c759980d9"
+  "hash": "960780e3ebb92cf87422dab7bc384cd9ce78309f47a22b2755ea6cc14647b5cb"
 }

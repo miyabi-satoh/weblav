@@ -6,6 +6,7 @@
  */
 import type { components } from '#lib/api/schema.js';
 import { isLoopbackHost } from '#lib/loopback.ts';
+import { isWindowSession } from '#lib/window-session.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 type Content = components['schemas']['AdminContentResponse'];
@@ -28,9 +29,13 @@ export function joinLocationLabels(labels: string[]): string {
 /**
  * 「共有」を追加できる場所か。サーバーの PC から開いたときだけ
  * (→ docs/folders.md「共有」)。画面の出し分けにだけ使い、実際の可否はサーバーが決める。
+ * アプリのウィンドウは、`bind` に特定のアドレスを書いてあるとループバックでないアドレスで開くので、セッションで見分ける。
  */
-export function canAddRoots(hostname: string): boolean {
-	return isLoopbackHost(hostname);
+export function canAddRoots(
+	hostname: string,
+	user: { windowSession: boolean } | null | undefined
+): boolean {
+	return isLoopbackHost(hostname) || isWindowSession(user);
 }
 
 /**

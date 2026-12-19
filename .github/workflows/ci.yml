@@ -43,12 +43,12 @@ jobs:
               - '!.claude/CLAUDE.md'
               - '!docs/*.md'
 
-      # tao と tray-icon (と muda) が Linux では GTK 3・AppIndicator を使う。
+      # tao と tray-icon (と muda) が Linux では GTK 3・AppIndicator を、wry が WebKitGTK を使う。
       - if: steps.changes.outputs.code != 'false'
-        name: Install system libraries for the tray
+        name: Install system libraries for the tray and the window
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
 
       - if: steps.changes.outputs.code != 'false'
         uses: dtolnay/rust-toolchain@stable

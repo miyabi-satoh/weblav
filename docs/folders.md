@@ -108,7 +108,7 @@
 `GET` / `POST /api/v1/admin/roots`、`PUT` / `DELETE /api/v1/admin/roots/{id}`、場所の選び直しは `PUT /api/v1/admin/roots/{id}/path` (→ shares.md「共有の場所の選び直し」)。
 
 - 登録 (`POST`) と場所の選び直しができるのは**サーバーの PC の前にいる管理者**だけ
-  (`LocalRequest` + `ConfirmedAdmin`、access.md「初回セットアップ」と同じループバックの判定)。
+  (`LocalRequest` + `ConfirmedAdmin`。→ access.md「この PC の中からだけの口」)。
   公開する範囲を広げる操作だけを PC の前に限る。通信が暗号化されないので、LAN で管理者のパスワードを盗まれても、範囲を広げられないようにするため。
   LAN の端末からは、登録とフォルダー選択の口があること自体を見せずに 404 にする。
 - 一覧・名前の変更・権限・削除は、LAN の端末の管理者もできる (一覧は `AdminUser`、ほかは `ConfirmedAdmin`。→ access.md「操作の前のパスワードの確認」)。どれも範囲を広げない。

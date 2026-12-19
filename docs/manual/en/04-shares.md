@@ -7,37 +7,26 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 
 ![How folders on the computer relate to the viewer's screen: add "School" as a share, then register "Teaching materials" inside it as a shortcut and "EIKEN" as a library. Only those two appear for viewers. Unregistered "Drafts" and "Household accounts" outside the share do not appear.](images/how-it-works.webp)
 
-> **You can add shares only on the computer running WebLAV, when it is open at a `localhost` address.**
+> **Add shares in the WebLAV window, on the computer running WebLAV.**
 >
 > - The “Add share...” button does not appear when you open the admin pages from a phone or another computer.
-> - It also does not appear on the same computer when you use the QR code address, such as `http://my-pc.local:8370`.
 > - The same applies to choosing the location again and changing hidden items. You can rename shares, set permissions, and remove shares from the admin pages on any device.
 
 ## Open it
 
 <!-- os: windows -->
-1. On the computer running WebLAV, choose “Open in Browser” from the WebLAV icon in the system tray. This opens `http://localhost:8370`.
+1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the system tray.
 <!-- /os -->
 <!-- os: macos -->
-1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the menu bar. This opens `http://localhost:8370`.
+1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the menu bar.
 <!-- /os -->
 <!-- os: linux -->
-1. On the computer running WebLAV, choose “Open in Browser” from the WebLAV icon in the top right of the screen. This opens `http://localhost:8370`.
+1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the top right of the screen.
 <!-- /os -->
 
-<!-- os: windows linux -->
-2. Log in as an administrator, select your username at the top right, then choose “Admin”.
-<!-- /os -->
-<!-- os: macos -->
 2. Select your username at the top right, then choose “Admin”.
-<!-- /os -->
 
-   <!-- os: windows linux -->
    ![The username menu at the top right](images/setup-admin-menu.webp)
-   <!-- /os -->
-   <!-- os: macos -->
-   ![The username menu at the top right](images/setup-admin-menu-macos.webp)
-   <!-- /os -->
 
 3. Select the “Shares” tab.
 

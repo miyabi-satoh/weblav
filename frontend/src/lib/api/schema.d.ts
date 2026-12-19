@@ -420,6 +420,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/show-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * アプリのウィンドウを前に出す。開いていなければ開く。
+         * @description ADR: 本文を JSON に限る。ほかのサイトのページがこの PC のブラウザーから送ろうとしても、
+         *     JSON は CORS の事前の確認が要り、そこで止まるため。
+         */
+        post: operations["show_window"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/account": {
         parameters: {
             query?: never;
@@ -512,10 +533,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
+        /** ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー」）。 */
         put: operations["set_owner_password"];
         post?: never;
-        /** ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
+        /** ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー」）。 */
         delete: operations["delete_owner_password"];
         options?: never;
         head?: never;
@@ -606,7 +627,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
+        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー」）。 */
         get: operations["window_login"];
         put?: never;
         post?: never;
@@ -1552,104 +1573,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/setup/admin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["create_admin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/setup/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 受け取ったバックアップで、今のデータを置き換える。ログインはさせない (戻したデータの管理者でログインし直す)。 */
-        post: operations["setup_restore"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/setup/restore/stage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 管理者を作る代わりに、バックアップから戻す (→ docs/access.md「バックアップとリストア」)。まず受け取って目録を返す。 */
-        post: operations["setup_stage_restore"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/setup/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/setup/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["issue_token"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/setup/token/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verify_token"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/shares": {
         parameters: {
             query?: never;
@@ -2321,11 +2244,6 @@ export interface components {
              */
             unreadable?: string | null;
         };
-        CreateAdminRequest: {
-            password: string;
-            token: string;
-            username: string;
-        };
         /**
          * @description `type` は作成時のみ指定する(更新では変更不可、`UpdateContentRequest` に無い)。
          *     tagged enumではなくフラット構造にしているのは、url/pathの欠落をデシリアライズの
@@ -2792,8 +2710,6 @@ export interface components {
              * @description 非表示のコンテンツの一覧 (`GET /contents/hidden`) に並ぶ件数。ユーザーメニューに出す。
              */
             hiddenContentCount: number;
-            /** @description この利用者が唯一の管理者か。 */
-            onlyAdmin: boolean;
             /**
              * @description リカバリコードを作った時刻。コードが無いときは `None`。
              *     アカウントのページで、控えの作成日時と見比べられるよう出す。
@@ -2905,7 +2821,7 @@ export interface components {
         PasswordPolicyResponse: {
             /**
              * Format: int32
-             * @description 既定の最小の文字数。最初のセットアップはこの値で固定する。画面が、セットアップの案内と「既定値に戻す」に使う。
+             * @description 既定の最小の文字数。画面が「既定値に戻す」に使う。
              */
             defaultPasswordMinLength: number;
             /**
@@ -3171,11 +3087,6 @@ export interface components {
              */
             createdBy: number;
         };
-        SetupRestoreRequest: {
-            /** @description 受け取ったときに返した id。 */
-            id: string;
-            token: string;
-        };
         /**
          * @description 共有の中でできること。弱い順に並べ、`Ord` で比べる (入れ子では強い方を採る)。
          * @enum {string}
@@ -3273,6 +3184,10 @@ export interface components {
         ShareUploadRequest: {
             /** @description 置くファイル。いくつでも並べられる。 */
             file: string[];
+        };
+        ShowWindowRequest: {
+            /** @description 起動したときにデスクトップから受け取った、ウィンドウを前に出してよい印 (Linux)。 */
+            activationToken?: string | null;
         };
         SiteSettingsResponse: {
             /** @description ホームの一覧の上に大きく出す見出し。未設定は空文字列。 */
@@ -3430,7 +3345,7 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             id: number;
-            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
+            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。 */
             isOwner: boolean;
             /**
              * Format: int64
@@ -3446,13 +3361,13 @@ export interface components {
             hasRecoveryCode: boolean;
             /** Format: int64 */
             id: number;
-            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー (macOS)」）。 */
+            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。 */
             isOwner: boolean;
             role: components["schemas"]["Role"];
             username: string;
         };
         /**
-         * @description 利用者と、その人に作ったリカバリコード。初回セットアップとリカバリコードでの
+         * @description 利用者と、その人に作ったリカバリコード。リカバリコードでの
          *     再設定が返す。コードはこの応答でしか返さない。
          */
         UserWithRecoveryCodeResponse: {
@@ -3562,9 +3477,6 @@ export interface components {
             kind: "passwordTooShort";
             /** Format: int32 */
             minLength: number;
-        };
-        VerifyTokenRequest: {
-            token: string;
         };
         /**
          * @description `contents.visibility`。公開範囲を表す (→ docs/access.md「公開範囲」)。
@@ -5152,6 +5064,37 @@ export interface operations {
             };
         };
     };
+    show_window: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowWindowRequest"];
+            };
+        };
+        responses: {
+            /** @description ウィンドウを出すよう伝えた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ウィンドウを持たないか、この PC の中からの要求でない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     delete_account: {
         parameters: {
             query?: never;
@@ -5188,6 +5131,15 @@ export interface operations {
             };
             /** @description このコンピューターのユーザーは削除できない */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 最後の管理者は削除できない */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8268,229 +8220,6 @@ export interface operations {
             };
             /** @description 範囲の共有のある NAS やディスクにつながらない */
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    create_admin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateAdminRequest"];
-            };
-        };
-        responses: {
-            /** @description 作成した管理者 (このセッションでログイン済み) とリカバリコード */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserWithRecoveryCodeResponse"];
-                };
-            };
-            /** @description セットアップ済み・トークンが違う・期限切れ・この PC の外からの要求 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description ユーザー名重複・ユーザー名未入力・パスワードが下限より短い */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    setup_restore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetupRestoreRequest"];
-            };
-        };
-        responses: {
-            /** @description 戻した */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description セットアップ済み・トークンが違う・期限切れ・受け取ったものが無い・この PC の外からの要求 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description アーカイブの走査中 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description バックアップが壊れている */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    setup_stage_restore: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description 発行したトークン */
-                "x-setup-token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["StageBackupRequest"];
-            };
-        };
-        responses: {
-            /** @description 受け取ったバックアップの目録 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StagedBackupResponse"];
-                };
-            };
-            /** @description セットアップ済み・トークンが違う・期限切れ・この PC の外からの要求 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description バックアップではない・新しい版で作られた */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 管理者がまだいない (セットアップが要る) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description セットアップ済み・この PC の外からの要求 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    issue_token: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 発行したトークン */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description セットアップ済み・この PC の外からの要求 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    verify_token: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VerifyTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description 使えるトークン */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description セットアップ済み・トークンが違う・期限切れ・この PC の外からの要求 */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

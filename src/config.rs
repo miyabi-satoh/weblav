@@ -24,6 +24,7 @@ const LOG_DIR_NAME: &str = "logs";
 const THUMBNAILS_DIR_NAME: &str = "thumbnails";
 const LINK_PREVIEWS_DIR_NAME: &str = "link-previews";
 const BACKUP_WORK_DIR_NAME: &str = "backup-work";
+const WEBVIEW_DIR_NAME: &str = "webview";
 const LOCK_FILE_NAME: &str = "weblav.lock";
 const ADDR_FILE_NAME: &str = "weblav.addr";
 
@@ -102,6 +103,18 @@ impl AppDirs {
     /// OS の一時ディレクトリではなくここに置く。起動したときに中身を消す。
     pub fn backup_work_dir(&self) -> PathBuf {
         self.data_dir.join(BACKUP_WORK_DIR_NAME)
+    }
+
+    /// アプリのウィンドウの WebView が、Cookie・画面の設定・キャッシュを置くディレクトリ。macOS では OS が決める。
+    ///
+    /// FIX: Windows 10 では、WebView2 のプロセスがパッケージの外で動き、`%LOCALAPPDATA%` に書いたものがパッケージごとの場所に
+    /// リダイレクトされない。実際の `%LOCALAPPDATA%` にディレクトリができると、アンインストールしても残り、アプリが次に書くものも
+    /// そちらに入ることがあるので、リダイレクト先のパスを渡す。
+    pub fn webview_dir(&self) -> PathBuf {
+        let dir = self.data_dir.join(WEBVIEW_DIR_NAME);
+        PackageRedirect::current()
+            .and_then(|redirect| redirect.redirected(&dir))
+            .unwrap_or(dir)
     }
 
     /// シングルインスタンス化(`single_instance` モジュール)用のロックファイルの場所。
@@ -396,9 +409,11 @@ impl UploadConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TrayConfig {
-    /// 管理者がまだいないときに、起動したらセットアップの画面を開くか (→ docs/access.md「初回セットアップ」)。
-    /// 切れるのは、配る形のアプリを何度も起動する自動の確認 (`e2e/`) が、そのたびにブラウザーを開かないようにするため。
-    pub open_setup_on_launch: bool,
+    /// 起動したときにアプリのウィンドウを開くか。ログイン時の自動起動では、どちらでも開かない。
+    /// 切れるのは、配る形のアプリを何度も起動する自動の確認 (`e2e/`) が、そのたびにウィンドウを開かないようにするため。
+    /// 前の名前で書いた設定も、起動できなくならないように読む。
+    #[serde(alias = "open_setup_on_launch")]
+    pub open_window_on_launch: bool,
     /// トレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。トレイのメニューで選ぶ。
     pub language: TrayLanguage,
 }
@@ -406,7 +421,7 @@ pub struct TrayConfig {
 impl Default for TrayConfig {
     fn default() -> Self {
         Self {
-            open_setup_on_launch: true,
+            open_window_on_launch: true,
             language: TrayLanguage::System,
         }
     }
@@ -611,15 +626,19 @@ mod tests {
         assert!(!config.session.secure_cookie);
         assert_eq!(config.session.expiry_days, 14);
         assert_eq!(config.upload.max_size_mb, None);
-        assert!(config.tray.open_setup_on_launch);
+        assert!(config.tray.open_window_on_launch);
     }
 
-    /// e2e が書く設定 (`e2e/lib/*.mjs`) で、起動したときにセットアップを開かなくなる。
+    /// e2e が書く設定 (`e2e/lib/*.mjs`) で、起動したときにウィンドウを開かなくなる。
     #[test]
-    fn opening_setup_on_launch_can_be_turned_off() {
+    fn opening_the_window_on_launch_can_be_turned_off() {
+        let config: Config =
+            toml::from_str("[tray]\nopen_window_on_launch = false\n").expect("設定を読めるはず");
+        assert!(!config.tray.open_window_on_launch);
+        // 前の版の名前で書いた設定でも、起動できる。
         let config: Config =
             toml::from_str("[tray]\nopen_setup_on_launch = false\n").expect("設定を読めるはず");
-        assert!(!config.tray.open_setup_on_launch);
+        assert!(!config.tray.open_window_on_launch);
     }
 
     /// トレイで選んだ表示言語を書き、手で書いたほかの項目とコメントは残す。「システム」に戻したら項目を消す。
@@ -629,7 +648,7 @@ mod tests {
         let path = tmp.path().join("config.toml");
         std::fs::write(
             &path,
-            "# 手で書いたコメント\n[tray]\nopen_setup_on_launch = false\n",
+            "# 手で書いたコメント\n[tray]\nopen_window_on_launch = false\n",
         )
         .expect("ファイルを書けなかった");
 
@@ -638,12 +657,12 @@ mod tests {
         assert!(text.contains("# 手で書いたコメント"), "{text}");
         let config = Config::load_from(&path).expect("設定を読めるはず");
         assert_eq!(config.tray.language, TrayLanguage::En);
-        assert!(!config.tray.open_setup_on_launch);
+        assert!(!config.tray.open_window_on_launch);
 
         write_tray_language(&path, TrayLanguage::System).expect("書けなかった");
         let text = std::fs::read_to_string(&path).expect("読めなかった");
         assert!(!text.contains("language"), "{text}");
-        assert!(text.contains("open_setup_on_launch = false"), "{text}");
+        assert!(text.contains("open_window_on_launch = false"), "{text}");
     }
 
     /// 読めない `config.toml` は書き換えない。手で書いた内容を消さないため。

@@ -25,7 +25,9 @@ export {
 	assertMissing,
 	cleanUp,
 	entryNames,
+	fileExists,
 	occupyPort,
+	runSql,
 	sleep,
 	waitFor
 } from './common.mjs';
@@ -131,9 +133,13 @@ export async function openApp(pkg) {
 
 /**
  * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
+ * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
  * 返すのは、動いているもの (パッケージ・プロセス番号・実際のポート・API)
  */
-export async function launch(pkg, { fresh = true, port = PORT } = {}) {
+export async function launch(
+	pkg,
+	{ fresh = true, port = PORT, openWindowOnLaunch = false, firstRun = false } = {}
+) {
 	await stopAll();
 	const dirs = appDirs(pkg);
 	if (fresh) await fs.rm(dirs.data, { recursive: true, force: true });
@@ -141,7 +147,7 @@ export async function launch(pkg, { fresh = true, port = PORT } = {}) {
 	// 作ると、Local が作られず、データが回されずに実際の %LOCALAPPDATA% に書かれた (Windows 11 の実機で確かめた)。両方を作っておく
 	await fs.mkdir(path.dirname(path.dirname(path.dirname(dirs.data))), { recursive: true });
 	await fs.mkdir(dirs.config, { recursive: true });
-	await writeTestConfig(dirs.config, port, false);
+	if (!firstRun) await writeTestConfig(dirs.config, port, openWindowOnLaunch);
 	await fs.rm(path.join(dirs.data, 'weblav.addr'), { force: true });
 	// パッケージに入れない版 (開発中の exe) が前に書いたものと見分けるため、起動の前からあるものを除いて見る
 	const existedBefore = new Set();
@@ -159,7 +165,7 @@ export async function launch(pkg, { fresh = true, port = PORT } = {}) {
 		(pids) => pids.length === 1,
 		{ label: '確かめ用の weblav.exe が1つ動く' }
 	);
-	const api = await waitApi(actualPort);
+	const api = await waitApi(actualPort, { database: path.join(dirs.data, 'weblav.db') });
 	return { pkg, pid, port: actualPort, api };
 }
 
@@ -355,6 +361,22 @@ export async function closeWindow(hwnd) {
 export async function folderDialog(pid) {
 	const windows = await visibleWindows();
 	return windows.find((w) => w.pid === pid && w.className === '#32770') ?? null;
+}
+
+/** WebLAV のウィンドウ */
+export async function appWindows(pid) {
+	return (await visibleWindows()).filter((w) => w.pid === pid && w.className === 'Window Class');
+}
+
+/** WebLAV が出した、確かめやお知らせの窓 (MessageBox)。出ていなければ null */
+export const messageBox = folderDialog;
+
+/** 確かめの窓に「OK」か「キャンセル」で答える (IDOK は 1、IDCANCEL は 2) */
+export async function answerMessage(hwnd, ok) {
+	await runPowerShell(
+		`${WINDOW_TYPE}\n[void][E2EWindows]::PostMessageW([IntPtr][long]$args[0], 0x0111, [IntPtr][int]$args[1], [IntPtr]::Zero)`,
+		[hwnd, ok ? '1' : '2']
+	);
 }
 
 /**
@@ -729,7 +751,7 @@ export const platform = {
 	 * `fresh` (既定) なら今の版を入れ直して起動する。`pkg` を渡すと、そのパッケージ (テストが入れた古い版など) を
 	 * 新しいデータで起動する。`fresh: false` なら、入っているパッケージをデータを残したまま起動し直す
 	 */
-	async launch({ fresh = true, pkg, port } = {}) {
+	async launch({ fresh = true, pkg, ...options } = {}) {
 		if (!pkg) {
 			if (fresh) pkg = await installFresh();
 			else {
@@ -737,7 +759,7 @@ export const platform = {
 				if (!pkg) throw new Error('起動し直す確かめ用のパッケージが入っていない');
 			}
 		}
-		return launch(pkg, { fresh, ...(port === undefined ? {} : { port }) });
+		return launch(pkg, { fresh, ...options });
 	},
 	stop: quit,
 	stopLeftover: () => stopAll(),

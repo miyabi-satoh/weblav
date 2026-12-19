@@ -52,6 +52,9 @@ if (existsSync(OUTPUT) && readStamp() === computeStamp(aboutVersion)) {
 // - tower-sessions-stores.txt: maxcountryman/tower-sessions-stores の LICENSE (800590e)
 // - kamadak-exif.txt: クレートに同梱の LICENSE (0.6.2)。このクレートは条文を同梱しているが、cargo-about が
 //   src/lib.rs の冒頭の表示をコードごと本文として拾い、見せられない本文になるので差し替える。
+// - webview2-rs.txt: wravery/webview2-rs の LICENSE (edc2caf)
+// - webview2-com-sys.txt: 上と同じ条文に、このクレートが同梱して実行ファイルにリンクされる WebView2 のローダーの条文
+//   (NuGet の Microsoft.Web.WebView2 の LICENSE.txt) を続けたもの。
 // 差し替えは1つの版に本文1つ。その版が cargo-about から得た本文は全部落とすので、本文が複数要るクレート
 // (`Apache-2.0 AND MIT` など) を足すときは、形を広げてから足す。
 // 版まで書くのは、新しい版で上流が条文を同梱したり著作権者を変えたりしても、古い条文を黙って当てないため。
@@ -67,7 +70,9 @@ const OVERRIDES = {
 	'tower-sessions-sqlx-store@0.16.0': {
 		id: 'MIT',
 		file: 'tower-sessions-stores.txt'
-	}
+	},
+	'webview2-com@0.39.1': { id: 'MIT', file: 'webview2-rs.txt' },
+	'webview2-com-sys@0.39.1': { id: 'MIT', file: 'webview2-com-sys.txt' }
 };
 const OVERRIDDEN_NAMES = new Set(Object.keys(OVERRIDES).map((key) => key.replace(/@[^@]+$/, '')));
 

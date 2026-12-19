@@ -6,8 +6,6 @@ const BACKUP_URI: &str = "/api/v1/admin/backup";
 const BACKUP_TICKET_URI: &str = "/api/v1/admin/backup/ticket";
 const BACKUP_STAGE_URI: &str = "/api/v1/admin/backup/restore/stage";
 const BACKUP_RESTORE_URI: &str = "/api/v1/admin/backup/restore";
-const SETUP_RESTORE_STAGE_URI: &str = "/api/v1/setup/restore/stage";
-const SETUP_RESTORE_URI: &str = "/api/v1/setup/restore";
 
 /// 引換券を受け取る。
 async fn issue_ticket(app: Router, cookie: &str) -> String {
@@ -105,11 +103,11 @@ async fn backup_contains_the_database_but_not_shared_files(pool: SqlitePool) {
 }
 
 #[sqlx::test]
-async fn restore_creates_an_owner_when_the_backup_has_none(pool: SqlitePool) {
+async fn restoring_a_backup_from_before_the_owner_makes_its_only_admin_the_owner(pool: SqlitePool) {
     let plain = test_app(pool.clone()).await;
     let admin = admin_cookie(plain.clone(), &pool).await;
     let zip = download_backup(plain, &admin).await;
-    let (app, keys) = owner_app(pool.clone(), "mac-owner").await;
+    let (app, keys) = owner_app(pool.clone(), "os-owner").await;
     let (window, _) = window_login(app.clone(), &keys, None).await;
     let (status, body) = stage_backup(app.clone(), &window, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -123,12 +121,12 @@ async fn restore_creates_an_owner_when_the_backup_has_none(pool: SqlitePool) {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let owner: (String, String) =
-        sqlx::query_as("SELECT username, password_hash FROM users WHERE is_owner = 1")
+    let owner: (String, bool) =
+        sqlx::query_as("SELECT username, password_hash <> '' FROM users WHERE is_owner = 1")
             .fetch_one(&pool)
             .await
-            .expect("owner が再作成されるはず");
-    assert_eq!(owner, ("mac-owner".to_string(), "".to_string()));
+            .expect("戻した管理者が本人になるはず");
+    assert_eq!(owner, ("admin-alice".to_string(), true));
 }
 
 /// 作ったバックアップで戻すと、作った時点の DB に戻る。
@@ -358,63 +356,6 @@ async fn restoring_an_unknown_id_is_not_found(pool: SqlitePool) {
     let (app, cookie) = admin_app(&pool).await;
 
     let (status, _) = send_json(app, "POST", BACKUP_RESTORE_URI, &cookie, r#"{"id":"x"}"#).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-fn setup_stage_request(token: &str, zip: &[u8]) -> Request<Body> {
-    let mut request = multipart_request(
-        "POST",
-        SETUP_RESTORE_STAGE_URI,
-        "",
-        &[],
-        &[("file", "backup.zip", zip)],
-    );
-    request.headers_mut().insert(
-        "x-setup-token",
-        token.parse().expect("ヘッダを組み立てられなかった"),
-    );
-    from_loopback(request)
-}
-
-/// 入れ直した直後 (admin が0人) に、セットアップの画面からバックアップで戻せる。
-#[sqlx::test]
-async fn setup_restores_a_backup_instead_of_creating_an_admin(pool: SqlitePool) {
-    let (app, cookie) = admin_app(&pool).await;
-    let zip = download_backup(app.clone(), &cookie).await;
-    sqlx::query("DELETE FROM users")
-        .execute(&pool)
-        .await
-        .expect("ユーザーを消せなかった");
-    let token = issue_setup_token(app.clone()).await;
-
-    // トークンが無ければ受け取らない。
-    let (status, _) = send(app.clone(), setup_stage_request("", &zip)).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    let (status, body) = send(app.clone(), setup_stage_request(&token, &zip)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = send(
-        app.clone(),
-        from_loopback(build_request(
-            "POST",
-            SETUP_RESTORE_URI,
-            None,
-            Some(&format!(
-                r#"{{"token":"{token}","id":"{}"}}"#,
-                staged_id(&body)
-            )),
-        )),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-
-    // 戻したデータの管理者でログインでき、セットアップの口は閉じる。
-    login(app.clone(), "admin-alice", "correct-password").await;
-    let (status, _) = send(
-        app,
-        from_loopback(build_request("GET", SETUP_STATUS_URI, None, None)),
-    )
-    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 

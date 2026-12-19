@@ -10,7 +10,7 @@ import path from 'node:path';
  * 実行ファイルのパスに結び付ける。試しの署名のパッケージでは、パスが変わると登録を引き継がない (同じ会社の Authenticode の署名の
  * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが出ずにすべて落ちる
  */
-export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'package'];
+export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'window', 'package'];
 
 /**
  * 手元で流す (`just msix-check`)。WACK は管理者の権限が要り UAC の確かめの窓を出す (VM の中の窓は押せない)。

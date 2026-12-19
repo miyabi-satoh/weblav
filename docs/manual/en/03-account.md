@@ -13,48 +13,28 @@ Some content is visible only to logged-in users.
    ![The login screen](images/login.webp)
 
 To log out, select your username at the top right, then choose “Log out”.
-<!-- os: macos -->
-The app window has no “Log out” item.
-<!-- /os -->
+The WebLAV window has no “Log out” item.
 
 ## Manage your account
 
-<!-- os: macos -->
-In the app window, the person logged in to this Mac uses WebLAV as “this computer’s user”, without logging in. To log in to WebLAV as this user from a browser on another device, choose “Access from other devices” from the username menu at the top right and set a password. Removing the password logs out other devices, and they can no longer log in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
+The WebLAV window is used as “This computer’s user”, without logging in. This user is an administrator. To log in as this user from a browser on another device, select the username at the top right of the window, choose “Access from other devices”, and set a password. Removing the password logs out other devices, and they can no longer log in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
+
+<!-- os: windows -->
+If you created the first administrator in version 1.0, that administrator becomes “This computer’s user”. The username and password stay the same, and you can log in from other devices as before.
 <!-- /os -->
 
 Change your username, password, and recovery code on the account page.
 
-<!-- os: windows linux -->
-1. Select your username at the top right, then choose “Account”.
-<!-- /os -->
-<!-- os: macos -->
-1. Select your username at the top right, then choose “Access from other devices” in the app window or “Account” in a browser.
-<!-- /os -->
+1. Select your username at the top right, then choose “Access from other devices” in the WebLAV window or “Account” in a browser.
 
-   <!-- os: windows linux -->
    ![The username menu](images/header-user-menu.webp)
-   <!-- /os -->
-   <!-- os: macos -->
-   ![The username menu](images/header-user-menu-macos.webp)
-   <!-- /os -->
 
-<!-- os: windows linux -->
-2. Change the values in the section you want, then select “Save”.
-<!-- /os -->
-<!-- os: macos -->
-2. Change the values in the section you want, then select “Save”. For the password in the app window, select “Set password” the first time, and “Change password...” after that.
-<!-- /os -->
+2. Change the values in the section you want, then select “Save”. For the password in the WebLAV window, select “Set password” the first time, and “Change password...” after that.
 
-   <!-- os: windows linux -->
    ![The account page](images/account-page.webp)
-   <!-- /os -->
-   <!-- os: macos -->
-   ![The account page](images/account-page-macos.webp)
-   <!-- /os -->
 
 If 10 minutes pass after you log in or confirm your password without saving such a change, you are asked for your current password when you save. Enter it and select “Confirm” to save.
-The same applies to actions on the admin pages and to administrators changing content created by other people. The app window does not ask for confirmation.
+The same applies to actions on the admin pages and to administrators changing content created by other people. The WebLAV window does not ask for it.
 
 If you forget your password, reset it yourself with your recovery code (→ “Forgot your password” below), or ask an administrator to reset it.
 
@@ -76,15 +56,9 @@ Administrators without a recovery code see “Create recovery code” at the top
 
 On the account page, select “Delete...”, then select “Delete” in the confirmation dialog. This cannot be undone. Your content is kept, and “Creator only” content becomes “Hidden”.
 
-<!-- os: windows linux -->
-If the last administrator deletes their account, there will be no administrator. Create one again on the computer running WebLAV, from “Setup” in the menu of the WebLAV icon.
-<!-- /os -->
-
 ## Forgot your password
 
-<!-- os: macos -->
-If you forget the password of this computer’s user, set a new one under “Access from other devices” in the app window.
-<!-- /os -->
+If you forget the password of “This computer’s user”, set a new one under “Access from other devices” in the WebLAV window. Everyone else can reset their password as follows.
 
 1. On the login screen, select “Forgot your password?”.
 2. Enter your username, recovery code, and new password, then select “Reset password”.

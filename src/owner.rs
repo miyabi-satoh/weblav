@@ -6,16 +6,22 @@ use std::time::{Duration, Instant};
 
 use sqlx::SqlitePool;
 
-/// macOS のアプリ内認証に必要な情報（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// アプリのウィンドウでの認証に必要な情報（docs/access.md「このコンピューターのユーザー」）。
 #[derive(Clone)]
 pub struct OwnerMode {
     /// 初回作成時に使う OS のログイン名。
     pub os_name: String,
     /// ウィンドウとサーバーが共有する使い切り鍵。
     pub keys: Arc<WindowKeys>,
+    /// ウィンドウを前に出すよう、トレイに伝える。伝えられなければ `false`。
+    /// 引数は、デスクトップから受け取った印 (→ `api::app_window`)。
+    pub show_window: ShowWindow,
 }
 
-/// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー (macOS)」）。
+/// `OwnerMode::show_window` の形。
+pub type ShowWindow = Arc<dyn Fn(Option<String>) -> bool + Send + Sync>;
+
+/// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー」）。
 #[derive(Default)]
 pub struct WindowKeys(Mutex<HashMap<String, Instant>>);
 
@@ -59,11 +65,28 @@ async fn owner_exists(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
     )
 }
 
-/// このコンピューターのユーザーが無ければ作り、作ったときは true を返す
-/// (→ docs/access.md「このコンピューターのユーザー (macOS)」)。呼び出し側は `users_write_lock` を持つこと。
+/// 管理者がちょうど1人なら、その人をこのコンピューターのユーザーにする。したときは true を返す。
+///
+/// セットアップで管理者を作っていた版から更新したときと、その版のバックアップから戻したときのため。名前・パスワード・
+/// 作成したコンテンツをそのまま使い続けられる。2人以上いるときは、どの人かを決められないので選ばない。
+async fn adopt_only_admin(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        "UPDATE users SET is_owner = 1 WHERE role = 'admin' AND (SELECT COUNT(*) FROM users WHERE role = 'admin') = 1"
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// このコンピューターのユーザーがいなければ決め、決めたときは true を返す
+/// (→ docs/access.md「このコンピューターのユーザー」)。呼び出し側は `users_write_lock` を持つこと。
 pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bool, sqlx::Error> {
     if owner_exists(pool).await? {
         return Ok(false);
+    }
+    if adopt_only_admin(pool).await? {
+        tracing::info!("the only administrator became the user of this computer");
+        return Ok(true);
     }
     let valid = crate::api::validate::trimmed_non_empty(os_name, "username is required");
     let base = if valid.is_ok_and(|name| name == os_name) {
@@ -144,6 +167,58 @@ mod tests {
             .await
             .expect("本人のアカウントがあるはず");
         assert_eq!(name, "alice-2");
+    }
+
+    async fn insert_admin(pool: &SqlitePool, name: &str) {
+        sqlx::query(
+            "INSERT INTO users (username, password_hash, role) VALUES (?, 'hash', 'admin')",
+        )
+        .bind(name)
+        .execute(pool)
+        .await
+        .expect("管理者を作れるはず");
+    }
+
+    /// セットアップで管理者を作っていた版から更新したとき、同じ人のまま使い続けられる。
+    #[sqlx::test]
+    async fn the_only_admin_becomes_the_owner_and_keeps_the_password(pool: SqlitePool) {
+        insert_admin(&pool, "admin").await;
+        sqlx::query!("INSERT INTO users (username, password_hash) VALUES ('child', 'hash')")
+            .execute(&pool)
+            .await
+            .expect("ユーザーを作れるはず");
+        assert!(
+            ensure_owner_account(&pool, "alice")
+                .await
+                .expect("管理者を本人にできるはず")
+        );
+        let row = sqlx::query!("SELECT username, password_hash FROM users WHERE is_owner = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("本人のアカウントがあるはず");
+        assert_eq!(
+            (row.username.as_str(), row.password_hash.as_str()),
+            ("admin", "hash")
+        );
+        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM users")
+            .fetch_one(&pool)
+            .await
+            .expect("数えられるはず");
+        assert_eq!(count, 2);
+    }
+
+    #[sqlx::test]
+    async fn the_owner_is_created_next_to_several_admins(pool: SqlitePool) {
+        insert_admin(&pool, "admin").await;
+        insert_admin(&pool, "second").await;
+        ensure_owner_account(&pool, "alice")
+            .await
+            .expect("本人のアカウントを作れるはず");
+        let names = sqlx::query_scalar!("SELECT username FROM users WHERE is_owner = 1")
+            .fetch_all(&pool)
+            .await
+            .expect("読めるはず");
+        assert_eq!(names, ["alice"]);
     }
 
     #[sqlx::test]

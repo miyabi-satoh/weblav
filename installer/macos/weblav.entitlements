@@ -8,7 +8,7 @@
 	<!-- LAN の端末からの接続を受ける。 -->
 	<key>com.apple.security.network.server</key>
 	<true/>
-	<!-- 起動時に自分のサーバーへ問い合わせる (トレイのセットアップ・ブラウザーで開く) など。 -->
+	<!-- 起動時に自分のサーバーへ問い合わせる (アプリのウィンドウ) など。 -->
 	<key>com.apple.security.network.client</key>
 	<true/>
 	<!-- 共有。窓で選んだものを読み、共有の中のファイルを置く・動かす・消す (→ src/api/shares)。 -->

@@ -155,7 +155,7 @@ async function capture(lang, scenes) {
 	// ウィンドウの中・アプリのメニュー・OS の窓は、アプリごとの言語の設定で決まる
 	await exec('defaults', ['write', 'com.amiiby.weblav', 'AppleLanguages', '-array', lang]);
 	// 前の言語で開いたときの Cookie も消えるよう、テストと同じ始め方をする
-	const running = await platform.launch({ trayLanguage: lang, openSetupOnLaunch: true });
+	const running = await platform.launch({ trayLanguage: lang, openWindowOnLaunch: true });
 	try {
 		await waitFor(
 			() => windowCount(running),

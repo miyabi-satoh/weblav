@@ -156,3 +156,67 @@ async fn owner_can_change_own_username(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(parse_json(&body)["username"], "renamed");
 }
+
+/// 重ねて起動した WebLAV が、動いているほうのウィンドウを前に出す。
+#[sqlx::test]
+async fn a_second_launch_asks_the_tray_to_show_the_window(pool: SqlitePool) {
+    const URI: &str = "/api/v1/app/show-window";
+    let (shown, requests) = std::sync::mpsc::channel();
+    let (app, _) = owner_app_showing(pool.clone(), "owner", move |token| {
+        shown.send(token).is_ok()
+    })
+    .await;
+    for (body, expected) in [
+        (r#"{"activationToken":"token"}"#, Some("token".to_string())),
+        (r#"{"activationToken":null}"#, None),
+    ] {
+        let request = from_loopback(build_request("POST", URI, None, Some(body)));
+        let (status, body) = send(app.clone(), request).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        assert_eq!(requests.try_recv().expect("トレイに伝わるはず"), expected);
+    }
+
+    // ほかのサイトのページが、事前の確認なしに送れる形 (フォームなど) は受けない。
+    let mut form = from_loopback(build_request("POST", URI, None, Some("{}")));
+    form.headers_mut().insert(
+        header::CONTENT_TYPE,
+        "text/plain".parse().expect("ヘッダの値を作れるはず"),
+    );
+    let (status, _) = send(app, form).await;
+    assert!(status.is_client_error(), "{status}");
+    assert!(requests.try_recv().is_err());
+
+    // ウィンドウを持たないサーバー (weblav-service) では、口が無いのと同じにする。
+    let request = from_loopback(build_request("POST", URI, None, Some("{}")));
+    let (status, _) = send(test_app(pool).await, request).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// セットアップで作った管理者を引き継いだとき、前に作ったリカバリコードは、パスワードを変えると使えなくなる。
+#[sqlx::test]
+async fn changing_the_adopted_owner_password_revokes_the_old_recovery_code(pool: SqlitePool) {
+    insert_admin(&pool, "admin", "admin-password").await;
+    sqlx::query("UPDATE users SET recovery_code_hash = 'hash', recovery_code_created_at = '2026-12-01T00:00:00.000Z'")
+        .execute(&pool)
+        .await
+        .expect("リカバリコードを入れられるはず");
+    let (app, keys) = owner_app(pool.clone(), "owner").await;
+    // ブラウザーからは、今までのパスワードで入れる。
+    login(app.clone(), "admin", "admin-password").await;
+
+    let (window, _) = window_login(app.clone(), &keys, None).await;
+    let (status, body) = send_json(
+        app,
+        "PUT",
+        "/api/v1/auth/owner-password",
+        &window,
+        r#"{"newPassword":"new-password"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let left: Option<String> = sqlx::query_scalar("SELECT recovery_code_hash FROM users")
+        .fetch_one(&pool)
+        .await
+        .expect("読めるはず");
+    assert_eq!(left, None);
+}

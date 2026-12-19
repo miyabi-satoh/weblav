@@ -12,7 +12,7 @@ Follow these steps on the computer that will run the server.
 While the network is “Public network”, other devices can't open WebLAV. Don't change this on public Wi-Fi.
 
 The WebLAV icon is at the right end of the taskbar (the system tray in Windows 11, the notification area in Windows 10). If you don't see it, select “^” to show the hidden icons (the hidden icons menu in Windows 11).
-After you start WebLAV once, it starts automatically when you sign in. To stop this, turn off “Start at Sign-In” from the WebLAV icon in the system tray.
+To start automatically, turn on “Start at Sign-In” from the WebLAV icon in the system tray.
 <!-- /os -->
 
 <!-- os: macos -->
@@ -30,40 +30,18 @@ To start automatically, turn on “Start at Login” from the WebLAV icon in the
 To start automatically, turn on “Start at Login” from the WebLAV icon at the top right of the screen.
 <!-- /os -->
 
-<!-- os: macos -->
 ## 2. Use the WebLAV window
-<!-- /os -->
 
-<!-- os: windows linux -->
-## 2. Set up an account
-<!-- /os -->
+WebLAV opens in its window, where you can do everything without logging in. WebLAV keeps running after you close the window. To open it again, choose “Open WebLAV” from the WebLAV icon menu.
 
-<!-- os: macos -->
-WebLAV opens in its window, where you can do everything without signing in. To reopen it, choose “Open WebLAV” from the menu bar. To use the admin pages from another device, set a password under “Access from other devices” in the window.
-<!-- /os -->
+To use the admin pages from other devices too, set a password under “Access from other devices” in the window (→ [Log in and display](03-account.md)).
 
-<!-- os: windows -->
-1. When there is no administrator, the setup screen opens. If you closed it, choose “Setup” from the WebLAV icon in the system tray.
-<!-- /os -->
-<!-- os: linux -->
-1. When there is no administrator, the setup screen opens. If you closed it, choose “Setup” from the WebLAV icon at the top right of the screen.
-<!-- /os -->
-<!-- os: windows linux -->
-2. Choose a username and password, then select “Create administrator”.
-3. Save or print the recovery code and select “I've kept it”.
-
-The recovery code lets you reset your password. Keep it where others cannot see it. If “This link cannot be used” appears, choose “Setup” again.
-<!-- /os -->
+Anyone who uses the same account on this computer can open the admin pages in the WebLAV window. If several people share the computer, run WebLAV in an account that the others do not use. Lock the screen when you step away.
 
 ## 3. Open the admin pages
 
 Select your username at the top right, then choose “Admin”.
 
-<!-- os: windows linux -->
 ![The username menu at the top right](images/setup-admin-menu.webp)
-<!-- /os -->
-<!-- os: macos -->
-![The username menu at the top right](images/setup-admin-menu-macos.webp)
-<!-- /os -->
 
 Next, go to [Add shares](04-shares.md).

@@ -11,41 +11,56 @@ mod tray;
 mod test_support;
 
 fn main() {
-    // 本体はシステムトレイへの常駐専用で、引数を受け付けない。開発用の CLI は `weblav-cli`
-    // (→ weblav::cli)。引数付きで呼ばれたら、黙って常駐せずに伝えて終える。
-    if std::env::args_os().len() > 1 {
-        fatal_startup_error("weblav takes no command-line options");
+    // 本体はシステムトレイへの常駐専用で、受け付ける引数は、ログイン時の自動起動が付ける `--background` だけ
+    // (ウィンドウを開かずに起動する)。開発用の CLI は `weblav-cli` (→ weblav::cli)。
+    // ほかの引数で呼ばれたら、黙って常駐せずに伝えて終える。
+    let mut background = false;
+    for arg in std::env::args_os().skip(1) {
+        if arg != "--background" {
+            fatal_startup_error("weblav takes no command-line options");
+        }
+        background = true;
     }
 
     // サーバーを同じプロセスで動かしてから、トレイを出す (→ docs/distribution.md「常駐 (Windows)」)。
     // 設定のポートが使えなければずらして起動し、トレイで知らせる (→ docs/distribution.md「常駐 (Windows)」)。
     // フォルダー選択の窓はメインスレッドでしか開けない OS があるので、トレイのイベントループで開く。
     let (folder_picker, pick_requests) = weblav::folder_picker::on_main_thread();
-    #[cfg(target_os = "macos")]
-    let owner = Some(weblav::owner::OwnerMode {
-        os_name: macos_login_name().unwrap_or_else(|| "owner".to_string()),
+    let (show_window, show_requests) = std::sync::mpsc::channel();
+    let owner = weblav::owner::OwnerMode {
+        os_name: login_name().unwrap_or_else(|| "owner".to_string()),
         keys: std::sync::Arc::default(),
-    });
-    #[cfg(not(target_os = "macos"))]
-    let owner = None;
+        show_window: std::sync::Arc::new(move |token| show_window.send(token).is_ok()),
+    };
     match weblav::server::start_with_owner(
         weblav::server::OnPortUnavailable::TryNext,
         folder_picker,
-        owner,
+        Some(owner),
     ) {
-        Ok((server, exited)) => tray::run(server, exited, pick_requests),
-        // スタートアップで起動したあとに、スタートメニューから開いたときなど。
-        // ウィンドウを持たないので、黙って終えると起動しなかったように見える。代わりに画面を開く。
+        Ok((server, exited)) => {
+            tray::run(server, exited, pick_requests, show_requests, background);
+        }
+        // ログイン時の自動起動が、動いているものに重なったとき。ウィンドウを出す場面ではないので、黙って終える。
+        Err(weblav::server::StartupError {
+            already_running: Some(_),
+            ..
+        }) if background => {}
+        // 動いている WebLAV を、スタートメニューなどからもう一度開いたとき。動いているほうのウィンドウを前に出す。
         Err(weblav::server::StartupError {
             already_running: Some(running),
             ..
-        }) => tray::reopen_existing(*running),
+        }) => {
+            if let Err(message) = tray::show_running_window(*running) {
+                fatal_startup_error(&message);
+            }
+        }
         Err(err) => fatal_startup_error(&err.message),
     }
 }
 
-#[cfg(target_os = "macos")]
-fn macos_login_name() -> Option<String> {
+/// OS のログイン名。このコンピューターのユーザーの最初の名前にする (→ `weblav::owner`)。
+#[cfg(unix)]
+fn login_name() -> Option<String> {
     // SAFETY: getpwuid returns a process-owned record; copy the name immediately.
     unsafe {
         let entry = libc::getpwuid(libc::getuid());
@@ -57,6 +72,22 @@ fn macos_login_name() -> Option<String> {
             .ok()
             .map(str::to_owned)
     }
+}
+
+#[cfg(windows)]
+fn login_name() -> Option<String> {
+    use windows::Win32::System::WindowsProgramming::GetUserNameW;
+    use windows::core::PWSTR;
+
+    // UNLEN (256) と、終わりの NUL。
+    let mut buffer = [0_u16; 257];
+    let mut len = buffer.len() as u32;
+    unsafe { GetUserNameW(Some(PWSTR(buffer.as_mut_ptr())), &mut len) }.ok()?;
+    // 返る長さは、終わりの NUL を含む。
+    let name = buffer.get(..(len as usize).checked_sub(1)?)?;
+    String::from_utf16(name)
+        .ok()
+        .filter(|name| !name.is_empty())
 }
 
 /// システムトレイを出す前の起動失敗を報告して終了する。

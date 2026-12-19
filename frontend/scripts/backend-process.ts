@@ -129,7 +129,7 @@ async function killAndWait(proc: ChildProcess, timeoutMs = 5000): Promise<void> 
 	});
 }
 
-/** 管理者 (test-account.ts の TEST_ADMIN) を1人入れる。初回セットアップを通さずにログインできる。 */
+/** 管理者 (test-account.ts の TEST_ADMIN) を1人入れる。 */
 export function insertTestAdmin(dbPath: string): void {
 	withDatabase(dbPath, (db) =>
 		db

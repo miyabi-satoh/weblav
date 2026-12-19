@@ -1,5 +1,5 @@
 // `just manual-shots` から呼ばれる。マニュアルの画像 (docs/manual/{ロケール}/images) のうち、
-// 管理画面・セットアップの画面・閲覧側の一部の画面 (ホーム・ログイン・音声のプレイヤーなど) と仕組みの図を、使い捨ての backend で撮り直して WebP で書き出す (→ docs/help.md)。
+// 管理画面・閲覧側の一部の画面 (ホーム・ログイン・音声のプレイヤーなど) と仕組みの図を、使い捨ての backend で撮り直して WebP で書き出す (→ docs/help.md)。
 // 画面の文言や見た目を変えたら流し直す。名前を渡すと、その画像だけを撮る (`just manual-shots roots-page`)。
 // 既定は日本語と英語の両方を撮る。`--lang=en` のように渡すと、その言語だけを撮る。
 //
@@ -207,9 +207,6 @@ const ADMIN_SHOTS = [
 	'roots-menu-macos',
 	'roots-delete-macos',
 	'quickstart-roots-macos',
-	'header-user-menu-macos',
-	'setup-admin-menu-macos',
-	'account-page-macos',
 	'roots-menu',
 	'users-page',
 	'user-menu',
@@ -263,11 +260,10 @@ const ADMIN_SHOTS = [
 	'viewing-viewer'
 ];
 /** 管理者がまだいない backend で撮るもの。 */
-const SETUP_SHOTS = ['quickstart-setup'];
 const DIAGRAM_SHOTS = ['how-it-works'];
 /** 別のデータで撮る、はじめにの画像 (3つの画面を並べたもの)。 */
 const INTRO_SHOTS = ['intro-overview'];
-const ALL_SHOTS = [...ADMIN_SHOTS, ...SETUP_SHOTS, ...DIAGRAM_SHOTS, ...INTRO_SHOTS];
+const ALL_SHOTS = [...ADMIN_SHOTS, ...DIAGRAM_SHOTS, ...INTRO_SHOTS];
 /** コンテンツを追加の画面を順に進めて撮るもの。 */
 const FOLDER_SHOTS = [
 	'quickstart-add-folder',
@@ -364,13 +360,20 @@ function makeSharedDir(): string {
 
 /**
  * 管理者でログインしたページを開く。ログイン画面は撮らないので API で入る。
+ * `owner` なら、アプリのウィンドウで開いた、このコンピューターのユーザーの画面にする。
+ * `macos` は、そのうえでパスを macOS の形にする。
  * `anonymous` なら、ログインしていない人の画面 (編集のペンなどが出ない) にする。
  */
 async function newPage(
 	backend: Backend,
 	width: number,
 	sharedPath?: string,
-	{ anonymous = false, height = VIEWPORT_HEIGHT, macos = false } = {}
+	{
+		anonymous = false,
+		height = VIEWPORT_HEIGHT,
+		macos = false,
+		owner = macos
+	}: { anonymous?: boolean; height?: number; macos?: boolean; owner?: boolean } = {}
 ): Promise<Page> {
 	const context = await browser.newContext({
 		viewport: { width, height },
@@ -386,7 +389,7 @@ async function newPage(
 		username: TEST_ADMIN.username,
 		password: TEST_ADMIN.password
 	});
-	if (macos) {
+	if (owner) {
 		await page.route('**/api/v1/auth/me', async (route) => {
 			const res = await route.fetch();
 			const user = await res.json();
@@ -650,29 +653,6 @@ async function shootUsers(page: Page) {
 		await page.keyboard.press('Escape');
 		await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
 	}
-	// どちらもユーザー名のメニューを写す。セットアップの直後と、ふだんのログインの章で同じものを見せる。
-	for (const name of ['header-user-menu', 'setup-admin-menu']) {
-		if (!want(name)) continue;
-		await gotoReady(page, '/');
-		await page.getByRole('banner').getByRole('button', { name: TEST_ADMIN.username }).click();
-		await page.getByRole('menu').waitFor();
-		await shotBetween(page, name, page.getByRole('banner'), page.getByRole('menu'), {
-			padBottom: 16
-		});
-		await page.keyboard.press('Escape');
-		await page.getByRole('menu').waitFor({ state: 'hidden' });
-	}
-	if (want('account-page')) {
-		await gotoReady(page, '/account');
-		// この幅では区画が1列に並ぶので、最後のリカバリコードの区画の下端まで写す。
-		await shotBetween(
-			page,
-			'account-page',
-			page.getByRole('heading', { level: 1, name: exactly(t('account_title')) }),
-			page.getByRole('region', { name: exactly(t('recovery_code_label')) }),
-			{ padTop: 16, padBottom: 16 }
-		);
-	}
 }
 
 async function shootRootsMenu(page: Page, name: string, waitHidden: boolean) {
@@ -724,37 +704,35 @@ async function shootAdmin() {
 		if (want('roots-menu')) await shootRootsMenu(page, 'roots-menu', true);
 
 		await shootUsers(page);
-		if (
-			[
-				'header-user-menu-macos',
-				'setup-admin-menu-macos',
-				'account-page-macos',
-				'roots-menu-macos'
-			].some(want)
-		) {
-			const mac = await newPage(backend, DESKTOP_WIDTH, shared, { macos: true });
-			for (const name of ['header-user-menu-macos', 'setup-admin-menu-macos']) {
+		if (['header-user-menu', 'setup-admin-menu', 'account-page'].some(want)) {
+			const owner = await newPage(backend, DESKTOP_WIDTH, shared, { owner: true });
+			// どちらもユーザー名のメニューを写す。設置したところと、アカウントの章で同じものを見せる。
+			for (const name of ['header-user-menu', 'setup-admin-menu']) {
 				if (!want(name)) continue;
-				await gotoReady(mac, '/');
-				await mac.getByRole('banner').getByRole('button', { name: TEST_ADMIN.username }).click();
-				await mac.getByRole('menu').waitFor();
-				await shotBetween(mac, name, mac.getByRole('banner'), mac.getByRole('menu'), {
+				await gotoReady(owner, '/');
+				await owner.getByRole('banner').getByRole('button', { name: TEST_ADMIN.username }).click();
+				await owner.getByRole('menu').waitFor();
+				await shotBetween(owner, name, owner.getByRole('banner'), owner.getByRole('menu'), {
 					padBottom: 16
 				});
-				await mac.keyboard.press('Escape');
-				await mac.getByRole('menu').waitFor({ state: 'hidden' });
+				await owner.keyboard.press('Escape');
+				await owner.getByRole('menu').waitFor({ state: 'hidden' });
 			}
-			if (want('account-page-macos')) {
-				await gotoReady(mac, '/account');
+			if (want('account-page')) {
+				await gotoReady(owner, '/account');
 				await shotBetween(
-					mac,
-					'account-page-macos',
-					mac.getByRole('heading', { level: 1, name: exactly(t('account_owner_title')) }),
-					mac.getByRole('button', { name: exactly(t('account_owner_password_set_button')) }),
+					owner,
+					'account-page',
+					owner.getByRole('heading', { level: 1, name: exactly(t('account_owner_title')) }),
+					owner.getByRole('button', { name: exactly(t('account_owner_password_set_button')) }),
 					{ padTop: 16, padBottom: 24 }
 				);
 			}
-			if (want('roots-menu-macos')) await shootRootsMenu(mac, 'roots-menu-macos', false);
+			await owner.context().close();
+		}
+		if (want('roots-menu-macos')) {
+			const mac = await newPage(backend, DESKTOP_WIDTH, shared, { macos: true });
+			await shootRootsMenu(mac, 'roots-menu-macos', false);
 			await mac.context().close();
 		}
 
@@ -1387,40 +1365,6 @@ async function shootAdmin() {
 	}
 }
 
-/** セットアップの画面。管理者がまだいない backend でしか開けないので、別に起動する。 */
-async function shootSetup() {
-	if (!want('quickstart-setup')) return;
-	let backend: Backend;
-	starting = true;
-	try {
-		backend = await startBackend('weblav-manual-shots-setup-');
-	} finally {
-		starting = false;
-	}
-	liveBackends.add(backend);
-	try {
-		const phone = await newPage(backend, PLAYER_WIDTH, undefined, { anonymous: true });
-		// トレイの「セットアップ」と同じ口で、開くためのトークンを受け取る (この PC の中からだけ通る)。
-		const issued = await phone.request.post('/api/v1/setup/token');
-		if (!issued.ok())
-			throw new Error(`quickstart-setup: トークンを受け取れません (${issued.status()})`);
-		await gotoReady(phone, withQuery('/setup', { token: await issued.text() }));
-		// 入れ終えて、作成のボタンを押す前の形にする。
-		await phone.getByLabel(USERNAME_LABEL).fill('admin');
-		await phone.getByLabel(PASSWORD_LABEL).fill('password');
-		await phone.getByLabel(PASSWORD_CONFIRM_LABEL).fill('password');
-		await shotBetween(
-			phone,
-			'quickstart-setup',
-			phone.locator('[data-slot="card"]').first(),
-			phone.getByRole('button', { name: t('setup_submit') }),
-			{ padBottom: 16 }
-		);
-	} finally {
-		await closePagesAndStop(backend);
-	}
-}
-
 /** 文の行を並べた PDF。ブラウザーの印刷で作るので、日本語の書体を埋め込める。 */
 async function makePdf(lines: string[], { scale = 1 } = {}): Promise<Buffer> {
 	const context = await browser.newContext();
@@ -1738,7 +1682,6 @@ try {
 		lang = l;
 		await launchBrowser();
 		if (ADMIN_SHOTS.some(want)) await shootAdmin();
-		await shootSetup();
 		await shootDiagram();
 		await shootIntro();
 		await browser.close();

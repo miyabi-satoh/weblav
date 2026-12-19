@@ -117,7 +117,7 @@
 	const hiddenDirty = new FormDirtyState(() => ({ hiddenPatterns, windowsHidden }));
 	hiddenDirty.markPristine();
 	// 見える範囲を広げられるので、共有の追加と同じくサーバーの PC から開いたときだけ変えられる (→ docs/folders.md「登録と削除」)。
-	let canEditHidden = $derived(canAddRoots(page.url.hostname));
+	let canEditHidden = $derived(canAddRoots(page.url.hostname, page.data.user));
 	let savingHidden = $state(false);
 	const HIDDEN_PATTERNS_EDIT_ID = 'hidden-patterns-edit';
 

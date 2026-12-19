@@ -1,5 +1,6 @@
 // macOS・Windows・Linux の確認で共通の部品 (待ち・後片付け・確かめ用の WebLAV の API)。
 import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -51,11 +52,11 @@ export function occupyPort(port) {
 }
 
 /** 確かめ用の config.toml を書く */
-export function writeTestConfig(dir, port, openSetupOnLaunch, trayLanguage) {
+export function writeTestConfig(dir, port, openWindowOnLaunch, trayLanguage) {
 	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
 	return fs.writeFile(
 		path.join(dir, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_setup_on_launch = ${openSetupOnLaunch}\n${language}`
+		`[server]\nport = ${port}\n\n[tray]\nopen_window_on_launch = ${openWindowOnLaunch}\n${language}`
 	);
 }
 
@@ -69,10 +70,10 @@ export async function waitAddr(read) {
 }
 
 /** API が応えるまで待ち、その API を返す */
-export async function waitApi(port) {
-	const api = new Api(port);
+export async function waitApi(port, { database } = {}) {
+	const api = new Api(port, { database });
 	await waitFor(
-		() => api.status('GET', '/setup/status').catch(() => 0),
+		() => api.status('GET', '/password-policy').catch(() => 0),
 		(code) => code > 0,
 		{ label: 'API が応える' }
 	);
@@ -155,8 +156,10 @@ export const entryNames = (browse) => browse.entries.map((entry) => entry.name).
 
 /** クッキーを持ち回る、確かめ用の WebLAV の API */
 export class Api {
-	constructor(port) {
+	/** `database` は、確かめ用の管理者を作るときに書く DB のファイル */
+	constructor(port, { database } = {}) {
 		this.port = port;
+		this.database = database;
 		this.origin = `http://localhost:${port}`;
 		this.cookie = '';
 		/** 確かめ用の管理者の名前 */
@@ -188,12 +191,10 @@ export class Api {
 		return text ? JSON.parse(text) : null;
 	}
 
-	/** 最初の管理者を作り、ログインした状態にする */
+	/** 確かめ用の管理者を DB に直に入れて、ログインする (→ adminInsertSql) */
 	async createAdmin() {
-		const token = await (await this.request('POST', '/setup/token')).text();
-		await this.json('POST', '/setup/admin', {
-			json: { token, username: this.username, password: PASSWORD }
-		});
+		await runSql(this.database, adminInsertSql(this.username));
+		await this.login();
 	}
 
 	login() {
@@ -292,4 +293,35 @@ export function evidenceWriter(dir, { wrap = (action) => action() } = {}) {
 			if (errors.length) console.error('失敗時の記録の一部を残せません:', errors.join('\n'));
 		}
 	};
+}
+
+/** 動いている WebLAV の DB に SQL を流す。アプリが書いている間は、ロックが外れるのを待つ */
+export async function runSql(file, statement) {
+	const { DatabaseSync } = await import('node:sqlite');
+	const db = new DatabaseSync(file, { timeout: 5000 });
+	try {
+		db.exec(statement);
+	} finally {
+		db.close();
+	}
+}
+
+/**
+ * 確認用の管理者を DB に直に入れる SQL 文。このコンピューターのユーザーはアプリのウィンドウからしかログインできず、
+ * ほかの管理者はその画面から作るため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
+ */
+export function adminInsertSql(username) {
+	const salt = crypto.randomBytes(16);
+	const params = {
+		message: PASSWORD,
+		nonce: salt,
+		parallelism: 1,
+		tagLength: 32,
+		memory: 19456,
+		passes: 2
+	};
+	const hash = crypto.argon2Sync('argon2id', params);
+	const b64 = (bytes) => bytes.toString('base64').replace(/=+$/, '');
+	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
+	return `INSERT INTO users (username, password_hash, role) VALUES ('${username.replaceAll("'", "''")}', '${phc}', 'admin')`;
 }

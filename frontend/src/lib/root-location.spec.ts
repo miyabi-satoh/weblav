@@ -65,7 +65,9 @@ describe('contentPathLabel', () => {
 
 describe('canAddRoots', () => {
 	it('is true only on the server PC', () => {
-		expect(canAddRoots('127.0.0.1')).toBe(true);
-		expect(canAddRoots('192.168.1.5')).toBe(false);
+		expect(canAddRoots('127.0.0.1', null)).toBe(true);
+		expect(canAddRoots('192.168.1.5', { windowSession: true })).toBe(true);
+		expect(canAddRoots('192.168.1.5', { windowSession: false })).toBe(false);
+		expect(canAddRoots('192.168.1.5', null)).toBe(false);
 	});
 });

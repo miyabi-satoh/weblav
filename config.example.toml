@@ -56,7 +56,7 @@ expiry_days = 14
 # max_size_mb = 100
 
 [tray]
-# 管理者がまだいないときに、起動したらブラウザーでセットアップの画面を開く。
-# open_setup_on_launch = true
+# 起動したときに WebLAV のウィンドウを開く。ログイン時の自動起動では、true でも開かない。
+# open_window_on_launch = true
 # トレイのメニューの表示言語。"system" (OS の表示言語に合わせる)・"ja"・"en"。トレイのメニューの「表示言語」で選べる。
 # language = "system"

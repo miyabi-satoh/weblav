@@ -24,7 +24,7 @@
 	} = $props();
 
 	// 追加し直せるのはサーバーの PC からだけなので、ほかの端末ではそう添える。
-	let canAdd = $derived(canAddRoots(page.url.hostname));
+	let canAdd = $derived(canAddRoots(page.url.hostname, page.data.user));
 	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
 

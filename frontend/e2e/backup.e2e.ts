@@ -20,7 +20,7 @@ async function logInAgain(page: Page) {
 	await page.waitForURL('/', { timeout: PASSWORD_HASH_TIMEOUT });
 }
 
-test('サイト設定でダウンロードしたバックアップから戻すと、入れたものが戻ってログインし直しになり、別のサーバーのセットアップの画面からも戻せる', async ({
+test('サイト設定でダウンロードしたバックアップから戻すと、入れたものが戻ってログインし直しになり、別のサーバーのサイト設定からも戻せる', async ({
 	page,
 	otherBrowser,
 	adminApi,
@@ -51,14 +51,14 @@ test('サイト設定でダウンロードしたバックアップから戻す�
 	await logInAgain(page);
 	await expect(page.getByRole('link', { name: /^Kept in the backup/ })).toBeVisible();
 
-	// 管理者のいない新しいサーバーでは、最初の管理者を作る代わりに、セットアップの画面から戻せる。
+	// 別のサーバーのサイト設定からも戻せる。
 	// 2つ目の backend の起動は本文の中なので、server の fixture の別枠の時間に入らない。その分をテストの時間に足す。
 	test.setTimeout(test.info().timeout + 30_000);
-	const fresh = await startServer({ seedAdmin: false });
-	const token = await (await page.request.post(`${fresh.baseURL}/api/v1/setup/token`)).text();
+	const fresh = await startServer();
 	const other = await otherBrowser(fresh.baseURL);
 	try {
-		await other.page.goto(`/setup?token=${encodeURIComponent(token)}`);
+		await logInAsAdmin(other.page);
+		await other.page.goto('/admin/settings');
 		await restoreFrom(other.page, backupPath);
 		// 戻したデータの管理者でログインする。
 		await logInAgain(other.page);

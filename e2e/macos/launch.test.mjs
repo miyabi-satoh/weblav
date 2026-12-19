@@ -20,7 +20,7 @@ import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
-// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー (macOS)」)。
+// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー」)。
 // ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (window.test.mjs の「開く・終わる経路」)
 
 const ALREADY_RUNNING = 'another instance is already running';
@@ -58,7 +58,7 @@ scenario('初めて開くと (設定ファイルが無く、前面に出す起�
 
 scenario('起動の理由が付いた起動でも、ウィンドウが開き、終了できる', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());
-	const running = await ctx.launch({ openSetupOnLaunch: true, reason: 'svit' });
+	const running = await ctx.launch({ openWindowOnLaunch: true, reason: 'svit' });
 	const { pid } = running;
 	await waitFor(
 		() => windowTitles(pid),
@@ -75,7 +75,7 @@ scenario('起動の理由が付いた起動でも、ウィンドウが開き、�
 
 scenario('ログイン項目からの起動ではウィンドウを開かず、メニューバーから開ける', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());
-	const running = await ctx.launch({ openSetupOnLaunch: true, reason: 'lgit' });
+	const running = await ctx.launch({ openWindowOnLaunch: true, reason: 'lgit' });
 	const { pid } = running;
 	// 開くならこの間に出る (上の試験では、起動を待つ間に出ている)
 	await sleep(3000);
@@ -90,7 +90,7 @@ scenario('ログイン項目からの起動ではウィンドウを開かず、�
 
 scenario('既存のデータがある起動でもウィンドウが開く', async (ctx) => {
 	let running;
-	running = await ctx.launch({ openSetupOnLaunch: true });
+	running = await ctx.launch({ openWindowOnLaunch: true });
 	await quit(running);
 	running = await ctx.launch({ fresh: false });
 	await waitFor(
@@ -114,7 +114,7 @@ scenario(
 			});
 			assert.ok((await serverStopped()) > before);
 		};
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await waitFor(
 			() => windowTitles(running.pid),
 			(titles) => titles.length > 0,

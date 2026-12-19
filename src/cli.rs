@@ -1,5 +1,5 @@
 //! `weblav-cli` (src/bin/weblav-cli.rs) の中身。開発・テスト用で、リリース版には入れない
-//! (使い方を知っていれば誰でも管理者を足せるため。→ docs/access.md「初回セットアップ」)。
+//! (使い方を知っていれば誰でも管理者を足せるため)。
 //!
 //! `weblav` 本体と exe を分けているのは、本体が Windows で GUI サブシステムのため
 //! (→ docs/distribution.md「コンソールの扱い」)。コマンドプロンプトは GUI サブシステムの子プロセスの終了を
@@ -89,7 +89,7 @@ fn print_openapi() {
     }
 }
 
-/// ユーザーを作成する。最初の管理者を作る手段の1つ (ほかはトレイから開くセットアップの画面、→ docs/access.md「初回セットアップ」)。
+/// ユーザーを作成する。
 /// 管理者がいても作れるので、管理者のパスワードを忘れたときの戻り道にもなる。
 /// ユーザー名を省いたら対話で聞く。
 /// パスワードは引数や環境変数では受け取らない(シェル履歴やプロセス一覧に残るため)。
@@ -138,9 +138,7 @@ fn create_user(username: Option<&str>, is_admin: bool) {
         fail("passwords do not match");
     }
 
-    match rt.block_on(crate::auth::create_user(
-        &pool, username, &password, role, None,
-    )) {
+    match rt.block_on(crate::auth::create_user(&pool, username, &password, role)) {
         Ok(_) => {
             let role_label = if is_admin { "admin" } else { "user" };
             println!("created user '{username}' ({role_label})");

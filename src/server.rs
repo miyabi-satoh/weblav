@@ -47,7 +47,7 @@ pub enum OnPortUnavailable {
 pub struct StartupError {
     pub message: String,
     /// 同じ置き場所を使うサーバーが既に動いていたとき。
-    /// トレイは、これがあればエラーを出す代わりに、動いているほうの画面をブラウザーで開く。
+    /// トレイは、これがあればエラーを出す代わりに、動いているほうのウィンドウを前に出す。
     /// ログを閉じる手綱を持つので大きい。`Result` の `Err` を小さく保つよう箱に入れる。
     pub already_running: Option<Box<AlreadyRunning>>,
 }
@@ -87,17 +87,19 @@ impl StartupError {
 
 /// 動いているサーバー。`stop` で止める。
 pub struct Running {
-    /// トレイと共有するこのコンピューターのユーザーの設定（docs/access.md「このコンピューターのユーザー (macOS)」）。
+    /// トレイと共有するこのコンピューターのユーザーの設定（docs/access.md「このコンピューターのユーザー」）。
     pub owner: Option<crate::owner::OwnerMode>,
     /// 実際の待ち受けのアドレス。設定のポートが使えずにずらしたときは `configured` と違う。
     pub addr: SocketAddr,
     pub configured: SocketAddr,
-    /// `config.toml` の `[tray] open_setup_on_launch`。
-    pub open_setup_on_launch: bool,
+    /// `config.toml` の `[tray] open_window_on_launch`。
+    pub open_window_on_launch: bool,
     /// `config.toml` の `[tray] language`。
     pub tray_language: TrayLanguage,
     /// `config.toml` の置き場所。トレイで選んだ表示言語を書く。
     pub config_path: PathBuf,
+    /// アプリのウィンドウの WebView のデータの置き場 (`AppDirs::webview_dir`)。
+    pub webview_dir: PathBuf,
     handle: std::thread::JoinHandle<()>,
     shutdown_tx: tokio::sync::oneshot::Sender<()>,
     log_guard: WorkerGuard,
@@ -153,7 +155,8 @@ pub fn start_with_owner(
     // ログに残せないので、呼び出し元が伝える。
     let dirs = AppDirs::resolve().map_err(|err| StartupError::new(error_chain(&err)))?;
     let config = Config::load(&dirs).map_err(|err| StartupError::new(error_chain(&err)))?;
-    let open_setup_on_launch = config.tray.open_setup_on_launch;
+    let open_window_on_launch = config.tray.open_window_on_launch;
+    let webview_dir = dirs.webview_dir();
     let tray_language = config.tray.language;
     let config_path = dirs.config_path();
     let log_guard = logging::init(&config, &dirs)
@@ -265,9 +268,10 @@ pub fn start_with_owner(
                     owner,
                     addr,
                     configured,
-                    open_setup_on_launch,
+                    open_window_on_launch,
                     tray_language,
                     config_path,
+                    webview_dir,
                     handle,
                     shutdown_tx,
                     log_guard,
@@ -474,7 +478,11 @@ fn spawn(
             .await;
 
             let app = match setup {
-                Ok(app) => app,
+                // 特定のアドレスだけで待ち受けているとき、この PC からの要求を見分けるのに要る (→ `api::local`)。
+                Ok(app) => match crate::api::local::OwnAddress::of(addr) {
+                    Some(own) => app.layer(axum::Extension(own)),
+                    None => app,
+                },
                 Err(err) => {
                     pool.close().await;
                     let _ = ready_tx.send(Err(err));
@@ -515,8 +523,8 @@ fn spawn(
             // 停止を指示されたら、処理中の応答が終わるのを SHUTDOWN_GRACE まで待つ。
             // 動画の再生などで接続が続くと、いつまでも止まらないため。
             let (stopping_tx, stopping_rx) = tokio::sync::oneshot::channel::<()>();
-            // 接続元のアドレスをハンドラに渡す (`ConnectInfo`)。初回セットアップの口が
-            // ループバックからの要求だけを通すのに要る (→ `api::setup`)。
+            // 接続元のアドレスをハンドラに渡す (`ConnectInfo`)。この PC の中からだけの口が
+            // ループバックからの要求だけを通すのに要る (→ `api::local`)。
             let serve = axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<SocketAddr>(),

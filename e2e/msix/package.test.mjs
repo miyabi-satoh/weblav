@@ -8,6 +8,7 @@ import {
 	UNREDIRECTED_DIRS,
 	addPackage,
 	appDirs,
+	appWindows,
 	entryNames,
 	executable,
 	firewallRules,
@@ -18,8 +19,10 @@ import {
 	readPackage,
 	readStartupTaskState,
 	removePackage,
+	runSql,
 	sleep,
 	visibleWindows,
+	waitFor,
 	workDir,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
@@ -51,31 +54,61 @@ async function relaunch(ctx) {
 	return running;
 }
 
-scenario(
-	'前の版から更新すると、データ・登録したフォルダー・サインイン時に起動の状態がそのまま残る',
-	async (ctx) => {
-		const folder = await helloFolder(ctx);
-		const old = await addPackage(msixPath(OLD_REVISION));
-		let running = await ctx.launch({ pkg: old });
-		await running.api.createAdmin();
-		const share = await running.api.addRoot(folder);
-		// 利用者がメニューで切った状態 (Disabled) にしておき、更新で既定 (有効) に戻らないことを見る
-		await writeStartupTaskState(old, STARTUP_TASK_STATE.disabled);
+/** 前の版で管理者とフォルダーを登録して更新し、新しい版でも使えることを見る */
+async function update(ctx, prepare) {
+	const folder = await helloFolder(ctx);
+	const old = await addPackage(msixPath(OLD_REVISION));
+	let running = await ctx.launch({ pkg: old });
+	await running.api.createAdmin();
+	const share = await running.api.addRoot(folder);
+	await prepare(running);
 
-		// 動いている古い版は、入れるときに止まる
-		const updated = await addPackage(msixPath(NEW_REVISION));
-		assert.equal(updated.familyName, old.familyName);
-		assert.notEqual(updated.version, old.version, '新しい版に替わっている');
-		assert.equal(await readStartupTaskState(updated), STARTUP_TASK_STATE.disabled);
-		running = await relaunch(ctx);
-		assert.equal(running.pkg.version, updated.version, '新しい版が動いている');
-		assert.deepEqual(entryNames(await running.api.browse(share.id)), ['hello']);
+	// 動いている古い版は、入れるときに止まる
+	const updated = await addPackage(msixPath(NEW_REVISION));
+	assert.equal(updated.familyName, old.familyName);
+	assert.notEqual(updated.version, old.version, '新しい版に替わっている');
+	const signInState = await readStartupTaskState(updated);
+	running = await relaunch(ctx);
+	assert.equal(running.pkg.version, updated.version, '新しい版が動いている');
+	assert.deepEqual(entryNames(await running.api.browse(share.id)), ['hello']);
+	return { running, signInState };
+}
+
+scenario(
+	'前の版から更新すると、データ・登録したフォルダーが残り、切ってあったサインイン時に起動は切れたまま',
+	async (ctx) => {
+		const { signInState } = await update(ctx, (running) =>
+			writeStartupTaskState(running.pkg, STARTUP_TASK_STATE.disabled)
+		);
+		assert.equal(signInState, STARTUP_TASK_STATE.disabled);
+	}
+);
+
+scenario(
+	'初めからオンだった前の版から更新しても、サインイン時に起動はオンのままで、ただ1人の管理者がこのコンピューターのユーザーになる',
+	async (ctx) => {
+		const { running, signInState } = await update(ctx, async ({ pkg, api }) => {
+			assert.equal(await readStartupTaskState(pkg), STARTUP_TASK_STATE.enabled);
+			// 前の版は、このコンピューターのユーザーを作らなかった
+			await quit(ctx.running);
+			await runSql(api.database, 'DELETE FROM users WHERE is_owner = 1');
+		});
+		assert.equal(signInState, STARTUP_TASK_STATE.enabled);
+		const me = await running.api.json('GET', '/auth/me');
+		assert.equal(me.username, running.api.username);
+		assert.equal(me.isOwner, true);
 	}
 );
 
 scenario('データはパッケージごとの場所に回され、止めて起動し直しても残る', async (ctx) => {
 	const folder = await helloFolder(ctx);
-	let running = await ctx.launch();
+	// ウィンドウも開く。WebView2 のデータは、アプリとは別のプロセスが書く
+	let running = await ctx.launch({ openWindowOnLaunch: true });
+	await waitFor(
+		() => appWindows(running.pid),
+		(windows) => windows.length === 1,
+		{ label: 'ウィンドウが出る' }
+	);
 	await running.api.createAdmin();
 	const share = await running.api.addRoot(folder);
 	assert.ok(

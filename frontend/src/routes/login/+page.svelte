@@ -19,9 +19,7 @@
 		centeredPageCardClass,
 		centeredPageFooterLinkClass
 	} from '#lib/page-layout.ts';
-	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
 	let username = $state('');
 	let password = $state('');
 	let loading = $state(false);
@@ -103,11 +101,6 @@
 				<a href={resolve('recover')} class={centeredPageFooterLinkClass}>
 					{m.login_forgot_password_link()}
 				</a>
-				{#if data.setupRequired}
-					<a href={resolve('/help/[slug]', { slug: 'setup' })} class={centeredPageFooterLinkClass}>
-						{m.login_help_link()}
-					</a>
-				{/if}
 			</Card.Footer>
 		</Card.Root>
 	</div>

@@ -32,7 +32,7 @@ const { scenario } = defineScenarios(platform);
 scenario(
 	'新しいタブで開く先がダウンロードなら、保存の窓だけが出て、空のウィンドウは残らない',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { folder, shareName, saveDir } = await withShareWindow(ctx, { zip: true });
 		const { windowCount } = windowActions(running, shareName);
 		await press(running.pid, { role: 'AXLink', name: 'archive.zip', contains: true });
@@ -51,7 +51,7 @@ scenario(
 );
 
 scenario('行の操作の「ダウンロード」は、保存の窓で選んだ所に保存する', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName, saveDir } = await withShareWindow(ctx);
 	const { windowCount } = windowActions(running, shareName);
 	const before = (await fs.readdir(saveDir)).sort();
@@ -83,7 +83,7 @@ scenario('行の操作の「ダウンロード」は、保存の窓で選んだ�
 scenario(
 	'ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { saveDir } = await withShareWindow(ctx, { photo: true });
 
 		const dir = path.join(saveDir, 'from-viewer');
@@ -113,7 +113,7 @@ scenario(
 scenario(
 	'アップロードの「ファイルを選ぶ」で、ファイル選択の窓から選んだファイルを共有に上げる',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { folder, saveDir } = await withShareWindow(ctx);
 
 		const source = path.join(saveDir, 'upload-me.txt');
@@ -134,7 +134,7 @@ scenario(
 );
 
 scenario('Finder からアップロードの窓へドラッグしたファイルを、共有に上げる', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { folder } = await withShareWindow(ctx);
 
 	// 掴む行を取り違えないよう、dropped.txt だけを置いたフォルダーを Finder で開く
@@ -200,7 +200,7 @@ scenario('Finder からアップロードの窓へドラッグしたファイル
 });
 
 scenario('QR コードの窓の「コピー」で、共有するアドレスがクリップボードに入る', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx);
 
 	const before = await execFileAsync('pbpaste').then((r) => r.stdout);
@@ -219,7 +219,7 @@ scenario('QR コードの窓の「コピー」で、共有するアドレスが�
 });
 
 scenario('「ほかのアプリで共有...」で、macOS の共有の窓が出る', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx);
 
 	await press(running.pid, { role: 'AXPopUpButton', name: 'このページを共有' });

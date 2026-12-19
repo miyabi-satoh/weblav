@@ -146,7 +146,7 @@ function assertInOrder(actual, expected) {
 scenario('初回のウィンドウ、アプリのメニュー、閉じて開き直す操作と終了', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());
 	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { pid } = running;
 	await waitFor(
 		() => windowTitles(pid),
@@ -235,7 +235,7 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());
 	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { pid } = running;
 	await waitFor(
 		() => windowTitles(pid),
@@ -253,7 +253,7 @@ scenario('2つのウィンドウを開いたままアプリのメニューから
 });
 
 scenario('しまったウィンドウをトレイから開くと入力が残る', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx);
 
 	const tray = labelsFor(await preferredLanguage());
@@ -282,7 +282,7 @@ scenario('しまったウィンドウをトレイから開くと入力が残る'
 });
 
 scenario('表示メニューでページを拡大し、実際のサイズに戻す', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx);
 
 	const heading = { role: 'AXHeading', name: shareName };
@@ -314,7 +314,7 @@ scenario('表示メニューでページを拡大し、実際のサイズに戻�
 });
 
 scenario('表示メニューの「戻る」「進む」で、ページの履歴を移る', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx);
 
 	await press(running.pid, { role: 'AXLink', name: 'ホーム' });
@@ -328,7 +328,7 @@ scenario('表示メニューの「戻る」「進む」で、ページの履歴�
 });
 
 scenario('編集メニューの「検索...」で検索バーが出て、Esc で閉じる', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx);
 
 	const field = { role: 'AXTextField', subrole: 'AXSearchField' };

@@ -29,15 +29,13 @@ type Share = { id: number; name: string; path: string };
 const FIXTURE_BASE = path.resolve(import.meta.dirname, '../../target/e2e-fixtures');
 
 type Fixtures = {
-	/** 管理者 (TEST_ADMIN) を入れておくか。最初の管理者を作るテストだけが外す。 */
-	seedAdmin: boolean;
 	/** このテストだけの backend。 */
 	server: Backend;
 	/**
 	 * もう1つ backend を起動する。データを丸ごと置き換えるテスト (バックアップから戻す) が、別のサーバーを要るときに使う。
 	 * 起動したものはテストの終わりに止める。
 	 */
-	startServer: (options: { seedAdmin: boolean }) => Promise<Backend>;
+	startServer: () => Promise<Backend>;
 	/** 管理者でログインした API の口。準備に使う。 */
 	adminApi: APIRequestContext;
 	/** ファイルの木を作り、その絶対パスを返す。テストの終わりに消す。 */
@@ -55,17 +53,15 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
-	seedAdmin: [true, { option: true }],
-
 	// makeTree に頼るのは、片付けの順のため。fixture は頼る先より先に片付くので、backend を止めてからファイルを消す
 	// (Windows では動いている backend が共有の中のファイルを掴んでいる)。
 	startServer: async ({ makeTree }, use, testInfo) => {
 		void makeTree;
 		const started: Backend[] = [];
-		await use(async ({ seedAdmin }) => {
+		await use(async () => {
 			const backend = await startBackend('weblav-e2e-');
 			started.push(backend);
-			if (seedAdmin) insertTestAdmin(backend.dbPath);
+			insertTestAdmin(backend.dbPath);
 			return backend;
 		});
 		// 1つの添付や停止に失敗しても、残りの backend は止める。最初の失敗は、全部止めてから投げる。
@@ -89,8 +85,8 @@ export const test = base.extend<Fixtures>({
 	// 起動を待つ時間を、テストの時間 (既定 30 秒、Firefox は 60 秒) とは別に取る。遅い CI で起動に時間がかかっても、テストの本文の時間を削らないため
 	// (起動の上限は backend-process.ts の STARTUP_TIMEOUT_MS)。
 	server: [
-		async ({ startServer, seedAdmin }, use) => {
-			await use(await startServer({ seedAdmin }));
+		async ({ startServer }, use) => {
+			await use(await startServer());
 		},
 		{ timeout: 60_000 }
 	],

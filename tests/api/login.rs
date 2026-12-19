@@ -10,7 +10,6 @@ async fn deleting_own_account_signs_out_every_session(pool: SqlitePool) {
     let elsewhere = login(app.clone(), "alice", "alice-password").await;
     let (status, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &here).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(parse_json(&body)["onlyAdmin"], false);
     let (status, body) = send_empty(app.clone(), "DELETE", "/api/v1/auth/account", &here).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     for cookie in [&here, &elsewhere] {
@@ -20,22 +19,18 @@ async fn deleting_own_account_signs_out_every_session(pool: SqlitePool) {
 }
 
 #[sqlx::test]
-async fn deleting_last_admin_allows_setup_with_other_users_remaining(pool: SqlitePool) {
+async fn deleting_last_admin_is_rejected(pool: SqlitePool) {
     insert_admin(&pool, "admin", "admin-password").await;
-    insert_user(&pool, "alice", "alice-password").await;
     let app = test_app(pool).await;
     let cookie = login(app.clone(), "admin", "admin-password").await;
-    let (status, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &cookie).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(parse_json(&body)["onlyAdmin"], true);
-    let (status, body) = send_empty(app.clone(), "DELETE", "/api/v1/auth/account", &cookie).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (status, body) = send(
-        app,
-        from_loopback(build_request("GET", SETUP_STATUS_URI, None, None)),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = send_empty(app, "DELETE", "/api/v1/auth/account", &cookie).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+    assert_eq!(parse_json(&body)["error"]["detail"]["kind"], "lastAdmin");
 }
 
 #[sqlx::test]

@@ -50,7 +50,7 @@ const BIG_SIZE = 6 * 1024 ** 3;
 scenario(
 	'保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront } = windowActions(running, shareName);
 		const sheetShown = () => panelShown(running.pid);
@@ -204,7 +204,7 @@ scenario(
 scenario(
 	'閉じた後も続けているダウンロードがあると、メニューバーから終了する前に確かめ、取り消せる',
 	async (ctx) => {
-		const running = await ctx.launch({ openSetupOnLaunch: true });
+		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { folder, shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
 		const tray = labelsFor(await preferredLanguage());
@@ -278,7 +278,7 @@ scenario(
 );
 
 scenario('閉じた後も続けているダウンロードが失敗すると、知らせる', async (ctx) => {
-	const running = await ctx.launch({ openSetupOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { folder, shareName } = await withShareWindow(ctx);
 	const { windowCount, openShare } = windowActions(running, shareName);
 	const tray = labelsFor(await preferredLanguage());
