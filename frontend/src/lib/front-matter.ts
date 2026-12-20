@@ -27,17 +27,17 @@ export function splitFrontMatter(
  * js-yaml は、フロントマターのあるファイルを開いたときに読み込む。
  */
 export async function renderFrontMatterTable(yaml: string): Promise<string | undefined> {
-	const { dump, FAILSAFE_SCHEMA, load, realMapTag } = await import('js-yaml');
-	// 値を数や真偽に変えず、書かれたとおりの文字で出す (`1.10` を `1.1` にしない)。
-	const schema = FAILSAFE_SCHEMA.withTags(realMapTag);
-	const render = (value: unknown): string => {
-		if (typeof value === 'string') return escapeHtml(value.trimEnd()).replaceAll('\n', '<br>');
-		if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-			return render(value.join(', '));
-		}
-		return yamlCodeBlock(dump(value, { schema, lineWidth: -1 }));
-	};
 	try {
+		const { dump, FAILSAFE_SCHEMA, load, realMapTag } = await import('js-yaml');
+		// 値を数や真偽に変えず、書かれたとおりの文字で出す (`1.10` を `1.1` にしない)。
+		const schema = FAILSAFE_SCHEMA.withTags(realMapTag);
+		const render = (value: unknown): string => {
+			if (typeof value === 'string') return escapeHtml(value.trimEnd()).replaceAll('\n', '<br>');
+			if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+				return render(value.join(', '));
+			}
+			return yamlCodeBlock(dump(value, { schema, lineWidth: -1 }));
+		};
 		// エイリアス (`*a`) を重ねると、短い YAML でも展開した値が際限なく大きくなるため、読まない。
 		const data = load(yaml, { schema, maxAliases: 0 });
 		if (!(data instanceof Map)) return undefined;

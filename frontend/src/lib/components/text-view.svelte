@@ -303,7 +303,7 @@
 		line-height: 1.5rem;
 	}
 	/* 表の中のコードの塊 (フロントマターの入れ子の値) は、枠を重ねず、折り返す。折り返さないと、表ごと広がってほかの値が見切れるため。 */
-	.markdown-preview :global(td pre) {
+	.markdown-preview :global(:is(th, td) pre) {
 		margin: 0;
 		padding: 0;
 		border: 0;
