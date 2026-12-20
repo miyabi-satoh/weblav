@@ -68,7 +68,7 @@
 									{...props}
 									aria-label={m.browse_heading_edit_label({ title: contentTitle })}
 								>
-									{m.action_edit_page()}
+									<PencilIcon />{m.action_edit_page()}
 								</a>
 								<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							{/snippet}

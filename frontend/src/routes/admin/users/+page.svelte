@@ -24,6 +24,8 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import UserDeleteDialog from '#lib/components/user-delete-dialog.svelte';
 	import type { PageProps } from './$types';
 	import { pageTitle } from '#lib/page-title.ts';
@@ -164,12 +166,12 @@
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
 											<a href={resolve('/admin/users/[id]', { id: String(target.id) })} {...props}>
-												{m.action_edit_page()}
+												<PencilIcon />{m.action_edit_page()}
 											</a>
 										{/snippet}
 									</DropdownMenu.Item>
 									<DropdownMenu.Item variant="destructive" onSelect={() => (deletingUser = target)}>
-										{m.action_delete()}
+										<TrashIcon />{m.action_delete()}
 									</DropdownMenu.Item>
 								</RowActionsMenu>
 							{/if}

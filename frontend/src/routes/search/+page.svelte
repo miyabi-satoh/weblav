@@ -127,6 +127,17 @@
 		fromTitle = origin?.scopeTitles[0] ?? null;
 		loadingPlaces = false;
 	}
+	/**
+	 * 開いていた場所の項目の絵柄。ホーム・共有の区画の項目と同じ絵柄にする。
+	 * ホームに並ばないコンテンツ (グループの中のもの) は種類が分からないので `undefined` (絵柄の幅だけ空ける)。
+	 */
+	function openedIcon(scope: SearchScope): typeof FolderIcon | undefined {
+		if (scope.path !== '') return FolderIcon;
+		if (scope.kind === 'share') return HardDriveIcon;
+		const item = homePlaces.find((place) => String(place.id) === scope.id);
+		if (!item) return undefined;
+		return item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type);
+	}
 	function addScope(scope: SearchScope) {
 		switchScope([...data.scopes, scope]);
 	}
@@ -476,7 +487,11 @@
 						)}
 						{#if opened && data.from}
 							<DropdownMenu.Label>{m.search_scope_opened_heading()}</DropdownMenu.Label>
+							{@const OpenedIcon = openedIcon(data.from)}
 							<DropdownMenu.Item onSelect={() => data.from && addScope(data.from)}>
+								<!-- 絵柄が無くても、ほかの区画の項目と文字の始まりを揃える。 -->
+								{#if OpenedIcon}<OpenedIcon class="size-4" />{:else}<span class="size-4 shrink-0"
+									></span>{/if}
 								{titleWithPath(fromTitle ?? '', data.from.path)}
 							</DropdownMenu.Item>
 						{/if}

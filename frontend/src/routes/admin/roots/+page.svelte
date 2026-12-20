@@ -26,6 +26,8 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import RootWarnings from '#lib/components/root-warnings.svelte';
@@ -164,12 +166,12 @@
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
 											<a href={resolve('/admin/roots/[id]', { id: String(root.id) })} {...props}>
-												{m.action_edit_page()}
+												<PencilIcon />{m.action_edit_page()}
 											</a>
 										{/snippet}
 									</DropdownMenu.Item>
 									<DropdownMenu.Item variant="destructive" onSelect={() => (deletingRoot = root)}>
-										{m.action_delete()}
+										<TrashIcon />{m.action_delete()}
 									</DropdownMenu.Item>
 								</RowActionsMenu>
 							</Table.Cell>
