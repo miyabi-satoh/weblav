@@ -21,6 +21,16 @@ test('書き換えられる人が、ホームの行の⋮からグループの�
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await page.keyboard.press('Escape');
 
+	// グループの画面では、見出しの⋮から編集と追加の両方ができる。
+	await page.getByRole('link', { name: 'Materials' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Materials' })).toBeVisible();
+	await rowActions(page, 'Materials').click();
+	await expect(page.getByRole('menuitem', { name: 'Edit Materials' })).toBeVisible();
+	await page.getByRole('group', { name: 'Add' }).getByRole('menuitem', { name: 'Link...' }).click();
+	await expect(page.getByRole('dialog')).toContainText('This will be added inside “Materials”.');
+	await page.keyboard.press('Escape');
+	await page.goto('/');
+
 	await rowActions(page, 'Delete me').click();
 	await page.getByRole('menuitem', { name: 'Delete...' }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
