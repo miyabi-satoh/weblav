@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { densityFor } from './generate-icon.mjs';
+import { densityFor } from './icon-density.mjs';
 
 export const BUNDLE_ID = 'com.amiiby.weblav';
 export const APP_NAME = 'WebLAV';

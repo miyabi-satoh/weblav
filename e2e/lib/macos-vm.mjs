@@ -80,6 +80,7 @@ export async function runOnHost({
 		throw new Error(`${app} がありません。--no-build を外して作ってください`);
 	});
 	await makeMedia();
+	await fs.mkdir(out, { recursive: true });
 	const archive = path.join(out, 'weblav.tar');
 	try {
 		hostRun('tar', ['-cf', archive, '--exclude=e2e/failures', 'e2e', MEDIA, app], {

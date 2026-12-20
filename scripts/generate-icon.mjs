@@ -6,10 +6,9 @@
 // sharp・to-icoはどちらもNode製で、Windows専用の外部ツール(Inkscape等)を要らない
 // ため、Macでもこのまま実行できる。
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import toIco from 'to-ico';
+import { densityFor } from './icon-density.mjs';
 
 const SVG_PATH = 'assets/icon.svg';
 const MAC_TRAY_SVG_PATH = 'assets/tray-icon-mac.svg';
@@ -33,16 +32,6 @@ const APPLE_TOUCH_ICON_SIZE = 180;
 const MANIFEST_ICON_SIZES = [192, 512];
 // iOS は透けた所を黒く塗り、角は自分で丸めるので、apple-touch-icon は角の外も地の色で埋める。
 const ICON_BACKGROUND = '#146E6B';
-// SVGのviewBoxが32×32(px相当)なので、目的のサイズへ拡大する比率をdensityで指定する。
-// sharpの既定density(72dpi)はviewBoxの数値をそのままpxとして扱うため、
-// 32px相当を目的のサイズへ引き伸ばすには72 * (size/32) を指定すればよい。
-const BASE_SIZE = 32;
-const BASE_DENSITY = 72;
-
-/** 32×32 の viewBox の SVG を `size` px に描くときの sharp の density。scripts/mac-app.mjs も使う */
-export function densityFor(size) {
-	return Math.round(BASE_DENSITY * (size / BASE_SIZE));
-}
 
 async function renderPng(svg, size, { background } = {}) {
 	const image = sharp(svg, { density: densityFor(size) }).resize(size, size);
@@ -98,5 +87,4 @@ async function main() {
 	}
 }
 
-// mac-app.mjs が densityFor を読むために import しても、アイコンを書かない
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+main();

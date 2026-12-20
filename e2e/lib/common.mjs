@@ -85,7 +85,6 @@ export async function waitApi(port, { database } = {}) {
 	return api;
 }
 
-/** `pid` に SIGTERM を送って `gone` まで待ち、止まらなければ SIGKILL で止める */
 /**
  * 止めようとする確かめ用の WebLAV の番号を確かめ、止まったかを返す関数を返す。もう終わっていれば null
  */
@@ -99,6 +98,7 @@ export async function stoppableWeblav(pid) {
 	return () => weblavPids().then((pids) => !pids.includes(pid));
 }
 
+/** `pid` に SIGTERM を送って `gone` まで待ち、止まらなければ SIGKILL で止める */
 export async function killAndWait(pid, gone) {
 	try {
 		process.kill(pid, 'SIGTERM');
