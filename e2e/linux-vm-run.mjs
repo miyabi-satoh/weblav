@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
+import { testFiles } from './lib/common.mjs';
 import { runOutDir, vmChecksRunner } from './lib/vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -49,6 +50,10 @@ async function onHost(args) {
 	}
 	const [vm, ...tests] = positional;
 	if (!VMS.includes(vm)) fail(`VM を選んでください: ${VMS.join('・')}`);
+	// 名前を打ち間違えたまま VM を起こして .deb を入れてから落ちないよう、手元で先に見る
+	const missing = testFiles(path.join(e2eDir, 'linux'), tests).filter((file) => !existsSync(file));
+	if (missing.length > 0)
+		fail(`テストがありません: ${missing.map((file) => path.basename(file)).join('・')}`);
 
 	const runner = await vmChecksRunner('linux', 'vm.sh').catch((error) =>
 		fail(`${error.message}。yorozuya の vm-checks skill を置いてください`)
