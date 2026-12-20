@@ -3,8 +3,9 @@
  * highlight.js の本体と言語の定義は、色を付けるファイルを開いたときに読み込む。
  */
 
-import type { HLJSApi, LanguageFn } from 'highlight.js';
+import type { HLJSApi, LanguageFn, Mode } from 'highlight.js';
 import { fileExtension } from '#lib/file-kind.ts';
+import { splitFrontMatter } from '#lib/front-matter.ts';
 
 type LanguageModule = { default: LanguageFn };
 
@@ -19,7 +20,7 @@ const NAMES: Record<string, [string, () => Promise<LanguageModule>]> = {};
 
 function add(name: string, load: () => Promise<LanguageModule>, extensions: string[]) {
 	NAMES[name] = [name, load];
-	for (const extension of extensions) LANGUAGES[extension] = [name, load];
+	for (const extension of extensions) LANGUAGES[extension] = NAMES[name];
 }
 
 add('bash', () => import('highlight.js/lib/languages/bash'), ['sh', 'bash', 'zsh', 'shell']);
@@ -41,7 +42,14 @@ add('javascript', () => import('highlight.js/lib/languages/javascript'), [
 add('json', () => import('highlight.js/lib/languages/json'), ['json']);
 add('kotlin', () => import('highlight.js/lib/languages/kotlin'), ['kt', 'kts']);
 add('lua', () => import('highlight.js/lib/languages/lua'), ['lua']);
-add('markdown', () => import('highlight.js/lib/languages/markdown'), MARKDOWN_EXTENSIONS);
+add(
+	'markdown',
+	() =>
+		import('highlight.js/lib/languages/markdown').then((module) => ({
+			default: withoutIndentedCode(module.default)
+		})),
+	MARKDOWN_EXTENSIONS
+);
 add('perl', () => import('highlight.js/lib/languages/perl'), ['pl']);
 add('php', () => import('highlight.js/lib/languages/php'), ['php']);
 add('powershell', () => import('highlight.js/lib/languages/powershell'), ['ps1', 'psm1']);
@@ -68,6 +76,21 @@ add('xml', () => import('highlight.js/lib/languages/xml'), [
 	'plist'
 ]);
 add('yaml', () => import('highlight.js/lib/languages/yaml'), ['yml', 'yaml']);
+
+/**
+ * FIX: highlight.js の Markdown の定義は、字下げ4つ以上の行から空行までをどこでもコードとみなし、
+ * 箇条書きの続きの行まで灰色にする。箇条書きの中かは定義からは分からないので、字下げのコードの判定を外す。
+ */
+function withoutIndentedCode(definition: LanguageFn): LanguageFn {
+	return (hljs) => {
+		const language = definition(hljs);
+		for (const mode of language.contains as Mode[]) {
+			if (mode.className !== 'code') continue;
+			mode.variants = mode.variants?.filter((variant) => !String(variant.begin).includes(' {4}'));
+		}
+		return language;
+	};
+}
 
 /** 色を付ける・Markdown を組むテキストの上限 (UTF-16 の文字数。→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
 export const MAX_FORMATTED_LENGTH = 256 * 1024;
@@ -106,7 +129,20 @@ async function highlight(
 	text: string
 ): Promise<string | undefined> {
 	if (!language || text.length > MAX_FORMATTED_LENGTH) return undefined;
-	const [name, load] = language;
+	// highlight.js は先頭のフロントマターを見出しとみなすので、分けて YAML として色を付ける。
+	const frontMatter = language === NAMES.markdown ? splitFrontMatter(text) : undefined;
+	if (!frontMatter) return colorize(language, text);
+	const [yaml, body] = await Promise.all([
+		colorize(NAMES.yaml, frontMatter.raw),
+		colorize(language, frontMatter.body)
+	]);
+	return yaml + body;
+}
+
+async function colorize(
+	[name, load]: [string, () => Promise<LanguageModule>],
+	text: string
+): Promise<string> {
 	core ??= import('highlight.js/lib/core').then((module) => module.default);
 	const [hljs, definition] = await Promise.all([core, load()]);
 	if (!hljs.getLanguage(name)) hljs.registerLanguage(name, definition.default);
