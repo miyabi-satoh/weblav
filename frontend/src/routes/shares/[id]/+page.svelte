@@ -18,7 +18,7 @@
 	import BrowseSortSelect from '#lib/components/browse-sort.svelte';
 	import FolderEntryList, { type FolderEntryRow } from '#lib/components/folder-entry-list.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
-	import ShareAddMenu from '#lib/components/share-ops/share-add-menu.svelte';
+	import ShareAddItems from '#lib/components/share-ops/share-add-items.svelte';
 	import ShareOpsHost from '#lib/components/share-ops/share-ops-host.svelte';
 	import ShareRowMenuItems from '#lib/components/share-ops/share-row-menu-items.svelte';
 	import type { PageProps } from './$types';
@@ -135,11 +135,10 @@
 				heading={currentName}
 				contentTitle={browse.share.name}
 				canEdit={isAdmin(page.data.user)}
+				canAdd={canAddTo(browse.access)}
 				editHref={resolve('/admin/roots/[id]', { id: String(browse.share.id) })}
 			>
-				{#snippet actions()}
-					{#if canAddTo(browse.access)}<ShareAddMenu {ops} />{/if}
-				{/snippet}
+				{#snippet addItems()}<ShareAddItems {ops} />{/snippet}
 			</BrowseHeading>
 			<!-- ここを載せたコンテンツがあれば、ホームで何という名前で見えているかを出し、そのコンテンツへつなぐ。 -->
 			{#if browse.listedAs}

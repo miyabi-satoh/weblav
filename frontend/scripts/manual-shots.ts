@@ -362,7 +362,7 @@ function makeSharedDir(): string {
  * 管理者でログインしたページを開く。ログイン画面は撮らないので API で入る。
  * `owner` なら、アプリのウィンドウで開いた、このコンピューターのユーザーの画面にする。
  * `macos` は、そのうえでパスを macOS の形にする。
- * `anonymous` なら、ログインしていない人の画面 (編集のペンなどが出ない) にする。
+ * `anonymous` なら、ログインしていない人の画面 (編集の操作などが出ない) にする。
  */
 async function newPage(
 	backend: Backend,
@@ -1194,7 +1194,7 @@ async function shootAdmin() {
 				);
 			}
 			if (want('viewing-home')) {
-				// 見る人の画面なので、ログインしていない人で撮る (編集のペンが出ない)。
+				// 見る人の画面なので、ログインしていない人で撮る (編集の操作が出ない)。
 				const phone = await newPage(backend, PLAYER_WIDTH, undefined, { anonymous: true });
 				// リンクのサイトのアイコンと更新日は、サーバーがリンク先から取ってくる。撮るたびに変わらないよう、
 				// 取れていないときの形 (ホスト名だけ) にする。
@@ -1220,7 +1220,7 @@ async function shootAdmin() {
 			}
 		}
 
-		// 閲覧の画面の「追加」から開く、リンクとグループの登録の窓。入れ終えて、追加を押す前の形にする。
+		// ホームの「追加」から開く、リンクとグループの登録の窓。入れ終えて、追加を押す前の形にする。
 		for (const [name, type] of [
 			['add-link', 'link'],
 			['add-group', 'group']

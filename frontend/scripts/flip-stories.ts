@@ -85,7 +85,7 @@ const LOGGED_IN: Role[] = ['user', 'admin'];
 const ADMIN_ONLY: Role[] = ['admin'];
 const USER_ONLY: Role[] = ['user'];
 
-/** ホームとグループの画面の見出しの「追加」から種類を選び、追加の窓が開くのを待つ。 */
+/** ホームの見出しの「追加」から種類を選び、追加の窓が開くのを待つ。 */
 async function chooseFromBrowseAddMenu(page: Page, item: RegExp) {
 	await page.getByRole('button', { name: BROWSE_ADD_BUTTON_NAME }).click();
 	await page.getByRole('menuitem', { name: item }).click();

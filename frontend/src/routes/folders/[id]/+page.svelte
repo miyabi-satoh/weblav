@@ -26,7 +26,7 @@
 		type ShareDir,
 		type ShareTarget
 	} from '#lib/share-ops.ts';
-	import ShareAddMenu from '#lib/components/share-ops/share-add-menu.svelte';
+	import ShareAddItems from '#lib/components/share-ops/share-add-items.svelte';
 	import ShareOpsHost from '#lib/components/share-ops/share-ops-host.svelte';
 	import ShareRowMenuItems from '#lib/components/share-ops/share-row-menu-items.svelte';
 
@@ -156,12 +156,9 @@
 			visibility={browse.visibility}
 			contentTitle={browse.folderTitle}
 			canEdit={browse.canEdit}
+			canAdd={shareDir !== null && canAddTo(shareDir.access)}
 		>
-			{#snippet actions()}
-				{#if shareDir !== null && canAddTo(shareDir.access)}
-					<ShareAddMenu ops={shareOps} />
-				{/if}
-			{/snippet}
+			{#snippet addItems()}<ShareAddItems ops={shareOps} />{/snippet}
 		</BrowseHeading>
 
 		{#if browse.listView}

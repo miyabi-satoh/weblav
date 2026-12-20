@@ -19,7 +19,7 @@ Titles are assigned automatically. To change one, use the edit page that opens a
 
 ## Start
 
-On Home or on a group's page, select “Add” to the right of the heading and choose a type. On a group's page, the new item goes inside that group.
+On Home, select “Add” to the right of the heading and choose a type. To put the new item inside a group, open the group's page, select “⋮” to the right of the heading, and choose a type under “Add”.
 
 ![“Add” to the right of the Home heading, and the type menu](images/add-menu.webp)
 
@@ -131,7 +131,7 @@ Set a group to “Creator only” to make it a space just for you. It can hold o
 
 ## Put items in a group
 
-To add a new item, use “Add” to the right of the heading on the group's page (→ “Start”).
+To add a new item, use “⋮” to the right of the heading on the group's page (→ “Start”).
 
 You can also add from the row of a group you registered (administrators: any group) in the list on Home or in a group. Administrators can also add from the list in the admin pages.
 
@@ -150,7 +150,7 @@ To move an existing item:
 
 ## Change content
 
-Open the edit page, make your changes, then select “Save”. To open the edit page, choose “Edit” in the “⋮” at the right end of a row in the list on Home or in a group, or select the pen next to the heading of a group or other page. Administrators can also select the row in the list in the admin pages.
+Open the edit page, make your changes, then select “Save”. To open the edit page, choose “Edit” in the “⋮” at the right end of a row in the list on Home or in a group, or in the “⋮” to the right of the heading of a group or folder page (on the page of a folder organized as a library, select the pen to the right of the heading). Administrators can also select the row in the list in the admin pages.
 
 To see how it looks to viewers, select “View on site” next to the heading of the edit page (it is also in the row’s “⋮” in the list in the admin pages). This opens the group the item is in (Home if it isn't in a group), where it's listed. Items set to “Hidden” and other people's “Creator only” items aren't listed there, so the item itself opens (shortcuts to files such as images still open the group).
 

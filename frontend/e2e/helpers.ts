@@ -147,7 +147,7 @@ export const REPEAT_LIST_BUTTON_NAME = /^続けて再生$|^Play through the list
 /** ページ内プレイヤーの「シャッフル」。 */
 export const SHUFFLE_BUTTON_NAME = /^シャッフル$|^Shuffle$/;
 
-/** 閲覧の画面 (ホーム・グループ・共有の中) の見出しの「追加」と、そのメニューの種類。 */
+/** ホームの見出しの「追加」と、そのメニューの種類。 */
 export const BROWSE_ADD_BUTTON_NAME = /^追加$|^Add$/;
 export const BROWSE_ADD_MENU_ITEM_NAME = {
 	link: /^リンク\.\.\.$|^Link\.\.\.$/,

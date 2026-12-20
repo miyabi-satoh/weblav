@@ -6,8 +6,8 @@
 	import { actionMenuTriggerClass } from '#lib/table-columns.ts';
 
 	/**
-	 * 管理画面の行末の ⋮ メニュー。項目は `DropdownMenu.Item` を children で渡す。
-	 * `name` は行の名前。どの行のメニューかが読み上げで分かるよう、ボタンの名前に入れる (→ docs/ui.md「UI 全般」)。
+	 * 一覧の行末と見出しの段の ⋮ メニュー。項目は `DropdownMenu.Item` を children で渡す。
+	 * `name` は行か見出しの名前。何のメニューかが読み上げで分かるよう、ボタンの名前に入れる (→ docs/ui.md「UI 全般」)。
 	 */
 	let { name, children }: { name: string; children: Snippet } = $props();
 </script>

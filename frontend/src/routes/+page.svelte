@@ -51,7 +51,7 @@
 				{/if}
 			</div>
 			{#if canAddContents}
-				<ContentAddMenu parentId={null} />
+				<ContentAddMenu />
 			{/if}
 		</div>
 	{/if}

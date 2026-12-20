@@ -14,7 +14,7 @@ test('共有の中で、アップロード・名前の変更・移動・削除�
 	await page.getByRole('link', { name: 'Class files' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Class files' })).toBeVisible();
 
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await rowActions(page, 'Class files').click();
 	await page.getByRole('menuitem', { name: 'Upload...' }).click();
 	const upload = page.getByRole('dialog');
 	await upload.locator('input[type="file"]').setInputFiles({
