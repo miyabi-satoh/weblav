@@ -2,8 +2,9 @@
 // 外れたものを検出する (→ docs/ui.md「UI 全般」)。全角の括弧は書く人や訳した AI の手元の表記に引かれて混ざりやすい。
 // Node で書いているのは check-long-vowel.mjs と同じく Windows でも `just ci` から動かすため。
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { repoFiles } from './repo-files.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 
@@ -22,17 +23,9 @@ const tight =
 // Markdown のリンクの `](url)` は括弧の表記ではないので除く。
 const markdownLink = /\]\([^)]*\)/g;
 
-function files(relative) {
-	const absolute = path.join(root, relative);
-	if (!statSync(absolute).isDirectory()) return [relative];
-	return readdirSync(absolute, { recursive: true })
-		.map((entry) => `${relative}/${entry.split(path.sep).join('/')}`)
-		.filter((entry) => extensions.test(entry));
-}
-
 const violations = [];
 for (const target of targets) {
-	for (const file of files(target.path)) {
+	for (const file of repoFiles(target.path, extensions)) {
 		const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
 		lines.forEach((line, index) => {
 			for (const match of line.matchAll(fullWidth)) {

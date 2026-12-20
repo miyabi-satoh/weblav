@@ -1414,7 +1414,7 @@
 				<h2 id="title-template-heading" class="sr-only">{m.archive_axes_template_title()}</h2>
 				<Field.Field>
 					<!-- 区画の見出しを兼ねるので、ほかの区画の見出しと同じ大きさにする。 -->
-					<Field.FieldLabel for="title-template" class="text-base font-semibold">
+					<Field.FieldLabel for="title-template" class={sectionHeadingClass}>
 						{m.archive_axes_template_title()}
 					</Field.FieldLabel>
 					<Input

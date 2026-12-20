@@ -463,11 +463,7 @@ async fn register_search_share(pool: &SqlitePool, dir: &std::path::Path) -> (i64
     let canonical = std::fs::canonicalize(dir).expect("canonicalize できなかった");
     register_root(pool, &canonical).await;
     let name = canonical_path_as_api_returns_it(&canonical);
-    let id = sqlx::query_scalar("SELECT id FROM roots WHERE path = ?")
-        .bind(&name)
-        .fetch_one(pool)
-        .await
-        .expect("共有の行を引けなかった");
+    let id = root_id_of(pool, &name).await;
     (id, name)
 }
 

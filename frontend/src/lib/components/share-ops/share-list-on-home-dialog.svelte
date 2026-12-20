@@ -73,7 +73,7 @@
 		</Dialog.Header>
 		<form onsubmit={handleSubmit} class={dialogFormClass}>
 			<Dialog.Body class="flex flex-col gap-2">
-				<p id="list-on-home-visibility" class="font-medium">{m.contents_form_visibility_label()}</p>
+				<p id="list-on-home-visibility" class="font-medium">{m.contents_visibility_label()}</p>
 				<RadioGroup.Root bind:value aria-labelledby="list-on-home-visibility">
 					{#each OPTIONS as option (option)}
 						<Field.Field orientation="horizontal" class="min-h-9">

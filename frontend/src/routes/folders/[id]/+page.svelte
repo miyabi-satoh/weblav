@@ -5,9 +5,10 @@
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import { linksFileHref } from '#lib/links-file.ts';
-	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
-	import { SORT_OPTIONS, browseSortHref, sortQuery, type BrowseSort } from '#lib/browse-sort.ts';
+	import { pathCrumbs } from '#lib/breadcrumb.ts';
+	import { SORT_OPTIONS, browsePathHref, sortQuery, type BrowseSort } from '#lib/browse-sort.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
+	import BrowsePathCrumbs from '#lib/components/browse-path-crumbs.svelte';
 	import BrowseSortSelect from '#lib/components/browse-sort.svelte';
 	import FolderEntryList, { type FolderEntryRow } from '#lib/components/folder-entry-list.svelte';
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
@@ -45,19 +46,17 @@
 
 	// 並び順はパスを移動しても保つ (フォルダーの中を辿る操作であり、選び直す理由が無いため)。
 	function browseHref(path: string): string {
-		return browseSortHref(
-			resolve('/folders/[id]', { id: String(contentId) }),
-			data.sort,
-			path === '' ? {} : { path }
-		);
+		return browsePathHref(resolve('/folders/[id]', { id: String(contentId) }), data.sort, path);
 	}
 
 	function sortHref(sort: BrowseSort): string {
 		// 並び順を変えても、打った絞り込みは残す。階層を移るとき (browseHref) は、別の一覧なので引き継がない。
-		return browseSortHref(resolve('/folders/[id]', { id: String(contentId) }), sort, {
-			...(browse.path === '' ? {} : { path: browse.path }),
-			...listFilter.query
-		});
+		return browsePathHref(
+			resolve('/folders/[id]', { id: String(contentId) }),
+			sort,
+			browse.path,
+			listFilter.query
+		);
 	}
 
 	let rows = $derived<FolderEntryRow[]>(
@@ -128,26 +127,9 @@
 
 <div class="py-6">
 	<div class={browseGutterClass}>
-		<!-- パンくずは常にURLナビゲーション(aタグ)で遷移する。ブラウザーの戻る/進むが
-		     自然に機能するようにするため、ローカルstateだけでpathを書き換えない。
-		     フォルダー直下でも出す (トップと親グループへ戻る導線がここにしかないため)。 -->
+		<!-- フォルダー直下でもパンくずを出す (トップと親グループへ戻る導線がここにしかないため)。 -->
 		<BrowseBreadcrumb ancestors={browse.ancestors}>
-			<span aria-hidden="true">/</span>
-			{#if breadcrumbs.length === 0}
-				<span>{browse.folderTitle}</span>
-			{:else}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-				<a href={browseHref('')} class={breadcrumbLinkClass}>{browse.folderTitle}</a>
-			{/if}
-			{#each breadcrumbs as crumb, index (crumb.path)}
-				<span aria-hidden="true">/</span>
-				{#if index === breadcrumbs.length - 1}
-					<span>{crumb.name}</span>
-				{:else}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-					<a href={browseHref(crumb.path)} class={breadcrumbLinkClass}>{crumb.name}</a>
-				{/if}
-			{/each}
+			<BrowsePathCrumbs rootName={browse.folderTitle} path={browse.path} href={browseHref} />
 		</BrowseBreadcrumb>
 
 		<BrowseHeading

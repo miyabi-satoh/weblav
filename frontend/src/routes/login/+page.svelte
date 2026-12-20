@@ -17,7 +17,7 @@
 		centeredPageClass,
 		centeredPageInnerClass,
 		centeredPageCardClass,
-		centeredPageFooterLinkClass
+		mutedLinkClass
 	} from '#lib/page-layout.ts';
 
 	let username = $state('');
@@ -98,7 +98,7 @@
 			</Card.Content>
 			<Card.Footer class="flex-col gap-4">
 				<!-- リカバリコードはコードそのものが証明なので、LAN の端末にも出す (→ docs/access.md「リカバリコード」)。 -->
-				<a href={resolve('recover')} class={centeredPageFooterLinkClass}>
+				<a href={resolve('recover')} class={mutedLinkClass}>
 					{m.login_forgot_password_link()}
 				</a>
 			</Card.Footer>

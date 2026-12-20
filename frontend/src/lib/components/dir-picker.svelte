@@ -14,6 +14,7 @@
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import { isSamePath, pathTrail } from '#lib/path-trail.ts';
 	import { joinLocationLabels } from '#lib/root-location.ts';
+	import { pickedValueClass } from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
@@ -248,7 +249,7 @@
 				{m.dir_picker_selected_label()}
 			</span>
 			<!-- 省略すると末尾 (選んだフォルダー名) が隠れる。折り返して全部見せる。 -->
-			<span class="min-w-0 flex-1 text-sm wrap-anywhere">
+			<span class={pickedValueClass}>
 				{#if selectedLabel !== ''}
 					{selectedLabel}
 				{:else}

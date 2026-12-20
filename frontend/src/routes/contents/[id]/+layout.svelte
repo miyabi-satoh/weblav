@@ -1,5 +1,9 @@
 <script lang="ts">
-	import { pageHeadingInRowClass } from '#lib/page-layout.ts';
+	import {
+		editPageHeaderClass,
+		editPageHeadingRowClass,
+		pageHeadingInRowClass
+	} from '#lib/page-layout.ts';
 	import { page } from '$app/state';
 	import { isAdmin } from '#lib/auth.ts';
 	import { resolve } from '$app/paths';
@@ -81,10 +85,10 @@
 
 <svelte:head><title>{pageTitle(content.title)}</title></svelte:head>
 
-<div class="px-4 pt-4 md:px-6">
+<div class={editPageHeaderClass}>
 	<BackLink href={back.href} label={back.label} />
 	<!-- 再スキャンと閲覧画面へのリンクは、どのタブでも同じ所に出すので見出しの段に置く (→ docs/ui.md「UI 全般」)。 -->
-	<div class="mt-2 flex items-start gap-2">
+	<div class={editPageHeadingRowClass}>
 		<h1 class={pageHeadingInRowClass}>{content.title}</h1>
 		<div class="flex shrink-0 items-center gap-1">
 			{#if canRescan}

@@ -23,7 +23,6 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -36,6 +35,7 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingLabel from '#lib/components/loading-label.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import type { PageProps } from './$types';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { contentViewHref } from '#lib/content-view-href.ts';
@@ -207,7 +207,7 @@
 					     inset-0 でなく、表の上端から見出しの高さ (h-10) だけを覆う。基準が tr でも表でも同じ所に重なる。 -->
 					<Table.Row class={['relative', draggingChild && '[&>th]:invisible']}>
 						<Table.Head>
-							{m.contents_table_title()}
+							{m.contents_title_label()}
 							{#if draggingChild}
 								<!-- ドラッグと同じく読み上げには乗せない。 -->
 								<div
@@ -232,7 +232,7 @@
 						<Table.Head class={columnFromMdClass}>{m.contents_table_parent()}</Table.Head>
 						<Table.Head class={columnFromLgClass}>{m.contents_table_url_or_path()}</Table.Head>
 						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
-							{m.contents_table_visibility()}
+							{m.contents_visibility_label()}
 						</Table.Head>
 						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
 							{m.contents_table_creator()}
@@ -343,13 +343,7 @@
 											<PlusIcon />{m.contents_menu_add_inside()}
 										</DropdownMenu.Item>
 									{/if}
-									<DropdownMenu.Item>
-										{#snippet child({ props })}
-											<a href={resolve('/contents/[id]', { id: String(content.id) })} {...props}>
-												<PencilIcon />{m.action_edit_page()}
-											</a>
-										{/snippet}
-									</DropdownMenu.Item>
+									<RowEditMenuItem href={resolve('/contents/[id]', { id: String(content.id) })} />
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
 											{@const view = contentViewHref(content, currentUserId)}

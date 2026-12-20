@@ -244,7 +244,7 @@ const browse: Story = {
 			async run(page, ctx) {
 				await gotoReady(page, folderUrl(ctx, '共通テスト'));
 				await page.getByRole('link', { name: /2024_問題\.pdf/ }).click();
-				// 描き終えるまでキャンバスは幅を持たない (→ pdf-page.svelte)。
+				// 描き終えるまでキャンバスは幅を持たない (→ pdf-view.svelte)。
 				await page.waitForFunction(
 					() => (document.querySelector<HTMLCanvasElement>('canvas')?.width ?? 0) > 0
 				);

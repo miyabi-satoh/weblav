@@ -9,6 +9,7 @@
 	import { visibilityLabel } from '#lib/content-labels.ts';
 	import type { ContentFormPart, ContentFormState } from '#lib/content-form.svelte.ts';
 	import { isPathContentType } from '#lib/content-types.ts';
+	import { pickedValueClass } from '#lib/page-layout.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -97,7 +98,7 @@
 			     (→ docs/folders.md「登録前の確認」)。 -->
 			<div class="flex items-center gap-3">
 				<!-- 省略すると末尾 (選んだフォルダー名) が隠れる。折り返して全部見せる。 -->
-				<span class="min-w-0 flex-1 text-sm wrap-anywhere">
+				<span class={pickedValueClass}>
 					{#if form.path === ''}
 						<span class="text-muted-foreground">{m.contents_form_path_unset()}</span>
 					{:else}
@@ -113,7 +114,7 @@
 	{#if showsTitle}
 		<Field.Field>
 			<Field.FieldLabel for="content-title" required>
-				{m.contents_form_title_label()}
+				{m.contents_title_label()}
 			</Field.FieldLabel>
 			<Input id="content-title" bind:value={form.title} required />
 			<!-- 説明の「再取得」と同じく、入力欄の下に置く。 -->
@@ -156,7 +157,7 @@
 	{#if showsVisibility}
 		<Field.Field data-invalid={visibilityError !== null}>
 			<Field.FieldLabel for="content-visibility">
-				{m.contents_form_visibility_label()}
+				{m.contents_visibility_label()}
 			</Field.FieldLabel>
 			<Select.Root type="single" bind:value={form.visibility}>
 				<Select.Trigger

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { page } from '$app/state';
 	import { refreshAll } from '$app/navigation';
@@ -12,6 +11,7 @@
 	import RowMark from '#lib/components/row-mark.svelte';
 	import ListCountRow from '#lib/components/list-count-row.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -66,14 +66,7 @@
 				{#if isAdmin(page.data.user)}
 					<span class={rowMenuSlotClass()}>
 						<RowActionsMenu name={share.name}>
-							<DropdownMenu.Item>
-								{#snippet child({ props })}<a
-										href={resolve('/admin/roots/[id]', { id: String(share.id) })}
-										{...props}
-									>
-										<PencilIcon />{m.action_edit_page()}
-									</a>{/snippet}
-							</DropdownMenu.Item>
+							<RowEditMenuItem href={resolve('/admin/roots/[id]', { id: String(share.id) })} />
 							<DropdownMenu.Item variant="destructive" onSelect={() => deleteShare(share.id)}>
 								<TrashIcon />{m.action_delete()}
 							</DropdownMenu.Item>

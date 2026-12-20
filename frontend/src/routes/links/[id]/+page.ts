@@ -1,5 +1,6 @@
 import { client } from '#lib/api/client.ts';
 import { fetchOrError } from '#lib/api/load.ts';
+import { queryParams } from '#lib/href.ts';
 import type { LinksFileTarget } from '#lib/links-file.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
@@ -23,6 +24,6 @@ export const load: PageLoad = async ({ parent, params, url }) => {
 		{ loginRedirectFrom: url }
 	);
 	// 開いた一覧の画面の並び順・絞り込み。パンくずの戻り先に付ける (→ `linksFileHref`)。
-	const listQuery = Object.fromEntries(new URLSearchParams(url.searchParams.get('from') ?? ''));
+	const listQuery = queryParams(url.searchParams.get('from') ?? '');
 	return { contentId, target, listQuery, linksFile };
 };

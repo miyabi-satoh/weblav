@@ -231,7 +231,7 @@
 		>
 			<!-- 区画の欄はユーザー名だけなので、見出しを欄のラベルにして同じ語を2度出さない (ユーザーの編集ページと同じ)。 -->
 			<h2 id="account-username-heading">
-				<Field.FieldLabel for="account-username" required class="text-base font-semibold">
+				<Field.FieldLabel for="account-username" required class={sectionHeadingClass}>
 					{ownerWindow ? m.account_owner_username_label() : m.common_username_label()}
 				</Field.FieldLabel>
 			</h2>

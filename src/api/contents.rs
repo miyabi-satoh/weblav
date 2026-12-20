@@ -2602,25 +2602,29 @@ pub(super) async fn search_scope(
     })
 }
 
-/// `parent_id` から上のグループを、ルートに近い順に並べる。`groups` は id からタイトルと親。
-fn group_lineage(
-    groups: &HashMap<i64, (String, Option<i64>, Visibility)>,
+/// 検索の当たりの場所に出す、グループの題と親と公開範囲。
+struct GroupInfo {
+    title: String,
     parent_id: Option<i64>,
-) -> Vec<GroupAncestor> {
+    visibility: Visibility,
+}
+
+/// `parent_id` から上のグループを、ルートに近い順に並べる。`groups` は id からグループの題と親。
+fn group_lineage(groups: &HashMap<i64, GroupInfo>, parent_id: Option<i64>) -> Vec<GroupAncestor> {
     let mut lineage = Vec::new();
     let mut current = parent_id;
     // 親子が輪になった壊れたデータでも止まるよう、グループの数で打ち切る。
     while let Some(id) = current
         && lineage.len() < groups.len()
     {
-        let Some((title, parent_id, _)) = groups.get(&id) else {
+        let Some(group) = groups.get(&id) else {
             break;
         };
         lineage.push(GroupAncestor {
             id,
-            title: title.clone(),
+            title: group.title.clone(),
         });
-        current = *parent_id;
+        current = group.parent_id;
     }
     lineage.reverse();
     lineage
@@ -2662,10 +2666,19 @@ pub(super) async fn search_contents(
     .await?;
 
     // 当たりの場所に出す、上のグループを辿るための題と親。
-    let groups: HashMap<i64, (String, Option<i64>, Visibility)> = rows
+    let groups: HashMap<i64, GroupInfo> = rows
         .iter()
         .filter(|row| row.content_type == ContentType::Group)
-        .map(|row| (row.id, (row.title.clone(), row.parent_id, row.visibility)))
+        .map(|row| {
+            (
+                row.id,
+                GroupInfo {
+                    title: row.title.clone(),
+                    parent_id: row.parent_id,
+                    visibility: row.visibility,
+                },
+            )
+        })
         .collect();
 
     let listable: HashSet<i64> = if scopes.is_empty() {
@@ -2783,7 +2796,14 @@ pub(super) async fn search_contents(
     let mut contents = Vec::with_capacity(hits.len());
     let mut hit_paths = Vec::new();
     for (row, found) in hits {
-        placements.push((group_lineage(&groups, row.parent_id), found.in_detail));
+        let lineage = group_lineage(&groups, row.parent_id);
+        let ancestor = effective_visibility(
+            Visibility::Public,
+            lineage
+                .iter()
+                .filter_map(|group| groups.get(&group.id).map(|entry| entry.visibility)),
+        );
+        placements.push((lineage, found.in_detail));
         if matches!(
             row.content_type,
             ContentType::Folder | ContentType::Shortcut
@@ -2791,12 +2811,6 @@ pub(super) async fn search_contents(
         {
             hit_paths.push(path.clone());
         }
-        let ancestor = effective_visibility(
-            Visibility::Public,
-            group_lineage(&groups, row.parent_id)
-                .iter()
-                .filter_map(|group| groups.get(&group.id).map(|entry| entry.2)),
-        );
         contents.push(ContentResponse::from_row(row, viewer, ancestor)?);
     }
     let contents = with_previews(state, contents).await?;
@@ -3454,8 +3468,22 @@ mod tests {
     #[test]
     fn group_lineage_lists_the_groups_above_from_the_root() {
         let groups = HashMap::from([
-            (1, ("教材".to_string(), None, Visibility::Public)),
-            (2, ("2024".to_string(), Some(1), Visibility::Public)),
+            (
+                1,
+                GroupInfo {
+                    title: "教材".to_string(),
+                    parent_id: None,
+                    visibility: Visibility::Public,
+                },
+            ),
+            (
+                2,
+                GroupInfo {
+                    title: "2024".to_string(),
+                    parent_id: Some(1),
+                    visibility: Visibility::Public,
+                },
+            ),
         ]);
         let titles = |parent_id| {
             group_lineage(&groups, parent_id)
@@ -3490,8 +3518,22 @@ mod tests {
     #[test]
     fn group_lineage_stops_on_a_parent_cycle() {
         let groups = HashMap::from([
-            (1, ("a".to_string(), Some(2), Visibility::Public)),
-            (2, ("b".to_string(), Some(1), Visibility::Public)),
+            (
+                1,
+                GroupInfo {
+                    title: "a".to_string(),
+                    parent_id: Some(2),
+                    visibility: Visibility::Public,
+                },
+            ),
+            (
+                2,
+                GroupInfo {
+                    title: "b".to_string(),
+                    parent_id: Some(1),
+                    visibility: Visibility::Public,
+                },
+            ),
         ]);
         assert_eq!(group_lineage(&groups, Some(1)).len(), 2);
     }

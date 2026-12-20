@@ -19,7 +19,7 @@
 		centeredPageClass,
 		centeredPageInnerClass,
 		centeredPageCardClass,
-		centeredPageFooterLinkClass
+		mutedLinkClass
 	} from '#lib/page-layout.ts';
 
 	// リカバリコードで自分のパスワードを再設定する (→ docs/access.md「リカバリコード」)。
@@ -121,7 +121,7 @@
 			</Card.Content>
 			{#if newCode === null}
 				<Card.Footer class="justify-center">
-					<a href={resolve('login')} class={centeredPageFooterLinkClass}>
+					<a href={resolve('login')} class={mutedLinkClass}>
 						{m.recover_back_to_login()}
 					</a>
 				</Card.Footer>

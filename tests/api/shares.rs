@@ -4,14 +4,6 @@ use super::*;
 
 const SHARES_URI: &str = "/api/v1/shares";
 
-/// テストの土台の共有 (→ `register_content_root`) の id。
-async fn content_root_id(pool: &SqlitePool) -> i64 {
-    let path = canonical_path_as_api_returns_it(
-        &std::fs::canonicalize(content_root()).expect("canonicalize できなかった"),
-    );
-    root_id_of(pool, &path).await
-}
-
 /// 一覧の、名前ごとのできること。
 fn accesses(body: &str) -> Vec<(String, String)> {
     parse_json(body)
@@ -908,25 +900,6 @@ async fn a_share_folder_can_be_listed_on_home(pool: SqlitePool) {
     let body = parse_json(&body);
     assert_eq!(body["listedAs"]["contentId"], created["id"]);
     assert_eq!(body["canListOnHome"], false);
-}
-
-fn transfer_json(
-    op: &str,
-    from: i64,
-    paths: &[&str],
-    to: i64,
-    path: &str,
-    on_conflict: Option<&str>,
-) -> String {
-    let mut value = serde_json::json!({
-        "op": op,
-        "from": {"shareId": from, "paths": paths},
-        "to": {"shareId": to, "path": path},
-    });
-    if let Some(on_conflict) = on_conflict {
-        value["onConflict"] = serde_json::json!(on_conflict);
-    }
-    value.to_string()
 }
 
 const TRANSFER_URI: &str = "/api/v1/shares/transfer";

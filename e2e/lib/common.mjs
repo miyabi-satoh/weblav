@@ -60,6 +60,11 @@ export function writeTestConfig(dir, port, openWindowOnLaunch, trayLanguage) {
 	);
 }
 
+/** データの置き場 `dir` の、WebLAV が起動して書くアドレスのファイルを読む。まだ無ければ null */
+export function readAddrFile(dir) {
+	return fs.readFile(path.join(dir, 'weblav.addr'), 'utf8').catch(() => null);
+}
+
 /** WebLAV が起動して書くアドレスのファイルを `read` で待ち、ポートを返す */
 export async function waitAddr(read) {
 	const addr = await waitFor(read, (text) => text !== null && text.includes(':'), {
@@ -78,6 +83,19 @@ export async function waitApi(port, { database } = {}) {
 		{ label: 'API が応える' }
 	);
 	return api;
+}
+
+/**
+ * 止めようとする確かめ用の WebLAV の番号を確かめ、止まったかを返す関数を返す。もう終わっていれば null
+ */
+export async function stoppableWeblav(pid) {
+	// 0 以下の番号に送ると、プロセスグループや自分のユーザーの全プロセスに届く (kill(2))。起動に失敗した
+	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
+	if (!Number.isInteger(pid) || pid <= 0)
+		throw new Error(`止めるプロセスの番号が正しくない: ${pid}`);
+	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
+	if (!(await weblavPids()).includes(pid)) return null;
+	return () => weblavPids().then((pids) => !pids.includes(pid));
 }
 
 /** `pid` に SIGTERM を送って `gone` まで待ち、止まらなければ SIGKILL で止める */

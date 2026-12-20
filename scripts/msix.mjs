@@ -21,7 +21,7 @@ import { readVersion } from './cargo-version.mjs';
 import { checkReleaseSource } from './release-source.mjs';
 
 // 試しに入れるときの発行元。installer/msix/new-test-cert.ps1 が作る証明書の Subject と揃える。
-const TEST_PUBLISHER = 'CN=WebLAV Test';
+export const TEST_PUBLISHER = 'CN=WebLAV Test';
 // Store での発行元。パートナー センターの製品の「Product identity」に出る値。
 // Store に上げる版は Store が署名するので、自分では署名しない (この発行元の証明書は手元に無い)。
 const STORE_PUBLISHER = 'CN=BA27F417-AAC4-43D9-9E55-3320F7F52C6F';

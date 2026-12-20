@@ -558,30 +558,7 @@ fn set_cookie(response: &Response) -> String {
         .to_string()
 }
 
-const RECOVER_URI: &str = "/api/v1/auth/recover";
 const RECOVERY_CODE_URI: &str = "/api/v1/auth/recovery-code";
-
-fn json_str(body: &str, key: &str) -> String {
-    parse_json(body)[key]
-        .as_str()
-        .unwrap_or_else(|| panic!("{key} が返らなかった: {body}"))
-        .to_string()
-}
-
-async fn recover(app: Router, username: &str, code: &str, new_password: &str) -> Response {
-    send_raw(
-        app,
-        build_request(
-            "POST",
-            RECOVER_URI,
-            None,
-            Some(&format!(
-                r#"{{"username":"{username}","recoveryCode":"{code}","newPassword":"{new_password}"}}"#
-            )),
-        ),
-    )
-    .await
-}
 
 /// DB上のユーザーidを引く。作成者を直接INSERTで入れるテストで使う。
 async fn db_user_id(pool: &SqlitePool, username: &str) -> i64 {
@@ -870,6 +847,34 @@ async fn root_id_of(pool: &SqlitePool, path: &str) -> i64 {
         .fetch_one(pool)
         .await
         .expect("共有の行を引けなかった")
+}
+
+/// テストの土台の共有 (→ `register_content_root`) の id。
+async fn content_root_id(pool: &SqlitePool) -> i64 {
+    let path = canonical_path_as_api_returns_it(
+        &std::fs::canonicalize(content_root()).expect("canonicalize できなかった"),
+    );
+    root_id_of(pool, &path).await
+}
+
+/// 共有の中の写す・移す (`/api/v1/shares/transfer`) の JSON。
+fn transfer_json(
+    op: &str,
+    from: i64,
+    paths: &[&str],
+    to: i64,
+    path: &str,
+    on_conflict: Option<&str>,
+) -> String {
+    let mut value = serde_json::json!({
+        "op": op,
+        "from": {"shareId": from, "paths": paths},
+        "to": {"shareId": to, "path": path},
+    });
+    if let Some(on_conflict) = on_conflict {
+        value["onConflict"] = serde_json::json!(on_conflict);
+    }
+    value.to_string()
 }
 
 /// 共有を1つ用意し、`taro` (一般ユーザー) と管理者でログインしておく。

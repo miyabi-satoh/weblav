@@ -12,6 +12,7 @@ use crate::auth::{self, AuthUser, Role, SESSION_USER_ID_KEY};
 use crate::error::{AppError, AppJson, run_blocking};
 use crate::state::AppState;
 
+use super::local::LocalRequest;
 use super::operations::{Op, OpRecord, record_or_warn};
 use super::validate;
 
@@ -573,7 +574,7 @@ struct WindowQuery {
     )
 )]
 async fn window_login(
-    _local: super::local::LocalRequest,
+    _: LocalRequest,
     State(state): State<AppState>,
     session: Session,
     query: Result<Query<WindowQuery>, axum::extract::rejection::QueryRejection>,

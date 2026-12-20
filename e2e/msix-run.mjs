@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { HOST_TESTS, VM_TESTS, inVm, testName } from './lib/msix-places.mjs';
+import { runInherited } from './lib/vm-runner.mjs';
 
 if (process.platform !== 'win32') {
 	console.error('[msix-check] Windows で回してください');
@@ -71,14 +72,6 @@ const files = (names.length > 0 ? here.filter((name) => selected.has(name)) : he
 // 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く
 process.on('SIGINT', () => {});
 
-function run(command, commandArgs, options = {}) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, commandArgs, { cwd: repoRoot, stdio: 'inherit', ...options });
-		child.once('error', reject);
-		child.once('exit', (code) => resolve(code ?? 1));
-	});
-}
-
 /** 回している間に画面が消えると、トレイのメニューが出ずに落ちる。終わるまで画面を点けたままにする */
 function keepDisplayOn() {
 	const child = spawn(
@@ -98,10 +91,10 @@ const release = keepDisplayOn();
 try {
 	await assertUnlocked();
 	if (build) {
-		code = await run('just', ['msix']);
+		code = await runInherited('just', ['msix']);
 		for (const revision of [OLD_REVISION, NEW_REVISION]) {
 			if (code === 0)
-				code = await run('node', ['scripts/msix.mjs', '--e2e', `--revision=${revision}`]);
+				code = await runInherited('node', ['scripts/msix.mjs', '--e2e', `--revision=${revision}`]);
 		}
 		if (code !== 0) throw new Error('MSIX を作れませんでした');
 	}

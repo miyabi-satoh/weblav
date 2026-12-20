@@ -13,6 +13,8 @@
 	import {
 		sectionHeadingClass,
 		adminPageClass,
+		editPageHeaderClass,
+		editPageHeadingRowClass,
 		pageHeadingInRowClass,
 		sectionCardClass,
 		sectionGridClass
@@ -207,11 +209,11 @@
 
 <svelte:head><title>{pageTitle(root.name)}</title></svelte:head>
 
-<div class="px-4 pt-4 md:px-6">
+<div class={editPageHeaderClass}>
 	<BackLink href={resolve('admin/roots')} label={m.admin_roots_nav_title()} />
 
 	<!-- 削除は、ほかの編集ページと同じく最後の「削除」の区画に置く (→ docs/ui.md「編集ページの区画」)。 -->
-	<div class="mt-2 flex items-start gap-2">
+	<div class={editPageHeadingRowClass}>
 		<h1 class={pageHeadingInRowClass}>{root.name}</h1>
 		<Button
 			class="max-sm:hidden"
@@ -268,7 +270,7 @@
 		>
 			<!-- 区画の欄は名前だけなので、見出しを欄のラベルにして同じ語を2度出さない。 -->
 			<h2 id="name-section-heading">
-				<Field.FieldLabel for="root-name" required class="text-base font-semibold">
+				<Field.FieldLabel for="root-name" required class={sectionHeadingClass}>
 					{m.admin_roots_name_label()}
 				</Field.FieldLabel>
 			</h2>

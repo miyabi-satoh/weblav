@@ -39,11 +39,17 @@ pub(super) enum UserEvent {
     PickFolder(PickRequest),
 }
 
+/// アプリのウィンドウへの頼みを、イベントループに送る。イベントループが終わっていれば捨てる。
+pub(super) fn send_window(proxy: &EventLoopProxy<UserEvent>, message: WindowMessage) {
+    let _ = proxy.send_event(UserEvent::Window(message));
+}
+
 /// 起動済みのサーバーを受け取り、トレイを出す。
 ///
 /// `tao` のイベントループ(`event_loop.run`)は正常終了時も `-> !` で戻ってこない。
 /// そのため `server` の所有権をイベントループに移し、終了時に止める。
 /// `pick_requests` は、サーバーからのフォルダー選択の窓を開く頼み。メインスレッドで開く。
+/// Linux は別のプロセスが窓を出すので、頼みを受けたスレッドで開く。
 /// `show_requests` は、重ねて起動した WebLAV からの、ウィンドウを前に出す頼み。
 /// `background` は、ウィンドウを開かずに起動するよう言われたか (ログイン時の自動起動など)。
 pub fn run(
@@ -164,10 +170,8 @@ pub fn run(
     let login_item = login_state
         .map(|state| CheckMenuItem::new(locale.get().login_item_label(state), false, false, None));
     let login_proxy = event_loop.create_proxy();
-    let mut login_busy = login_item.is_some();
-    if login_busy {
-        spawn_login_task(login_proxy.clone(), None);
-    }
+    let mut login_busy = false;
+    reread_login_state(login_item.is_some(), &mut login_busy, &login_proxy);
     // tray_icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
     // NewEvents(Init) を待ってから生成する。
     // Drop されるとアイコンが消えるため、イベントループの外に出るまで保持し続ける。
@@ -230,10 +234,7 @@ pub fn run(
             // アクセシビリティから押されたときは、`reread_before_press` が読む。
             Event::UserEvent(UserEvent::Tray(
                 TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. },
-            )) if login_item.is_some() && !login_busy => {
-                login_busy = true;
-                spawn_login_task(login_proxy.clone(), None);
-            }
+            )) => reread_login_state(login_item.is_some(), &mut login_busy, &login_proxy),
             Event::UserEvent(UserEvent::LoginState(read)) => {
                 login_busy = false;
                 if let (Some(item), Some(state)) = (&login_item, &mut login_state) {
@@ -284,8 +285,7 @@ pub fn run(
                         .is_some_and(|menu| menu.is_quit(&event.id));
                 if quit {
                     tracing::info!("quit menu item selected");
-                    let message = WindowMessage::QuitRequested(false);
-                    let _ = window_proxy.send_event(UserEvent::Window(message));
+                    send_window(&window_proxy, WindowMessage::QuitRequested(false));
                     return;
                 }
                 if let Some(chosen) = choices
@@ -328,10 +328,7 @@ pub fn run(
                         if let (Some(item), Some(state)) = (&login_item, login_state) {
                             item.set_text(locale.get().login_item_label(state));
                         }
-                        if login_item.is_some() && !login_busy {
-                            login_busy = true;
-                            spawn_login_task(login_proxy.clone(), None);
-                        }
+                        reread_login_state(login_item.is_some(), &mut login_busy, &login_proxy);
                     }
                     return;
                 }
@@ -358,8 +355,7 @@ pub fn run(
                 #[cfg(target_os = "macos")]
                 if let Some(menu) = &app_menu {
                     if let Some(action) = menu.action(&event.id) {
-                        let message = WindowMessage::Action(None, action);
-                        let _ = window_proxy.send_event(UserEvent::Window(message));
+                        send_window(&window_proxy, WindowMessage::Action(None, action));
                         return;
                     }
                     if menu.is_manual(&event.id) {
@@ -570,6 +566,14 @@ impl LanguageSaver {
     fn finish(self) {
         drop(self.sender);
         let _ = self.handle.join();
+    }
+}
+
+/// 「ログイン時に起動」を出していて (`shown`)、読み直しや切り替えの途中 (`busy`) でなければ、読み直しを始める。
+fn reread_login_state(shown: bool, busy: &mut bool, proxy: &EventLoopProxy<UserEvent>) {
+    if shown && !*busy {
+        *busy = true;
+        spawn_login_task(proxy.clone(), None);
     }
 }
 
