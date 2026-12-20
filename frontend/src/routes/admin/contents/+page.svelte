@@ -20,7 +20,12 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import ArrowUpToLineIcon from '@lucide/svelte/icons/arrow-up-to-line';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import EyeIcon from '@lucide/svelte/icons/eye';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -335,13 +340,13 @@
 								<RowActionsMenu name={content.title}>
 									{#if content.type === 'group' && canHoldContentOf(content, currentUserId)}
 										<DropdownMenu.Item onSelect={() => openCreateDialog(content)}>
-											{m.contents_menu_add_inside()}
+											<PlusIcon />{m.contents_menu_add_inside()}
 										</DropdownMenu.Item>
 									{/if}
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
 											<a href={resolve('/contents/[id]', { id: String(content.id) })} {...props}>
-												{m.action_edit_page()}
+												<PencilIcon />{m.action_edit_page()}
 											</a>
 										{/snippet}
 									</DropdownMenu.Item>
@@ -355,6 +360,7 @@
 												rel={view.external ? 'external noopener noreferrer' : undefined}
 												{...props}
 											>
+												{#if view.external}<ExternalLinkIcon />{:else}<EyeIcon />{/if}
 												{m.contents_menu_view()}
 											</a>
 											<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -364,7 +370,7 @@
 										variant="destructive"
 										onSelect={() => (deletingContent = content)}
 									>
-										{m.action_delete()}
+										<TrashIcon />{m.action_delete()}
 									</DropdownMenu.Item>
 								</RowActionsMenu>
 							</Table.Cell>

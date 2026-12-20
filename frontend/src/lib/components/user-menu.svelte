@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { isOwnerWindow } from '#lib/window-session.ts';
+	import CircleQuestionMarkIcon from '@lucide/svelte/icons/circle-question-mark';
 	import CircleUserRoundIcon from '@lucide/svelte/icons/circle-user-round';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
+	import LogOutIcon from '@lucide/svelte/icons/log-out';
+	import MonitorSmartphoneIcon from '@lucide/svelte/icons/monitor-smartphone';
+	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -43,16 +48,19 @@
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
 					<a href={resolve('account')} {...props}>
-						{isOwnerWindow({ windowSession, isOwner })
-							? m.account_owner_title()
-							: m.account_title()}
+						<!-- ウィンドウでは、ほかの端末から入るためのページとして出すので、絵柄もそれに合わせる。 -->
+						{#if isOwnerWindow({ windowSession, isOwner })}
+							<MonitorSmartphoneIcon />{m.account_owner_title()}
+						{:else}
+							<CircleUserRoundIcon />{m.account_title()}
+						{/if}
 					</a>
 				{/snippet}
 			</DropdownMenu.Item>
 			{#if isAdmin}
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
-						<a href={resolve('admin/contents')} {...props}>{m.admin_nav_label()}</a>
+						<a href={resolve('admin/contents')} {...props}><WrenchIcon />{m.admin_nav_label()}</a>
 					{/snippet}
 				</DropdownMenu.Item>
 			{/if}
@@ -61,7 +69,7 @@
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
 						<a href={resolve('hidden')} {...props}>
-							{m.hidden_menu_item({ count: formatNumber(hiddenCount) })}
+							<EyeOffIcon />{m.hidden_menu_item({ count: formatNumber(hiddenCount) })}
 						</a>
 					{/snippet}
 				</DropdownMenu.Item>
@@ -70,13 +78,13 @@
 			     フォルダー選択・軸の画面のリンクは、いずれも使っている最中にしか出ない)。 -->
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
-					<a href={resolve('help')} {...props}>{m.help_eyebrow()}</a>
+					<a href={resolve('help')} {...props}><CircleQuestionMarkIcon />{m.help_eyebrow()}</a>
 				{/snippet}
 			</DropdownMenu.Item>
 			<!-- 押すと画面を出てしまうので、線で離して最後に置く。 -->
 			{#if !windowSession}
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onSelect={onlogout}>{m.logout_button()}</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={onlogout}><LogOutIcon />{m.logout_button()}</DropdownMenu.Item>
 			{/if}
 		</DropdownMenu.Group>
 	</DropdownMenu.Content>

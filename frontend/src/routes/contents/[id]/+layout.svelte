@@ -16,6 +16,8 @@
 	import { ArchiveRescanState, provideArchiveRescan } from '#lib/archive-rescan.svelte.ts';
 	import { cancelScan } from '#lib/archive-scan.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import EyeIcon from '@lucide/svelte/icons/eye';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
@@ -115,7 +117,7 @@
 				<RowActionsMenu name={content.title}>
 					{#if canRescan}
 						<DropdownMenu.Item disabled={rescan.busy} onSelect={startRescan}>
-							{m.archive_items_rescan_button()}
+							<RefreshCwIcon />{m.archive_items_rescan_button()}
 						</DropdownMenu.Item>
 					{/if}
 					<DropdownMenu.Item>
@@ -127,6 +129,7 @@
 								rel={view.external ? 'external noopener noreferrer' : undefined}
 								{...props}
 							>
+								{#if view.external}<ExternalLinkIcon />{:else}<EyeIcon />{/if}
 								{m.contents_menu_view()}
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->

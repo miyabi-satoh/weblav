@@ -1,5 +1,7 @@
 <script lang="ts">
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { page } from '$app/state';
 	import { refreshAll } from '$app/navigation';
 	import { isAdmin } from '#lib/auth.ts';
@@ -69,11 +71,11 @@
 										href={resolve('/admin/roots/[id]', { id: String(share.id) })}
 										{...props}
 									>
-										{m.action_edit_page()}
+										<PencilIcon />{m.action_edit_page()}
 									</a>{/snippet}
 							</DropdownMenu.Item>
 							<DropdownMenu.Item variant="destructive" onSelect={() => deleteShare(share.id)}>
-								{m.action_delete()}
+								<TrashIcon />{m.action_delete()}
 							</DropdownMenu.Item>
 						</RowActionsMenu>
 					</span>

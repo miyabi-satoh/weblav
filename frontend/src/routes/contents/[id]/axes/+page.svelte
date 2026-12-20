@@ -42,7 +42,11 @@
 	import AxesAiDialog from '#lib/components/axes-ai-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import { toast } from 'svelte-sonner';
+	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
+	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import type { Attachment } from 'svelte/attachments';
 	import type { PageProps } from './$types';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
@@ -1094,26 +1098,26 @@
 							</button>
 							<RowActionsMenu name={axis.name}>
 								<DropdownMenu.Item disabled={axisBusy} onSelect={() => openEditAxisDialog(axis)}>
-									{m.action_edit()}
+									<PencilIcon />{m.action_edit()}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item
 									disabled={index === 0 || axisBusy}
 									onSelect={() => moveAxis(index, -1)}
 								>
-									{m.archive_axes_move_up()}
+									<ArrowUpIcon />{m.archive_axes_move_up()}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item
 									disabled={index === sortedAxes.length - 1 || axisBusy}
 									onSelect={() => moveAxis(index, 1)}
 								>
-									{m.archive_axes_move_down()}
+									<ArrowDownIcon />{m.archive_axes_move_down()}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item
 									variant="destructive"
 									disabled={axisBusy}
 									onSelect={() => startDeleteAxis(axis)}
 								>
-									{m.action_delete()}
+									<TrashIcon />{m.action_delete()}
 								</DropdownMenu.Item>
 							</RowActionsMenu>
 						</div>
@@ -1330,13 +1334,13 @@
 																disabled={index === 0 || axisBusy}
 																onSelect={() => moveAxisValueRow(index, -1)}
 															>
-																{m.archive_axes_move_up()}
+																<ArrowUpIcon />{m.archive_axes_move_up()}
 															</DropdownMenu.Item>
 															<DropdownMenu.Item
 																disabled={index === axisValueRows.length - 1 || axisBusy}
 																onSelect={() => moveAxisValueRow(index, 1)}
 															>
-																{m.archive_axes_move_down()}
+																<ArrowDownIcon />{m.archive_axes_move_down()}
 															</DropdownMenu.Item>
 															<!-- 階層と日付の軸は、値がアイテムから決まるので行を消させない。 -->
 															{#if axis.source === 'filenameWord'}
@@ -1345,7 +1349,7 @@
 																	disabled={axisStructureBusy}
 																	onSelect={() => removeAxisValueRow(index)}
 																>
-																	{m.archive_axes_values_remove_row()}
+																	<TrashIcon />{m.archive_axes_values_remove_row()}
 																</DropdownMenu.Item>
 															{/if}
 														</RowActionsMenu>

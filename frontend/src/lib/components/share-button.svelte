@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import ShareIcon from '@lucide/svelte/icons/share';
+	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -70,9 +71,11 @@
 		<span class="sr-only">{m.share_trigger_label()}</span>
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end">
-		<DropdownMenu.Item onSelect={showQr}>{m.share_qr_menu_item()}</DropdownMenu.Item>
+		<DropdownMenu.Item onSelect={showQr}><QrCodeIcon />{m.share_qr_menu_item()}</DropdownMenu.Item>
 		{#if canShare}
-			<DropdownMenu.Item onSelect={shareWithApps}>{m.share_apps_menu_item()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={shareWithApps}>
+				<ShareIcon />{m.share_apps_menu_item()}
+			</DropdownMenu.Item>
 		{/if}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

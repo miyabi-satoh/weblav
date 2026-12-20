@@ -5,6 +5,9 @@
 	import ListCountRow from '#lib/components/list-count-row.svelte';
 	import { resolve } from '$app/paths';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { refreshAll } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { client } from '#lib/api/client.ts';
@@ -257,7 +260,7 @@
 			<RowActionsMenu name={content.title}>
 				{#if content.type === 'group' && content.canAdd}
 					<DropdownMenu.Item onSelect={() => openAction(content, 'create')}>
-						{m.contents_menu_add_inside()}
+						<PlusIcon />{m.contents_menu_add_inside()}
 					</DropdownMenu.Item>
 				{/if}
 				<DropdownMenu.Item>
@@ -265,11 +268,11 @@
 							href={resolve('/contents/[id]', { id: String(content.id) })}
 							{...props}
 						>
-							{m.action_edit_page()}
+							<PencilIcon />{m.action_edit_page()}
 						</a>{/snippet}
 				</DropdownMenu.Item>
 				<DropdownMenu.Item variant="destructive" onSelect={() => openAction(content, 'delete')}>
-					{m.action_delete()}
+					<TrashIcon />{m.action_delete()}
 				</DropdownMenu.Item>
 			</RowActionsMenu>
 		</span>
