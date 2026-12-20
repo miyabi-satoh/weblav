@@ -42,7 +42,7 @@
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import DeleteSection from '#lib/components/delete-section.svelte';
-	import EyeIcon from '@lucide/svelte/icons/eye';
+	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import XIcon from '@lucide/svelte/icons/x';
 	import BackLink from '#lib/components/back-link.svelte';
 	import RootWarnings from '#lib/components/root-warnings.svelte';
@@ -228,7 +228,7 @@
 							href={resolve('/shares/[id]', { id: String(root.id) })}
 							{...props}
 						>
-							<EyeIcon />{m.contents_menu_view()}
+							<BookOpenIcon />{m.contents_menu_view()}
 						</a>{/snippet}
 				</DropdownMenu.Item>
 			</RowActionsMenu>

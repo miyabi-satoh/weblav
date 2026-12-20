@@ -17,7 +17,7 @@
 	import { cancelScan } from '#lib/archive-scan.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import EyeIcon from '@lucide/svelte/icons/eye';
+	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
@@ -129,7 +129,7 @@
 								rel={view.external ? 'external noopener noreferrer' : undefined}
 								{...props}
 							>
-								{#if view.external}<ExternalLinkIcon />{:else}<EyeIcon />{/if}
+								{#if view.external}<ExternalLinkIcon />{:else}<BookOpenIcon />{/if}
 								{m.contents_menu_view()}
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->

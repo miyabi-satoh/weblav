@@ -21,7 +21,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import ArrowUpToLineIcon from '@lucide/svelte/icons/arrow-up-to-line';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import EyeIcon from '@lucide/svelte/icons/eye';
+	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -360,7 +360,7 @@
 												rel={view.external ? 'external noopener noreferrer' : undefined}
 												{...props}
 											>
-												{#if view.external}<ExternalLinkIcon />{:else}<EyeIcon />{/if}
+												{#if view.external}<ExternalLinkIcon />{:else}<BookOpenIcon />{/if}
 												{m.contents_menu_view()}
 											</a>
 											<!-- eslint-enable svelte/no-navigation-without-resolve -->
