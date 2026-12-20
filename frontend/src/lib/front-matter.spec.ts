@@ -29,6 +29,18 @@ describe('splitFrontMatter', () => {
 	])('フロントマターとみなさない (%s)', (_, text) => {
 		expect(splitFrontMatter(text)).toBeUndefined();
 	});
+
+	it('閉じのない長い入力でも、長さの二乗の時間をかけない', () => {
+		const started = performance.now();
+		for (const text of [
+			'---\na' + ' '.repeat(256 * 1024),
+			'---\n' + '#\n'.repeat(128 * 1024),
+			'---\na: 1\n' + 'b\r\n'.repeat(85 * 1024)
+		]) {
+			expect(splitFrontMatter(text)).toBeUndefined();
+		}
+		expect(performance.now() - started).toBeLessThan(1000);
+	});
 });
 
 describe('renderFrontMatterTable', () => {
