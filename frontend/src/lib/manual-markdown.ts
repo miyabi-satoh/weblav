@@ -3,13 +3,21 @@ import { helpImageHref } from '#lib/api/urls.ts';
 import { escapeHtml } from '#lib/html.ts';
 
 /**
- * 横に送れる表を、キーボードでも操作できる領域で包む renderer。
- * マニュアルと、テキストのビューアーの Markdown のプレビュー (→ #lib/markdown-preview.ts) で使う。
+ * 横に送れる表を、キーボードでも操作できる領域で包む。
  *
  * 表そのものを `overflow` のコンテナにすると、表の中に押せる要素が無い状態では
  * フォーカスが当たらず、見切れた列にキーボードだけで到達できない
  * (Chrome は補うが Safari と Firefox は補わない → docs/ui.md「UI 全般」)。
  * `display` を変えずに済むので、支援技術から表の役割が外れる心配も無くなる。
+ */
+export function wrapScrollTable(table: string, tableLabel: string): string {
+	const label = escapeHtml(tableLabel);
+	return `<div class="table-scroll" tabindex="0" role="region" aria-label="${label}">${table}</div>`;
+}
+
+/**
+ * 表を `wrapScrollTable` で包む renderer。
+ * マニュアルと、テキストのビューアーの Markdown のプレビュー (→ #lib/markdown-preview.ts) で使う。
  */
 export class ScrollTableRenderer extends Renderer {
 	// `erasableSyntaxOnly` が有効なのでコンストラクタの引数プロパティは使えない。
@@ -21,8 +29,7 @@ export class ScrollTableRenderer extends Renderer {
 	}
 
 	override table(token: Tokens.Table): string {
-		const label = escapeHtml(this.tableLabel);
-		return `<div class="table-scroll" tabindex="0" role="region" aria-label="${label}">${super.table(token)}</div>`;
+		return wrapScrollTable(super.table(token), this.tableLabel);
 	}
 }
 
