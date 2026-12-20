@@ -6,7 +6,7 @@
 import type { Attachment } from 'svelte/attachments';
 
 /** `-1` は前、`1` は次。 */
-export type SwipeDirection = -1 | 1;
+type SwipeDirection = -1 | 1;
 
 export type ViewerSwipeOptions = {
 	/** その向きに移れるか。移れない向きは、指に重く付いて動き、離すと戻る。 */
@@ -24,6 +24,18 @@ const MIN_SPEED = 0.5;
 const VELOCITY_INTERVAL = 50;
 /** 戻るときの動き。PhotoSwipe の既定の `zoomAnimationDuration`・`easing` と同じ。 */
 const RETURN_TRANSITION = 'transform 333ms cubic-bezier(.4,0,.22,1)';
+
+/**
+ * 指を離したときに、`direction` の向きへ移るか。PhotoSwipe (5.4.4) の `_finishPanGestureForAxis` と同じく、
+ * 同じ向きに速く払ったか、速さがほぼなく幅の半分を越えて動かしたら移る。
+ * `velocity` は横の速さ (px/ms)、`ratio` は動かした量を幅で割ったもの。どちらも右へが正。
+ * 画像のビューアー (`image-viewer.ts`) が、連なりの端から隣のファイルへ移るかを決めるのにも使う。
+ */
+export function swipeMoves(direction: SwipeDirection, velocity: number, ratio: number): boolean {
+	return direction === 1
+		? (velocity < -MIN_SPEED && ratio < 0) || (velocity < 0.1 && ratio < -0.5)
+		: (velocity > MIN_SPEED && ratio > 0) || (velocity > -0.1 && ratio > 0.5);
+}
 
 /** 指を置いた所から外側へ、`direction` の向きの次のものを見せる側にまだスクロールできる要素があるか。 */
 function canScrollToward(target: Element, root: Element, direction: SwipeDirection): boolean {
@@ -123,13 +135,7 @@ export function viewerSwipe({ canMove, move }: ViewerSwipeOptions): Attachment<H
 				return;
 			}
 			const direction: SwipeDirection = dx < 0 ? 1 : -1;
-			// PhotoSwipe (5.4.4) の `_finishPanGestureForAxis` と同じく、同じ向きに速く払ったか、
-			// 速さがほぼなく幅の半分を越えて動かしたら移る。
-			const ratio = dx / node.clientWidth;
-			const go =
-				direction === 1
-					? (velocity < -MIN_SPEED && ratio < 0) || (velocity < 0.1 && ratio < -0.5)
-					: (velocity > MIN_SPEED && ratio > 0) || (velocity > -0.1 && ratio > 0.5);
+			const go = swipeMoves(direction, velocity, dx / node.clientWidth);
 			start = undefined;
 			swiping = false;
 			if (go && canMove(direction)) {

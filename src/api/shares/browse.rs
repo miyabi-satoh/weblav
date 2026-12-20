@@ -51,7 +51,7 @@ pub struct ShareRef {
     pub name: String,
 }
 
-/// その場所を載せているコンテンツ (→ docs/ui.md「掲載中」)。
+/// その場所を載せているコンテンツ (→ docs/shares.md「ホームに載せる」)。
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListedAs {

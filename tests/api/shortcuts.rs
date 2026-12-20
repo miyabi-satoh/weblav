@@ -32,20 +32,8 @@ fn outside_every_share_dir(name: &str) -> test_support::TempDir {
     )
 }
 
-/// 土台の共有の id。
-async fn root_id_for(pool: &SqlitePool, _dir: &std::path::Path) -> i64 {
-    let root = canonical_path_as_api_returns_it(
-        &std::fs::canonicalize(content_root()).expect("canonicalize できなかった"),
-    );
-    sqlx::query_scalar("SELECT id FROM roots WHERE path = ?")
-        .bind(root)
-        .fetch_one(pool)
-        .await
-        .expect("土台の共有があるはず")
-}
-
 /// `dir` の中の `name` の、土台の共有からの相対パス。`name` が空なら `dir` そのもの。
-async fn rel_in_share(_pool: &SqlitePool, dir: &std::path::Path, name: &str) -> String {
+async fn rel_in_share(dir: &std::path::Path, name: &str) -> String {
     let root = std::fs::canonicalize(content_root()).expect("canonicalize できなかった");
     let dir = std::fs::canonicalize(dir).expect("canonicalize できなかった");
     let rel = dir
@@ -206,7 +194,7 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
     let dir = temp_test_dir("shortcut-home");
     std::fs::write(dir.join("a.txt"), b"a").expect("ファイルを作れなかった");
     let (app, cookie) = admin_app(&pool).await;
-    let share = root_id_for(&pool, &dir).await;
+    let share = content_root_id(&pool).await;
 
     let (status, body) = send_json(
         app.clone(),
@@ -215,7 +203,7 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
         &cookie,
         &format!(
             r#"{{"path":{}}}"#,
-            json_string(&rel_in_share(&pool, &dir, "a.txt").await)
+            json_string(&rel_in_share(&dir, "a.txt").await)
         ),
     )
     .await;
@@ -224,7 +212,7 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
     assert_eq!(created["type"], "shortcut", "{body}");
     assert_eq!(created["title"], "a.txt", "{body}");
 
-    let parent = rel_in_share(&pool, &dir, "").await;
+    let parent = rel_in_share(&dir, "").await;
     let (status, body) = send_empty(
         app,
         "GET",
@@ -244,18 +232,6 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
     assert_eq!(entry["listedAs"]["contentId"], created["id"], "{body}");
 }
 
-fn transfer_body(op: &str, share: i64, from: &str, to: &str, on_conflict: Option<&str>) -> String {
-    let mut value = serde_json::json!({
-        "op": op,
-        "from": {"shareId": share, "paths": [from]},
-        "to": {"shareId": share, "path": to},
-    });
-    if let Some(on_conflict) = on_conflict {
-        value["onConflict"] = serde_json::json!(on_conflict);
-    }
-    value.to_string()
-}
-
 /// 移動を終わるまで流す。
 async fn run_move(app: Router, cookie: &str, share: i64, from: &str, to: &str, on_conflict: &str) {
     let (status, body) = send_json(
@@ -263,7 +239,7 @@ async fn run_move(app: Router, cookie: &str, share: i64, from: &str, to: &str, o
         "POST",
         "/api/v1/shares/transfer",
         cookie,
-        &transfer_body("move", share, from, to, Some(on_conflict)),
+        &transfer_json("move", share, &[from], share, to, Some(on_conflict)),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
@@ -291,7 +267,7 @@ async fn delete_and_overwrite_checks_name_affected_shortcuts(pool: SqlitePool) {
     std::fs::write(dir.join("a.txt"), b"a").expect("ファイルを作れなかった");
     std::fs::write(dir.join("to").join("a.txt"), b"other").expect("ファイルを作れなかった");
     let (app, cookie) = admin_app(&pool).await;
-    let share = root_id_for(&pool, &dir).await;
+    let share = content_root_id(&pool).await;
     let id = create_shortcut(app.clone(), &cookie, &dir.join("a.txt"), "public").await;
     let target_id = create_shortcut(
         app.clone(),
@@ -300,8 +276,8 @@ async fn delete_and_overwrite_checks_name_affected_shortcuts(pool: SqlitePool) {
         "public",
     )
     .await;
-    let rel = rel_in_share(&pool, &dir, "a.txt").await;
-    let rel_to = rel_in_share(&pool, &dir, "to").await;
+    let rel = rel_in_share(&dir, "a.txt").await;
+    let rel_to = rel_in_share(&dir, "to").await;
 
     let (status, body) = send_json(
         app.clone(),
@@ -319,7 +295,7 @@ async fn delete_and_overwrite_checks_name_affected_shortcuts(pool: SqlitePool) {
         "POST",
         "/api/v1/shares/transfer/check",
         &cookie,
-        &transfer_body("copy", share, &rel, &rel_to, None),
+        &transfer_json("copy", share, &[&rel], share, &rel_to, None),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -337,7 +313,7 @@ async fn a_shortcut_still_opens_after_a_rename_and_a_move(pool: SqlitePool) {
     std::fs::create_dir_all(dir.join("to")).expect("フォルダーを作れなかった");
     std::fs::write(dir.join("a.txt"), b"a").expect("ファイルを作れなかった");
     let (app, cookie) = admin_app(&pool).await;
-    let share = root_id_for(&pool, &dir).await;
+    let share = content_root_id(&pool).await;
     let id = create_shortcut(app.clone(), &cookie, &dir.join("a.txt"), "public").await;
 
     let (status, body) = send_json(
@@ -347,7 +323,7 @@ async fn a_shortcut_still_opens_after_a_rename_and_a_move(pool: SqlitePool) {
         &cookie,
         &format!(
             r#"{{"path":{},"name":"b.txt"}}"#,
-            json_string(&rel_in_share(&pool, &dir, "a.txt").await)
+            json_string(&rel_in_share(&dir, "a.txt").await)
         ),
     )
     .await;
@@ -361,8 +337,8 @@ async fn a_shortcut_still_opens_after_a_rename_and_a_move(pool: SqlitePool) {
         app.clone(),
         &cookie,
         share,
-        &rel_in_share(&pool, &dir, "b.txt").await,
-        &rel_in_share(&pool, &dir, "to").await,
+        &rel_in_share(&dir, "b.txt").await,
+        &rel_in_share(&dir, "to").await,
         "rename",
     )
     .await;
@@ -379,7 +355,7 @@ async fn moving_over_another_shortcut_target_opens_the_moved_file_from_both(pool
     std::fs::write(dir.join("a.txt"), b"moved").expect("ファイルを作れなかった");
     std::fs::write(dir.join("to").join("a.txt"), b"old").expect("ファイルを作れなかった");
     let (app, cookie) = admin_app(&pool).await;
-    let share = root_id_for(&pool, &dir).await;
+    let share = content_root_id(&pool).await;
     let moved = create_shortcut(app.clone(), &cookie, &dir.join("a.txt"), "public").await;
     let target = create_shortcut(
         app.clone(),
@@ -393,8 +369,8 @@ async fn moving_over_another_shortcut_target_opens_the_moved_file_from_both(pool
         app.clone(),
         &cookie,
         share,
-        &rel_in_share(&pool, &dir, "a.txt").await,
-        &rel_in_share(&pool, &dir, "to").await,
+        &rel_in_share(&dir, "a.txt").await,
+        &rel_in_share(&dir, "to").await,
         "overwrite",
     )
     .await;
@@ -410,15 +386,15 @@ async fn a_shortcut_target_replaced_by_a_folder_shows_as_missing(pool: SqlitePoo
     std::fs::create_dir_all(dir.join("from").join("a")).expect("フォルダーを作れなかった");
     std::fs::write(dir.join("a"), b"old").expect("ファイルを作れなかった");
     let (app, cookie) = admin_app(&pool).await;
-    let share = root_id_for(&pool, &dir).await;
+    let share = content_root_id(&pool).await;
     let id = create_shortcut(app.clone(), &cookie, &dir.join("a"), "public").await;
 
     run_move(
         app.clone(),
         &cookie,
         share,
-        &rel_in_share(&pool, &dir.join("from"), "a").await,
-        &rel_in_share(&pool, &dir, "").await,
+        &rel_in_share(&dir.join("from"), "a").await,
+        &rel_in_share(&dir, "").await,
         "overwrite",
     )
     .await;

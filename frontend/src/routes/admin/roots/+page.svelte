@@ -26,7 +26,7 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import TrashIcon from '@lucide/svelte/icons/trash';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
@@ -163,13 +163,7 @@
 							<Table.Cell class={actionColumnClass}>
 								<RowActionsMenu name={root.name}>
 									<!-- 名前の変更・権限・場所の選び直しは、どれも編集ページで行う。 -->
-									<DropdownMenu.Item>
-										{#snippet child({ props })}
-											<a href={resolve('/admin/roots/[id]', { id: String(root.id) })} {...props}>
-												<PencilIcon />{m.action_edit_page()}
-											</a>
-										{/snippet}
-									</DropdownMenu.Item>
+									<RowEditMenuItem href={resolve('/admin/roots/[id]', { id: String(root.id) })} />
 									<DropdownMenu.Item variant="destructive" onSelect={() => (deletingRoot = root)}>
 										<TrashIcon />{m.action_delete()}
 									</DropdownMenu.Item>

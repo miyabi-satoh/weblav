@@ -226,7 +226,7 @@ impl ArchiveIndex {
                     title_cmp(&a.title, &b.title).then_with(|| a.rel_path.cmp(&b.rel_path))
                 }),
                 // `created_at` はゼロ埋めした固定長の UTC 文字列なので、辞書順が日時の順になる
-                // (`sort::sort_rows` の `New` と同じ考え方)。
+                // (`contents::sort_rows` の `New` と同じ考え方)。
                 ArchiveSortOrder::New => indexes.sort_by(|&a, &b| {
                     let (a, b) = (&self.items[a], &self.items[b]);
                     b.created_at

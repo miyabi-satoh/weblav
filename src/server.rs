@@ -59,7 +59,7 @@ pub struct AlreadyRunning {
     /// 設定の待ち受けのアドレス。動いているほうが実際のアドレスをまだ書いていないときに使う。
     pub configured: SocketAddr,
     /// ログの書き出しを止めずに持つ。2つ目の起動は、動いているほうの画面を開いた先をログに残してから、これを drop して書き出す
-    /// (`tray::reopen_existing` の最後)。
+    /// (`tray::show_running_window` の最後)。
     /// テストで作るときは `None`。
     _log_guard: Option<WorkerGuard>,
 }

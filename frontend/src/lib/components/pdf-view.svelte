@@ -4,6 +4,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import {
+		KEY_PAN_STEP,
 		DOUBLE_TAP_ZOOM,
 		FIT_TOLERANCE,
 		MAX_ZOOM,
@@ -75,10 +76,10 @@
 
 	/**
 	 * 矢印キーで表示を動かす (→ file-viewer.svelte)。PDF の枠にフォーカスが無いと、ブラウザーは矢印キーで枠をスクロールしないため。
-	 * 動かす量は、画像のビューアーの PhotoSwipe が矢印キーで動かすのと同じ 80px。
+	 * 動かす量は、画像のビューアーの PhotoSwipe が矢印キーで動かすのと同じ `KEY_PAN_STEP`。
 	 */
 	export function scrollByKey(dx: number, dy: number) {
-		container.scrollBy({ left: dx * 80, top: dy * 80 });
+		container.scrollBy({ left: dx * KEY_PAN_STEP, top: dy * KEY_PAN_STEP });
 	}
 
 	/** z キーで、見えている所の中央を中心に切り替える (→ file-viewer.svelte)。 */

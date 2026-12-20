@@ -14,6 +14,8 @@
 	import {
 		sectionHeadingClass,
 		adminPageClass,
+		editPageHeaderClass,
+		editPageHeadingRowClass,
 		pageHeadingInRowClass,
 		sectionCardClass,
 		sectionGridClass
@@ -151,10 +153,10 @@
 
 <svelte:head><title>{pageTitle(target.username)}</title></svelte:head>
 
-<div class="px-4 pt-4 md:px-6">
+<div class={editPageHeaderClass}>
 	<BackLink href={resolve('admin/users')} label={m.admin_users_nav_title()} />
 	<!-- パスワードの再設定は見出しの段のボタンに、削除は最後の「削除」の区画に置く (→ docs/ui.md「UI 全般」)。 -->
-	<div class="mt-2 flex items-start gap-2">
+	<div class={editPageHeadingRowClass}>
 		<h1 class={pageHeadingInRowClass}>{target.username}</h1>
 		<Button class="shrink-0" variant="outline" size="sm" onclick={openResetDialog}>
 			{m.admin_users_reset_password_button()}
@@ -176,7 +178,7 @@
 		>
 			<!-- 区画の欄はユーザー名だけなので、見出しを欄のラベルにして同じ語を2度出さない。 -->
 			<h2 id="username-section-heading">
-				<Field.FieldLabel for="user-username" required class="text-base font-semibold">
+				<Field.FieldLabel for="user-username" required class={sectionHeadingClass}>
 					{m.common_username_label()}
 				</Field.FieldLabel>
 			</h2>

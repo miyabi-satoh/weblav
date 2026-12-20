@@ -25,7 +25,7 @@ export function withQuery(
 }
 
 /** `location.search` の形のクエリを、`withQuery` に渡せる形にする。同じキーが2つあれば後のもの。 */
-function queryParams(search: string): Record<string, string> {
+export function queryParams(search: string): Record<string, string> {
 	return Object.fromEntries(new URLSearchParams(search));
 }
 

@@ -117,7 +117,7 @@ macos-capture-vm vm *args:
 msix-check *args:
     cd e2e && node msix-run.mjs {{ args }}
 
-# MSIX 版の確認のうち、画面・トレイ・マウスを使うもの (パッケージ・トレイ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS) を、
+# MSIX 版の確認のうち、画面・トレイ・マウスを使うもの (パッケージ・トレイ・アプリのウィンドウ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS) を、
 # Hyper-V の VM の中で、vm-checks の流し手で流す。手元の画面と入力は使わない。
 # 例: just msix-check-vm win10-22h2 tray。詳細は e2e/README.md の「MSIX 版の確認」
 [group('検査')]

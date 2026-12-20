@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { sectionHeadingClass } from '#lib/page-layout.ts';
+	import { pickedValueClass, sectionHeadingClass } from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -59,7 +59,7 @@
 		<Field.FieldTitle>{label}</Field.FieldTitle>
 	{/if}
 	<div class="flex items-center gap-3">
-		<span class="min-w-0 flex-1 text-sm wrap-anywhere">
+		<span class={pickedValueClass}>
 			{#if summary === ''}
 				<span class="text-muted-foreground">{emptyText}</span>
 			{:else}

@@ -22,8 +22,8 @@ fn main() {
         background = true;
     }
 
-    // サーバーを同じプロセスで動かしてから、トレイを出す (→ docs/distribution.md「常駐 (Windows)」)。
-    // 設定のポートが使えなければずらして起動し、トレイで知らせる (→ docs/distribution.md「常駐 (Windows)」)。
+    // サーバーを同じプロセスで動かしてから、トレイを出す (→ docs/distribution.md「常駐 (Windows)」「ほかの OS」)。
+    // 設定のポートが使えなければずらして起動し、トレイで知らせる (→ docs/distribution.md「システムトレイ (`weblav`)」)。
     // フォルダー選択の窓はメインスレッドでしか開けない OS があるので、トレイのイベントループで開く。
     let (folder_picker, pick_requests) = weblav::folder_picker::on_main_thread();
     let (show_window, show_requests) = std::sync::mpsc::channel();

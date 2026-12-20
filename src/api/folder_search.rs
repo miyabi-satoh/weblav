@@ -123,13 +123,34 @@ struct LinksSource {
     file_name: String,
 }
 
-/// 当たったフォルダーの中のエントリ。行の形にするのは打ち切った後の分だけ。
-struct FileCandidate {
-    score: Score,
-    folder: usize,
-    rel_path: String,
-    name: String,
-    absolute: PathBuf,
+/// 辿って当たったエントリ。行の形にするのは打ち切った後の分だけ。
+/// 共有の中の区画 (`shares::search`) も同じ形にし、`sort_and_cut` で同じ並べ方にする。
+pub(super) struct WalkedCandidate {
+    pub(super) score: Score,
+    /// 入れ物 (フォルダー・共有) の並びの添え字。
+    pub(super) container: usize,
+    /// 入れ物からの相対パス (`/` 区切り)。
+    pub(super) rel_path: String,
+    pub(super) name: String,
+    pub(super) absolute: PathBuf,
+}
+
+/// 当たりのよい順に並べ、`RESULT_LIMIT` で打ち切る。打ち切ったかを返す。
+/// 当たりが同じなら、名前・入れ物の題 (`container_title`)・相対パスの順。
+pub(super) fn sort_and_cut<'a>(
+    candidates: &mut Vec<WalkedCandidate>,
+    container_title: impl Fn(usize) -> &'a str,
+) -> bool {
+    candidates.sort_by(|a, b| {
+        a.score
+            .cmp(&b.score)
+            .then_with(|| title_cmp(&a.name, &b.name))
+            .then_with(|| title_cmp(container_title(a.container), container_title(b.container)))
+            .then_with(|| a.rel_path.cmp(&b.rel_path))
+    });
+    let truncated = candidates.len() > RESULT_LIMIT;
+    candidates.truncate(RESULT_LIMIT);
+    truncated
 }
 
 /// フォルダーの中のファイル・ディレクトリを名前で、リンクの一覧のファイルの中のリンクを題と `note` で探す。
@@ -226,9 +247,9 @@ pub(super) async fn search(
                 if let Some(score) =
                     score_walked(&mut walk_terms, &folder_places, &entry.rel_path, &name)
                 {
-                    candidates.push(FileCandidate {
+                    candidates.push(WalkedCandidate {
                         score,
-                        folder: index,
+                        container: index,
                         rel_path: entry.rel_path,
                         name,
                         absolute,
@@ -240,21 +261,13 @@ pub(super) async fn search(
     })
     .await?;
 
-    candidates.sort_by(|a, b| {
-        a.score
-            .cmp(&b.score)
-            .then_with(|| title_cmp(&a.name, &b.name))
-            .then_with(|| title_cmp(&containers[a.folder].title, &containers[b.folder].title))
-            .then_with(|| a.rel_path.cmp(&b.rel_path))
-    });
-    let files_truncated = candidates.len() > RESULT_LIMIT;
-    candidates.truncate(RESULT_LIMIT);
+    let files_truncated = sort_and_cut(&mut candidates, |index| containers[index].title.as_str());
     let files = run_blocking(move || {
         candidates
             .into_iter()
             .filter_map(|candidate| {
                 let entry = contents::folder_entry(candidate.name, &candidate.absolute)?;
-                let folder = &containers[candidate.folder];
+                let folder = &containers[candidate.container];
                 Some((
                     candidate.score,
                     SearchFileHit {

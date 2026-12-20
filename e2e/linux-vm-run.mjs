@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
+import { runOutDir, vmChecksRunner } from './lib/vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
 const e2eDir = import.meta.dirname;
@@ -49,13 +50,9 @@ async function onHost(args) {
 	const [vm, ...tests] = positional;
 	if (!VMS.includes(vm)) fail(`VM を選んでください: ${VMS.join('・')}`);
 
-	const vmChecks =
-		process.env.VM_CHECKS_HOME ?? path.join(os.homedir(), '.claude', 'skills', 'vm-checks');
-	const runner = path.join(vmChecks, 'scripts', 'linux', 'vm.sh');
-	if (!existsSync(runner))
-		fail(
-			`vm-checks の流し手がありません: ${runner} (yorozuya の vm-checks skill を置き、別の場所なら VM_CHECKS_HOME で指してください)`
-		);
+	const runner = await vmChecksRunner('linux', 'vm.sh').catch((error) =>
+		fail(`${error.message}。yorozuya の vm-checks skill を置いてください`)
+	);
 	const image = `weblav-${vm}`;
 	const disks = process.env.VM_CHECKS_DIR ?? path.join(os.homedir(), 'VMs', 'vm-checks');
 	if (!existsSync(path.join(disks, image, 'disk.qcow2'))) {
@@ -77,12 +74,7 @@ async function onHost(args) {
 	await fs.rm(failureDir, { recursive: true, force: true });
 	await fs.mkdir(failureDir, { recursive: true });
 
-	const now = new Date();
-	const pad = (n) => String(n).padStart(2, '0');
-	const stamp =
-		`${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-` +
-		`${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-	const out = path.join(repoRoot, 'target', 'vm-checks', vm, `${stamp}-linux-check`);
+	const out = await runOutDir(vm, 'linux-check');
 	// 流し手は、端末の Ctrl+C が直に届かないよう、自分のプロセスグループで動かす。Ctrl+C は、テストを回している間は
 	// VM の中のテストを止める合図としてこちらの --in-vm に送り (その後片付けを待つ)、それより前と後は流し手に送る
 	// (流し手は VM を止めて鍵を外して終わる)

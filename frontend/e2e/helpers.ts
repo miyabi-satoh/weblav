@@ -4,7 +4,7 @@
 // **Node の組み込み以外のランタイムの import を足さないこと**。ショット撮影は
 // `node scripts/generate-spec.ts` の型ストリップ実行で動くため、`import type` なら消えるが、
 // 値の import はそのまま解決されて test runner を引き込む。
-import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -25,12 +25,6 @@ export const TITLE_LABEL = requiredLabel('タイトル', 'Title');
 export const USERNAME_LABEL = requiredLabel('ユーザー名', 'Username');
 export const PASSWORD_LABEL = requiredLabel('パスワード', 'Password');
 export const PASSWORD_CONFIRM_LABEL = requiredLabel('パスワード (確認)', 'Password (confirm)');
-export const CURRENT_PASSWORD_LABEL = requiredLabel('現在のパスワード', 'Current password');
-export const NEW_PASSWORD_LABEL = requiredLabel('新しいパスワード', 'New password');
-export const NEW_PASSWORD_CONFIRM_LABEL = requiredLabel(
-	'新しいパスワード (確認)',
-	'New password (confirm)'
-);
 
 /** ログイン画面の入力欄とボタン。表示言語 (ja/en) のどちらでも見つかるようにする。 */
 export const LOGIN_USERNAME_LABEL = /^ユーザー名\s*$|^Username\s*$/;
@@ -43,14 +37,6 @@ export const FORGOT_PASSWORD_LINK_NAME = /^パスワードをお忘れですか�
  * Argon2 は重く、マシンが混んでいると既定の5秒を超えるため。
  */
 export const PASSWORD_HASH_TIMEOUT = 15_000;
-
-/**
- * 操作・遷移ごとの待ちの上限。後片付けを API で行うテストファイルが `test.use()` に渡す。
- * 操作が見つからないまま待ち続けるとテストの制限時間を使い切り、finally の後片付け
- * (API での削除) まで時間切れになってコンテンツと木が残る。操作ごとの待ちを短くして、
- * 失敗しても片付ける時間を残す。
- */
-export const CLEANUP_SAFE_TIMEOUTS = { actionTimeout: 10_000, navigationTimeout: 10_000 };
 
 /** フォームの確定と、削除の確認ダイアログの確定。表示言語 (ja/en) のどちらでも見つかるようにする。 */
 export const SAVE_BUTTON_NAME = /^保存$|^Save$/;
@@ -65,15 +51,8 @@ export function basicSaveButton(page: Page): Locator {
 		.getByRole('button', { name: SAVE_BUTTON_NAME });
 }
 
-/** コンテンツの編集ページの、種類ごとの項目の区画 (リンク先・ファイル・場所と見せ方) の保存ボタン。 */
-export function specificSaveButton(page: Page): Locator {
-	return page
-		.getByRole('form', {
-			name: /^リンク先$|^Link$|^ファイル$|^File$|^場所と見せ方$|^Location and display$/
-		})
-		.getByRole('button', { name: SAVE_BUTTON_NAME });
-}
-export const DELETE_CONFIRM_BUTTON_NAME = /^削除$|^Delete$/;
+/** 削除の確認ダイアログの確定ボタン。 */
+const DELETE_CONFIRM_BUTTON_NAME = /^削除$|^Delete$/;
 
 /** ダイアログやプレイヤーの「閉じる」。 */
 export const CLOSE_BUTTON_NAME = /^閉じる$|^Close$/;
@@ -84,36 +63,8 @@ export const CANCEL_BUTTON_NAME = /^キャンセル$|^Cancel$/;
 /** ユーザー一覧の⋮メニューのパスワード再設定。 */
 export const RESET_PASSWORD_MENU_ITEM_NAME = /パスワードを再設定|Reset password/;
 
-/** ユーザーメニューの「アカウント」。 */
-export const ACCOUNT_MENU_ITEM_NAME = /^アカウント$|^Account$/;
-
-/** リカバリコードを見せる部品 (→ docs/access.md「リカバリコード」) の操作。 */
-export const RECOVERY_CODE_SAVE_BUTTON_NAME = /^ファイルに保存$|^Save to file$/;
-export const RECOVERY_CODE_KEPT_BUTTON_NAME = /^保管しました$|^I've kept it$/;
-export const RECOVERY_CODE_CREATE_BUTTON_NAME = /^作成$|^Create$/;
-export const RECOVERY_CODE_REPLACE_BUTTON_NAME = /^作り直す\.\.\.$|^Regenerate\.\.\.$/;
-
-/** アーカイブの編集ページのタブ「ファイル」。 */
-export const ITEMS_TAB_NAME = /^ファイル$|^Files$/;
-
-/** 処理に失敗したことを知らせるダイアログの見出し (`error-dialog.svelte` の既定)。 */
-export const ERROR_DIALOG_NAME = /^操作に失敗しました$|^Operation failed$/;
-
-/** どのページにも当たらないときの見出し。 */
-export const NOT_FOUND_HEADING_NAME = /^ページが見つかりません$|^Page not found$/;
-
-/** ユーザーの一覧で、自分の名前の後ろに添える「(あなた)」。 */
-export const SELF_SUFFIX_NAME = /\((あなた|you)\)$/;
-
-/** サーバーが入力を受け付けなかったとき (422) の文言。 */
-export const INVALID_INPUT_TEXT = /入力内容を確認してください|Please check your input/;
-
-/** パスワードの確認欄が一致しないときの文言。 */
-export const PASSWORD_MISMATCH_TEXT = /パスワードが一致しません|Passwords do not match/;
-
-/** コンテンツのフォームの公開範囲の欄と、その「作成者のみ」の選択肢。 */
+/** コンテンツのフォームの公開範囲の欄。 */
 export const VISIBILITY_LABEL = /^公開範囲|^Visibility/;
-export const VISIBILITY_PRIVATE_OPTION_NAME = /^作成者のみ$|^Creator only$/;
 
 /**
  * 保存できたときに出るトーストの文言 (`admin_settings_saved_toast` など、何を保存したかが前に付く)。
@@ -124,12 +75,6 @@ const SAVED_TEXT = /を保存しました。\s*$| saved\.\s*$/;
 /** 行の⋮メニューの削除。表示言語 (ja/en) のどちらでも見つかるようにする。 */
 export const DELETE_MENU_ITEM_NAME = /削除|Delete/;
 
-/** コンテンツの編集ページと、管理画面の一覧の⋮にある「閲覧画面で開く」。 */
-export const VIEW_ON_SITE_LINK_NAME = /^閲覧画面で開く$|^View on site$/;
-
-/** 管理画面のタブの「コンテンツ」。 */
-export const CONTENTS_NAV_LINK_NAME = /^コンテンツ$|^Content$/;
-
 /** 閲覧画面の下部に出るページ内プレイヤー。 */
 export const AUDIO_PLAYER_REGION_NAME = /^オーディオプレーヤー$|^Audio player$/;
 
@@ -137,15 +82,8 @@ export const AUDIO_PLAYER_REGION_NAME = /^オーディオプレーヤー$|^Audio
 export const BROWSE_LAYOUT_LIST_BUTTON_NAME = /^リストで表示$|^Show as list$/;
 export const BROWSE_LAYOUT_TILE_BUTTON_NAME = /^タイルで表示$|^Show as tiles$/;
 
-/** ページ内プレイヤーの「前の曲」「次の曲」。 */
-export const PREVIOUS_TRACK_BUTTON_NAME = /^前のトラック$|^Previous track$/;
+/** ページ内プレイヤーの「次の曲」。 */
 export const NEXT_TRACK_BUTTON_NAME = /^次のトラック$|^Next track$/;
-export const NEXT_FILE_BUTTON_NAME = /^次のファイル$|^Next file$/;
-/** ページ内プレイヤーの、曲が終わったときの動きのボタン。名前は今の状態。 */
-export const REPEAT_OFF_BUTTON_NAME = /^1\s曲で止まる$|^Stop after this track$/;
-export const REPEAT_LIST_BUTTON_NAME = /^続けて再生$|^Play through the list$/;
-/** ページ内プレイヤーの「シャッフル」。 */
-export const SHUFFLE_BUTTON_NAME = /^シャッフル$|^Shuffle$/;
 
 /** ホームの見出しの「追加」と、そのメニューの種類。 */
 export const BROWSE_ADD_BUTTON_NAME = /^追加$|^Add$/;
@@ -217,12 +155,9 @@ export const ROOT_ADD_BUTTON_NAME = /^共有を追加\.\.\.$|^Add share\.\.\.$/;
 /** 窓が閉じるのを待つ間の追加ボタン。名前の頭にスピナーの「読み込み中」が付く。 */
 export const ROOT_ADD_BUTTON_LOADING_NAME =
 	/^読み込み中 共有を追加\.\.\.$|^Loading Add share\.\.\.$/;
-/** 保存していない変更があるまま離れようとしたときの確認と、その確定ボタン。 */
-export const LEAVE_CONFIRM_NAME = /^変更を破棄しますか？$|^Discard changes\?$/;
-export const DISCARD_AND_LEAVE_BUTTON_NAME = /^破棄して移動$|^Discard and leave$/;
 
 /** コンテンツの作成ダイアログで選ぶ種別のボタン。名前には説明が続くので前方一致で探す。 */
-export const CONTENT_TYPE_NAME = {
+const CONTENT_TYPE_NAME = {
 	link: /^リンク|^Link/,
 	folder: /^ショートカット|^Shortcut/,
 	group: /^グループ|^Group/
@@ -260,12 +195,6 @@ export async function fillLogInForm(page: Page, username: string, password: stri
 export async function logIn(page: Page, username: string, password: string): Promise<void> {
 	await page.goto('/login');
 	await fillLogInForm(page, username, password);
-}
-
-/** ログイン画面を開いて送信し、ホームへ移るまで待つ。 */
-export async function logInToHome(page: Page, username: string, password: string): Promise<void> {
-	await logIn(page, username, password);
-	await page.waitForURL('/', { timeout: PASSWORD_HASH_TIMEOUT });
 }
 
 /**
@@ -314,14 +243,6 @@ export async function waitForDialog(
 }
 
 /**
- * 並列実行するworker同士や同一ミリ秒内の複数実行でも衝突しない識別子を作る
- * (Date.now()だけでは2workerが同一ミリ秒に開始した場合に衝突しうるため)。
- */
-export function uniqueId(prefix: string): string {
-	return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-/**
  * `testId` の列の値が `text` と完全に一致する行。`getByRole('row', { name })` は行全体の
  * 名前の部分一致で、他の列 (親グループ名など) に同じ文字列を含む行まで拾ってしまうため、
  * 列を限定する。
@@ -357,61 +278,12 @@ export function deleteSectionButton(page: Page): Locator {
 /** 行の⋮メニューを開くボタン。名前には行の名前が入る (→ docs/ui.md「UI 全般」)。 */
 export const ROW_ACTIONS_BUTTON_NAME = /の操作$|^Actions for /;
 
-/**
- * コンテンツ管理の一覧で、`title` の行をつまみで掴み、少し動かしてドラッグを始める (離すのは呼び出し側)。
- * Pointer Events を直接使う実装のため (→ `reparent-drag.svelte.ts`)、`dragTo` (HTML5 DnD 前提) ではなく
- * `mouse.move`/`down`/`up` を組み立てて操作する。押した直後・移動の途中・落とす直前と複数回に
- * 分けて動かすのは、1回で飛ばすとドラッグ開始や当たり判定の直前状態を拾えないブラウザーがあるため。
- */
-export async function startDraggingContentRow(page: Page, title: string) {
-	const handle = contentRow(page, title).getByTestId('reparent-handle');
-	await handle.scrollIntoViewIfNeeded();
-	const box = await handle.boundingBox();
-	if (!box) throw new Error('drag対象の行が見つかりません');
-	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(box.x + 50, box.y + 30, { steps: 5 });
-}
-
-/** 行のつまみを掴み、別の行 (グループ) へ落とす。 */
-export async function dragContentRowOnto(page: Page, fromTitle: string, toTitle: string) {
-	// boundingBox() は自動でスクロールしないため、掴む前に落とす先の行も画面内へ入れる。
-	await contentRow(page, toTitle).scrollIntoViewIfNeeded();
-	await startDraggingContentRow(page, fromTitle);
-	const targetBox = await contentRow(page, toTitle).boundingBox();
-	if (!targetBox) throw new Error('drop先の行が見つかりません');
-	await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, {
-		steps: 10
-	});
-	await page.mouse.up();
-}
-
-/** 行のつまみを掴み、掴んでいる間だけ見出しの行に出るルートへの落とし先へ落とす。 */
-export async function dragContentRowToRoot(page: Page, fromTitle: string) {
-	await startDraggingContentRow(page, fromTitle);
-	// 落とし先は掴んでから出るので、座標はその後に取る。
-	const zoneBox = await page.getByTestId('reparent-root-zone').boundingBox();
-	if (!zoneBox) throw new Error('ルートへの落とし先が出ていません');
-	await page.mouse.move(zoneBox.x + zoneBox.width / 2, zoneBox.y + zoneBox.height / 2, {
-		steps: 10
-	});
-	await page.mouse.up();
-}
-
 /** 開いている削除の確認ダイアログで、削除を確定する。 */
 export async function confirmDelete(page: Page): Promise<void> {
 	await page
 		.getByRole('alertdialog')
 		.getByRole('button', { name: DELETE_CONFIRM_BUTTON_NAME })
 		.click();
-}
-
-/** ログイン状態を持たない storageState。 */
-export const EMPTY_STORAGE_STATE = { cookies: [], origins: [] };
-
-/** 未ログインのコンテキスト。呼び出し側が finally で閉じる。 */
-export function anonymousContext(browser: Browser): Promise<BrowserContext> {
-	return browser.newContext({ storageState: EMPTY_STORAGE_STATE });
 }
 
 /**

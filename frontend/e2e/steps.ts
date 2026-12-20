@@ -26,8 +26,8 @@ export async function submitLogIn(page: Page, username: string, password: string
 	await page.getByRole('button', { name: 'Log in' }).click();
 }
 
-/** パスワードの照合 (Argon2) を含む操作の結果を待つ時間。Argon2 は重く、機械が混んでいると既定の5秒を超えるため。 */
-export const PASSWORD_HASH_TIMEOUT = 15_000;
+// 撮影のスクリプトと同じ値を使う (→ ./helpers.ts)。
+export { PASSWORD_HASH_TIMEOUT } from './helpers.ts';
 
 /** 行の ⋮ のボタン。名前には行の名前が入る (→ docs/ui.md「UI 全般」)。 */
 export function rowActions(page: Page, name: string) {

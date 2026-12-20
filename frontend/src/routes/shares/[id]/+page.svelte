@@ -5,14 +5,15 @@
 	import { isAdmin } from '#lib/auth.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
-	import { SORT_OPTIONS, browseSortHref, type BrowseSort } from '#lib/browse-sort.ts';
+	import { SORT_OPTIONS, browsePathHref, type BrowseSort } from '#lib/browse-sort.ts';
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
-	import { pageEmptyTextClass } from '#lib/page-layout.ts';
+	import { mutedLinkClass, pageEmptyTextClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import { canAddTo, childSharePath, shareRowActions, type ShareDir } from '#lib/share-ops.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
+	import BrowsePathCrumbs from '#lib/components/browse-path-crumbs.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
 	import BrowseControls from '#lib/components/browse-controls.svelte';
 	import BrowseSortSelect from '#lib/components/browse-sort.svelte';
@@ -51,18 +52,16 @@
 
 	// 並び順は階層を移っても保つ (フォルダーの画面と同じ)。
 	function browseHref(path: string): string {
-		return browseSortHref(
-			resolve('/shares/[id]', { id: String(shareId) }),
-			data.sort,
-			path === '' ? {} : { path }
-		);
+		return browsePathHref(resolve('/shares/[id]', { id: String(shareId) }), data.sort, path);
 	}
 
 	function sortHref(sort: BrowseSort): string {
-		return browseSortHref(resolve('/shares/[id]', { id: String(shareId) }), sort, {
-			...(browse.path === '' ? {} : { path: browse.path }),
-			...listFilter.query
-		});
+		return browsePathHref(
+			resolve('/shares/[id]', { id: String(shareId) }),
+			sort,
+			browse.path,
+			listFilter.query
+		);
 	}
 
 	let rows = $derived<FolderEntryRow[]>(
@@ -111,22 +110,7 @@
 		<BrowseBreadcrumb ancestors={[]}>
 			<span aria-hidden="true">/</span>
 			<a href={resolve('shares')} class={breadcrumbLinkClass}>{m.shares_heading()}</a>
-			<span aria-hidden="true">/</span>
-			{#if crumbs.length === 0}
-				<span>{browse.share.name}</span>
-			{:else}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-				<a href={browseHref('')} class={breadcrumbLinkClass}>{browse.share.name}</a>
-			{/if}
-			{#each crumbs as crumb, index (crumb.path)}
-				<span aria-hidden="true">/</span>
-				{#if index === crumbs.length - 1}
-					<span>{crumb.name}</span>
-				{:else}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-					<a href={browseHref(crumb.path)} class={breadcrumbLinkClass}>{crumb.name}</a>
-				{/if}
-			{/each}
+			<BrowsePathCrumbs rootName={browse.share.name} path={browse.path} href={browseHref} />
 		</BrowseBreadcrumb>
 
 		<div class="mb-4 flex flex-col gap-1">
@@ -144,7 +128,7 @@
 			{#if browse.listedAs}
 				<a
 					href={resolve('/folders/[id]', { id: String(browse.listedAs.contentId) })}
-					class="relative self-start text-sm text-muted-foreground underline underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3"
+					class={[mutedLinkClass, 'self-start']}
 				>
 					{m.shares_listed_heading({ title: browse.listedAs.title })}
 				</a>

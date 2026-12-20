@@ -24,7 +24,7 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import TrashIcon from '@lucide/svelte/icons/trash';
 	import UserDeleteDialog from '#lib/components/user-delete-dialog.svelte';
 	import type { PageProps } from './$types';
@@ -113,7 +113,7 @@
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
-					<Table.Head>{m.admin_users_table_username()}</Table.Head>
+					<Table.Head>{m.common_username_label()}</Table.Head>
 					<Table.Head class={fitColumnClass}>{m.admin_users_role_label()}</Table.Head>
 					<Table.Head class={[columnFromMdClass, fitColumnClass]}>
 						{m.admin_users_table_created_at()}
@@ -163,13 +163,7 @@
 							{#if !locked}
 								<RowActionsMenu name={target.username}>
 									<!-- ユーザー名・権限・パスワードの再設定は、どれも編集ページで行う。 -->
-									<DropdownMenu.Item>
-										{#snippet child({ props })}
-											<a href={resolve('/admin/users/[id]', { id: String(target.id) })} {...props}>
-												<PencilIcon />{m.action_edit_page()}
-											</a>
-										{/snippet}
-									</DropdownMenu.Item>
+									<RowEditMenuItem href={resolve('/admin/users/[id]', { id: String(target.id) })} />
 									<DropdownMenu.Item variant="destructive" onSelect={() => (deletingUser = target)}>
 										<TrashIcon />{m.action_delete()}
 									</DropdownMenu.Item>

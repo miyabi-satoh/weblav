@@ -3,12 +3,12 @@
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { vmChecksRunner } from './vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
-export const repoRoot = path.resolve(import.meta.dirname, '..', '..');
+const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 export const VMS = ['macos-27', 'macos-26'];
 /** VM の中のホーム。公開の画像の既定のユーザー */
 export const GUEST_HOME = '/Users/admin';
@@ -71,14 +71,7 @@ export async function runOnHost({
 	script,
 	args
 }) {
-	const home =
-		process.env.VM_CHECKS_HOME ?? path.join(os.homedir(), '.claude', 'skills', 'vm-checks');
-	const runner = path.join(home, 'scripts', 'macos', 'vm.sh');
-	await fs.access(runner).catch(() => {
-		throw new Error(
-			`vm-checks の流し手がありません: ${runner} (VM_CHECKS_HOME で場所を変えられます)`
-		);
-	});
+	const runner = await vmChecksRunner('macos', 'vm.sh');
 	if (build) {
 		hostRun('just', ['build']);
 		hostRun(process.execPath, ['scripts/bundle-mac.mjs', ...bundleArgs]);
@@ -87,7 +80,6 @@ export async function runOnHost({
 		throw new Error(`${app} がありません。--no-build を外して作ってください`);
 	});
 	await makeMedia();
-	await fs.mkdir(out, { recursive: true });
 	const archive = path.join(out, 'weblav.tar');
 	try {
 		hostRun('tar', ['-cf', archive, '--exclude=e2e/failures', 'e2e', MEDIA, app], {

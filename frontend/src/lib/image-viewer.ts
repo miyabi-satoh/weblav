@@ -11,7 +11,14 @@ import { page } from '$app/state';
 import * as m from '#lib/paraglide/messages.js';
 import type { ViewerItem } from '#lib/viewer-items.ts';
 import { viewerBars } from '#lib/viewer-bars.svelte.ts';
-import { DOUBLE_TAP_ZOOM, MAX_ZOOM, nextZoomStep } from '#lib/viewer-zoom.ts';
+import {
+	DOUBLE_TAP_ZOOM,
+	KEY_PAN_STEP,
+	MAX_ZOOM,
+	ZOOM_EPSILON,
+	nextZoomStep
+} from '#lib/viewer-zoom.ts';
+import { swipeMoves } from '#lib/viewer-swipe.ts';
 
 export type ViewerImage = {
 	/** 元の画像 (ダウンロードの URL)。 */
@@ -53,6 +60,9 @@ function icon(
 		: '';
 	return `<svg class="pswp__icn" viewBox="${viewBox}" aria-hidden="true" style="fill:none;stroke-linecap:round;stroke-linejoin:round">${shadow}<g style="stroke:var(--pswp-icon-color);stroke-width:${strokeWidth}">${paths}</g></svg>`;
 }
+
+/** 前後へ移る矢印の絵 (lucide の chevron-left)。次へは左右を反転させて使う。 */
+const ARROW_SVG = icon('<path d="m15 18-6-6 6-6"/>', { ...ARROW, outlined: true });
 
 /** 修飾キー付きのクリック (新しいタブ・ウィンドウで開く) は、ブラウザーに任せる。 */
 export function isPlainClick(event: MouseEvent): boolean {
@@ -184,8 +194,8 @@ export async function openImageViewer(
 			'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/><path class="pswp__zoom-icn-bar-v" d="M11 8v6"/>'
 		),
 		// 次へは PhotoSwipe が左右を反転させて使う。
-		arrowPrevSVG: icon('<path d="m15 18-6-6 6-6"/>', { ...ARROW, outlined: true }),
-		arrowNextSVG: icon('<path d="m15 18-6-6 6-6"/>', { ...ARROW, outlined: true }),
+		arrowPrevSVG: ARROW_SVG,
+		arrowNextSVG: ARROW_SVG,
 		closeTitle: m.action_close(),
 		arrowPrevTitle: m.image_viewer_previous_button(),
 		arrowNextTitle: m.image_viewer_next_button(),
@@ -281,18 +291,10 @@ export async function openImageViewer(
 			return;
 		const velocity = gestures.velocity.x;
 		const ratio = (mainScroll.x - mainScroll.getCurrSlideX()) / viewportSize.x;
-		if (
-			hasNextFile &&
-			atLast() &&
-			((velocity < -0.5 && ratio < 0) || (velocity < 0.1 && ratio < -0.5))
-		) {
+		if (hasNextFile && atLast() && swipeMoves(1, velocity, ratio)) {
 			event.preventDefault();
 			leaveTo(end + 1);
-		} else if (
-			hasPreviousFile &&
-			atFirst() &&
-			((velocity > 0.5 && ratio > 0) || (velocity > -0.1 && ratio > 0.5))
-		) {
+		} else if (hasPreviousFile && atFirst() && swipeMoves(-1, velocity, ratio)) {
 			event.preventDefault();
 			leaveTo(start - 1);
 		}
@@ -301,14 +303,14 @@ export async function openImageViewer(
 	viewer.on('keydown', (event) => {
 		const { key } = event.originalEvent;
 		// 拡大している間の左右キーは、前後へ移らず横に動かす (PDF のビューアーと同じ)。
-		// 動かす量は PhotoSwipe が上下キーで動かすのと同じ 80px。
+		// 動かす量は PhotoSwipe が上下キーで動かすのと同じ `KEY_PAN_STEP`。
 		const slide = viewer.currSlide;
 		if (
 			(key === 'ArrowLeft' || key === 'ArrowRight') &&
 			slide &&
 			slide.currZoomLevel > slide.zoomLevels.fit
 		) {
-			slide.panTo(slide.pan.x + (key === 'ArrowRight' ? -80 : 80), slide.pan.y);
+			slide.panTo(slide.pan.x + (key === 'ArrowRight' ? -KEY_PAN_STEP : KEY_PAN_STEP), slide.pan.y);
 			event.preventDefault();
 			return;
 		}
@@ -333,7 +335,7 @@ export async function openImageViewer(
 				),
 				order: 9,
 				target: (level: number, fit: number) => nextZoomStep(level, -1, fit),
-				disabled: (level: number, fit: number) => level <= fit + 0.00001
+				disabled: (level: number, fit: number) => level <= fit + ZOOM_EPSILON
 			},
 			{
 				name: 'zoomIn',
@@ -344,7 +346,7 @@ export async function openImageViewer(
 				),
 				order: 11,
 				target: (level: number, fit: number) => nextZoomStep(level, 1, fit),
-				disabled: (level: number) => level >= MAX_ZOOM - 0.00001
+				disabled: (level: number) => level >= MAX_ZOOM - ZOOM_EPSILON
 			},
 			{
 				name: 'fit',
@@ -355,7 +357,7 @@ export async function openImageViewer(
 				),
 				order: 12,
 				target: (_level: number, fit: number) => fit,
-				disabled: (level: number, fit: number) => Math.abs(level - fit) < 0.00001
+				disabled: (level: number, fit: number) => Math.abs(level - fit) < ZOOM_EPSILON
 			}
 		];
 		for (const button of zoomButtons) {
@@ -476,7 +478,7 @@ export async function openImageViewer(
 				title: forward ? m.file_viewer_next_button() : m.file_viewer_previous_button(),
 				isButton: true,
 				appendTo: 'wrapper',
-				html: icon('<path d="m15 18-6-6 6-6"/>', { ...ARROW, outlined: true }),
+				html: ARROW_SVG,
 				order: forward ? 11 : 10,
 				onClick: () => leaveTo(forward ? end + 1 : start - 1),
 				onInit: (element) => {
@@ -486,11 +488,8 @@ export async function openImageViewer(
 				}
 			});
 		}
-	});
-
-	// 何の画像かを上部のバーに出す。PhotoSwipe は題名を出す部品を持たない。
-	viewer.on('uiRegister', () => {
-		viewer.ui?.registerElement({
+		// 何の画像かを上部のバーに出す。PhotoSwipe は題名を出す部品を持たない。
+		ui.registerElement({
 			name: 'title',
 			// バーの縦の中央 (数字・ボタンの中心) に揃え、残りの幅を取ってボタンを右へ寄せる。
 			// 文字色は PhotoSwipe の数字 (`.pswp__counter`) に合わせる。

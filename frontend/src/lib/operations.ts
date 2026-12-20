@@ -131,11 +131,11 @@ function fieldLabel(field: FieldChange): string {
 	}
 	const labels: Record<string, () => string> = {
 		parentId: m.contents_form_parent_label,
-		title: m.contents_form_title_label,
+		title: m.contents_title_label,
 		url: m.contents_form_url_label,
 		path: m.contents_form_path_label,
 		description: m.contents_form_description_label,
-		visibility: m.contents_form_visibility_label,
+		visibility: m.contents_visibility_label,
 		includePatterns: m.contents_form_include_patterns_label,
 		excludePatterns: m.contents_form_exclude_patterns_label,
 		shareExcludePatterns: m.not_shown_title,

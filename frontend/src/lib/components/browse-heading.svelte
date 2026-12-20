@@ -1,7 +1,7 @@
 <script lang="ts">
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import RowMark from '#lib/components/row-mark.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { visibilityMark } from '#lib/row-marks.ts';
 	import type { components } from '#lib/api/schema.js';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -60,19 +60,10 @@
 			<div class="-my-0.5 flex shrink-0">
 				<RowActionsMenu name={heading}>
 					{#if canEdit}
-						<DropdownMenu.Item>
-							{#snippet child({ props })}
-								<!-- eslint-disable svelte/no-navigation-without-resolve -- 呼び出し側で resolve() を使う。 -->
-								<a
-									href={editHref}
-									{...props}
-									aria-label={m.browse_heading_edit_label({ title: contentTitle })}
-								>
-									<PencilIcon />{m.action_edit_page()}
-								</a>
-								<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{/snippet}
-						</DropdownMenu.Item>
+						<RowEditMenuItem
+							href={editHref}
+							ariaLabel={m.browse_heading_edit_label({ title: contentTitle })}
+						/>
 					{/if}
 					{#if canAdd}{@render addItems()}{/if}
 				</RowActionsMenu>

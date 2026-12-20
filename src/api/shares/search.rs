@@ -10,9 +10,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::api::contents::{self, FolderEntry};
-use crate::api::folder_search::{FOLDER_WALK_LIMIT, score_walked};
-use crate::api::search::{RESULT_LIMIT, Score, Terms, normalize};
-use crate::api::sort::title_cmp;
+use crate::api::folder_search::{FOLDER_WALK_LIMIT, WalkedCandidate, score_walked, sort_and_cut};
+use crate::api::search::{Terms, normalize};
 use crate::auth::AuthUser;
 use crate::error::{AppError, run_blocking};
 use crate::state::AppState;
@@ -81,21 +80,12 @@ struct WalkRoot {
     sub_path: String,
 }
 
-/// 当たったエントリ。行の形にするのは打ち切った後の分だけ。
-struct Candidate {
-    score: Score,
-    root: usize,
-    rel_path: String,
-    name: String,
-    absolute: PathBuf,
-}
-
 /// 辿って当たったもの。ほかの区画に出たものを外してから、`finish` で行にする。
 #[derive(Default)]
 pub(in crate::api) struct ShareWalk {
-    /// 辿った共有の id と名前。`Candidate::root` の添え字で指す。
+    /// 辿った共有の id と名前。`WalkedCandidate::container` の添え字で指す。
     shares: Vec<(i64, String)>,
-    candidates: Vec<Candidate>,
+    candidates: Vec<WalkedCandidate>,
     incomplete: bool,
 }
 
@@ -138,9 +128,9 @@ pub(in crate::api) async fn walk(
                 let rel_path = crate::api::fs::join_rel(&root.sub_path, &entry.rel_path);
                 let name = crate::api::fs::rel_file_name(&rel_path).to_string();
                 if let Some(score) = score_walked(&mut terms, &places, &rel_path, &name) {
-                    candidates.push(Candidate {
+                    candidates.push(WalkedCandidate {
                         score,
-                        root: index,
+                        container: index,
                         absolute: root.path.join(&rel_path),
                         rel_path,
                         name,
@@ -170,21 +160,13 @@ pub(in crate::api) async fn finish(
         incomplete,
     } = walk;
     candidates.retain(|candidate| !covered.contains(&candidate.absolute));
-    candidates.sort_by(|a, b| {
-        a.score
-            .cmp(&b.score)
-            .then_with(|| title_cmp(&a.name, &b.name))
-            .then_with(|| title_cmp(&shares[a.root].1, &shares[b.root].1))
-            .then_with(|| a.rel_path.cmp(&b.rel_path))
-    });
-    let truncated = candidates.len() > RESULT_LIMIT;
-    candidates.truncate(RESULT_LIMIT);
+    let truncated = sort_and_cut(&mut candidates, |index| shares[index].1.as_str());
     let hits = run_blocking(move || {
         candidates
             .into_iter()
             .filter_map(|candidate| {
                 let entry = contents::folder_entry(candidate.name, &candidate.absolute)?;
-                let (share_id, share_name) = &shares[candidate.root];
+                let (share_id, share_name) = &shares[candidate.container];
                 Some(SearchShareHit {
                     share_id: *share_id,
                     share_name: share_name.clone(),

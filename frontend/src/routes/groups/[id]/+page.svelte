@@ -64,7 +64,7 @@
 				     見た目は DropdownMenu.Label に揃え、読み上げでも項目と結び付くよう GroupHeading にする。 -->
 				<DropdownMenu.Group>
 					<DropdownMenu.GroupHeading class="px-1.5 py-1 text-xs font-medium text-muted-foreground">
-						{m.action_add_menu()}
+						{m.action_add()}
 					</DropdownMenu.GroupHeading>
 					<ContentAddItems onSelect={(type) => addDialog?.openFor(type)} />
 				</DropdownMenu.Group>

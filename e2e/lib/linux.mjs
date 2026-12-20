@@ -14,10 +14,12 @@ import { promisify } from 'node:util';
 import {
 	readLogs,
 	writeTestConfig,
+	readAddrFile,
 	waitAddr,
 	waitApi,
 	weblavPids,
 	killAndWait,
+	stoppableWeblav,
 	fileExists,
 	sleep,
 	waitFor,
@@ -28,10 +30,7 @@ import * as gnome from './linux-gnome.mjs';
 import * as hyprland from './linux-hyprland.mjs';
 
 export {
-	Api,
-	PASSWORD,
 	assertMissing,
-	cleanUp,
 	entryNames,
 	occupyPort,
 	sleep,
@@ -74,7 +73,7 @@ export const KEY = {
 // 2つ目の起動が開くブラウザーの代わり。開いた URL をファイルに書くだけにする。本物のブラウザーを開くと、
 // VM の中に窓が残り、続くテストの前面を乱すため。xdg-open (と GNOME の gio open) は mimeapps.list の既定を使う
 const BROWSER_ID = 'weblav-e2e-browser.desktop';
-export const BROWSER_LOG = path.join(os.tmpdir(), 'weblav-e2e-browser.log');
+const BROWSER_LOG = path.join(os.tmpdir(), 'weblav-e2e-browser.log');
 
 // ── 環境 ──
 
@@ -95,7 +94,7 @@ const SESSION_ENV = [
  * 回しているデスクトップを見分け、その扱いを選ぶ。ssh から回すと Wayland などの環境変数が無いので、
  * ログインした画面のものを足す。どちらでもなければ投げる
  */
-export async function ensureSessionEnv() {
+async function ensureSessionEnv() {
 	if (desktop) return desktop;
 	const runtime = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid()}`;
 	process.env.XDG_RUNTIME_DIR = runtime;
@@ -121,7 +120,7 @@ export async function ensureSessionEnv() {
 }
 
 /** 回しているデスクトップの名前 (`hyprland`・`gnome`) */
-export function desktopName() {
+function desktopName() {
 	return desktop?.name;
 }
 
@@ -414,9 +413,7 @@ export async function launch({
 }
 
 async function waitReady(pid) {
-	const port = await waitAddr(() =>
-		fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null)
-	);
+	const port = await waitAddr(() => readAddrFile(HOME));
 	const api = await waitApi(port, { database: path.join(HOME, 'weblav.db') });
 	// トレイのアイコンが出るまで (イベントループが回り始めるまで)
 	await waitFor(
@@ -443,13 +440,8 @@ export async function stopLeftover() {
 /** 確かめ用の WebLAV を止め、終わるまで待つ */
 export async function quit(running) {
 	if (!running) return;
-	// 0 以下の番号に送ると、プロセスグループや自分のユーザーの全プロセスに届く (kill(2))。起動に失敗した
-	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
-	if (!Number.isInteger(running.pid) || running.pid <= 0)
-		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
-	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
-	if (!(await weblavPids()).includes(running.pid)) return;
-	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
+	const gone = await stoppableWeblav(running.pid);
+	if (!gone) return;
 	await killAndWait(running.pid, gone);
 }
 
@@ -584,7 +576,7 @@ export async function desktopState() {
 	};
 }
 
-export async function closeStrayWindows() {
+async function closeStrayWindows() {
 	const desktop = await ensureSessionEnv();
 	await desktop.closeOtherWindow();
 	const active = await desktop.activeWindow();

@@ -5,12 +5,13 @@
 // ここでは、確かめ用のパッケージ (scripts/msix.mjs の `--e2e`) を作り、VM に写すもの (e2e/・MSIX・node.exe・試しの署名の
 // 公開鍵) を、リポジトリと同じ並びで target/vm-checks/stage-msix/ に置いて渡す。VM の中では、ログインしたユーザーの画面で
 // msix-run.mjs を `--no-build` で流す (msix-vm/guest.ps1)。記録は target/vm-checks/<VM>/<日時>-msix-check/ に持ち帰る。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NEW_REVISION, OLD_REVISION, msixPath } from './lib/windows.mjs';
 import { VM_TESTS, testName } from './lib/msix-places.mjs';
-import { runInVm, runOutDir, windowsRunner } from './lib/vm-runner.mjs';
+import { runInherited, runInVm, runOutDir, windowsRunner } from './lib/vm-runner.mjs';
+import { TEST_PUBLISHER } from '../scripts/msix.mjs';
 
 const log = (message) => console.log(`[msix-check-vm] ${message}`);
 const fail = (message, code = 1) => {
@@ -22,8 +23,6 @@ if (process.platform !== 'win32') fail('Windows で回してください');
 
 const e2eDir = import.meta.dirname;
 const repoRoot = path.resolve(e2eDir, '..');
-// scripts/msix.mjs の TEST_PUBLISHER と揃える
-const TEST_PUBLISHER = 'CN=WebLAV Test';
 
 let build = true;
 const positional = [];
@@ -43,23 +42,15 @@ if (outside.length > 0)
 // ビルドの前に、流し手があるかを見る
 await windowsRunner().catch((error) => fail(error.message));
 
-function run(command, args) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, { cwd: repoRoot, stdio: 'inherit' });
-		child.once('error', reject);
-		child.once('exit', (code) => resolve(code ?? 1));
-	});
-}
-
 // リポジトリからのパス。VM の中でも同じ並びに置く
 const msixFiles = [OLD_REVISION, NEW_REVISION].map((revision) =>
 	path.relative(repoRoot, msixPath(revision))
 );
 if (build) {
 	// 配る形の MSIX (dist/) は WACK だけが使うので、ここでは作らない
-	if ((await run('just', ['build'])) !== 0) fail('ビルドに失敗しました');
+	if ((await runInherited('just', ['build'])) !== 0) fail('ビルドに失敗しました');
 	for (const revision of [OLD_REVISION, NEW_REVISION]) {
-		if ((await run('node', ['scripts/msix.mjs', '--e2e', `--revision=${revision}`])) !== 0)
+		if ((await runInherited('node', ['scripts/msix.mjs', '--e2e', `--revision=${revision}`])) !== 0)
 			fail('確かめ用の MSIX を作れませんでした');
 	}
 }

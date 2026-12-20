@@ -471,7 +471,7 @@ export const shots: Record<string, ShotEntry> = {
 			url.searchParams.set('path', '共通テスト');
 			await openAsAdmin(page, ctx.baseURL, url);
 			await page.getByRole('link', { name: /2024_問題\.pdf/ }).click();
-			// 描き終えるまでキャンバスは幅を持たない (→ pdf-page.svelte)。
+			// 描き終えるまでキャンバスは幅を持たない (→ pdf-view.svelte)。
 			await page.waitForFunction(
 				() => (document.querySelector<HTMLCanvasElement>('canvas')?.width ?? 0) > 0,
 				null,

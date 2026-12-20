@@ -1,6 +1,6 @@
-// Hyper-V の VM の中で確認を流す入口 (msix-vm-run.mjs・store-vm-run.mjs) の土台。VM の起動・鍵・チェックポイントへの戻し・
-// ファイルの出し入れは、vm-checks の流し手 (vm.ps1 run) がする。VM を起動する処理はここに写さない
-// (鍵とチェックポイントの扱いが写した先でずれるため)。
+// VM の中で確認を流す入口が共有する土台 (流し手の場所・記録の置き場)。Hyper-V の入口 (msix-vm-run.mjs・store-vm-run.mjs) は
+// runInVm も使う。VM の起動・鍵・チェックポイントへの戻し・ファイルの出し入れは、vm-checks の流し手 (vm.ps1・vm.sh の run) がする。
+// VM を起動する処理はここに写さない (鍵とチェックポイントの扱いが写した先でずれるため)。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -8,17 +8,29 @@ import path from 'node:path';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
-/** 流し手のスクリプト。無ければ投げる */
-export async function windowsRunner() {
+/** vm-checks の流し手のスクリプト (scripts/<osDir>/<file>)。無ければ投げる */
+export async function vmChecksRunner(osDir, file) {
 	const home =
 		process.env.VM_CHECKS_HOME ?? path.join(os.homedir(), '.claude', 'skills', 'vm-checks');
-	const runner = path.join(home, 'scripts', 'windows', 'vm.ps1');
+	const runner = path.join(home, 'scripts', osDir, file);
 	await fs.access(runner).catch(() => {
 		throw new Error(
 			`vm-checks の流し手がありません: ${runner} (VM_CHECKS_HOME で場所を変えられます)`
 		);
 	});
 	return runner;
+}
+
+/** Windows の流し手のスクリプト。無ければ投げる */
+export const windowsRunner = () => vmChecksRunner('windows', 'vm.ps1');
+
+/** リポジトリで、出力をこちらの端末に流してコマンドを走らせ、終了コードを返す (シグナルで止まったら 1) */
+export function runInherited(command, args, options = {}) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(command, args, { cwd: repoRoot, stdio: 'inherit', ...options });
+		child.once('error', reject);
+		child.once('exit', (code) => resolve(code ?? 1));
+	});
 }
 
 /** 記録の置き場。VM と回ごとに分ける (target/<root>/<VM>/<日時>-<label>) */
@@ -56,11 +68,7 @@ export async function runInVm({
 	args.push('-Interactive', '-Out', out, '-Minutes', String(minutes));
 	// -GuestArgs は残りの引数をすべて取るので、最後に書く
 	if (guestArgs.length > 0) args.push('-GuestArgs', ...guestArgs);
-	const code = await new Promise((resolve, reject) => {
-		const child = spawn('pwsh', args, { cwd: repoRoot, stdio: 'inherit' });
-		child.once('error', reject);
-		child.once('exit', (status) => resolve(status ?? 1));
-	});
+	const code = await runInherited('pwsh', args);
 	const output = await fs.readFile(path.join(out, 'output.txt'), 'utf8').catch(() => null);
 	if (output !== null) process.stdout.write(output);
 	return code;
