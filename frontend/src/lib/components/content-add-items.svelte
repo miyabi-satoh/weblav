@@ -9,7 +9,7 @@
 
 	// 種類を選んで追加するので、一覧の行と同じ種類の絵柄にする。
 	const LinkIcon = contentTypeIcon('link');
-	const ShortcutIcon = contentTypeIcon('shortcut');
+	const ShortcutIcon = contentTypeIcon('folder');
 	const GroupIcon = contentTypeIcon('group');
 </script>
 
