@@ -15,7 +15,8 @@
 </script>
 
 <!-- shadcn からの改変: 実際の高さを 44px にし、右の余白を 16px に広げる。項目のアイコンは、色を指定していなければ補助色にする (→ docs/ui.md「UI 全般」)。
-     色の指定は `text-` で始まる class で見分ける。Lucide の class (`lucide-text-cursor-input`) に当たらないよう、class の頭・空白の後・修飾 (`dark:`) の後だけを見る。 -->
+     色の指定は `text-` で始まる class で見分ける。Lucide の class (`lucide-text-cursor-input`) に当たらないよう、class の頭・空白の後・修飾 (`dark:`) の後だけを見る。
+     文字の大きさ (`text-sm`) も色の指定に見えるが、アイコンの大きさは `size-` で指定するので当たらない。 -->
 <DropdownMenuPrimitive.Item
 	bind:ref
 	data-slot="dropdown-menu-item"
