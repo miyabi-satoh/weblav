@@ -19,7 +19,7 @@ When you open a folder listed on Home (→ [Register content](06-register-conten
 
 You can do this in shares with “Add only” or “Full access”.
 
-1. Open the folder to put the files in, select “Add” to the right of the heading, then choose “Upload...”.
+1. Open the folder to put the files in, select “⋮” to the right of the heading, then choose “Upload...”.
 2. Select the area to choose files, or drop them there. You can choose any number of files. On a phone, you can also choose from your photos.
 3. Select “Upload”.
 
@@ -31,7 +31,7 @@ Progress appears for each file. If you select “Stop” partway, files already 
 
 ## Create a new folder
 
-1. Select “Add” to the right of the heading, then choose “New folder...”.
+1. Select “⋮” to the right of the heading, then choose “New folder...”.
 2. Enter a name, then select “Create”.
 
 Names that contain `/` or `\`, and names that match “Hidden items” in Site settings or the share's “Hidden items” (by default, names that start with a dot), cannot be used.

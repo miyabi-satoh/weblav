@@ -1,7 +1,9 @@
 <script lang="ts">
 	import BrowseControls from '#lib/components/browse-controls.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
-	import ContentAddMenu from '#lib/components/content-add-menu.svelte';
+	import ContentAddDialog from '#lib/components/content-add-dialog.svelte';
+	import ContentAddItems from '#lib/components/content-add-items.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
@@ -21,6 +23,7 @@
 	provideListFilter(listFilter);
 
 	let browse = $derived(data.browse);
+	let addDialog = $state<ReturnType<typeof ContentAddDialog>>();
 
 	function sortHref(sort: BrowseSort): string {
 		// 並び順を変えても、打った絞り込みは残す。
@@ -53,11 +56,18 @@
 			visibility={browse.visibility}
 			contentTitle={browse.groupTitle}
 			canEdit={browse.canEdit}
+			canAdd={browse.canAdd}
 		>
-			{#snippet actions()}
-				{#if browse.canAdd}
-					<ContentAddMenu parentId={data.contentId} />
-				{/if}
+			{#snippet addItems()}
+				{#if browse.canEdit}<DropdownMenu.Separator />{/if}
+				<!-- 「リンク...」などの種別の名前だけでは追加と分からないので、見出しを付ける。
+				     見た目は DropdownMenu.Label に揃え、読み上げでも項目と結び付くよう GroupHeading にする。 -->
+				<DropdownMenu.Group>
+					<DropdownMenu.GroupHeading class="px-1.5 py-1 text-xs font-medium text-muted-foreground">
+						{m.action_add_menu()}
+					</DropdownMenu.GroupHeading>
+					<ContentAddItems onSelect={(type) => addDialog?.openFor(type)} />
+				</DropdownMenu.Group>
 			{/snippet}
 		</BrowseHeading>
 
@@ -72,3 +82,5 @@
 		<p class={pageEmptyTextClass}>{m.group_browse_empty()}</p>
 	{/if}
 </div>
+
+<ContentAddDialog bind:this={addDialog} parentId={data.contentId} />

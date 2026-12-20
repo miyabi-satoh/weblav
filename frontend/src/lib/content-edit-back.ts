@@ -9,7 +9,7 @@ type User = Pick<components['schemas']['UserResponse'], 'role'> | null | undefin
 /**
  * コンテンツの編集ページの戻り先。削除した後もここへ移る。
  * admin はコンテンツの管理の一覧、user は閲覧の場でこのコンテンツが並ぶ所 (親のグループかホーム)。
- * 管理画面は admin 専用で、user は閲覧の画面のペンから来るため (→ docs/access.md「ロールと操作」)。
+ * 管理画面は admin 専用で、user は閲覧の画面の「編集」から来るため (→ docs/access.md「ロールと操作」)。
  * 非表示のものはホームやグループに並ばないので、それが並ぶ「非表示のコンテンツ」へ戻す。
  */
 export function contentEditBack(

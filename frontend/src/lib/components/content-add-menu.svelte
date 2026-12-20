@@ -1,56 +1,13 @@
 <script lang="ts">
-	/**
-	 * 閲覧の画面 (ホーム・グループ) の見出しの段の「追加」(→ docs/ui.md「UI 全般」)。
-	 * 共有の画面の「追加」と同じ形で種別を選ばせ、管理画面と同じ追加の窓を開く。
-	 */
-	import { tick } from 'svelte';
+	/** ホームの見出しの段の「追加」(→ docs/ui.md「UI 全般」)。種別を選ばせ、追加の窓を開く。 */
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { fetchContentDialogData } from '#lib/content-dialog-data.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { components } from '#lib/api/schema.js';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
-	import ErrorDialog from '#lib/components/error-dialog.svelte';
+	import ContentAddDialog from '#lib/components/content-add-dialog.svelte';
+	import ContentAddItems from '#lib/components/content-add-items.svelte';
 
-	type Content = components['schemas']['AdminContentResponse'];
-	type ContentType = components['schemas']['ContentType'];
-
-	type Props = {
-		/** 中に足すグループ。ホームなら `null` (ルート直下)。 */
-		parentId: number | null;
-	};
-
-	let { parentId }: Props = $props();
-
-	// 窓が親の公開範囲を重ねた見え方を出すのに、管理画面の一覧を使う。閲覧の画面の応答には祖先の公開範囲が無いため、
-	// 押したときにだけ取る。
-	let contents = $state<Content[]>([]);
-	let hasSharedFolders = $state(false);
-	let loading = $state(false);
-	let createDialog = $state<ReturnType<typeof ContentCreateDialog>>();
-	const errorDialog = new ErrorDialogState();
-
-	async function openFor(type: ContentType) {
-		if (loading) return;
-		loading = true;
-		try {
-			const data = await fetchContentDialogData(errorDialog);
-			if (!data) return;
-			contents = data.contents;
-			hasSharedFolders = data.hasSharedFolders;
-			const parent =
-				parentId === null
-					? null
-					: (data.contents.find((content) => content.id === parentId) ?? null);
-			// 窓が新しい一覧と共有の有無を受け取ってから開く。
-			await tick();
-			createDialog?.start(parent, type);
-		} finally {
-			loading = false;
-		}
-	}
+	let addDialog = $state<ReturnType<typeof ContentAddDialog>>();
 </script>
 
 <DropdownMenu.Root>
@@ -59,18 +16,8 @@
 		{m.action_add_menu()}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end">
-		<DropdownMenu.Item onSelect={() => openFor('link')}>
-			{m.contents_add_link_menu()}
-		</DropdownMenu.Item>
-		<DropdownMenu.Item onSelect={() => openFor('folder')}>
-			{m.contents_add_shortcut_menu()}
-		</DropdownMenu.Item>
-		<DropdownMenu.Item onSelect={() => openFor('group')}>
-			{m.contents_add_group_menu()}
-		</DropdownMenu.Item>
+		<ContentAddItems onSelect={(type) => addDialog?.openFor(type)} />
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ContentCreateDialog bind:this={createDialog} {contents} {hasSharedFolders} />
-
-<ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
+<ContentAddDialog bind:this={addDialog} parentId={null} />

@@ -114,11 +114,11 @@ scenario(
 	'アップロードの「ファイルを選ぶ」で、ファイル選択の窓から選んだファイルを共有に上げる',
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
-		const { folder, saveDir } = await withShareWindow(ctx);
+		const { folder, saveDir, shareName } = await withShareWindow(ctx);
 
 		const source = path.join(saveDir, 'upload-me.txt');
 		await fs.writeFile(source, 'uploaded from the window');
-		await press(running.pid, { role: 'AXPopUpButton', name: '追加' });
+		await press(running.pid, { role: 'AXPopUpButton', name: `${shareName} の操作` });
 		await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
 		await press(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
 		await choosePath(running.pid, source);
@@ -135,13 +135,13 @@ scenario(
 
 scenario('Finder からアップロードの窓へドラッグしたファイルを、共有に上げる', async (ctx) => {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
-	const { folder } = await withShareWindow(ctx);
+	const { folder, shareName } = await withShareWindow(ctx);
 
 	// 掴む行を取り違えないよう、dropped.txt だけを置いたフォルダーを Finder で開く
 	const dropDir = await ctx.work('ops-drop');
 	const source = path.join(dropDir, 'dropped.txt');
 	await fs.writeFile(source, 'dropped from Finder');
-	await press(running.pid, { role: 'AXPopUpButton', name: '追加' });
+	await press(running.pid, { role: 'AXPopUpButton', name: `${shareName} の操作` });
 	await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
 	await waitElement(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
 	// Finder を Dock とメニューバーを除いた範囲の左上に、WebLAV をその右に、重ならずに置く
