@@ -5,7 +5,6 @@
 	import ListCountRow from '#lib/components/list-count-row.svelte';
 	import { resolve } from '$app/paths';
 	import FileIcon from '@lucide/svelte/icons/file';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { refreshAll } from '$app/navigation';
@@ -15,6 +14,7 @@
 	import { visibilityMark } from '#lib/row-marks.ts';
 	import RowMark from '#lib/components/row-mark.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
 	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -81,7 +81,7 @@
 		actions?: boolean;
 		/** その画面がもう示している見え方。これより狭い行にだけマークを出す。 */
 		baseline?: components['schemas']['Visibility'];
-		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) とホームの「共有」の区画では出さない。 */
+		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) では出さない。 */
 		count?: boolean;
 	} = $props();
 
@@ -263,14 +263,7 @@
 						<PlusIcon />{m.contents_menu_add_inside()}
 					</DropdownMenu.Item>
 				{/if}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}<a
-							href={resolve('/contents/[id]', { id: String(content.id) })}
-							{...props}
-						>
-							<PencilIcon />{m.action_edit_page()}
-						</a>{/snippet}
-				</DropdownMenu.Item>
+				<RowEditMenuItem href={resolve('/contents/[id]', { id: String(content.id) })} />
 				<DropdownMenu.Item variant="destructive" onSelect={() => openAction(content, 'delete')}>
 					<TrashIcon />{m.action_delete()}
 				</DropdownMenu.Item>

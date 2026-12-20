@@ -352,11 +352,7 @@ async fn picking_a_root_keeps_a_bookmark_on_macos(pool: SqlitePool) {
 /// 共有の id。
 async fn registered_root_id(pool: &SqlitePool, dir: &std::path::Path) -> i64 {
     register_root(pool, dir).await;
-    sqlx::query_scalar("SELECT id FROM roots WHERE path = ?")
-        .bind(canonical_path_as_api_returns_it(dir))
-        .fetch_one(pool)
-        .await
-        .expect("共有の行を引けなかった")
+    root_id_of(pool, &canonical_path_as_api_returns_it(dir)).await
 }
 
 /// 場所を選び直すと、中のフォルダーのコンテンツが新しい場所へ移り、名前と権限は残る。

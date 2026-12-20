@@ -34,6 +34,19 @@ export function browseSortHref(
 	return withQuery(base, { ...sortQuery(sort), ...rest });
 }
 
+/**
+ * フォルダーの中を辿る一覧 (フォルダー・共有の中) の、パス `path` ('' は直下) の一覧への href。
+ * `rest` は並び順とパスの後ろに載せるクエリ (並び順を変えるときに残す絞り込みなど)。
+ */
+export function browsePathHref(
+	base: string,
+	sort: BrowseSort,
+	path: string,
+	rest: Record<string, string> = {}
+): string {
+	return browseSortHref(base, sort, { ...(path === '' ? {} : { path }), ...rest });
+}
+
 /** URL に載せる並び順のクエリ。既定のときは載せない。 */
 export function sortQuery(sort: BrowseSort): Record<string, string> {
 	return sort === DEFAULT_BROWSE_SORT ? {} : { sort };

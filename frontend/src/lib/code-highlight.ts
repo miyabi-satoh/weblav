@@ -9,14 +9,17 @@ import { splitFrontMatter } from '#lib/front-matter.ts';
 
 type LanguageModule = { default: LanguageFn };
 
+/** highlight.js の言語名と、その定義の読み込み方。 */
+type Language = [string, () => Promise<LanguageModule>];
+
 /** Markdown のファイルの拡張子。プレビューで組むか (→ #lib/markdown-preview.ts) もこれで決める。 */
 export const MARKDOWN_EXTENSIONS = ['md', 'markdown'];
 
 /** 拡張子 → highlight.js の言語名。言語の定義は使う分だけ読み込むので、ここで読み込み方も持つ。 */
-const LANGUAGES: Record<string, [string, () => Promise<LanguageModule>]> = {};
+const LANGUAGES: Record<string, Language> = {};
 
 /** highlight.js の言語名 → 読み込み方。Markdown のコードの塊 (```` ```yaml ````) は、拡張子か言語名で書かれる。 */
-const NAMES: Record<string, [string, () => Promise<LanguageModule>]> = {};
+const NAMES: Record<string, Language> = {};
 
 function add(name: string, load: () => Promise<LanguageModule>, extensions: string[]) {
 	NAMES[name] = [name, load];
@@ -125,7 +128,7 @@ export async function highlightCodeBlock(
 }
 
 async function highlight(
-	language: [string, () => Promise<LanguageModule>] | undefined,
+	language: Language | undefined,
 	text: string
 ): Promise<string | undefined> {
 	if (!language || text.length > MAX_FORMATTED_LENGTH) return undefined;
@@ -139,10 +142,7 @@ async function highlight(
 	return yaml + body;
 }
 
-async function colorize(
-	[name, load]: [string, () => Promise<LanguageModule>],
-	text: string
-): Promise<string> {
+async function colorize([name, load]: Language, text: string): Promise<string> {
 	core ??= import('highlight.js/lib/core').then((module) => module.default);
 	const [hljs, definition] = await Promise.all([core, load()]);
 	if (!hljs.getLanguage(name)) hljs.registerLanguage(name, definition.default);

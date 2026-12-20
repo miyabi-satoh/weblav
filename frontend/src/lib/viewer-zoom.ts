@@ -18,6 +18,12 @@ export const MAX_ZOOM = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 /** ダブルタップで寄せる倍率 (合わせた大きさに対して)。PhotoSwipe の既定の `secondaryZoomLevel` と同じ3倍。 */
 export const DOUBLE_TAP_ZOOM = 3;
 
+/** 倍率を比べるときに同じとみなす差。浮動小数の誤差で、同じ段や上限を越えた・届かないと見誤らないため。 */
+export const ZOOM_EPSILON = 0.00001;
+
+/** 拡大している間に左右 (PDF は上下も) のキーで動かす量 (px)。PhotoSwipe が上下キーで動かすのと同じ。 */
+export const KEY_PAN_STEP = 80;
+
 /** 合わせた大きさとみなす差。PDF の倍率は pdf.js が小数2桁に丸めるため。 */
 export const FIT_TOLERANCE = 0.01;
 
@@ -28,8 +34,9 @@ export const FIT_TOLERANCE = 0.01;
 export function nextZoomStep(level: number, direction: 1 | -1, min = ZOOM_STEPS[0]): number {
 	const steps = direction === 1 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
 	const step =
-		steps.find((value) => (direction === 1 ? value > level + 0.00001 : value < level - 0.00001)) ??
-		(direction === 1 ? MAX_ZOOM : min);
+		steps.find((value) =>
+			direction === 1 ? value > level + ZOOM_EPSILON : value < level - ZOOM_EPSILON
+		) ?? (direction === 1 ? MAX_ZOOM : min);
 	return Math.min(Math.max(step, min), MAX_ZOOM);
 }
 

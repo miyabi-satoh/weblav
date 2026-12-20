@@ -9,6 +9,12 @@ export const pageHeadingTextClass = 'text-lg font-semibold';
 /** 区画の見出し (`<h2>`)。 */
 export const sectionHeadingClass = 'text-base font-semibold';
 
+/** 編集ページ (コンテンツ・共有・ユーザー) の上部の、戻るリンクと見出しの段を包む外枠。 */
+export const editPageHeaderClass = 'px-4 pt-4 md:px-6';
+
+/** 編集ページの見出しの段。見出し (`pageHeadingInRowClass`) と横に並べるボタン。 */
+export const editPageHeadingRowClass = 'mt-2 flex items-start gap-2';
+
 /** 横にボタンを並べる段の見出し (`<h1>`)。長いタイトルは折り返し、ボタンの場所を残す。 */
 export const pageHeadingInRowClass = `min-w-0 flex-1 wrap-anywhere ${pageHeadingTextClass}`;
 
@@ -103,8 +109,11 @@ export const centeredPageInnerClass = 'flex min-h-full items-center justify-cent
 /** 上の中央寄せに置くカード。 */
 export const centeredPageCardClass = 'w-full max-w-sm';
 
-/** 上のカードの下端に置く、ほかの画面へのリンク。押せる範囲は上下に広げる。 */
-export const centeredPageFooterLinkClass =
+/**
+ * 本文の脇に添える、ほかの画面への控えめなリンク。押せる範囲は上下に広げる。
+ * 上のカードの下端 (ログイン・リカバリコードでの再設定) と、共有の中の画面の一覧での入り口に置く。
+ */
+export const mutedLinkClass =
 	'relative text-sm text-muted-foreground underline underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3';
 
 /**
@@ -115,6 +124,12 @@ export const sectionGridClass = 'grid max-w-xl gap-6 lg:max-w-none lg:grid-cols-
 
 /** `sectionGridClass` に並べる区画のカード。 */
 export const sectionCardClass = 'flex flex-col gap-6 rounded-lg border bg-card p-4 sm:p-6';
+
+/**
+ * 選んだ値 (フォルダーの場所・パターン) と、その横の選び直すボタンを並べる段の、値の側。
+ * 長い値は省略せずに折り返して全部見せる。
+ */
+export const pickedValueClass = 'min-w-0 flex-1 text-sm wrap-anywhere';
 
 /** 一覧の上の、件数と操作を並べる段。一覧の表示の絞り込みの下と、対象外のタブで同じ高さにする。 */
 export const listCountRowClass = 'mt-2 flex min-h-11 items-center justify-between gap-3 text-sm';

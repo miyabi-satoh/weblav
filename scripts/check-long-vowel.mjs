@@ -3,8 +3,9 @@
 // 決まりそのもの (-er・-or・-ar は付ける) は機械では見分けられないので、取り違えやすい語だけを並べる。
 // Node で書いているのは check-generated.mjs と同じく Windows でも `just ci` から動かすため。
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { repoFiles } from './repo-files.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 
@@ -37,16 +38,8 @@ const words = [
 const exceptions = ['ユーザビリティ', 'フィルタリング', 'モニタリング'];
 const pattern = new RegExp(`(?!${exceptions.join('|')})(?:${words.join('|')})(?!ー)`, 'g');
 
-function files(relative) {
-	const absolute = path.join(root, relative);
-	if (!statSync(absolute).isDirectory()) return [relative];
-	return readdirSync(absolute, { recursive: true })
-		.map((entry) => `${relative}/${entry.split(path.sep).join('/')}`)
-		.filter((entry) => extensions.test(entry));
-}
-
 const violations = [];
-for (const file of targets.flatMap(files)) {
+for (const file of targets.flatMap((target) => repoFiles(target, extensions))) {
 	const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
 	lines.forEach((line, index) => {
 		for (const match of line.matchAll(pattern)) {

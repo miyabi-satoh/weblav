@@ -11,6 +11,7 @@ import {
 	evidenceWriter,
 	readLogs,
 	writeTestConfig,
+	readAddrFile,
 	waitAddr,
 	waitApi,
 	waitFor,
@@ -20,8 +21,6 @@ import { killPowerShell, runPowerShell } from './powershell.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
 export {
-	Api,
-	PASSWORD,
 	assertMissing,
 	cleanUp,
 	entryNames,
@@ -158,7 +157,7 @@ export async function launch(
 		for (const dir of UNREDIRECTED_DIRS)
 			if (!existedBefore.has(dir) && (await fs.stat(dir).catch(() => null)))
 				throw new Error(`データがパッケージごとの場所に回されず、${dir} に書かれた`);
-		return fs.readFile(path.join(dirs.data, 'weblav.addr'), 'utf8').catch(() => null);
+		return readAddrFile(dirs.data);
 	});
 	const [pid] = await waitFor(
 		() => packagePids(pkg),
@@ -700,7 +699,7 @@ ConvertTo-Json -Depth 5 -Compress -InputObject ([ordered]@{ foreground = [string
  * デスクトップ全体 (すべてのディスプレイをつないだ範囲) を PNG に撮る。トレイのメニューのような重ねる窓も写るよう、
  * CAPTUREBLT を付けて写す (.NET Framework の CopyFromScreen は、CAPTUREBLT を組み合わせた値を断るので BitBlt を呼ぶ)
  */
-export async function captureDesktop(file) {
+async function captureDesktop(file) {
 	await runPowerShell(
 		`${DESKTOP_TYPE}
 $b = [System.Windows.Forms.SystemInformation]::VirtualScreen

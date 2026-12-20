@@ -14,7 +14,7 @@ use super::app_window::BrowserAction;
 use super::app_window::{
     self, AppWindow, DownloadOutcome, LeaveAction, WindowCallbacks, WindowContext,
 };
-use super::embedded::UserEvent;
+use super::embedded::{UserEvent, send_window as send};
 use super::{TrayLocale, browser_origin};
 
 type Target = EventLoopWindowTarget<UserEvent>;
@@ -234,9 +234,6 @@ impl WindowSet {
     }
 
     fn callbacks(&self) -> WindowCallbacks {
-        let send = |proxy: &EventLoopProxy<UserEvent>, message| {
-            let _ = proxy.send_event(UserEvent::Window(message));
-        };
         let login = self.proxy.clone();
         let open = self.proxy.clone();
         let download = self.proxy.clone();
@@ -378,8 +375,7 @@ impl WindowSet {
         let answer = {
             let proxy = self.proxy.clone();
             move |blocked| {
-                let message = WindowMessage::LeaveResult(token, blocked);
-                let _ = proxy.send_event(UserEvent::Window(message));
+                send(&proxy, WindowMessage::LeaveResult(token, blocked));
             }
         };
         let answered = answer.clone();

@@ -14,7 +14,7 @@ export const windowCount = (running) =>
 		(windows) => windows.filter((window) => window.subrole === 'AXStandardWindow').length
 	);
 
-export async function withAdminWindow(ctx) {
+async function withAdminWindow(ctx) {
 	const running = ctx.running;
 	await waitFor(
 		() => windowCount(running),
@@ -33,7 +33,7 @@ export function closeDialogOnCleanup(ctx) {
 	});
 }
 
-export async function withShare(ctx, files = {}) {
+async function withShare(ctx, files = {}) {
 	const running = ctx.running;
 	const folder = await ctx.work('share');
 	for (const [name, contents] of Object.entries(files)) {
@@ -45,7 +45,7 @@ export async function withShare(ctx, files = {}) {
 	return { folder, share, shareName: path.basename(folder) };
 }
 
-export async function mediaFixtures(folder, { photo = false, video = false, zip = false } = {}) {
+async function mediaFixtures(folder, { photo = false, video = false, zip = false } = {}) {
 	if (photo) await fs.copyFile(path.join(MEDIA, 'photo.png'), path.join(folder, 'photo.png'));
 	if (video) await fs.copyFile(path.join(MEDIA, 'clip.mp4'), path.join(folder, 'clip.mp4'));
 	if (zip)

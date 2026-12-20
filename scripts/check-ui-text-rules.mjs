@@ -1,9 +1,10 @@
 // 画面の折り返しと placeholder が ui-preferences の決まりから外れたものを検出する。
 // Node で書いているのは Windows でも `just lint` から動かすため。
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repoFiles } from './repo-files.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const layout = 'frontend/src/routes/layout.css';
@@ -49,11 +50,8 @@ export function checkText(file, source) {
 
 export function checkFiles() {
 	const base = 'frontend/src';
-	return readdirSync(path.join(root, base), { recursive: true })
-		.map((entry) => `${base}/${entry.split(path.sep).join('/')}`)
-		.filter(
-			(file) => /\.(svelte|ts|css)$/.test(file) && !file.startsWith(`${base}/lib/components/ui/`)
-		)
+	return repoFiles(base, /\.(svelte|ts|css)$/)
+		.filter((file) => !file.startsWith(`${base}/lib/components/ui/`))
 		.flatMap((file) => checkText(file, readFileSync(path.join(root, file), 'utf8')));
 }
 

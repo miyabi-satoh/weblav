@@ -13,7 +13,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger class={[buttonVariants({ variant: 'outline' }), 'shrink-0']}>
 		<PlusIcon data-icon="inline-start" />
-		{m.action_add_menu()}
+		{m.action_add()}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end">
 		<ContentAddItems onSelect={(type) => addDialog?.openFor(type)} />

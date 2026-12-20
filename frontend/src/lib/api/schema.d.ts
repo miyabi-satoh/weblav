@@ -2670,7 +2670,7 @@ export interface components {
             path?: string;
             visibility?: components["schemas"]["Visibility"] | null;
         };
-        /** @description その場所を載せているコンテンツ (→ docs/ui.md「掲載中」)。 */
+        /** @description その場所を載せているコンテンツ (→ docs/shares.md「ホームに載せる」)。 */
         ListedAs: {
             /** Format: int64 */
             contentId: number;

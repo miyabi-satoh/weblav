@@ -1,5 +1,5 @@
 //! 重ねて起動した WebLAV が、動いているほうにウィンドウを前に出してもらう口
-//! (→ docs/distribution.md「常駐 (Windows)」)。
+//! (→ docs/distribution.md「システムトレイ (`weblav`)」、docs/architecture.md「アプリのウィンドウ」)。
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -36,7 +36,7 @@ struct ShowWindowRequest {
     )
 )]
 async fn show_window(
-    _local: LocalRequest,
+    _: LocalRequest,
     State(state): State<AppState>,
     AppJson(payload): AppJson<ShowWindowRequest>,
 ) -> Result<StatusCode, AppError> {

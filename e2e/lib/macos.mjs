@@ -17,10 +17,12 @@ import {
 	adminInsertSql,
 	readLogs,
 	writeTestConfig,
+	readAddrFile,
 	waitAddr,
 	waitApi,
 	weblavPids,
 	killAndWait,
+	stoppableWeblav,
 	fileExists,
 	PASSWORD,
 	sleep,
@@ -28,17 +30,7 @@ import {
 	evidenceWriter
 } from './common.mjs';
 
-export {
-	Api,
-	PASSWORD,
-	assertMissing,
-	cleanUp,
-	entryNames,
-	occupyPort,
-	sleep,
-	waitFor,
-	weblavPids
-} from './common.mjs';
+export { assertMissing, entryNames, occupyPort, sleep, waitFor, weblavPids } from './common.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -478,9 +470,7 @@ export async function launch({
 }
 
 async function waitReady() {
-	const actualPort = await waitAddr(() =>
-		fs.readFile(path.join(HOME, 'weblav.addr'), 'utf8').catch(() => null)
-	);
+	const actualPort = await waitAddr(() => readAddrFile(HOME));
 	const pid = await waitFor(() => listeningPid(actualPort), Boolean, {
 		label: '待ち受けているプロセス'
 	});
@@ -567,13 +557,8 @@ export function requestTerminate(pid) {
  */
 export async function quit(running, { request = true } = {}) {
 	if (!running) return;
-	// 0 以下の番号に送ると、プロセスグループや自分のユーザーの全プロセスに届く (kill(2))。起動に失敗した
-	// アプリの番号 (NSRunningApplication の -1 など) が紛れても、ほかのアプリを巻き込まないよう断る
-	if (!Number.isInteger(running.pid) || running.pid <= 0)
-		throw new Error(`止めるプロセスの番号が正しくない: ${running.pid}`);
-	// 落ちた後に番号がほかのプロセスへ使い回されていれば、送らない
-	if (!(await weblavPids()).includes(running.pid)) return;
-	const gone = () => weblavPids().then((pids) => !pids.includes(running.pid));
+	const gone = await stoppableWeblav(running.pid);
+	if (!gone) return;
 	// まず利用者が終了するときと同じ終了の要求で止める。ふつうに終わるので、通った行の記録
 	// (→ e2e/README.md「通った行を測る」) も書かれる。サーバーを止めるのに最も長くて16秒かかる
 	if (request) {

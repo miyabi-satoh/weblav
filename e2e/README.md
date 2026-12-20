@@ -1,6 +1,6 @@
 # OS ごとの自動の確認
 
-`just ci` の単体テスト・API のテスト・Playwright の E2E (`frontend/e2e/`) では通らない、OS とつながる所を、配る形のアプリで動かして見る。CI の runner には OS のメニューバーやデスクトップが無いので、その OS の機で回す。
+`just ci` の単体テスト・API のテスト・Playwright の E2E (`frontend/e2e/`) では通らない、OS とつながる所を、配る形のアプリで動かして見る。CI の runner には OS のメニューバーやデスクトップが無いので、その OS の VM で回す (Windows の WACK と実物の NAS を使う確認だけは、手元の機で回す)。
 
 ## macOS の確認
 

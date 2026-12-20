@@ -2,6 +2,30 @@
 
 use super::*;
 
+const RECOVER_URI: &str = "/api/v1/auth/recover";
+
+fn json_str(body: &str, key: &str) -> String {
+    parse_json(body)[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} が返らなかった: {body}"))
+        .to_string()
+}
+
+async fn recover(app: Router, username: &str, code: &str, new_password: &str) -> Response {
+    send_raw(
+        app,
+        build_request(
+            "POST",
+            RECOVER_URI,
+            None,
+            Some(&format!(
+                r#"{{"username":"{username}","recoveryCode":"{code}","newPassword":"{new_password}"}}"#
+            )),
+        ),
+    )
+    .await
+}
+
 #[sqlx::test]
 async fn deleting_own_account_signs_out_every_session(pool: SqlitePool) {
     insert_user(&pool, "alice", "alice-password").await;

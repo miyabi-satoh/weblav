@@ -22,7 +22,7 @@
 	import { viewerButtonClass } from '#lib/viewer-button.ts';
 	import { hasMouse, viewerBars } from '#lib/viewer-bars.svelte.ts';
 	import { viewerSwipe } from '#lib/viewer-swipe.ts';
-	import { MAX_ZOOM, nextZoomStep, ZOOM_STEPS } from '#lib/viewer-zoom.ts';
+	import { MAX_ZOOM, nextZoomStep, ZOOM_EPSILON, ZOOM_STEPS } from '#lib/viewer-zoom.ts';
 	import { followPreviewUrl, previewClosed, previewLeaving } from '#lib/preview-url.svelte.ts';
 	import { closeViewers, openLinkedPath, openViewerAt } from '#lib/viewer-items.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -52,6 +52,8 @@
 	let showingSource = $derived(markdownSource || previewUnavailable);
 
 	let current = $derived(fileViewer.current);
+	// 新しいタブで開く先。API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。
+	let openHref = $derived(current?.originalUrl ?? current?.src);
 	// Mac のアプリウィンドウには印刷や保存のメニューが無く、新しいタブの代わりに開く2つ目のウィンドウでも
 	// できないので、保存のボタンを出す。保存したファイルをほかのアプリで開いて印刷する。
 	// 動画サイトの埋め込みは WebLAV の外のページなので出さない (押すとウィンドウがそのページへ移る)。
@@ -115,7 +117,7 @@
 		}
 		// PDF の上下キーと、拡大した PDF の左右キーは、表示を動かす (画像のビューアーと同じ)。
 		if (current?.kind === 'pdf' && !event.altKey && !event.ctrlKey && !event.metaKey) {
-			const zoomed = scale > fitScale + 0.00001;
+			const zoomed = scale > fitScale + ZOOM_EPSILON;
 			const [dx, dy] =
 				event.key === 'ArrowUp'
 					? [0, -1]
@@ -221,7 +223,7 @@
 					{#if current.kind === 'text' && isMarkdownFileName(current.fileName) && !failed}
 						<!-- GitHub のファイルの表示の「Preview / Code」に倣い、選んでいる側を塗る。
 						     スマートフォンの幅では、題名を押し縮めないようバーの2段目に回す。
-						     ADR: 閲覧側の切り替えと違い ToggleGroup を使わない。ToggleGroup は左右キーで項目の間を移り、
+						     ADR: ToggleGroup を使わない。ToggleGroup は左右キーで項目の間を移り、
 						     開いた直後にフォーカスが乗るので、左右キーでファイルを送れなくなる。 -->
 						<div class="order-last basis-full px-1 pb-2 sm:order-none sm:basis-auto sm:p-0">
 							<div
@@ -256,9 +258,8 @@
 							<span class="sr-only">{m.action_download()}</span>
 						</a>
 					{/if}
-					<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
 					<a
-						href={current.originalUrl ?? current.src}
+						href={openHref}
 						class={viewerButtonClass}
 						target="_blank"
 						rel="external noopener noreferrer"
@@ -290,9 +291,8 @@
 									class="flex size-full flex-col items-center justify-center gap-4 p-4 text-center"
 								>
 									<p>{m.file_viewer_error()}</p>
-									<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
 									<a
-										href={current.originalUrl ?? current.src}
+										href={openHref}
 										class="text-white underline underline-offset-4"
 										target="_blank"
 										rel="external noopener noreferrer"
