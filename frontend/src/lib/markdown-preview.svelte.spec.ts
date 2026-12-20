@@ -102,4 +102,21 @@ describe('renderMarkdownPreview', () => {
 		expect(region?.getAttribute('tabindex')).toBe('0');
 		expect(region?.getAttribute('aria-label')).toBe('表');
 	});
+
+	it('先頭のフロントマターを、本文の前に表で出す', async () => {
+		const html = await render('---\nproject: knowledge\nafter: 2026-12-21\n---\n# 題');
+		expect(html.querySelector('.table-scroll:first-child table')?.textContent).toBe(
+			'projectknowledgeafter2026-12-21'
+		);
+		expect(html.querySelectorAll('hr, h2')).toHaveLength(0);
+		expect(html.querySelector('h1')?.textContent).toBe('題');
+	});
+
+	it('YAML として読めないフロントマターは、YAML のコードの塊で出す', async () => {
+		const html = await render('---\na: b: <i>c</i>\n---\n本文');
+		expect(html.querySelector('pre:first-child > code.language-yaml')?.textContent).toBe(
+			'a: b: <i>c</i>\n'
+		);
+		expect(html.querySelector('table')).toBeNull();
+	});
 });

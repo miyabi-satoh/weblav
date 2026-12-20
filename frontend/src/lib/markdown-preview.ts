@@ -6,6 +6,7 @@
 import { MARKDOWN_EXTENSIONS, MAX_FORMATTED_LENGTH } from '#lib/code-highlight.ts';
 import { resolveRelativePath, type ContentLocation } from '#lib/content-location.ts';
 import { fileExtension } from '#lib/file-kind.ts';
+import { renderFrontMatterTable, splitFrontMatter, yamlCodeBlock } from '#lib/front-matter.ts';
 
 /** Markdown として組んで見せるファイルか。 */
 export function isMarkdownFileName(fileName: string): boolean {
@@ -95,11 +96,24 @@ export async function renderMarkdownPreview(
 	location?: ContentLocation
 ): Promise<string | undefined> {
 	if (text.length > MAX_FORMATTED_LENGTH) return undefined;
-	const [{ marked }, { ScrollTableRenderer, collapseCjkLineBreaks }, { default: DOMPurify }] =
-		await Promise.all([import('marked'), import('#lib/manual-markdown.ts'), import('dompurify')]);
-	const html = collapseCjkLineBreaks(
-		marked.parse(text, { async: false, renderer: new ScrollTableRenderer(tableLabel) })
+	const [
+		{ marked },
+		{ ScrollTableRenderer, collapseCjkLineBreaks, wrapScrollTable },
+		{ default: DOMPurify }
+	] = await Promise.all([import('marked'), import('#lib/manual-markdown.ts'), import('dompurify')]);
+	const frontMatter = splitFrontMatter(text);
+	let html = collapseCjkLineBreaks(
+		marked.parse(frontMatter?.body ?? text, {
+			async: false,
+			renderer: new ScrollTableRenderer(tableLabel)
+		})
 	);
+	if (frontMatter) {
+		const table = await renderFrontMatterTable(frontMatter.yaml);
+		html =
+			(table === undefined ? yamlCodeBlock(frontMatter.yaml) : wrapScrollTable(table, tableLabel)) +
+			html;
+	}
 	const fragment = DOMPurify.sanitize(html, {
 		ALLOWED_TAGS,
 		ALLOWED_ATTR,
