@@ -150,7 +150,7 @@ To move an existing item:
 
 ## Change content
 
-Open the edit page, make your changes, then select “Save”. To open the edit page, choose “Edit” in the “⋮” at the right end of a row in the list on Home or in a group, or in the “⋮” to the right of the heading of a group or folder page (on the page of a folder organized as a library, select the pen to the right of the heading). Administrators can also select the row in the list in the admin pages.
+Open the edit page, make your changes, then select “Save”. To open the edit page, choose “Edit” in the “⋮” at the right end of a row in the list on Home or in a group, or in the “⋮” to the right of the heading of a group or folder page (on library list and link list pages, select the pen to the right of the heading). Administrators can also select the row in the list in the admin pages.
 
 To see how it looks to viewers, select “View on site” next to the heading of the edit page (it is also in the row’s “⋮” in the list in the admin pages). This opens the group the item is in (Home if it isn't in a group), where it's listed. Items set to “Hidden” and other people's “Creator only” items aren't listed there, so the item itself opens (shortcuts to files such as images still open the group).
 
