@@ -45,8 +45,13 @@ export const fitColumnClass = 'w-px whitespace-nowrap';
 export const truncatingColumnClass = 'max-w-0 truncate';
 
 /**
- * タイトルの次に長い値の列 (パス・URL・親のパンくず) の値を包む要素。中身の幅まで縮め、上限を超えたら「…」で切る。
- * セルには `fitColumnClass` を付ける。セルは中身の幅までしか広がらないので、上限は包んだ要素の側に付ける。
+ * タイトルの次に長い値の列 (パス・URL・親のパンくず)。中身の幅まで縮め、上限を超えたら「…」で切る。
+ * セルに付け、値は `cappedValueClass` の要素で包む。セルは中身の幅までしか広がらないので、
+ * 上限は包んだ要素の側に付ける。
+ */
+export const cappedColumnClass = fitColumnClass;
+
+/**
  * 上限は 16rem と画面幅の 15% の小さいほう。16rem で URL の先頭 (ホスト名と最初の階層) が読め、
  * 15% は親と場所の2列を出す lg 幅 (1024px) でもタイトルに表の幅の4割ほどを残すため。
  */

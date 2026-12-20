@@ -41,6 +41,7 @@
 	import { contentViewHref } from '#lib/content-view-href.ts';
 	import {
 		actionColumnClass,
+		cappedColumnClass,
 		cappedValueClass,
 		columnFromLgClass,
 		columnFromMdClass,
@@ -319,10 +320,10 @@
 							<Table.Cell class={[columnFromSmClass, fitColumnClass, 'text-muted-foreground']}>
 								{contentTypeLabel(content.type, content.listView)}
 							</Table.Cell>
-							<Table.Cell class={[columnFromMdClass, fitColumnClass, 'text-muted-foreground']}>
+							<Table.Cell class={[columnFromMdClass, cappedColumnClass, 'text-muted-foreground']}>
 								<span class={cappedValueClass}>{parentBreadcrumb(content)}</span>
 							</Table.Cell>
-							<Table.Cell class={[columnFromLgClass, fitColumnClass, 'text-muted-foreground']}>
+							<Table.Cell class={[columnFromLgClass, cappedColumnClass, 'text-muted-foreground']}>
 								<span class={cappedValueClass}>
 									{content.url ?? contentPathLabel(content, true) ?? content.fileName}
 								</span>
