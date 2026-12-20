@@ -446,7 +446,7 @@ async fn contents_delete_by_regular_user_allows_link_and_folder(pool: SqlitePool
 }
 
 /// グループの中に足せるかは、ログインしていて、他人の「作成者のみ」のグループでないときだけ真
-/// (→ docs/access.md「作成者のみのグループ」)。画面はこれで見出しの「追加」を出し分ける。
+/// (→ docs/access.md「作成者のみのグループ」)。画面はこれで見出しの⋮の追加の項目を出し分ける。
 #[sqlx::test]
 async fn browse_group_can_add_only_when_signed_in_and_not_others_private_group(pool: SqlitePool) {
     insert_user(&pool, "alice", "correct-password").await;
