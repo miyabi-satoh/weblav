@@ -6,8 +6,7 @@
 import { MARKDOWN_EXTENSIONS, MAX_FORMATTED_LENGTH } from '#lib/code-highlight.ts';
 import { resolveRelativePath, type ContentLocation } from '#lib/content-location.ts';
 import { fileExtension } from '#lib/file-kind.ts';
-import { renderFrontMatterTable, splitFrontMatter } from '#lib/front-matter.ts';
-import { escapeHtml } from '#lib/html.ts';
+import { renderFrontMatterTable, splitFrontMatter, yamlCodeBlock } from '#lib/front-matter.ts';
 
 /** Markdown として組んで見せるファイルか。 */
 export function isMarkdownFileName(fileName: string): boolean {
@@ -112,9 +111,8 @@ export async function renderMarkdownPreview(
 	if (frontMatter) {
 		const table = await renderFrontMatterTable(frontMatter.yaml);
 		html =
-			(table === undefined
-				? `<pre><code class="language-yaml">${escapeHtml(frontMatter.yaml)}</code></pre>`
-				: wrapScrollTable(table, tableLabel)) + html;
+			(table === undefined ? yamlCodeBlock(frontMatter.yaml) : wrapScrollTable(table, tableLabel)) +
+			html;
 	}
 	const fragment = DOMPurify.sanitize(html, {
 		ALLOWED_TAGS,

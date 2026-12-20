@@ -508,10 +508,6 @@
 		max-width: 100%;
 		border-collapse: collapse;
 	}
-	/* 表の中の表 (フロントマターの入れ子) は、外の表の幅の中で折り返す。max-content のままだと、外の表ごと広がって長い値が見切れる。 */
-	.markdown-body table table {
-		width: auto;
-	}
 	.markdown-body :is(th, td) {
 		border: 1px solid var(--border);
 		padding: 0.5rem 0.75rem;

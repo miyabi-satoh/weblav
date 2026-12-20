@@ -39,12 +39,13 @@ describe('renderFrontMatterTable', () => {
 		);
 	});
 
-	it('一覧はつなぎ、入れ子は表の中の表と箇条書きにする', async () => {
-		expect(await renderFrontMatterTable('tags: [a, b]\nmeta:\n  env:\n    - key: X\n')).toBe(
-			'<table><tbody><tr><th>tags</th><td>a, b</td></tr><tr><th>meta</th><td>' +
-				'<table><tbody><tr><th>env</th><td><ul><li>' +
-				'<table><tbody><tr><th>key</th><td>X</td></tr></tbody></table>' +
-				'</li></ul></td></tr></tbody></table></td></tr></tbody></table>'
+	it('文字の一覧はつなぎ、入れ子の値は YAML のコードの塊にする', async () => {
+		const html = await renderFrontMatterTable(
+			'tags: [a, b]\nmeta:\n  v: "1.0"\n  env:\n    - key: <X>\n'
+		);
+		expect(html).toContain('<tr><th>tags</th><td>a, b</td></tr>');
+		expect(html).toMatch(
+			/<th>meta<\/th><td><pre><code class="language-yaml">v: ["&#39;quot;]*1\.0["&#39;quot;]*\nenv:\n *- key: &lt;X&gt;\n<\/code><\/pre><\/td>/
 		);
 	});
 

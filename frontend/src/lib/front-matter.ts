@@ -23,33 +23,34 @@ export function splitFrontMatter(
 
 /**
  * フロントマターを、GitHub と同じく項目名と値の表の HTML にする。YAML として読めなければ `undefined`。
+ * 入れ子の値は、セルの中に YAML のコードの塊で出す。GitHub のように表を重ねると、スマートフォンの幅に収まらないため。
  * js-yaml は、フロントマターのあるファイルを開いたときに読み込む。
  */
 export async function renderFrontMatterTable(yaml: string): Promise<string | undefined> {
-	const { FAILSAFE_SCHEMA, load, realMapTag } = await import('js-yaml');
+	const { dump, FAILSAFE_SCHEMA, load, realMapTag } = await import('js-yaml');
+	// 値を数や真偽に変えず、書かれたとおりの文字で出す (`1.10` を `1.1` にしない)。
+	const schema = FAILSAFE_SCHEMA.withTags(realMapTag);
+	const render = (value: unknown): string => {
+		if (typeof value === 'string') return escapeHtml(value.trimEnd()).replaceAll('\n', '<br>');
+		if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+			return render(value.join(', '));
+		}
+		return yamlCodeBlock(dump(value, { schema, lineWidth: -1 }));
+	};
 	try {
-		const data = load(yaml, {
-			// 値を数や真偽に変えず、書かれたとおりの文字で出す (`1.10` を `1.1` にしない)。
-			schema: FAILSAFE_SCHEMA.withTags(realMapTag),
-			// エイリアス (`*a`) を重ねると、短い YAML でも展開した表が際限なく大きくなるため、読まない。
-			maxAliases: 0
-		});
-		return data instanceof Map ? renderValue(data) : undefined;
+		// エイリアス (`*a`) を重ねると、短い YAML でも展開した値が際限なく大きくなるため、読まない。
+		const data = load(yaml, { schema, maxAliases: 0 });
+		if (!(data instanceof Map)) return undefined;
+		const rows = [...data].map(
+			([key, value]) => `<tr><th>${render(key)}</th><td>${render(value)}</td></tr>`
+		);
+		return `<table><tbody>${rows.join('')}</tbody></table>`;
 	} catch {
 		return undefined;
 	}
 }
 
-function renderValue(value: unknown): string {
-	if (value instanceof Map) {
-		const rows = [...value].map(
-			([key, item]) => `<tr><th>${renderValue(key)}</th><td>${renderValue(item)}</td></tr>`
-		);
-		return `<table><tbody>${rows.join('')}</tbody></table>`;
-	}
-	if (Array.isArray(value)) {
-		if (value.every((item) => typeof item === 'string')) return renderValue(value.join(', '));
-		return `<ul>${value.map((item) => `<li>${renderValue(item)}</li>`).join('')}</ul>`;
-	}
-	return escapeHtml(String(value).trimEnd()).replaceAll('\n', '<br>');
+/** YAML のコードの塊の HTML。色は、Markdown のコードの塊と同じく text-view.svelte が付ける。 */
+export function yamlCodeBlock(yaml: string): string {
+	return `<pre><code class="language-yaml">${escapeHtml(yaml)}</code></pre>`;
 }
