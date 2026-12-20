@@ -7,9 +7,9 @@
 
 	let { onSelect }: { onSelect: (type: components['schemas']['ContentType']) => void } = $props();
 
-	// 種類を選んで追加するので、一覧の行と同じ種類の絵柄にする。
+	// 種類を選んで追加するので、`onSelect` に渡す種類の、一覧の行と同じ絵柄にする。
 	const LinkIcon = contentTypeIcon('link');
-	const ShortcutIcon = contentTypeIcon('folder');
+	const FolderIcon = contentTypeIcon('folder');
 	const GroupIcon = contentTypeIcon('group');
 </script>
 
@@ -17,7 +17,7 @@
 	<LinkIcon />{m.contents_add_link_menu()}
 </DropdownMenu.Item>
 <DropdownMenu.Item onSelect={() => onSelect('folder')}>
-	<ShortcutIcon />{m.contents_add_shortcut_menu()}
+	<FolderIcon />{m.contents_add_shortcut_menu()}
 </DropdownMenu.Item>
 <DropdownMenu.Item onSelect={() => onSelect('group')}>
 	<GroupIcon />{m.contents_add_group_menu()}
