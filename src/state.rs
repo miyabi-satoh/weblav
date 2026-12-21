@@ -184,8 +184,8 @@ impl ArchiveScans {
         }
     }
 
-    /// 中止を頼んだ時刻のうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、対象の外になった
-    /// (消した・自動をやめた) アーカイブの分を捨てて、記録が増え続けないようにするのに使う。
+    /// 中止を頼んだ時刻のうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、消したアーカイブの分を捨てて、
+    /// 記録が増え続けないようにするのに使う。
     pub fn retain_cancelled(&self, keep: impl Fn(i64) -> bool) {
         self.cancelled_at
             .lock()
@@ -413,6 +413,10 @@ mod tests {
             "中止を頼んだ時刻を覚えるはず"
         );
         scans.retain_cancelled(|id| id != 1);
-        assert_eq!(scans.cancelled_at(1), None, "対象の外の記録は捨てるはず");
+        assert_eq!(
+            scans.cancelled_at(1),
+            None,
+            "消したアーカイブの記録は捨てるはず"
+        );
     }
 }

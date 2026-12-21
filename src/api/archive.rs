@@ -930,10 +930,19 @@ async fn run_due_rescans(
     )
     .fetch_all(&state.pool)
     .await?;
-    let due_ids: HashSet<i64> = rows.iter().map(|row| row.id).collect();
+    // 中止の時刻の記録は、消したアーカイブの分だけ捨てる。自動をやめているアーカイブも、後で自動にしたときに使うので残す。
+    let archive_ids: HashSet<i64> = sqlx::query_scalar!(
+        r#"SELECT id as "id!" FROM contents WHERE type = 'folder' AND list_view = 1"#
+    )
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .collect();
     state
         .archive_scans
-        .retain_cancelled(|id| due_ids.contains(&id));
+        .retain_cancelled(|id| archive_ids.contains(&id));
+    tried.retain(|id, _| archive_ids.contains(id));
+    failed.retain(|id, _| archive_ids.contains(id));
     let now = crate::auth::unix_now();
     for row in rows {
         let auto = AutoRefresh::from_columns(
