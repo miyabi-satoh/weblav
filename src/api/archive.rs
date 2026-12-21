@@ -930,6 +930,10 @@ async fn run_due_rescans(
     )
     .fetch_all(&state.pool)
     .await?;
+    let due_ids: HashSet<i64> = rows.iter().map(|row| row.id).collect();
+    state
+        .archive_scans
+        .retain_cancelled(|id| due_ids.contains(&id));
     let now = crate::auth::unix_now();
     for row in rows {
         let auto = AutoRefresh::from_columns(

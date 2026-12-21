@@ -184,6 +184,15 @@ impl ArchiveScans {
         }
     }
 
+    /// 中止を頼んだ時刻のうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、対象の外になった
+    /// (消した・自動をやめた) アーカイブの分を捨てて、記録が増え続けないようにするのに使う。
+    pub fn retain_cancelled(&self, keep: impl Fn(i64) -> bool) {
+        self.cancelled_at
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .retain(|id, _| keep(*id));
+    }
+
     /// `id` の走査の中止を最後に頼んだ時刻 (UNIX 秒)。
     pub fn cancelled_at(&self, id: i64) -> Option<i64> {
         self.cancelled_at
@@ -403,5 +412,7 @@ mod tests {
             scans.cancelled_at(1).is_some(),
             "中止を頼んだ時刻を覚えるはず"
         );
+        scans.retain_cancelled(|id| id != 1);
+        assert_eq!(scans.cancelled_at(1), None, "対象の外の記録は捨てるはず");
     }
 }
