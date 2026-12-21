@@ -26,7 +26,8 @@ it('読めない PDF は新しいタブで開くリンクを表示する', async
 		async () => {}
 	);
 	await expect.element(page.getByText('このファイルはここでは表示できません。')).toBeVisible();
+	// 上部のバーの同じ名前のボタンの後ろに、本文のリンクが並ぶ。
 	await expect
-		.element(page.getByRole('link', { name: '新しいタブで開く' }))
+		.element(page.getByRole('link', { name: '新しいタブで開く' }).last())
 		.toHaveAttribute('href', src);
 });

@@ -29,8 +29,6 @@
 	import ShareJobsPanel from '#lib/components/share-ops/share-jobs-panel.svelte';
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { tooltipProviderProps } from '#lib/tooltip.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import { shareJobs } from '#lib/share-jobs.svelte.ts';
 	import { runWithLeaveConfirm } from '#lib/leave-guard.svelte.ts';
@@ -127,89 +125,83 @@
      (→ app.html)。ここでの自動注入は二重になるため無効化する。 -->
 <ModeWatcher disableHeadScriptInjection />
 
-<Tooltip.Provider {...tooltipProviderProps}>
-	<NavigationProgress />
+<NavigationProgress />
 
-	<div class="flex min-h-svh flex-col">
-		<header
-			class="relative z-10 flex h-13 items-center justify-between gap-4 border-b bg-background px-4 md:h-14 md:px-6"
+<div class="flex min-h-svh flex-col">
+	<header
+		class="relative z-10 flex h-13 items-center justify-between gap-4 border-b bg-background px-4 md:h-14 md:px-6"
+	>
+		<!-- 押せる範囲 (::after) だけを 44px に広げる (→ docs/ui.md「UI 全般」)。 -->
+		<a
+			href={resolve('/')}
+			class="relative shrink-0 text-lg leading-6 font-bold after:absolute after:inset-x-0 after:-inset-y-2.5"
 		>
-			<!-- 押せる範囲 (::after) だけを 44px に広げる (→ docs/ui.md「UI 全般」)。 -->
-			<a
-				href={resolve('/')}
-				class="relative shrink-0 text-lg leading-6 font-bold after:absolute after:inset-x-0 after:-inset-y-2.5"
-			>
-				WebLAV
-			</a>
-			<!-- 押せる範囲が横で重なるのを許し、間隔は 2px にする (→ docs/ui.md「UI 全般」)。 -->
-			<div class="flex min-w-0 items-center gap-0.5">
-				<!-- どの画面からでも探せるよう、ヘッダーに置く (→ docs/search.md)。 -->
-				<!-- 閲覧ページから開いたときは、そのページの中を範囲にする (→ docs/search.md「範囲」)。 -->
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-				<WithTooltip label={m.search_nav_label()}>
+			WebLAV
+		</a>
+		<!-- 押せる範囲が横で重なるのを許し、間隔は 2px にする (→ docs/ui.md「UI 全般」)。 -->
+		<div class="flex min-w-0 items-center gap-0.5">
+			<!-- どの画面からでも探せるよう、ヘッダーに置く (→ docs/search.md)。 -->
+			<!-- 閲覧ページから開いたときは、そのページの中を範囲にする (→ docs/search.md「範囲」)。 -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
+			<WithTooltip label={m.search_nav_label()}>
+				{#snippet child({ props })}
+					<a
+						{...props}
+						href={searchHref('', searchScope ? [searchScope] : [], searchScope)}
+						class={headerIconActionClass}
+					>
+						<SearchIcon class="size-5" />
+						<span class="sr-only">{m.search_nav_label()}</span>
+					</a>
+				{/snippet}
+			</WithTooltip>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			<ShareButton />
+			<LanguageToggle />
+			<ModeToggle />
+			{#if page.data.user}
+				<UserMenu
+					username={page.data.user.username}
+					hiddenCount={page.data.user.hiddenContentCount}
+					isAdmin={isAdmin(page.data.user)}
+					windowSession={page.data.user.windowSession}
+					isOwner={page.data.user.isOwner}
+					onlogout={handleLogout}
+				/>
+			{:else}
+				<!-- スマートフォン幅では文字を読み上げにだけ渡す (→ docs/ui.md「UI 全般」)。 -->
+				<!-- ツールチップは、文字を隠してアイコンだけにしている幅でだけ出す (→ docs/ui.md「ツールチップ」)。 -->
+				<WithTooltip label={m.login_nav_label()} disabled={mdUp.current}>
 					{#snippet child({ props })}
-						<a
-							{...props}
-							href={searchHref('', searchScope ? [searchScope] : [], searchScope)}
-							class={headerIconActionClass}
-						>
-							<SearchIcon class="size-5" />
-							<span class="sr-only">{m.search_nav_label()}</span>
+						<a {...props} href={resolve('login')} class={headerTextActionClass}>
+							<LogInIcon data-icon="inline-start" class="size-5" />
+							<span class="max-md:sr-only">{m.login_nav_label()}</span>
 						</a>
 					{/snippet}
 				</WithTooltip>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				<ShareButton />
-				<LanguageToggle />
-				<ModeToggle />
-				{#if page.data.user}
-					<UserMenu
-						username={page.data.user.username}
-						hiddenCount={page.data.user.hiddenContentCount}
-						isAdmin={isAdmin(page.data.user)}
-						windowSession={page.data.user.windowSession}
-						isOwner={page.data.user.isOwner}
-						onlogout={handleLogout}
-					/>
-				{:else}
-					<!-- スマートフォン幅では文字を読み上げにだけ渡す (→ docs/ui.md「UI 全般」)。 -->
-					<!-- ツールチップは、文字を隠してアイコンだけにしている幅でだけ出す (→ docs/ui.md「ツールチップ」)。 -->
-					<WithTooltip label={m.login_nav_label()} disabled={mdUp.current}>
-						{#snippet child({ props })}
-							<a {...props} href={resolve('login')} class={headerTextActionClass}>
-								<LogInIcon data-icon="inline-start" class="size-5" />
-								<span class="max-md:sr-only">{m.login_nav_label()}</span>
-							</a>
-						{/snippet}
-					</WithTooltip>
-				{/if}
-			</div>
-		</header>
-		<!-- 画面下部固定のプレイヤーがコンテンツの最後を隠さないよう、表示中だけ
-	     バーの高さ分のpaddingを足す (幅や曲名で高さが変わるので測った値を使う)。 -->
-		<div
-			class="flex flex-1 flex-col"
-			style:padding-bottom={nowPlaying.current !== null ? `${playerHeight}px` : undefined}
-		>
-			{@render children()}
+			{/if}
 		</div>
-		<AudioPlayerBar bind:height={playerHeight} />
+	</header>
+	<!-- 画面下部固定のプレイヤーがコンテンツの最後を隠さないよう、表示中だけ
+	     バーの高さ分のpaddingを足す (幅や曲名で高さが変わるので測った値を使う)。 -->
+	<div
+		class="flex flex-1 flex-col"
+		style:padding-bottom={nowPlaying.current !== null ? `${playerHeight}px` : undefined}
+	>
+		{@render children()}
 	</div>
+	<AudioPlayerBar bind:height={playerHeight} />
+</div>
 
-	<FileViewer />
-	<LinkDetailDialog />
-	<ShareJobsPanel
-		loggedIn={!!page.data.user}
-		bottomOffset={nowPlaying.current !== null ? playerHeight : 0}
-	/>
+<FileViewer />
+<LinkDetailDialog />
+<ShareJobsPanel
+	loggedIn={!!page.data.user}
+	bottomOffset={nowPlaying.current !== null ? playerHeight : 0}
+/>
 
-	<ErrorDialog
-		bind:open={errorDialog.open}
-		message={errorDialog.message}
-		title={errorDialog.title}
-	/>
-	<PasswordConfirmationDialog />
-</Tooltip.Provider>
+<ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
+<PasswordConfirmationDialog />
 
 <!-- ヘッダー (52px / md 以上 56px → docs/ui.md「UI 全般」) のすぐ下に出す。 -->
 <Toaster position="top-center" offset={{ top: 64 }} mobileOffset={{ top: 60 }} />

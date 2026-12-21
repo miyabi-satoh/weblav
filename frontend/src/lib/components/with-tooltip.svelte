@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { onDarkTooltipClasses, tooltipText } from '#lib/tooltip.ts';
+	import { onDarkTooltipClasses, tooltipProviderProps, tooltipText } from '#lib/tooltip.ts';
 
 	/**
 	 * 中の操作 (ボタン・リンク・メニューの開き口) に、ポインターを合わせたときとキーボードでフォーカスしたときのツールチップを付ける
@@ -26,21 +26,24 @@
 	} = $props();
 </script>
 
-<Tooltip.Root {disabled}>
-	<Tooltip.Trigger>
-		{#snippet child({ props })}
-			{@render renderChild({ props })}
-		{/snippet}
-	</Tooltip.Trigger>
-	<!-- bits-ui は中身に role を付けないので、WAI-ARIA のツールチップの形 (role="tooltip") にする。 -->
-	<Tooltip.Content
-		role="tooltip"
-		class={['wrap-anywhere', onDark && onDarkTooltipClasses.content]}
-		arrowClasses={onDark ? onDarkTooltipClasses.arrow : undefined}
-	>
-		{tooltipText(label, shortcut)}
-	</Tooltip.Content>
-</Tooltip.Root>
+<!-- Provider は1つずつ持たせる (shadcn/ui の React 版の Tooltip と同じ)。部品を単独で描くテストでも、ルートの Provider なしで描けるようにするため。 -->
+<Tooltip.Provider {...tooltipProviderProps}>
+	<Tooltip.Root {disabled}>
+		<Tooltip.Trigger>
+			{#snippet child({ props })}
+				{@render renderChild({ props })}
+			{/snippet}
+		</Tooltip.Trigger>
+		<!-- bits-ui は中身に role を付けないので、WAI-ARIA のツールチップの形 (role="tooltip") にする。 -->
+		<Tooltip.Content
+			role="tooltip"
+			class={['wrap-anywhere', onDark && onDarkTooltipClasses.content]}
+			arrowClasses={onDark ? onDarkTooltipClasses.arrow : undefined}
+		>
+			{tooltipText(label, shortcut)}
+		</Tooltip.Content>
+	</Tooltip.Root>
+</Tooltip.Provider>
 
 {#snippet renderChild({ props }: { props: Record<string, unknown> })}
 	{@render child({ props })}
