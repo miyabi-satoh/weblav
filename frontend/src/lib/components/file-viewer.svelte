@@ -268,9 +268,9 @@
 					{/if}
 					{#if windowSession && current.kind !== 'embed'}
 						<!-- API への直リンク (→ #lib/api/urls.ts)。`download` 属性の付いたリンクは SPA ルーターが横取りしない。 -->
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 						<WithTooltip onDark label={m.action_download()}>
 							{#snippet child({ props })}
+								<!-- eslint-disable svelte/no-navigation-without-resolve -->
 								<a
 									{...props}
 									href={current.src}
@@ -280,6 +280,7 @@
 									<DownloadIcon class="size-5" />
 									<span class="sr-only">{m.action_download()}</span>
 								</a>
+								<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							{/snippet}
 						</WithTooltip>
 					{/if}
