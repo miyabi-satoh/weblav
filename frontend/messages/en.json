@@ -28,6 +28,7 @@
 	"action_stop": "Stop",
 	"common_delete_confirm_description": "This action cannot be undone.",
 	"common_error_title": "Operation failed",
+	"common_select_value_label": "{label}: {value}",
 	"common_filter_all": "All",
 	"common_loading": "Loading",
 	"common_table_actions": "Actions",

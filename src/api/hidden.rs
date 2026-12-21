@@ -243,7 +243,7 @@ impl Hidden {
         self.attribute_hidden && super::fs::is_hidden_by_attribute(metadata)
     }
 
-    /// `canonical` (実体のパス) の、それを含む共有 `root` から下のどこかの階層を、Windows と macOS の隠し属性で隠すか。
+    /// `canonical` (実体のパス) の、それを含む共有 `root` (呼び出し側はいちばん内側の共有を渡す) から下のどこかの階層を、Windows と macOS の隠し属性で隠すか。
     /// 一覧は共有から1段ずつ辿って隠すので、パスを指定された口と、登録済みのコンテンツを開く口で使う。
     /// 調べられない階層は隠すものとして扱う (`hides_below` と同じ)。
     ///

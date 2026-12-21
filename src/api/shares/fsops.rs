@@ -82,6 +82,21 @@ pub(super) fn map_io_error(err: io::Error) -> AppError {
     }
 }
 
+/// `from` の名前の付け替え (`fs::rename`) の失敗を、`map_io_error` と同じ形にする。
+///
+/// 共有の書き込み権限は呼び出し元で確認済み。Windows は、中のファイルをほかのアプリが開いているフォルダーの
+/// rename を `PermissionDenied` で拒むので、フォルダーのときは使用中として返す
+/// (権限の設定を疑わせないため。名前の変更・移動・上書きのどれでも同じ)。
+fn map_rename_error(err: io::Error, from: &Path) -> AppError {
+    #[cfg(windows)]
+    if err.kind() == io::ErrorKind::PermissionDenied && from.is_dir() {
+        return AppError::EntryInUse;
+    }
+    #[cfg(not(windows))]
+    let _ = from;
+    map_io_error(err)
+}
+
 /// Windows で、ほかのアプリが開いているために触れないか。std はこの2つを `ErrorKind` に割り当てていない。
 fn is_sharing_violation(err: &io::Error) -> bool {
     /// `ERROR_SHARING_VIOLATION`・`ERROR_LOCK_VIOLATION` (winerror.h)。
@@ -342,14 +357,7 @@ pub(super) fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, AppEr
     if exists(&to) && !same_entry(from, &to) {
         return Err(name_taken(new_name));
     }
-    fs::rename(from, &to).map_err(|err| {
-        // 共有の書き込み権限は呼び出し元で確認済み。Windows は使用中の中身があるフォルダーを拒む。
-        #[cfg(windows)]
-        if err.kind() == io::ErrorKind::PermissionDenied && from.is_dir() {
-            return AppError::EntryInUse;
-        }
-        map_io_error(err)
-    })?;
+    fs::rename(from, &to).map_err(|err| map_rename_error(err, from))?;
     Ok(to)
 }
 
@@ -506,13 +514,13 @@ fn replace_target(
     if trash.available(target) {
         delete(&[target.to_path_buf()], false, trash)?;
         outcome.target_removed = true;
-        fs::rename(ready, target).map_err(map_io_error)?;
+        fs::rename(ready, target).map_err(|err| map_rename_error(err, ready))?;
         outcome.placed = true;
         return Ok(());
     }
     let dest_dir = target.parent().ok_or(AppError::NotFound)?;
     let aside = temp_in(dest_dir, PLACE_TEMP_PREFIX)?;
-    fs::rename(target, &aside).map_err(map_io_error)?;
+    fs::rename(target, &aside).map_err(|err| map_rename_error(err, target))?;
     if let Err(err) = fs::rename(ready, target) {
         if let Err(restore) = fs::rename(&aside, target) {
             tracing::error!(
@@ -521,7 +529,7 @@ fn replace_target(
                 "an overwritten entry could not be put back after a failed overwrite"
             );
         }
-        return Err(map_io_error(err));
+        return Err(map_rename_error(err, ready));
     }
     outcome.target_removed = true;
     outcome.placed = true;
@@ -604,7 +612,7 @@ pub(super) fn move_over(
             remove_source(src)?;
             Ok(true)
         }
-        Err(err) => Err(map_io_error(err)),
+        Err(err) => Err(map_rename_error(err, src)),
     }
 }
 
@@ -709,7 +717,7 @@ pub(super) fn move_entry(
             };
             Ok(Some(Moved { to, source_left }))
         }
-        Err(err) => Err(map_io_error(err)),
+        Err(err) => Err(map_rename_error(err, src)),
     }
 }
 

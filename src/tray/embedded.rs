@@ -37,6 +37,9 @@ pub(super) enum UserEvent {
     // フォルダー選択の窓を開く頼み (→ weblav::folder_picker)。
     #[cfg(not(target_os = "linux"))]
     PickFolder(PickRequest),
+    // ログアウト・シャットダウンで、デスクトップが終了を頼んだ (SIGTERM・SIGHUP)。
+    #[cfg(target_os = "linux")]
+    Terminate,
 }
 
 /// アプリのウィンドウへの頼みを、イベントループに送る。イベントループが終わっていれば捨てる。
@@ -117,6 +120,18 @@ pub fn run(
         exited.wait();
         let _ = proxy.send_event(UserEvent::ServerExited);
     });
+
+    // Linux のログアウト・シャットダウンは、トレイのアプリに SIGTERM (端末を閉じたときは SIGHUP) を送る。
+    // 受けないとその場で終わり、処理中の要求 (アップロード・共有の作業) を待たずに切るので、サービス版と同じく
+    // 受けてからサーバーを止めきって終わる。Windows と macOS は OS のイベント (`LoopDestroyed` など) で同じことをする。
+    #[cfg(target_os = "linux")]
+    {
+        let proxy = event_loop.create_proxy();
+        std::thread::spawn(move || {
+            wait_for_terminate_signal();
+            let _ = proxy.send_event(UserEvent::Terminate);
+        });
+    }
 
     // ADR: Linux の窓 (デスクトップのポータルか zenity) は別のプロセスが出すので、受けたスレッドで閉じるのを待つ。
     // イベントループで待つと、開いているウィンドウが止まり、デスクトップが「応答していません」と出す。
@@ -269,6 +284,13 @@ pub fn run(
             // 窓を閉じるまでイベントループは止まる。窓はモーダルで、閉じるまでほかの操作を受けないため。
             #[cfg(not(target_os = "linux"))]
             Event::UserEvent(UserEvent::PickFolder(request)) => request.serve(),
+            #[cfg(target_os = "linux")]
+            Event::UserEvent(UserEvent::Terminate) => {
+                tracing::info!("shutdown signal received");
+                windows.clear();
+                shut_down(&mut saver, &mut server);
+                *control_flow = ControlFlow::Exit;
+            }
             Event::UserEvent(UserEvent::ServerExited) => {
                 tracing::error!("the server stopped unexpectedly");
                 windows.clear();
@@ -575,6 +597,35 @@ fn reread_login_state(shown: bool, busy: &mut bool, proxy: &EventLoopProxy<UserE
         *busy = true;
         spawn_login_task(proxy.clone(), None);
     }
+}
+
+/// SIGTERM か SIGHUP が届くまで待つ。受けられなければ (登録に失敗したら) 戻らない。
+#[cfg(target_os = "linux")]
+fn wait_for_terminate_signal() {
+    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        tracing::warn!("failed to listen for shutdown signals");
+        // park は理由なく戻ることがあるので、戻っても待ち続ける。
+        loop {
+            std::thread::park();
+        }
+    };
+    rt.block_on(async {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut terminate), Ok(mut hangup)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::hangup()),
+        ) else {
+            tracing::warn!("failed to listen for shutdown signals");
+            return std::future::pending().await;
+        };
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = hangup.recv() => {}
+        }
+    });
 }
 
 /// 別スレッドで、`change` があれば OS に反映してから状態を読み直し、結果をイベントループへ送る。

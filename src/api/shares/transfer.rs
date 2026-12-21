@@ -6,6 +6,7 @@
 //! できることは、コピーが元で「見る」以上、移動・削除が元で「すべて」、置き先で「追加できる」以上。
 //! 置き先の同じ名前を上書きするには、置き先でも「すべて」が要る (「追加できる」は、今あるものを消せないため)。
 
+use std::collections::BTreeSet;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -391,7 +392,8 @@ async fn ensure_overwritable(
 /// 実際に済んだこと。進み具合の表示 (飛ばしたものも済んだものに数えて全体まで進める) とは別に持つ。
 #[derive(Default)]
 struct Applied {
-    changes: Vec<Change>,
+    /// DB に映したコンテンツ。一覧の表示は最後にまとめて読み直す。
+    repointed: BTreeSet<i64>,
     /// 置いたものの数と大きさ。操作の記録に書く。
     items: u64,
     bytes: u64,
@@ -419,7 +421,7 @@ async fn run_transfer(
     )
     .await;
     // 移動は、入れた先の一覧の表示の読み直しまで `repoint` が受け持つ。
-    repoint::apply(&state, &applied.changes).await;
+    repoint::refresh_after_change(&state, std::mem::take(&mut applied.repointed));
     if op == TransferOp::Copy {
         refresh_list_views(&state, &prepared.dest.canonical).await;
     }
@@ -472,7 +474,11 @@ async fn transfer_all(
         {
             log_overwritten(state, user, &prepared.dest, &source.name).await;
         }
-        applied.changes.extend(step_changes);
+        // 1つ動かすごとに DB に映す。最後にまとめて映すと、途中で WebLAV を終了したときに、動かし終えたものの
+        // 登録が古い場所を指したまま残るため。
+        applied
+            .repointed
+            .extend(repoint::apply_to_db(state, &step_changes).await);
         // 置き先は完全なので、済んだものとして数え、残りも続けて移す。元に残ったことは最後に伝える。
         let placed = match result {
             Err(AppError::MoveSourceLeft) => {

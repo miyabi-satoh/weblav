@@ -100,9 +100,12 @@ async fn login(
 ) -> Result<Json<UserResponse>, AppError> {
     // Argon2の検証はCPUバウンドなので、レートリミットは実際の検証(`authenticate`)より前に
     // 掛ける: 制限を超えた試行にはCPUコストを一切払わせない。
-    let client = acquire_attempt(&state.login_rate_limiter, &payload.username)?;
+    // 作成と名前の変更は前後の空白を落として保存するので、照合も落としてからにする
+    // (スマートフォンのキーボードが、候補から選んだ名前の後ろに空白を足すため)。
+    let username = payload.username.trim();
+    let client = acquire_attempt(&state.login_rate_limiter, username)?;
 
-    let authed = auth::authenticate(&state.pool, &payload.username, &payload.password).await?;
+    let authed = auth::authenticate(&state.pool, username, &payload.password).await?;
     let Some(auth::Authenticated {
         user,
         credential,
@@ -110,7 +113,7 @@ async fn login(
     }) = authed
     else {
         let err = AppError::InvalidCredentials;
-        record_failed_sign_in(&state, Op::Login, &payload.username, &err).await;
+        record_failed_sign_in(&state, Op::Login, username, &err).await;
         return Err(err);
     };
 
@@ -118,7 +121,7 @@ async fn login(
     // パスワードで短時間に何度もログインし直しただけの正当な利用者もロックされる。
     state
         .login_rate_limiter
-        .release(client.as_deref(), &payload.username);
+        .release(client.as_deref(), username);
 
     start_session(&session, user.id, &credential, session_generation).await?;
     record_or_warn(&state.pool, &OpRecord::new(Op::Login, &user)).await;
@@ -499,17 +502,19 @@ async fn recover(
 
     // ログインと同じく、Argon2 の照合より前に絞る。ログインとは別の枠にして、
     // こちらを叩かれても管理者がログインできなくならないようにする。
-    let client = acquire_attempt(&state.recovery_rate_limiter, &payload.username)?;
+    // ログインと同じく、前後の空白を落としてから照合する。
+    let username = payload.username.trim();
+    let client = acquire_attempt(&state.recovery_rate_limiter, username)?;
     let verified =
-        auth::verify_recovery_code(&state.pool, &payload.username, &payload.recovery_code).await?;
+        auth::verify_recovery_code(&state.pool, username, &payload.recovery_code).await?;
     let Some((user_id, used_hash)) = verified else {
         let err = AppError::InvalidRecoveryCode;
-        record_failed_sign_in(&state, Op::Recover, &payload.username, &err).await;
+        record_failed_sign_in(&state, Op::Recover, username, &err).await;
         return Err(err);
     };
     state
         .recovery_rate_limiter
-        .release(client.as_deref(), &payload.username);
+        .release(client.as_deref(), username);
 
     let password_hash = auth::hash_password_blocking(&payload.new_password).await?;
     let (recovery_code, recovery_hash) = auth::new_recovery_code().await?;

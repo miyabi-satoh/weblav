@@ -142,7 +142,15 @@
 			<Field.FieldLabel for="content-parent">{m.contents_form_parent_label()}</Field.FieldLabel>
 			<!-- 親に指定できるのはgroupのみ(folderはFS実体でありDB階層とは別物)。 -->
 			<Select.Root type="single" bind:value={form.parentId}>
-				<Select.Trigger id="content-parent" class="w-full">
+				<!-- 欄の名前に値も入れる。ラベルで名前を付けたボタンは、見えている値を読み上げないため (→ docs/ui.md「UI 全般」)。 -->
+				<Select.Trigger
+					id="content-parent"
+					class="w-full"
+					aria-label={m.common_select_value_label({
+						label: m.contents_form_parent_label(),
+						value: parentSelectLabel(form.parentId)
+					})}
+				>
 					{parentSelectLabel(form.parentId)}
 				</Select.Trigger>
 				<Select.Content>
@@ -164,6 +172,10 @@
 					id="content-visibility"
 					class="w-full"
 					aria-invalid={visibilityError !== null}
+					aria-label={m.common_select_value_label({
+						label: m.contents_visibility_label(),
+						value: visibilityLabel(form.visibility)
+					})}
 				>
 					{visibilityLabel(form.visibility)}
 				</Select.Trigger>

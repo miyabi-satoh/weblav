@@ -721,8 +721,13 @@ pub(super) async fn index(
     Ok((current, index))
 }
 
-/// `id` の導出済みの全アイテム。今の版を持っていればそれを使い、無ければ作るが持たない。
-/// ヘッダーの検索のように、多くのフォルダーを一度に見るところで使う。持つと、開いている一覧の分を追い出すため。
+/// 検索のときにも持つ、大きな導出の結果のアイテム数。docs/archive.md の測った値で、30 万件の導出が約 2.5 秒なので、
+/// 数万件からは検索のたびに導出し直すと待たせるのが分かる程度になる。
+const SEARCH_CACHE_MIN_ITEMS: usize = 20_000;
+
+/// `id` の導出済みの全アイテム。今の版を持っていればそれを使い、無ければ作る。
+/// ヘッダーの検索のように、多くのフォルダーを一度に見るところで使う。作ったものは大きいとき
+/// (`SEARCH_CACHE_MIN_ITEMS` 以上) だけ持つ。小さいものまで持つと、作り直しの安いもので開いている一覧の分を追い出すため。
 pub(super) async fn index_if_cached_or_build(
     state: &AppState,
     id: i64,
@@ -731,7 +736,13 @@ pub(super) async fn index_if_cached_or_build(
     if let Some(index) = state.archive_index.cached_index(id, current.index) {
         return Ok(index);
     }
-    Ok(Arc::new(build_index(&state.pool, id).await?))
+    let index = Arc::new(build_index(&state.pool, id).await?);
+    if index.items.len() >= SEARCH_CACHE_MIN_ITEMS {
+        let cache = &state.archive_index;
+        cache.touch(id);
+        cache.store_index(id, current.index, &index);
+    }
+    Ok(index)
 }
 
 async fn build_index(pool: &sqlx::SqlitePool, id: i64) -> Result<ArchiveIndex, AppError> {

@@ -247,6 +247,8 @@
 
 		// 要求を組み立てる関数の中では絞り込みが効かないので、値で控える。
 		const axisId = editingAxisId;
+		// 応答で axes が置き換わると新しい名前になるので、表示タイトルの書きかけの置き換えに使う前の名前を控える。
+		const previousName = editingAxis?.name;
 		try {
 			if (axisId === null) {
 				const result = await errorDialog.attempt(() =>
@@ -283,7 +285,16 @@
 						// 軸名の変更はサーバー側でtitle_templateも書き換えるため、直後に取り直す。
 						// 取り直しに失敗すると画面ごとエラーになるが、それはサーバーに届かないときで、
 						// 画面を残しても保存できないため受け入れる。
+						// 取り直すと入力欄が保存済みの値に戻るので、表示タイトルの書きかけは、サーバーと同じ
+						// 置き換え (`{旧名}` → `{新名}`) をしてから戻す。確認なしに書きかけが消えないように。
+						const draft =
+							!templateForm.dirty
+								? null
+								: previousName !== undefined && previousName !== updated.name
+									? titleTemplateInput.replaceAll(`{${previousName}}`, `{${updated.name}}`)
+									: titleTemplateInput;
 						await refreshAll();
+						if (draft !== null) titleTemplateInput = draft;
 					}
 				);
 				if (!result?.data) return;
@@ -1487,7 +1498,14 @@
 							{m.archive_axes_dialog_source_label()}
 						</Field.FieldLabel>
 						<Select.Root type="single" bind:value={axisFormSource} required>
-							<Select.Trigger id="axis-source" class="w-full">
+							<Select.Trigger
+								id="axis-source"
+								class="w-full"
+								aria-label={m.common_select_value_label({
+									label: m.archive_axes_dialog_source_label(),
+									value: axisSourceLabel(axisFormSource)
+								})}
+							>
 								{axisSourceLabel(axisFormSource)}
 							</Select.Trigger>
 							<Select.Content>

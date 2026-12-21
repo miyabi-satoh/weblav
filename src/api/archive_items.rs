@@ -822,7 +822,9 @@ struct ItemHit {
     archive_id: i64,
     rel_path: String,
     sort_key: Vec<ValueKey>,
-    item: ArchiveViewItem,
+    title: String,
+    /// `sources` のその索引の `items` の添字。返す行は上限で切った後に作る (当たったものすべての行を作らないため)。
+    item: usize,
 }
 
 /// 検索の結果のアーカイブのファイルの並び (→ docs/search.md「結果の並びと上限」)。
@@ -830,7 +832,7 @@ struct ItemHit {
 fn item_hit_cmp(a: &ItemHit, b: &ItemHit) -> std::cmp::Ordering {
     a.score
         .cmp(&b.score)
-        .then_with(|| title_cmp(&a.item.title, &b.item.title))
+        .then_with(|| title_cmp(&a.title, &b.title))
         .then(a.archive_id.cmp(&b.archive_id))
         .then_with(|| a.sort_key.cmp(&b.sort_key))
         .then_with(|| a.rel_path.cmp(&b.rel_path))
@@ -838,8 +840,7 @@ fn item_hit_cmp(a: &ItemHit, b: &ItemHit) -> std::cmp::Ordering {
 
 /// アーカイブの見せるアイテムを、表示タイトルと軸の値で探す。表示タイトル順に並べ、
 /// `search::RESULT_LIMIT` 件で打ち切って、打ち切ったかを添えて返す。
-/// 導出の結果はメモリに持ったものを使い、持っていないフォルダーは作るが持たない (`index_if_cached_or_build`)。
-/// 検索は多くのフォルダーを一度に見るので、持つと開いている一覧の分を追い出すため。
+/// 導出の結果はメモリに持ったものを使い、持っていないフォルダーは作る。作ったものは大きいときだけ持つ (`index_if_cached_or_build`)。
 pub(super) async fn search_items(
     state: &AppState,
     archives: Vec<SearchableArchive>,
@@ -899,12 +900,12 @@ pub(super) async fn search_items(
         let mut hits: Vec<ItemHit> = Vec::new();
         for (source, (archive, index, filter)) in sources.iter().enumerate() {
             let places = super::search::container_places(&archive.title, &archive.ancestors);
-            let no_filters: Vec<Option<String>> = vec![None; index.axes.len()];
             // 一覧と配信と同じ絞り込みを見る (→ docs/folders.md「見せるものの絞り込み」)。
-            for item in index
+            for (item_index, item) in index
                 .items
                 .iter()
-                .filter(|item| filter.allows_file(&item.rel_path))
+                .enumerate()
+                .filter(|(_, item)| filter.allows_file(&item.rel_path))
             {
                 let title = super::search::normalize(&item.title);
                 let values: Vec<String> = (0..index.axes.len())
@@ -930,7 +931,8 @@ pub(super) async fn search_items(
                                 .map_or(ValueKey::Unset, |value| value.key.clone())
                         })
                         .collect(),
-                    item: ArchiveViewItem::new(item, index.subtitle(item, &no_filters)),
+                    title: item.title.clone(),
+                    item: item_index,
                 });
             }
         }
@@ -942,11 +944,13 @@ pub(super) async fn search_items(
         let hits = hits
             .into_iter()
             .map(|hit| {
-                let (archive, _, _) = &sources[hit.source];
+                let (archive, index, _) = &sources[hit.source];
                 let absolute = canonical[hit.source]
                     .as_ref()
-                    .map(|root| root.join(&hit.item.rel_path));
-                let item = hit.item;
+                    .map(|root| root.join(&hit.rel_path));
+                let indexed = &index.items[hit.item];
+                let no_filters: Vec<Option<String>> = vec![None; index.axes.len()];
+                let item = ArchiveViewItem::new(indexed, index.subtitle(indexed, &no_filters));
                 // フォルダーの中のファイルの当たりと同じ行にする。配信はフォルダーの口が同じ絞り込みで確かめる (→ docs/folders.md「見せるものの絞り込み」)。
                 let hit_row = SearchFileHit {
                     content_id: archive.id,
@@ -1329,16 +1333,8 @@ mod tests {
             archive_id,
             rel_path: rel_path.to_string(),
             sort_key: vec![ValueKey::Raw(year.to_string())],
-            item: ArchiveViewItem {
-                id: 0,
-                title: title.to_string(),
-                file_name: String::new(),
-                rel_path: rel_path.to_string(),
-                subtitle: None,
-                image: None,
-                is_text: false,
-                thumbnail: false,
-            },
+            title: title.to_string(),
+            item: 0,
         }
     }
 

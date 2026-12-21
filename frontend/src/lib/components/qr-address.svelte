@@ -53,7 +53,10 @@
 			<Select.Root type="single" bind:value={url}>
 				<Select.Trigger
 					class="min-h-11 min-w-0 flex-1 text-left whitespace-normal data-[size=default]:h-auto"
-					aria-label={m.share_address_select_label()}
+					aria-label={m.common_select_value_label({
+						label: m.share_address_select_label(),
+						value: url
+					})}
 				>
 					<span class="break-all">{url}</span>
 				</Select.Trigger>

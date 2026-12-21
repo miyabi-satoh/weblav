@@ -148,6 +148,17 @@ export class ShareJobsState {
 		}
 	}
 
+	/**
+	 * 追うのをやめて欄から消す。ログアウトしたら呼ぶ (処理はサーバーで続き、ログインし直すと `resume` で拾い直す)。
+	 * 後始末 (`ondone`) は呼ばない。取り直す一覧はログインしていないと読めないため。
+	 */
+	clear() {
+		this.jobs = [];
+		this.#doneCallbacks.clear();
+		clearTimeout(this.#timer);
+		this.#timer = undefined;
+	}
+
 	#schedule() {
 		if (this.#timer !== undefined) return;
 		this.#timer = setTimeout(() => {
@@ -171,6 +182,12 @@ export class ShareJobsState {
 			// 無くなった (サーバーを起動し直した) ものは、追うのをやめる。
 			if (response.status === 404) {
 				this.#finish(jobId, undefined);
+				return;
+			}
+			// ログインが切れた (パスワードの再設定・ユーザーの削除) ものも追うのをやめる。
+			// 続けると、読み直すたびに共通の 401 の処理がログイン画面へ送り直すため。
+			if (response.status === 401) {
+				this.clear();
 				return;
 			}
 			if (!response.ok || !data) return;

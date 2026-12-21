@@ -3,8 +3,9 @@
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use image::{DynamicImage, RgbaImage};
 use windows::Win32::Foundation::SIZE;
@@ -22,36 +23,61 @@ use super::{Failure, TIMEOUT};
 
 /// 同時に `GetImage` を待つスレッドの上限。打ち切った後もスレッドは戻るまで残るので、
 /// 固まるファイルを見るたびにスレッドが増え続けないよう、残っている数ごと数える。
-/// 4 は、普通の PC で縮小画像を同時に作る数 (`Thumbnails` の順番待ち。コアの半分) と同じ程度で、
-/// 固まったスレッドが残っても数本で頭打ちになる大きさ。
+/// 4 は、固まったスレッドが残っても数本で頭打ちになる大きさ。縮小画像を同時に作る数 (`Thumbnails` の
+/// 順番待ち。コアの半分) はこれより多くなりうるので、埋まっているときは空くまで待つ (→ `Slots::acquire`)。
 const MAX_RUNNING: usize = 4;
 
-static RUNNING: AtomicUsize = AtomicUsize::new(0);
+static RUNNING: Slots = Slots::new(MAX_RUNNING);
 
-/// `RUNNING` に数えた1つ分。スレッドが戻るときに手放す。
-struct Running;
+/// 数の決まった空きを、空くまで待って取る。
+struct Slots {
+    max: usize,
+    running: Mutex<usize>,
+    freed: Condvar,
+}
 
-impl Running {
-    fn acquire() -> Option<Self> {
-        RUNNING
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |running| {
-                (running < MAX_RUNNING).then_some(running + 1)
-            })
-            .ok()
-            .map(|_| Self)
+impl Slots {
+    const fn new(max: usize) -> Self {
+        Self {
+            max,
+            running: Mutex::new(0),
+            freed: Condvar::new(),
+        }
+    }
+
+    /// 空きを `wait` まで待って取る。待っても空かなければ `None`。
+    ///
+    /// 埋まっていてすぐ断ると、コアの多い PC で一度に並べたタイルの一部が、作れるのに縮小画像を出さないため待つ。
+    /// 埋まったままなのは固まったスレッドが残っているときで、そのときは待ち切って断る。
+    fn acquire(&'static self, wait: Duration) -> Option<Running> {
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut running, _) = self
+            .freed
+            .wait_timeout_while(running, wait, |running| *running >= self.max)
+            .unwrap_or_else(PoisonError::into_inner);
+        if *running >= self.max {
+            return None;
+        }
+        *running += 1;
+        Some(Running(self))
     }
 }
 
+/// `Slots` から取った1つ分。スレッドが戻るときに手放す。
+struct Running(&'static Slots);
+
 impl Drop for Running {
     fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::AcqRel);
+        let mut running = self.0.running.lock().unwrap_or_else(PoisonError::into_inner);
+        *running -= 1;
+        self.0.freed.notify_one();
     }
 }
 
 /// Shell は `path` の拡張子で縮小画像を作るアプリを選ぶ。
 pub(super) fn thumbnail(path: &Path, size: u32) -> Result<DynamicImage, Failure> {
-    // 埋まっているのは固まったスレッドが残っているときなので、作れなかったとは決めず、次に見たときに頼み直す。
-    let running = Running::acquire().ok_or(Failure::TimedOut)?;
+    // 待っても埋まっているのは固まったスレッドが残っているときなので、作れなかったとは決めず、次に見たときに頼み直す。
+    let running = RUNNING.acquire(TIMEOUT).ok_or(Failure::TimedOut)?;
     let target = path.to_path_buf();
 
     // `GetImage` は待つ長さを指定できず、縮小画像を作るアプリが固まると戻らない。
@@ -175,6 +201,22 @@ fn bitmap_to_image(bitmap: HBITMAP) -> Option<DynamicImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slots_wait_for_a_free_one_instead_of_refusing_at_once() {
+        static SLOTS: Slots = Slots::new(1);
+        let first = SLOTS.acquire(Duration::ZERO).expect("空いているはず");
+        assert!(SLOTS.acquire(Duration::ZERO).is_none(), "埋まっているはず");
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            drop(first);
+        });
+        assert!(
+            SLOTS.acquire(Duration::from_secs(10)).is_some(),
+            "手放されたら取れるはず"
+        );
+        release.join().expect("手放すスレッドが落ちた");
+    }
 
     #[test]
     fn without_verbatim_prefix_turns_verbatim_paths_into_plain_ones() {

@@ -9,6 +9,7 @@ import type { ChunkFetch, RenewFetch, ShuffleFetch } from '#lib/archive-paged-li
 import { ARCHIVE_CHUNK_SIZE } from '#lib/archive-paged-list.svelte.ts';
 import { LIST_FILTER_QUERY } from '#lib/list-filter.ts';
 import { PREVIEW_QUERY } from '#lib/preview-query.ts';
+import { withQuery } from '#lib/href.ts';
 
 type ArchiveViewItem = components['schemas']['ArchiveViewItem'];
 type ExcludedItem = components['schemas']['ExcludedItem'];
@@ -40,6 +41,8 @@ function archiveListQuery(
  * 一覧の最初の区切りを求める `client.GET` の引数。閲覧用と管理用で同じ形。
  * utoipa が軸の名前をキーにしたクエリを型にできず、生成された型ではこの API の `query` が `never` になる (→ schema.d.ts のコメント)。
  * 実行時は openapi-fetch がオブジェクトをそのまま URL に載せるので、型だけキャストする。
+ * クエリは `withQuery` で組む。openapi-fetch の既定はキーをエスケープしないので、`&`・`#`・`+`・`=` を含む軸名
+ * (`axis.Q&A`) が別のキーに割れて絞り込みが効かないため。
  */
 export function archiveListInit(
 	id: number,
@@ -51,7 +54,8 @@ export function archiveListInit(
 		params: {
 			path: { id },
 			query: archiveListQuery(filters, { sort, [LIST_FILTER_QUERY]: nameFilter })
-		}
+		},
+		querySerializer: (query: Record<string, string>) => withQuery('', query)
 	} as unknown as { params: { path: { id: number } } };
 }
 

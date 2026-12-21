@@ -50,7 +50,7 @@ test('管理者がフォルダーをライブラリにしてスキャンし、�
 		await expect(view.getByRole('heading', { level: 1, name: 'Past exams' })).toBeVisible();
 		await expect(view.getByText('3 files', { exact: true })).toBeVisible();
 
-		await view.getByRole('combobox', { name: 'Year', exact: true }).click();
+		await view.getByRole('combobox', { name: /^Year: / }).click();
 		await view.getByRole('option', { name: /^2023/ }).click();
 		await expect(view).toHaveURL(/[?&]Year=2023/);
 		await expect(view.getByText('1 file', { exact: true })).toBeVisible();

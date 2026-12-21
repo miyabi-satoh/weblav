@@ -662,9 +662,8 @@ pub struct ReplaceAxisValuesRequest {
 /// (→ docs/archive.md「エンドポイント一覧」)。送られてきた配列の順番をそのまま `position` にする
 /// (行を1件ずつ動かすAPIを持たない代わりに、D&Dで並べ替えたリスト全体を送る運用)。
 ///
-/// 既存の辞書行を全削除してから入れ直す。生の値が現在のアイテムから消えて
-/// 二度と現れなくなった辞書行も、次のこの呼び出しで自然に失われる (`GET` の
-/// 表示にはそもそも出てこないため、実害はない → docs/archive.md「軸の値の辞書と導出」)。
+/// 既存の辞書行を全削除してから入れ直す。階層と日付の軸では、送られてこなかった行 (今のパターンで見えるアイテムに
+/// 現れないので、画面に出なかった値) を残す (→ `keep_unsent_rows`)。
 #[utoipa::path(
     put,
     path = "/contents/{id}/axes/{axis_id}/values",
@@ -712,12 +711,28 @@ async fn replace_axis_values(
         )
     })
     .collect();
+    let stored = if axis.source == AxisSource::FilenameWord {
+        rows.clone()
+    } else {
+        let before: Vec<super::archive::AxisDictRow> = before
+            .iter()
+            .map(
+                |(raw_value, display_name, position, match_position)| super::archive::AxisDictRow {
+                    raw_value: raw_value.clone(),
+                    display_name: display_name.clone(),
+                    position: *position,
+                    match_position: *match_position,
+                },
+            )
+            .collect();
+        keep_unsent_rows(&before, &rows)
+    };
     sqlx::query!("DELETE FROM archive_axis_values WHERE axis_id = ?", axis_id)
         .execute(&mut *tx)
         .await?;
-    insert_axis_values(&mut tx, axis_id, &rows).await?;
+    insert_axis_values(&mut tx, axis_id, &stored).await?;
     tx.commit().await?;
-    let after: Vec<(String, Option<String>, i64, AxisMatchPosition)> = rows
+    let after: Vec<(String, Option<String>, i64, AxisMatchPosition)> = stored
         .iter()
         .map(|row| {
             (
@@ -745,6 +760,37 @@ async fn replace_axis_values(
             })
             .collect(),
     ))
+}
+
+/// 階層と日付の軸の辞書に、送られてこなかった前の行を残して並べ直す。
+///
+/// 画面はそれらの軸の値を、今のパターンで見えるアイテムから並べるので、パターンで一時的に外した値の行は送られない。
+/// 全部を入れ替えると、外している間にほかの値を直して保存しただけで、その値の表示名と並び順が消えるため。
+/// 残す行は、前の並びで直前にあった (送られてきたか残した) 行の後ろに置き、前と同じ並びを保つ。
+/// 値は画面から消せない (アイテムに現れる限り並ぶ) ので、送られてこない行を消す意図とは読まない。
+fn keep_unsent_rows(
+    before: &[super::archive::AxisDictRow],
+    sent: &[super::archive::AxisDictRow],
+) -> Vec<super::archive::AxisDictRow> {
+    let sent_values: HashSet<&str> = sent.iter().map(|row| row.raw_value.as_str()).collect();
+    let mut merged: Vec<super::archive::AxisDictRow> = sent.to_vec();
+    let mut before = before.to_vec();
+    before.sort_by_key(|row| row.position);
+    // 前の並びで直前にあった行の生の値。
+    let mut previous: Option<&str> = None;
+    for row in &before {
+        if !sent_values.contains(row.raw_value.as_str()) {
+            let at = previous
+                .and_then(|previous| merged.iter().position(|kept| kept.raw_value == previous))
+                .map_or(0, |index| index + 1);
+            merged.insert(at, row.clone());
+        }
+        previous = Some(row.raw_value.as_str());
+    }
+    for (position, row) in merged.iter_mut().enumerate() {
+        row.position = i64::try_from(position).expect("辞書の行数がi64に収まらない");
+    }
+    merged
 }
 
 /// ファイル名の語の軸の、照合語の行数の上限。階層の軸には掛けない (→ docs/archive.md「軸の設定を助ける表示」)。
@@ -1304,6 +1350,40 @@ mod tests {
     }
 
     /// 送られた順を `position` にし、生の値と表示名の前後の空白を落とす。空の表示名は付けていないものとみなす。
+    #[test]
+    fn keep_unsent_rows_keeps_hidden_values_where_they_were() {
+        let row = |raw_value: &str, display_name: Option<&str>, position: i64| {
+            super::super::archive::AxisDictRow {
+                raw_value: raw_value.to_string(),
+                display_name: display_name.map(str::to_string),
+                position,
+                match_position: AxisMatchPosition::Anywhere,
+            }
+        };
+        let before = vec![
+            row("2022", None, 0),
+            row("2023", Some("令和5年度"), 1),
+            row("2024", None, 2),
+        ];
+        // 2023 をパターンで外している間に、2024 を前へ動かして保存した。
+        let sent = vec![row("2024", Some("令和6年度"), 0), row("2022", None, 1)];
+
+        let merged = keep_unsent_rows(&before, &sent);
+
+        let got: Vec<_> = merged
+            .iter()
+            .map(|row| (row.raw_value.as_str(), row.display_name.as_deref(), row.position))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("2024", Some("令和6年度"), 0),
+                ("2022", None, 1),
+                ("2023", Some("令和5年度"), 2),
+            ]
+        );
+    }
+
     #[test]
     fn normalize_axis_values_trims_and_keeps_the_order() {
         let input = vec![

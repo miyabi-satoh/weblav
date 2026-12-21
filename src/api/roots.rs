@@ -869,8 +869,11 @@ pub(super) fn is_within_roots(
     !hidden.hides_path(canonical, true) && containing_root(roots, canonical).is_some()
 }
 
-/// `is_within_roots` に加えて、共有から下のどの階層も Windows の隠し属性で隠していないか。
+/// `is_within_roots` に加えて、それを含むいちばん内側の共有から下のどの階層も、隠し属性で隠していないか。
 /// パスを指定された口と、登録済みのコンテンツを開く口で使う (→ `Hidden::hides_by_attribute_below`)。
+///
+/// いちばん内側から見るのは、名前と共有の除外 (`Hidden::hides_path`) と同じく、外側の共有で隠した場所
+/// (macOS の `~/Library` など) の中に設置者が作った共有は見せるため。
 ///
 /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
 pub(super) fn is_shown_within_roots(
@@ -879,8 +882,16 @@ pub(super) fn is_shown_within_roots(
     hidden: &super::hidden::Hidden,
 ) -> bool {
     !hidden.hides_path(canonical, true)
-        && containing_root(roots, canonical)
+        && innermost_root(roots, canonical)
             .is_some_and(|root| !hidden.hides_by_attribute_below(&root.path, canonical))
+}
+
+/// `canonical` を含む登録済みのフォルダーのうち、いちばん内側のもの。
+fn innermost_root<'a>(roots: &'a [Root], canonical: &FsPath) -> Option<&'a Root> {
+    roots
+        .iter()
+        .filter(|root| canonical.starts_with(&root.path))
+        .max_by_key(|root| root.path.components().count())
 }
 
 /// `canonical` を含む登録済みのフォルダー。選択 UI のパンくずを、辿れるところから始めるのにも使う

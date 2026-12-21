@@ -418,7 +418,14 @@
 			<Field.Field>
 				<Field.FieldLabel for="content-creator">{m.contents_form_creator_label()}</Field.FieldLabel>
 				<Select.Root type="single" bind:value={creatorId}>
-					<Select.Trigger id="content-creator" class="w-full">
+					<Select.Trigger
+						id="content-creator"
+						class="w-full"
+						aria-label={m.common_select_value_label({
+							label: m.contents_form_creator_label(),
+							value: creatorSelectLabel(creatorId)
+						})}
+					>
 						{creatorSelectLabel(creatorId)}
 					</Select.Trigger>
 					<Select.Content>

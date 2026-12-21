@@ -129,6 +129,9 @@ impl DirLocks {
 #[derive(Default)]
 pub struct ArchiveScans {
     running: StdMutex<HashMap<i64, Arc<ScanProgress>>>,
+    /// 走査の中止を頼んだ時刻 (UNIX 秒)。自動の再スキャンの見回りが、試したものとして数える
+    /// (→ `crate::api::archive::spawn_auto_rescan`)。
+    cancelled_at: StdMutex<HashMap<i64, i64>>,
 }
 
 impl ArchiveScans {
@@ -174,7 +177,20 @@ impl ArchiveScans {
             && progress.phase.load(Ordering::Relaxed) != PHASE_NONE
         {
             progress.cancelled.store(true, Ordering::Relaxed);
+            self.cancelled_at
+                .lock()
+                .expect("archive_scans lock poisoned")
+                .insert(id, crate::auth::unix_now());
         }
+    }
+
+    /// `id` の走査の中止を最後に頼んだ時刻 (UNIX 秒)。
+    pub fn cancelled_at(&self, id: i64) -> Option<i64> {
+        self.cancelled_at
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .get(&id)
+            .copied()
     }
 
     /// `id` の走査の進み具合。走査していなければ `None`。
@@ -378,8 +394,11 @@ mod tests {
         scans.cancel(1);
         assert!(!progress.is_cancelled());
 
+        assert_eq!(scans.cancelled_at(1), None);
+
         progress.start_listing();
         scans.cancel(1);
         assert!(progress.is_cancelled());
+        assert!(scans.cancelled_at(1).is_some(), "中止を頼んだ時刻を覚えるはず");
     }
 }

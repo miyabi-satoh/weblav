@@ -265,7 +265,7 @@ const SESSION_PASSWORD_CONFIRMATION_KEY: &str = "password_confirmation";
 
 /// ログインしたときの利用者の世代 (`users.session_generation`)。パスワードが変わると
 /// 世代が進み、それより前に始めたセッションは通らなくなる (→ docs/access.md「ロールと操作」)。
-const SESSION_GENERATION_KEY: &str = "session_generation";
+pub(crate) const SESSION_GENERATION_KEY: &str = "session_generation";
 
 /// セッションが残した世代 (`stored`) が、利用者の今の世代と合うか。世代を残す前に始まったセッションは
 /// 0 と見なす。世代の列の既定が 0 なので、パスワードを変えていない人のログインを、版を上げただけで切らないため。
