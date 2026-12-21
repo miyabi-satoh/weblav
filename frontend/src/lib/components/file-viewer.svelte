@@ -298,7 +298,7 @@
 							</a>
 						{/snippet}
 					</WithTooltip>
-					<WithTooltip onDark label={m.action_close()} shortcut="Esc">
+					<WithTooltip onDark label={m.action_close()}>
 						{#snippet child({ props })}
 							<DialogPrimitive.Close {...props} class={viewerButtonClass}>
 								<XIcon class="size-5" />

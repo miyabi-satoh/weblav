@@ -43,7 +43,7 @@
 		{@render children?.()}
 		{#if showCloseButton}
 			<!-- shadcn からの改変: 閉じるボタンの名前を表示言語に合わせ (shadcn は英語の固定)、アイコンだけのボタンなのでツールチップを付ける (→ docs/ui.md「ツールチップ」)。 -->
-			<WithTooltip label={m.action_close()} shortcut="Esc">
+			<WithTooltip label={m.action_close()}>
 				{#snippet child({ props: tooltipProps })}
 					<DialogPrimitive.Close data-slot="dialog-close" {...tooltipProps}>
 						{#snippet child({ props })}

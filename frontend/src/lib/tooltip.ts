@@ -6,7 +6,7 @@
  */
 export const tooltipProviderProps = { delayDuration: 500, ignoreNonKeyboardFocus: true } as const;
 
-/** ツールチップの文言。ショートカットは名前の後に半角の括弧で添える (「閉じる (Esc)」)。 */
+/** ツールチップの文言。ショートカットは名前の後に半角の括弧で添える (「再生 (K)」)。 */
 export function tooltipText(label: string, shortcut?: string): string {
 	return shortcut ? `${label} (${shortcut})` : label;
 }
