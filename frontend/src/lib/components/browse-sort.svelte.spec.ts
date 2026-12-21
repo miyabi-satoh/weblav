@@ -28,7 +28,7 @@ it.each([
 	'$name の並べ替えは新しい順のすぐ後に古い順を出し、押すと古い順の URL へ移る',
 	async ({ options, labels }) => {
 		await render(BrowseSort, { value: 'new', options, href });
-		await page.getByRole('combobox', { name: '並べ替え' }).click();
+		await page.getByRole('combobox', { name: /^並べ替え: / }).click();
 		await expect
 			.poll(() =>
 				page
@@ -44,7 +44,7 @@ it.each([
 
 it('新しい順からキーで1つ下へ移ると古い順を選ぶ', async () => {
 	await render(BrowseSort, { value: 'new', options: SORT_OPTIONS, href });
-	await page.getByRole('combobox', { name: '並べ替え' }).element().focus();
+	await page.getByRole('combobox', { name: /^並べ替え: / }).element().focus();
 	await userEvent.keyboard('{Enter}');
 	await expect
 		.element(page.getByRole('option', { name: '新しい順' }))

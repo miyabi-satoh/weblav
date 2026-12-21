@@ -34,7 +34,7 @@ it('QR の画面からページのアドレスをコピーする', async () => {
 
 it('選んだ IP アドレスでページのアドレスをコピーする', async () => {
 	await openQr();
-	await page.getByRole('combobox', { name: '共有するアドレス' }).click();
+	await page.getByRole('combobox', { name: /^共有するアドレス: / }).click();
 	await page.getByRole('option', { name: '192.168.1.2:8370' }).click();
 	await page.getByRole('button', { name: 'コピー' }).click();
 	await expect.poll(() => writeText.mock.calls.length).toBe(1);
