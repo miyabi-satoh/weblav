@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
@@ -121,24 +122,34 @@
 			<!-- 前後へ移れるときは、前後のボタンを左に、開くボタンを右に置く。1件だけなら、ほかのダイアログと同じ並べ方にする。 -->
 			<Dialog.Footer class={[linkDetail.count > 1 && 'flex-row flex-wrap items-center']}>
 				{#if linkDetail.count > 1}
-					<Button
-						variant="outline"
-						size="icon-lg"
-						disabled={linkDetail.index === 0}
-						onclick={previous}
-					>
-						<ChevronLeftIcon />
-						<span class="sr-only">{m.link_detail_previous_button()}</span>
-					</Button>
-					<Button
-						variant="outline"
-						size="icon-lg"
-						disabled={linkDetail.index === linkDetail.count - 1}
-						onclick={next}
-					>
-						<ChevronRightIcon />
-						<span class="sr-only">{m.link_detail_next_button()}</span>
-					</Button>
+					<WithTooltip label={m.link_detail_previous_button()} shortcut="←">
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="outline"
+								size="icon-lg"
+								disabled={linkDetail.index === 0}
+								onclick={previous}
+							>
+								<ChevronLeftIcon />
+								<span class="sr-only">{m.link_detail_previous_button()}</span>
+							</Button>
+						{/snippet}
+					</WithTooltip>
+					<WithTooltip label={m.link_detail_next_button()} shortcut="→">
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="outline"
+								size="icon-lg"
+								disabled={linkDetail.index === linkDetail.count - 1}
+								onclick={next}
+							>
+								<ChevronRightIcon />
+								<span class="sr-only">{m.link_detail_next_button()}</span>
+							</Button>
+						{/snippet}
+					</WithTooltip>
 				{/if}
 				<a
 					bind:this={openButton}

@@ -14,8 +14,13 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import RecoveryCodeDialog from '#lib/components/recovery-code-dialog.svelte';
 	import WarningBand from '#lib/components/warning-band.svelte';
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 
 	let { children } = $props();
+
+	// Tailwind の sm (40rem)。選んでいないタブにも名前を出す幅。
+	const smUp = new MediaQuery('min-width: 40rem');
 
 	// リカバリコードをまだ作っていない管理者には、作るよう促す (→ docs/access.md「リカバリコード」)。
 	// `/admin` の下は admin にしか開けないので (→ `+layout.ts`)、ここでは role を見ない。
@@ -43,14 +48,20 @@
 	{#each tabs as tab (tab.href)}
 		{@const current = page.url.pathname.startsWith(tab.href)}
 		<!-- スマートフォン幅では、選んでいないタブを絵だけにする。名前は読み上げ用に残す (→ docs/ui.md「UI 全般」)。 -->
-		<a
-			href={tab.href}
-			aria-current={current ? 'page' : undefined}
-			class={[navTabClass(current), 'min-w-11 justify-center gap-1.5 whitespace-nowrap']}
-		>
-			<tab.icon class="size-4 shrink-0" aria-hidden="true" />
-			<span class={current ? undefined : 'max-sm:sr-only'}>{tab.label()}</span>
-		</a>
+		<!-- ツールチップは、名前を隠して絵だけにしている間だけ出す (→ docs/ui.md「ツールチップ」)。 -->
+		<WithTooltip label={tab.label()} disabled={current || smUp.current}>
+			{#snippet child({ props })}
+				<a
+					{...props}
+					href={tab.href}
+					aria-current={current ? 'page' : undefined}
+					class={[navTabClass(current), 'min-w-11 justify-center gap-1.5 whitespace-nowrap']}
+				>
+					<tab.icon class="size-4 shrink-0" aria-hidden="true" />
+					<span class={current ? undefined : 'max-sm:sr-only'}>{tab.label()}</span>
+				</a>
+			{/snippet}
+		</WithTooltip>
 	{/each}
 </nav>
 {#if recoveryCodeMissing && page.data.user}

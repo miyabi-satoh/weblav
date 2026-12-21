@@ -5,6 +5,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { runWithLeaveConfirm } from '#lib/leave-guard.svelte.ts';
 	import { headerIconActionClass } from '#lib/header-action.ts';
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 
 	const localeLabels: Record<string, () => string> = {
 		en: m.language_en,
@@ -13,10 +14,14 @@
 </script>
 
 <DropdownMenu.Root>
-	<DropdownMenu.Trigger class={headerIconActionClass}>
-		<GlobeIcon class="size-5" />
-		<span class="sr-only">{m.language_toggle_label()}</span>
-	</DropdownMenu.Trigger>
+	<WithTooltip label={m.language_toggle_label()}>
+		{#snippet child({ props })}
+			<DropdownMenu.Trigger {...props} class={headerIconActionClass}>
+				<GlobeIcon class="size-5" />
+				<span class="sr-only">{m.language_toggle_label()}</span>
+			</DropdownMenu.Trigger>
+		{/snippet}
+	</WithTooltip>
 	<DropdownMenu.Content align="end">
 		<DropdownMenu.RadioGroup
 			bind:value={

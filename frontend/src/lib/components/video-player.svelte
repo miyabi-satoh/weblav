@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import Minimize2Icon from '@lucide/svelte/icons/minimize-2';
 	import PauseIcon from '@lucide/svelte/icons/pause';
@@ -138,16 +139,28 @@
 
 <svelte:document onkeydown={handleDocumentKeydown} />
 
-{#snippet iconButton(Icon: typeof PlayIcon, label: string, onclick: () => void, pressed?: boolean)}
-	<button
-		type="button"
-		class={[viewerButtonClass, pressed && 'bg-white/20 text-white']}
-		aria-label={label}
-		aria-pressed={pressed}
-		{onclick}
-	>
-		<Icon class="size-5" />
-	</button>
+{#snippet iconButton(
+	Icon: typeof PlayIcon,
+	label: string,
+	shortcut: string | undefined,
+	onclick: () => void,
+	pressed?: boolean
+)}
+	<!-- ツールチップには、動画サイトと同じ割り当てのキーを添える (→ #lib/video-keys.ts)。 -->
+	<WithTooltip onDark {label} {shortcut}>
+		{#snippet child({ props })}
+			<button
+				{...props}
+				type="button"
+				class={[viewerButtonClass, pressed && 'bg-white/20 text-white']}
+				aria-label={label}
+				aria-pressed={pressed}
+				{onclick}
+			>
+				<Icon class="size-5" />
+			</button>
+		{/snippet}
+	</WithTooltip>
 {/snippet}
 
 <!-- 中のボタンから上がってきた左右キーを受けるだけで、この要素自体はフォーカスを受けない。 -->
@@ -186,14 +199,19 @@
 		></video>
 		{#if paused}
 			<!-- 標準の操作部品が無いので、止まっている間は中央に再生ボタンを出して、押せば鳴ると分かるようにする。 -->
-			<button
-				type="button"
-				class="absolute top-1/2 left-1/2 inline-flex size-16 -translate-1/2 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
-				aria-label={m.media_play_button()}
-				onclick={togglePlay}
-			>
-				<PlayIcon class="size-7 fill-current" />
-			</button>
+			<WithTooltip onDark label={m.media_play_button()} shortcut="K">
+				{#snippet child({ props })}
+					<button
+						{...props}
+						type="button"
+						class="absolute top-1/2 left-1/2 inline-flex size-16 -translate-1/2 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
+						aria-label={m.media_play_button()}
+						onclick={togglePlay}
+					>
+						<PlayIcon class="size-7 fill-current" />
+					</button>
+				{/snippet}
+			</WithTooltip>
 		{/if}
 	</div>
 
@@ -209,12 +227,13 @@
 			{@render iconButton(
 				paused ? PlayIcon : PauseIcon,
 				paused ? m.media_play_button() : m.media_pause_button(),
+				'K',
 				togglePlay
 			)}
-			{@render iconButton(RotateCcwIcon, m.media_rewind_button(), () =>
+			{@render iconButton(RotateCcwIcon, m.media_rewind_button(), 'J', () =>
 				seek(currentTime - SKIP_SECONDS)
 			)}
-			{@render iconButton(RotateCwIcon, m.media_forward_button(), () =>
+			{@render iconButton(RotateCwIcon, m.media_forward_button(), 'L', () =>
 				seek(currentTime + SKIP_SECONDS)
 			)}
 		</div>
@@ -222,12 +241,14 @@
 			{@render iconButton(
 				RepeatIcon,
 				m.video_player_loop_button(),
+				undefined,
 				() => (videoLoop.value = !videoLoop.value),
 				videoLoop.value
 			)}
 			{@render iconButton(
 				muted ? VolumeXIcon : Volume2Icon,
 				m.media_mute_button(),
+				'M',
 				() => (muted = !muted),
 				muted
 			)}
@@ -235,6 +256,7 @@
 				{@render iconButton(
 					fullscreen ? Minimize2Icon : Maximize2Icon,
 					fullscreen ? m.video_player_exit_fullscreen_button() : m.video_player_fullscreen_button(),
+					'F',
 					toggleFullscreen
 				)}
 			{/if}

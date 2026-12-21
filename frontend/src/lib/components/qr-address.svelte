@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import QRCode from 'qrcode';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -75,12 +76,22 @@
 		<!-- アイコンのみ (→ GitHub等の「表示中テキストをコピー」ボタンの作法に合わせる)。
 		     成功のフィードバックはアイコンを一時的にチェックマークへ切り替えるだけにし
 		     (トーストはこの軽い操作には大げさ)、失敗時だけトーストで知らせる。 -->
-		<Button variant="outline" size="icon-sm" onclick={copyUrl} aria-label={m.action_copy()}>
-			{#if copyFeedback.copied}
-				<CheckIcon />
-			{:else}
-				<CopyIcon />
-			{/if}
-		</Button>
+		<WithTooltip label={m.action_copy()}>
+			{#snippet child({ props })}
+				<Button
+					{...props}
+					variant="outline"
+					size="icon-sm"
+					onclick={copyUrl}
+					aria-label={m.action_copy()}
+				>
+					{#if copyFeedback.copied}
+						<CheckIcon />
+					{:else}
+						<CopyIcon />
+					{/if}
+				</Button>
+			{/snippet}
+		</WithTooltip>
 	</div>
 </div>

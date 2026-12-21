@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import RowMark from '#lib/components/row-mark.svelte';
@@ -72,10 +73,14 @@
 	{:else if canEdit}
 		<!-- 見出しの行の高さを変えないよう上下を打ち消し、アイコンの右の端を余白の線に揃える。 -->
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- 呼び出し側で resolve() を使う。 -->
-		<a href={editHref} class={cn(headerIconActionClass, '-my-0.5 -mr-2 shrink-0')}>
-			<PencilIcon />
-			<span class="sr-only">{m.browse_heading_edit_label({ title: contentTitle })}</span>
-		</a>
+		<WithTooltip label={m.browse_heading_edit_tooltip()}>
+			{#snippet child({ props })}
+				<a {...props} href={editHref} class={cn(headerIconActionClass, '-my-0.5 -mr-2 shrink-0')}>
+					<PencilIcon />
+					<span class="sr-only">{m.browse_heading_edit_label({ title: contentTitle })}</span>
+				</a>
+			{/snippet}
+		</WithTooltip>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/if}
 </div>

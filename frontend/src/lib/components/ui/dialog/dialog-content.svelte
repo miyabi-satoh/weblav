@@ -4,6 +4,8 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 	import * as Dialog from "./index.js";
+	import WithTooltip from "#lib/components/with-tooltip.svelte";
+	import * as m from "#lib/paraglide/messages.js";
 	import DialogPortal from "./dialog-portal.svelte";
 	import type { Snippet } from "svelte";
 	import type { ComponentProps } from "svelte";
@@ -40,14 +42,19 @@
 	>
 		{@render children?.()}
 		{#if showCloseButton}
-			<DialogPrimitive.Close data-slot="dialog-close">
-				{#snippet child({ props })}
-					<Button variant="ghost" class="absolute top-2 right-2" size="icon-sm" {...props}>
-						<XIcon  />
-						<span class="sr-only">Close</span>
-					</Button>
+			<!-- shadcn からの改変: 閉じるボタンの名前を表示言語に合わせ (shadcn は英語の固定)、アイコンだけのボタンなのでツールチップを付ける (→ docs/ui.md「ツールチップ」)。 -->
+			<WithTooltip label={m.action_close()} shortcut="Esc">
+				{#snippet child({ props: tooltipProps })}
+					<DialogPrimitive.Close data-slot="dialog-close" {...tooltipProps}>
+						{#snippet child({ props })}
+							<Button variant="ghost" class="absolute top-2 right-2" size="icon-sm" {...props}>
+								<XIcon  />
+								<span class="sr-only">{m.action_close()}</span>
+							</Button>
+						{/snippet}
+					</DialogPrimitive.Close>
 				{/snippet}
-			</DialogPrimitive.Close>
+			</WithTooltip>
 		{/if}
 	</DialogPrimitive.Content>
 </DialogPortal>

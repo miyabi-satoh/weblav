@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import LabeledInputBox from '#lib/components/labeled-input-box.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -446,14 +447,21 @@
 							{levels.last}
 						</span>
 					</span>
-					<button
-						type="button"
-						class="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-muted"
-						aria-label={m.search_scope_remove_label({ title: titleWithPath(title, scope.path) })}
-						onclick={() => switchScope(data.scopes.filter((_, i) => i !== index))}
-					>
-						<XIcon class="size-4" />
-					</button>
+					<WithTooltip label={m.search_scope_remove_tooltip()}>
+						{#snippet child({ props })}
+							<button
+								{...props}
+								type="button"
+								class="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-muted"
+								aria-label={m.search_scope_remove_label({
+									title: titleWithPath(title, scope.path)
+								})}
+								onclick={() => switchScope(data.scopes.filter((_, i) => i !== index))}
+							>
+								<XIcon class="size-4" />
+							</button>
+						{/snippet}
+					</WithTooltip>
 				</div>
 			{:else}
 				<span class="text-sm text-muted-foreground">{m.search_scope_all_contents()}</span>

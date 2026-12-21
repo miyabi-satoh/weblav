@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import { videoSession } from '#lib/media-session.svelte.ts';
 	import { nowPlaying, REPEAT_MODES, type RepeatMode } from '#lib/now-playing.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -184,17 +185,22 @@
 		class?: string;
 	} = {}
 )}
-	<Button
-		variant="ghost"
-		size="icon-lg"
-		class={['text-sub-foreground', active && 'bg-muted text-primary', className]}
-		aria-label={label}
-		aria-pressed={pressed}
-		{disabled}
-		{onclick}
-	>
-		<Icon class="size-5" />
-	</Button>
+	<WithTooltip {label}>
+		{#snippet child({ props })}
+			<Button
+				{...props}
+				variant="ghost"
+				size="icon-lg"
+				class={['text-sub-foreground', active && 'bg-muted text-primary', className]}
+				aria-label={label}
+				aria-pressed={pressed}
+				{disabled}
+				{onclick}
+			>
+				<Icon class="size-5" />
+			</Button>
+		{/snippet}
+	</WithTooltip>
 {/snippet}
 
 <!-- 「同時に鳴るのは1トラックのみ」を保証するため常時マウントしておき、
@@ -280,18 +286,23 @@
 			)}
 			{@render iconButton(SkipBackIcon, m.audio_player_previous_button(), previous)}
 			{@render iconButton(RotateCcwIcon, m.media_rewind_button(), () => skip(-SKIP_SECONDS))}
-			<Button
-				size="icon-lg"
-				class="size-12 rounded-full"
-				aria-label={nowPlaying.paused ? m.media_play_button() : m.media_pause_button()}
-				onclick={nowPlaying.togglePlay}
-			>
-				{#if nowPlaying.paused}
-					<PlayIcon class="size-5 fill-current" />
-				{:else}
-					<PauseIcon class="size-5 fill-current" />
-				{/if}
-			</Button>
+			<WithTooltip label={nowPlaying.paused ? m.media_play_button() : m.media_pause_button()}>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						size="icon-lg"
+						class="size-12 rounded-full"
+						aria-label={nowPlaying.paused ? m.media_play_button() : m.media_pause_button()}
+						onclick={nowPlaying.togglePlay}
+					>
+						{#if nowPlaying.paused}
+							<PlayIcon class="size-5 fill-current" />
+						{:else}
+							<PauseIcon class="size-5 fill-current" />
+						{/if}
+					</Button>
+				{/snippet}
+			</WithTooltip>
 			{@render iconButton(RotateCwIcon, m.media_forward_button(), () => skip(SKIP_SECONDS))}
 			{@render iconButton(SkipForwardIcon, m.audio_player_next_button(), () => nowPlaying.next(), {
 				disabled: !nowPlaying.hasNext

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
@@ -31,18 +32,23 @@
 	/>
 	<InputGroup.Addon align="inline-end">
 		<!-- 押せる範囲は 44px (→ docs/ui.md「UI 全般」)。入力欄の高さ (h-11) に合わせ、見た目は icon-sm。 -->
-		<InputGroup.Button
-			size="icon-sm"
-			class="after:-inset-1.5"
-			aria-label={visible ? m.password_input_hide_label() : m.password_input_show_label()}
-			aria-pressed={visible}
-			onclick={() => (visible = !visible)}
-		>
-			{#if visible}
-				<EyeOffIcon />
-			{:else}
-				<EyeIcon />
-			{/if}
-		</InputGroup.Button>
+		<WithTooltip label={visible ? m.password_input_hide_label() : m.password_input_show_label()}>
+			{#snippet child({ props })}
+				<InputGroup.Button
+					{...props}
+					size="icon-sm"
+					class="after:-inset-1.5"
+					aria-label={visible ? m.password_input_hide_label() : m.password_input_show_label()}
+					aria-pressed={visible}
+					onclick={() => (visible = !visible)}
+				>
+					{#if visible}
+						<EyeOffIcon />
+					{:else}
+						<EyeIcon />
+					{/if}
+				</InputGroup.Button>
+			{/snippet}
+		</WithTooltip>
 	</InputGroup.Addon>
 </InputGroup.Root>

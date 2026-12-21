@@ -215,7 +215,7 @@ scenario('QR コードの窓の「コピー」で、共有するアドレスが�
 		{ label: 'クリップボードに入る' }
 	);
 	assert.match(copied, new RegExp(`:${running.port}/shares/`));
-	await press(running.pid, { role: 'AXButton', name: 'Close' });
+	await press(running.pid, { role: 'AXButton', name: '閉じる' });
 });
 
 scenario('「ほかのアプリで共有...」で、macOS の共有の窓が出る', async (ctx) => {
