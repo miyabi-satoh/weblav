@@ -10,6 +10,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { fetchOrNull } from '#lib/api/load.ts';
 	import { headerIconActionClass } from '#lib/header-action.ts';
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import { pickShareUrl, shareableUrls, type Connection } from '#lib/share-url.ts';
 	import { readStored, writeStored } from '#lib/stored.ts';
 
@@ -66,10 +67,14 @@
 </script>
 
 <DropdownMenu.Root>
-	<DropdownMenu.Trigger class={headerIconActionClass}>
-		<ShareIcon class="size-5" />
-		<span class="sr-only">{m.share_trigger_label()}</span>
-	</DropdownMenu.Trigger>
+	<WithTooltip label={m.share_trigger_label()}>
+		{#snippet child({ props })}
+			<DropdownMenu.Trigger {...props} class={headerIconActionClass}>
+				<ShareIcon class="size-5" />
+				<span class="sr-only">{m.share_trigger_label()}</span>
+			</DropdownMenu.Trigger>
+		{/snippet}
+	</WithTooltip>
 	<DropdownMenu.Content align="end">
 		<DropdownMenu.Item onSelect={showQr}><QrCodeIcon />{m.share_qr_menu_item()}</DropdownMenu.Item>
 		{#if canShare}

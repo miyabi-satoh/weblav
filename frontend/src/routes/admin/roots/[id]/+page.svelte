@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -352,16 +353,21 @@
 										{/each}
 									</Select.Content>
 								</Select.Root>
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon"
-									class="-mx-1.5 size-11 shrink-0 text-muted-foreground"
-									aria-label={m.admin_roots_access_remove({ username: exception.username })}
-									onclick={() => removeException(exception)}
-								>
-									<XIcon class="size-4" />
-								</Button>
+								<WithTooltip label={m.admin_roots_access_remove_tooltip()}>
+									{#snippet child({ props })}
+										<Button
+											{...props}
+											type="button"
+											variant="ghost"
+											size="icon"
+											class="-mx-1.5 size-11 shrink-0 text-muted-foreground"
+											aria-label={m.admin_roots_access_remove({ username: exception.username })}
+											onclick={() => removeException(exception)}
+										>
+											<XIcon class="size-4" />
+										</Button>
+									{/snippet}
+								</WithTooltip>
 							</li>
 						{/each}
 					</ul>

@@ -30,7 +30,7 @@ scenario(
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront } = windowActions(running, shareName);
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
-		await press(running.pid, { role: 'AXLink', name: '新しいタブで開きます' });
+		await press(running.pid, { role: 'AXLink', name: '新しいタブで開く' });
 		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
 		await waitElement(running.pid, {
 			role: 'AXStaticText',

@@ -441,7 +441,7 @@ export async function openImageViewer(
 		}
 		ui.registerElement({
 			name: 'openInNewTab',
-			title: m.contents_opens_in_new_tab(),
+			title: m.action_open_in_new_tab(),
 			tagName: 'a',
 			isButton: true,
 			html: icon(

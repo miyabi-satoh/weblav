@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import { activeFieldClass, fieldLabelClass } from '#lib/filter-field.ts';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { ClassValue } from 'svelte/elements';
@@ -58,13 +59,18 @@
 		/>
 	</label>
 	{#if value !== ''}
-		<button
-			type="button"
-			class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-			onclick={clear}
-		>
-			<XIcon class="size-4" />
-			<span class="sr-only">{clearLabel}</span>
-		</button>
+		<WithTooltip label={clearLabel}>
+			{#snippet child({ props })}
+				<button
+					{...props}
+					type="button"
+					class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+					onclick={clear}
+				>
+					<XIcon class="size-4" />
+					<span class="sr-only">{clearLabel}</span>
+				</button>
+			{/snippet}
+		</WithTooltip>
 	{/if}
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,6 +21,7 @@
 	import LanguageToggle from '#lib/components/language-toggle.svelte';
 	import ShareButton from '#lib/components/share-button.svelte';
 	import UserMenu from '#lib/components/user-menu.svelte';
+	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import AudioPlayerBar from '#lib/components/audio-player-bar.svelte';
 	import FileViewer from '#lib/components/file-viewer.svelte';
 	import LinkDetailDialog from '#lib/components/link-detail-dialog.svelte';
@@ -33,6 +35,9 @@
 	import { searchHref, searchScopeOf } from '#lib/search-scope.ts';
 
 	let { children } = $props();
+
+	// Tailwind の md (48rem)。ログインの文字を出す幅。
+	const mdUp = new MediaQuery('min-width: 48rem');
 
 	const errorDialog = new ErrorDialogState();
 
@@ -138,13 +143,18 @@
 			<!-- どの画面からでも探せるよう、ヘッダーに置く (→ docs/search.md)。 -->
 			<!-- 閲覧ページから開いたときは、そのページの中を範囲にする (→ docs/search.md「範囲」)。 -->
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-			<a
-				href={searchHref('', searchScope ? [searchScope] : [], searchScope)}
-				class={headerIconActionClass}
-			>
-				<SearchIcon class="size-5" />
-				<span class="sr-only">{m.search_nav_label()}</span>
-			</a>
+			<WithTooltip label={m.search_nav_label()}>
+				{#snippet child({ props })}
+					<a
+						{...props}
+						href={searchHref('', searchScope ? [searchScope] : [], searchScope)}
+						class={headerIconActionClass}
+					>
+						<SearchIcon class="size-5" />
+						<span class="sr-only">{m.search_nav_label()}</span>
+					</a>
+				{/snippet}
+			</WithTooltip>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			<ShareButton />
 			<LanguageToggle />
@@ -160,10 +170,15 @@
 				/>
 			{:else}
 				<!-- スマートフォン幅では文字を読み上げにだけ渡す (→ docs/ui.md「UI 全般」)。 -->
-				<a href={resolve('login')} class={headerTextActionClass}>
-					<LogInIcon data-icon="inline-start" class="size-5" />
-					<span class="max-md:sr-only">{m.login_nav_label()}</span>
-				</a>
+				<!-- ツールチップは、文字を隠してアイコンだけにしている幅でだけ出す (→ docs/ui.md「ツールチップ」)。 -->
+				<WithTooltip label={m.login_nav_label()} disabled={mdUp.current}>
+					{#snippet child({ props })}
+						<a {...props} href={resolve('login')} class={headerTextActionClass}>
+							<LogInIcon data-icon="inline-start" class="size-5" />
+							<span class="max-md:sr-only">{m.login_nav_label()}</span>
+						</a>
+					{/snippet}
+				</WithTooltip>
 			{/if}
 		</div>
 	</header>
