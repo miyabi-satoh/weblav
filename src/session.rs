@@ -69,7 +69,9 @@ impl SessionStore for Store {
         let stored_generation = stored
             .and_then(|stored| rmp_serde::from_slice::<Record>(&stored).ok())
             .and_then(|stored| generation(&stored));
-        if stored_generation > generation(record) {
+        // 両方に世代があるときだけ比べる。世代の無い記録 (ログインしていない) は、これまでどおり書く。
+        if matches!((stored_generation, generation(record)), (Some(stored), Some(current)) if stored > current)
+        {
             sqlx::query("UPDATE tower_sessions SET expiry_date = ? WHERE id = ?")
                 .bind(record.expiry_date)
                 .bind(record.id.to_string())

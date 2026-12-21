@@ -1349,7 +1349,6 @@ mod tests {
             .collect()
     }
 
-    /// 送られた順を `position` にし、生の値と表示名の前後の空白を落とす。空の表示名は付けていないものとみなす。
     #[test]
     fn keep_unsent_rows_keeps_hidden_values_where_they_were() {
         let row = |raw_value: &str, display_name: Option<&str>, position: i64| {
@@ -1390,6 +1389,7 @@ mod tests {
         );
     }
 
+    /// 送られた順を `position` にし、生の値と表示名の前後の空白を落とす。空の表示名は付けていないものとみなす。
     #[test]
     fn normalize_axis_values_trims_and_keeps_the_order() {
         let input = vec![

@@ -101,7 +101,11 @@ fn create_user(username: Option<&str>, is_admin: bool) {
         Some(username) => username.to_string(),
         None => prompt_username(),
     };
-    let username = username.as_str();
+    // 画面から作るときと同じく、前後の空白を落とす。ログインは空白を落としてから照合するため。
+    let username = username.trim();
+    if username.is_empty() {
+        fail("username is required");
+    }
     let role = if is_admin {
         crate::auth::Role::Admin
     } else {

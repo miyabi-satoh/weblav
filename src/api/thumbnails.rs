@@ -863,9 +863,9 @@ mod tests {
         assert_eq!(scanned.image, None);
         assert_eq!(taken_at, None);
         assert!(!preview_of("notes.txt", &path("notes.txt")).is_text);
-        // OS の縮小画像の候補は残す。OS は中身を取りに行かずに返せる分だけ返す。
+        // 動画などの縮小画像も作らないので、一覧は縮小画像なしと返す (開くたびに作れない縮小画像を頼ませないため)。
         let video = preview_of("clip.mp4", &path("clip.mp4"));
-        assert_eq!(video.thumbnail, crate::os_thumbnail::SUPPORTED);
+        assert!(!video.thumbnail);
         let _ = crate::os_thumbnail::thumbnail(&path("clip.mp4"), "clip.mp4", 128);
         // 前に手元で読んだ大きさを残すアーカイブは、行から縮小画像を頼むことがある。作らず、作れなかったとも覚えない。
         let cache = temp_dir("thumbnails-online-only-cache");
