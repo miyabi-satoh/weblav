@@ -94,7 +94,13 @@ pub(super) fn title_cmp(a: &str, b: &str) -> Ordering {
         } else {
             // `to_lowercase` はイテレータを返すので、そのまま順に比べる
             // (全角英字やドイツ語の ß のように1文字が複数文字になる場合があるため)。
-            match left[i].to_lowercase().cmp(right[j].to_lowercase()) {
+            // 片方だけが数字のときも、全角の数字は半角に読み替えてから比べる。数字どうしの比較と
+            // 読み替え方が食い違うと、「3 < ま < １ = 1 < 3」のように輪ができて全順序にならず、
+            // 並べ替えが panic しうるため。
+            match fold_digit(left[i])
+                .to_lowercase()
+                .cmp(fold_digit(right[j]).to_lowercase())
+            {
                 Ordering::Equal => {
                     i += 1;
                     j += 1;
@@ -116,6 +122,11 @@ fn ascii_digit(c: char) -> Option<char> {
         '０'..='９' => char::from_u32(c as u32 - '０' as u32 + '0' as u32),
         _ => None,
     }
+}
+
+/// 全角の数字を半角に読み替え、それ以外はそのまま返す。
+fn fold_digit(c: char) -> char {
+    ascii_digit(c).unwrap_or(c)
 }
 
 /// `from` から続く数字の並びを、先頭の0を除いて返す。第2要素は数字の次の位置。
@@ -227,6 +238,69 @@ mod tests {
         assert_eq!(sorted(vec!["banana", "Apple"]), vec!["Apple", "banana"]);
         // 全角の英字も畳む。
         assert_eq!(title_cmp("ＡＢＣ", "ａｂｃ"), Ordering::Equal);
+    }
+
+    #[test]
+    fn title_cmp_sorts_full_width_digits_like_half_width_ones_against_other_characters() {
+        // 全角の数字で始まる名前も、半角の数字と同じく仮名より前に並ぶ。
+        assert_eq!(
+            sorted(vec!["まとめ", "１学期", "3学期", "２学期"]),
+            vec!["１学期", "２学期", "3学期", "まとめ"]
+        );
+    }
+
+    #[test]
+    fn title_cmp_is_a_total_order_over_mixed_digits_and_kana() {
+        let titles = [
+            "１学期",
+            "２学期",
+            "3学期",
+            "まとめ",
+            "1学期",
+            "10",
+            "１０",
+            "a",
+            "A",
+            "Ｂ",
+            "",
+            "0",
+            "000",
+            "第１回",
+            "第2回",
+            "第10回",
+            "ア",
+            "あ",
+            "_",
+            " ",
+            "９９",
+            "100",
+            "z9",
+            "Z１０",
+        ];
+        for a in titles {
+            assert_eq!(title_cmp(a, a), Ordering::Equal, "{a}");
+            for b in titles {
+                assert_eq!(title_cmp(a, b), title_cmp(b, a).reverse(), "{a} {b}");
+                for c in titles {
+                    if title_cmp(a, b) != Ordering::Greater && title_cmp(b, c) != Ordering::Greater
+                    {
+                        assert_ne!(title_cmp(a, c), Ordering::Greater, "{a} {b} {c}");
+                    }
+                }
+            }
+        }
+        // 21 件を超えると並べ替えの実装が変わるので、その長さでも落ちずに並ぶことを見る。
+        let mut many: Vec<&str> = titles
+            .iter()
+            .cycle()
+            .take(titles.len() * 3)
+            .copied()
+            .collect();
+        many.sort_by(|a, b| title_cmp(a, b));
+        assert!(
+            many.windows(2)
+                .all(|w| title_cmp(w[0], w[1]) != Ordering::Greater)
+        );
     }
 
     #[test]

@@ -241,13 +241,21 @@ pub(super) enum Change {
 /// ファイルはもう動かしてあるので、映すのに失敗してもログに残すだけにする (操作を失敗に見せると、
 /// 済んだ操作をもう一度させることになるため)。索引のずれは次の再スキャンで直る。
 pub(super) async fn apply(state: &AppState, changes: &[Change]) {
+    let changed = apply_to_db(state, changes).await;
+    refresh_after_change(state, changed);
+}
+
+/// `apply` のうち DB に映す所だけ。映したコンテンツの id を返す。いくつも続けて動かす作業が、1つ動かすごとに
+/// 映し (途中で終了しても、動かし終えた分は登録が新しい場所を指すように)、一覧の表示の読み直しは最後に1回にするのに使う。
+pub(super) async fn apply_to_db(state: &AppState, changes: &[Change]) -> BTreeSet<i64> {
     if changes.is_empty() {
-        return;
+        return BTreeSet::new();
     }
     match apply_changes(state, changes).await {
-        Ok(changed) => refresh_after_change(state, changed),
+        Ok(changed) => changed,
         Err(err) => {
             tracing::warn!(error = %crate::error::error_chain(&err), "updating folder locations after a file operation failed");
+            BTreeSet::new()
         }
     }
 }

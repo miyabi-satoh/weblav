@@ -82,7 +82,12 @@
 </Field.Field>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-lg">
+	<!-- 書きかけのときは、外を押しても Esc でも閉じない。ほかの入力の窓と同じく、打った行を確認なしに失わないため。 -->
+	<Dialog.Content
+		class="sm:max-w-lg"
+		interactOutsideBehavior={draft !== value ? 'ignore' : 'close'}
+		escapeKeydownBehavior={draft !== value ? 'ignore' : 'close'}
+	>
 		<form class={dialogFormClass} onsubmit={apply}>
 			<Dialog.Header>
 				<Dialog.Title>{label}</Dialog.Title>

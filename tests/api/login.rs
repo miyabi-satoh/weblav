@@ -485,3 +485,17 @@ async fn recovery_is_rate_limited_separately_from_login(pool: SqlitePool) {
 
     login(app, "admin", "password").await;
 }
+
+/// 名前は前後の空白を落として保存するので、ログインとリカバリコードでの再設定も、空白を落としてから照合する
+/// (スマートフォンのキーボードが、候補から選んだ名前の後ろに空白を足すため)。
+#[sqlx::test]
+async fn login_and_recovery_ignore_spaces_around_the_username(pool: SqlitePool) {
+    insert_user(&pool, "alice", "old-password").await;
+    let app = test_app(pool).await;
+    let cookie = login(app.clone(), "alice ", "old-password").await;
+    let code = create_recovery_code(app.clone(), &cookie).await;
+
+    let response = recover(app.clone(), " alice ", &code, "new-password").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    login(app, "alice", "new-password").await;
+}

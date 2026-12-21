@@ -190,25 +190,7 @@ async fn a_folder_hidden_by_attribute_cannot_be_reached_by_its_path(pool: Sqlite
     register_root(&pool, &share_path).await;
     let inner = share_path.join("AppData").join("Roaming");
     std::fs::create_dir_all(&inner).expect("フォルダーを作れなかった");
-    // attrib は `\\?\` の付いたパスを見つけられず、それでも 0 で終わるので、付けずに渡し、付いたかを読んで確かめる。
-    let hidden_dir = canonical_path_as_api_returns_it(&share_path.join("AppData"));
-    std::process::Command::new("attrib")
-        .arg("+h")
-        .arg(&hidden_dir)
-        .status()
-        .expect("attrib を動かせなかった");
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-        let attributes = std::fs::metadata(&hidden_dir)
-            .expect("属性を読めなかった")
-            .file_attributes();
-        assert_ne!(
-            attributes & FILE_ATTRIBUTE_HIDDEN,
-            0,
-            "隠し属性が付いていない"
-        );
-    }
+    set_hidden_attribute(&share_path.join("AppData"));
     let inner = canonical_path_as_api_returns_it(&inner);
 
     let app = test_app(pool.clone()).await;
@@ -228,4 +210,49 @@ async fn a_folder_hidden_by_attribute_cannot_be_reached_by_its_path(pool: Sqlite
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+}
+
+/// Windows の隠し属性を付け、付いたかを読んで確かめる。
+#[cfg(windows)]
+fn set_hidden_attribute(path: &std::path::Path) {
+    // attrib は `\\?\` の付いたパスを見つけられず、それでも 0 で終わるので、付けずに渡し、付いたかを読んで確かめる。
+    let hidden_dir = canonical_path_as_api_returns_it(path);
+    std::process::Command::new("attrib")
+        .arg("+h")
+        .arg(&hidden_dir)
+        .status()
+        .expect("attrib を動かせなかった");
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+    let attributes = std::fs::metadata(&hidden_dir)
+        .expect("属性を読めなかった")
+        .file_attributes();
+    assert_ne!(
+        attributes & FILE_ATTRIBUTE_HIDDEN,
+        0,
+        "隠し属性が付いていない"
+    );
+}
+
+/// 隠し属性のフォルダーの下に設置者が作った入れ子の共有は、外側の共有の隠し属性で隠さない
+/// (名前のパターンと同じく、いちばん内側の共有から下だけを見る。→ docs/folders.md「表示しないもの」)。
+#[cfg(windows)]
+#[sqlx::test]
+async fn a_nested_share_below_a_folder_hidden_by_attribute_can_be_opened(pool: SqlitePool) {
+    let share = temp_root_dir("hidden-attribute-nested");
+    let share_path = std::fs::canonicalize(share.path()).expect("実体のパスを得られなかった");
+    register_root(&pool, &share_path).await;
+    let inner_share = share_path.join("AppData").join("Cloud");
+    std::fs::create_dir_all(inner_share.join("教材")).expect("フォルダーを作れなかった");
+    set_hidden_attribute(&share_path.join("AppData"));
+    register_root(&pool, &inner_share).await;
+    let inner_share = canonical_path_as_api_returns_it(&inner_share);
+    let below = format!(r"{inner_share}\教材");
+
+    let app = test_app(pool.clone()).await;
+    let cookie = admin_cookie(app.clone(), &pool).await;
+    let (status, body) = send_empty(app.clone(), "GET", &fs_dirs_uri(&inner_share), &cookie).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = send_empty(app, "GET", &fs_dirs_uri(&below), &cookie).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }

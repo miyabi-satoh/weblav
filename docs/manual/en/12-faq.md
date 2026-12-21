@@ -28,11 +28,14 @@ Thumbnails of videos and documents are made by the computer running WebLAV. File
 <!-- os: windows -->
 On Windows, PDF files get thumbnails only when a PDF app that makes thumbnails (such as Adobe Acrobat Reader) is installed, and Word and Excel files only when they were saved with a thumbnail. In Word and Excel, check “Save Thumbnail” in the Save As dialog to include one.
 <!-- /os -->
+<!-- os: linux -->
+On Linux, WebLAV does not make thumbnails of videos, documents, or HEIC files. Only images such as JPEG and PNG get thumbnails.
+<!-- /os -->
 
 ## Can I register or manage from a phone?
 
 Yes. Log in and use it in a browser.
-Only adding “Shares” has to be done on the computer running WebLAV.
+Only adding “Shares”, choosing their location again, and changing “Hidden items” have to be done on the computer running WebLAV.
 To log in as “This computer’s user”, set a password first (→ [Log in and display](03-account.md)).
 
 ## Does every viewer need an account?

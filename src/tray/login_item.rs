@@ -219,10 +219,8 @@ mod platform {
             return remove_entry(&path);
         }
         let exe = std::env::current_exe().map_err(|err| err.to_string())?;
-        // 動いている間に更新で置き換えられると、末尾に ` (deleted)` の付いた無いパスが返る。
-        if !exe.exists() {
-            return Err(format!("executable not found: {}", exe.display()));
-        }
+        let exe = desktop_entry::live_exe(exe, |path| path.exists())
+            .map_err(|exe| format!("executable not found: {}", exe.display()))?;
         let exe = exe.to_str().ok_or("executable path is not UTF-8")?;
         // 改行は引用しても1行の値に収まらない。
         if exe.contains(['\n', '\r']) {
@@ -249,6 +247,24 @@ mod platform {
 /// XDG Autostart の `.desktop` ファイル (Desktop Entry Specification) の読み書き。
 #[cfg(any(target_os = "linux", test))]
 mod desktop_entry {
+    use std::path::{Path, PathBuf};
+
+    /// 今動いている実行ファイルのパス。動いている間に apt の更新で置き換えられると、`/proc/self/exe` は末尾に
+    /// ` (deleted)` の付いた無いパスを返すので、同じ場所に新しい版があればそちらを使う
+    /// (登録するのは次のログインで起動するファイルなので、新しい版でよい)。どちらも無ければ `Err` で元のパス。
+    pub fn live_exe(exe: PathBuf, exists: impl Fn(&Path) -> bool) -> Result<PathBuf, PathBuf> {
+        if exists(&exe) {
+            return Ok(exe);
+        }
+        match exe
+            .to_str()
+            .and_then(|text| text.strip_suffix(" (deleted)"))
+        {
+            Some(replaced) if exists(Path::new(replaced)) => Ok(PathBuf::from(replaced)),
+            _ => Err(exe),
+        }
+    }
+
     /// 起動するファイルのパスを `Exec` に入れて、エントリの全文を作る。`--background` で、ウィンドウを開かずに起動する。
     pub fn render(exe: &str) -> String {
         format!(
@@ -337,6 +353,24 @@ mod tests {
         assert!(!State::OnLocked.changeable());
         assert!(!State::OffLocked.checked());
         assert!(!State::OffLocked.changeable());
+    }
+
+    #[test]
+    fn live_exe_follows_an_executable_replaced_by_an_update() {
+        use std::path::{Path, PathBuf};
+        let installed = |path: &Path| path == Path::new("/usr/bin/weblav");
+        assert_eq!(
+            desktop_entry::live_exe(PathBuf::from("/usr/bin/weblav (deleted)"), installed),
+            Ok(PathBuf::from("/usr/bin/weblav"))
+        );
+        assert_eq!(
+            desktop_entry::live_exe(PathBuf::from("/usr/bin/weblav"), installed),
+            Ok(PathBuf::from("/usr/bin/weblav"))
+        );
+        assert_eq!(
+            desktop_entry::live_exe(PathBuf::from("/opt/weblav (deleted)"), installed),
+            Err(PathBuf::from("/opt/weblav (deleted)"))
+        );
     }
 
     #[test]

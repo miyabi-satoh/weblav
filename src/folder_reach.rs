@@ -228,14 +228,20 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
     if let Some(bookmark) = &bookmark {
         crate::folder_access::start_if_needed(path, bookmark);
     }
-    if let Ok(canonical) = readable(Path::new(path)) {
+    // macOS のサンドボックスで、ブックマークから読む許可を戻せなかった (別の Mac のバックアップを戻したときなど)。
+    // 中を読む所で断られるのは許可が無いからなので、つながっているとはみなさず、選び直しを促す「見つからない」にする。
+    #[cfg(target_os = "macos")]
+    let access_lost = bookmark.is_some() && !crate::folder_access::is_started(path);
+    #[cfg(not(target_os = "macos"))]
+    let access_lost = false;
+    if let Ok(canonical) = readable(Path::new(path), access_lost) {
         return (Reach::Ready(canonical), false);
     }
     let Some(volume) = volume_root(path) else {
         return (Reach::Gone, false);
     };
     // 共有やディスクはつながっていて、フォルダーだけが無い。
-    if std::fs::metadata(&volume).is_ok() {
+    if access_lost || std::fs::metadata(&volume).is_ok() {
         return (Reach::Gone, false);
     }
     if !reconnect {
@@ -247,7 +253,7 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
     }
     #[cfg(target_os = "macos")]
     crate::folder_access::mark_started(path);
-    match readable(Path::new(path)) {
+    match readable(Path::new(path), false) {
         Ok(canonical) => (Reach::Ready(canonical), true),
         Err(_) => (Reach::Unreachable, true),
     }
@@ -308,11 +314,14 @@ fn fstab_mount_missing(path: &Path, fstab: &str, mounts: &str) -> bool {
 /// フォルダーの属性はキャッシュから返っても、中を読む所で止まるため。
 ///
 /// 中を読む権限が無いだけなら読めるものとする。つながってはいて、その先の操作がそれぞれの理由で断るため。
-fn readable(path: &Path) -> std::io::Result<PathBuf> {
+/// ただし `access_lost` (読む許可を戻せなかった) なら、権限が無いのはそのためなので読めないものとする。
+fn readable(path: &Path, access_lost: bool) -> std::io::Result<PathBuf> {
     let canonical = std::fs::canonicalize(path)?;
     match std::fs::read_dir(&canonical).and_then(|mut entries| entries.next().transpose()) {
         Ok(_) => Ok(canonical),
-        Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => Ok(canonical),
+        Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied && !access_lost => {
+            Ok(canonical)
+        }
         Err(err) => Err(err),
     }
 }

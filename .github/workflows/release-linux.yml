@@ -32,7 +32,10 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.publish.outputs.publish }}
     steps:
+      # ビルド番号は履歴のコミットの数 (build.rs) なので、履歴を全部取る。既定の浅い取得では 1 になる
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Read the version
         id: version

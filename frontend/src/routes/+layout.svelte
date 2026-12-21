@@ -28,6 +28,8 @@
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
+	import { shareJobs } from '#lib/share-jobs.svelte.ts';
+	import { runWithLeaveConfirm } from '#lib/leave-guard.svelte.ts';
 	import { searchHref, searchScopeOf } from '#lib/search-scope.ts';
 
 	let { children } = $props();
@@ -68,7 +70,13 @@
 	// メニュー項目は押せなくできないので、応答を待つ間の2回目を捨てる。
 	let loggingOut = false;
 
-	async function handleLogout() {
+	// 保存していない変更があれば、ログアウトの要求を送る前に確認を出す。送った後に確認を出すと、
+	// キャンセルしたときに、ログアウトしたのに画面はログインしたままになるため (言語の切り替えと同じ)。
+	function handleLogout() {
+		runWithLeaveConfirm(() => void logoutOnce());
+	}
+
+	async function logoutOnce() {
 		if (loggingOut) return;
 		loggingOut = true;
 		try {
@@ -95,6 +103,8 @@
 		// 認証が必要なarchive/folderの音声が、ログアウト後や共有端末で次の利用者に
 		// 画面を渡した後も再生・表示され続けないよう停止する。
 		nowPlaying.stop();
+		// 共有のコピーや移動の進み具合も追うのをやめる。追い続けると、読み直すたびに 401 でログイン画面へ送られるため。
+		shareJobs.clear();
 		// トップページは匿名でも開けるため、ログアウト後はログイン画面ではなくトップへ戻す。
 		// 既にトップに居る場合、`goto` はURLが同じなので load を再実行しない
 		// (ヘッダーがユーザー名のまま、要ログインのカードも並んだままになる)。

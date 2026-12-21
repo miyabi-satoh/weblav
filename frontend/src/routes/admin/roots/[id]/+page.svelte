@@ -305,7 +305,13 @@
 						type="single"
 						bind:value={() => editorAccess, (value) => (editorAccess = value as ShareAccess)}
 					>
-						<Select.Trigger id="root-access-default">
+						<Select.Trigger
+							id="root-access-default"
+							aria-label={m.common_select_value_label({
+								label: m.admin_roots_access_default_label(),
+								value: shareAccessLabel(editorAccess)
+							})}
+						>
 							{shareAccessLabel(editorAccess)}
 						</Select.Trigger>
 						<Select.Content>

@@ -212,7 +212,16 @@
 				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>
 					{m.action_cancel()}
 				</Button>
-				<LoadingButton type="submit" loading={creating}>{m.action_add()}</LoadingButton>
+				<!-- 送れる形になるまで押せない (→ docs/ui.md「UI 全般」の入力の窓)。 -->
+				<LoadingButton
+					type="submit"
+					loading={creating}
+					disabled={createUsername.trim() === '' ||
+						createPassword === '' ||
+						createPasswordConfirm === ''}
+				>
+					{m.action_add()}
+				</LoadingButton>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

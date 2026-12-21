@@ -25,6 +25,11 @@ pub type SessionLayer = SessionManagerLayer<Store, SignedCookie>;
 /// `SqliteStore::save` は行が無ければ作るので、ログアウトやリストアで消した後に、その前から続いていた要求が
 /// 終わると、消したセッションが生き返る。tower-sessions は新しいセッションを `create` で作り、
 /// `save` は既にある id にしか呼ばないので、`save` は行があるときだけ書き換える。
+///
+/// ADR: 保存してある世代 (`auth::SESSION_GENERATION_KEY`) より古い世代の記録は、中身を書き戻さず期限だけ延ばす。
+/// セッションは要求ごとに丸ごと読んで丸ごと書き戻すので、長い要求 (大きなアップロード) の間に別のタブで
+/// パスワードを変えると、長い要求の応答が古い世代を書き戻し、次の要求でログアウトされるため。世代は上がるだけで、
+/// 上げた要求が確かめた印も一緒に書くので、新しい世代の中身を残せば足りる。読んでから書くまでの間の行き違いは残る。
 #[derive(Debug, Clone)]
 pub struct Store {
     inner: SqliteStore,
@@ -55,6 +60,26 @@ impl SessionStore for Store {
     async fn save(&self, record: &Record) -> session_store::Result<()> {
         let data = rmp_serde::to_vec(record)
             .map_err(|err| session_store::Error::Encode(err.to_string()))?;
+        let stored: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT data FROM tower_sessions WHERE id = ?")
+                .bind(record.id.to_string())
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|err| session_store::Error::Backend(err.to_string()))?;
+        let stored_generation = stored
+            .and_then(|stored| rmp_serde::from_slice::<Record>(&stored).ok())
+            .and_then(|stored| generation(&stored));
+        // 両方に世代があるときだけ比べる。世代の無い記録 (ログインしていない) は、これまでどおり書く。
+        if matches!((stored_generation, generation(record)), (Some(stored), Some(current)) if stored > current)
+        {
+            sqlx::query("UPDATE tower_sessions SET expiry_date = ? WHERE id = ?")
+                .bind(record.expiry_date)
+                .bind(record.id.to_string())
+                .execute(&self.pool)
+                .await
+                .map_err(|err| session_store::Error::Backend(err.to_string()))?;
+            return Ok(());
+        }
         sqlx::query("UPDATE tower_sessions SET data = ?, expiry_date = ? WHERE id = ?")
             .bind(data)
             .bind(record.expiry_date)
@@ -164,6 +189,14 @@ pub fn layer(store: Store, key: Key, config: &SessionConfig) -> SessionLayer {
         .with_signed(key)
 }
 
+/// 記録の中のセッションの世代。ログインしていない記録には無い。
+fn generation(record: &Record) -> Option<i64> {
+    record
+        .data
+        .get(crate::auth::SESSION_GENERATION_KEY)
+        .and_then(serde_json::Value::as_i64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +252,35 @@ mod tests {
             .expect("読めなかった")
             .expect("残っているはず");
         assert_eq!(loaded.data.get("user_id"), Some(&serde_json::json!(7)));
+    }
+
+    /// パスワードを変えて世代を上げた後に、その前から続いていた要求が古い世代を書き戻しても、新しい世代が残る。
+    #[sqlx::test]
+    async fn save_does_not_bring_back_an_older_generation(pool: sqlx::SqlitePool) {
+        let store = store(pool).await;
+        let mut record = record();
+        let generation_key = crate::auth::SESSION_GENERATION_KEY.to_string();
+        record
+            .data
+            .insert(generation_key.clone(), serde_json::json!(1));
+        store.create(&mut record).await.expect("作れなかった");
+        let stale = record.clone();
+        record
+            .data
+            .insert(generation_key.clone(), serde_json::json!(2));
+        store.save(&record).await.expect("保存できなかった");
+
+        store.save(&stale).await.expect("保存できなかった");
+
+        let loaded = store
+            .load(&record.id)
+            .await
+            .expect("読めなかった")
+            .expect("残っているはず");
+        assert_eq!(
+            loaded.data.get(&generation_key),
+            Some(&serde_json::json!(2))
+        );
     }
 
     fn config_with_secret(secret: &str) -> SessionConfig {

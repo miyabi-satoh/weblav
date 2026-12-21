@@ -93,7 +93,7 @@ pub(super) struct FilePreview {
 /// ブロッキング I/O なので `run_blocking` の中から呼ぶ。
 pub(super) fn file_preview(name: &str, path: &Path, metadata: &Metadata) -> FilePreview {
     if super::cloud_files::is_online_only(metadata) {
-        return unread_preview(name);
+        return unread_preview();
     }
     let size = metadata.len();
     let image = is_image_file_name(name)
@@ -115,7 +115,7 @@ pub(super) fn scan_preview(
     metadata: &Metadata,
 ) -> (FilePreview, Option<i64>) {
     if super::cloud_files::is_online_only(metadata) {
-        return (unread_preview(name), None);
+        return (unread_preview(), None);
     }
     let size = metadata.len();
     let (image, taken_at) = if is_image_file_name(name) {
@@ -142,13 +142,13 @@ pub(super) fn scan_preview(
 
 /// 中身が手元に無いファイル (OneDrive の「オンラインのみ」など) のプレビューの情報。読むとダウンロードが
 /// 始まるので、中身は読まず、大きさの分からない画像・テキストでないファイルとして扱う。
-/// OS の縮小画像は、OS が中身を取りに行かずに返せる分だけ出るので、そのまま頼む。
-/// メタデータを読めなかったファイルも、中身を読まずにこれで扱う。
-pub(super) fn unread_preview(name: &str) -> FilePreview {
+/// 縮小画像も無いものとする。作る側 (`create_and_store`) が中身の無いファイルを読まないので、ありと返すと、
+/// 開くたびに作れない縮小画像を頼ませるため。メタデータを読めなかったファイルも、中身を読まずにこれで扱う。
+pub(super) fn unread_preview() -> FilePreview {
     FilePreview {
         image: None,
         is_text: false,
-        thumbnail: shows_thumbnail(name, None),
+        thumbnail: false,
     }
 }
 
@@ -863,9 +863,9 @@ mod tests {
         assert_eq!(scanned.image, None);
         assert_eq!(taken_at, None);
         assert!(!preview_of("notes.txt", &path("notes.txt")).is_text);
-        // OS の縮小画像の候補は残す。OS は中身を取りに行かずに返せる分だけ返す。
+        // 動画などの縮小画像も作らないので、一覧は縮小画像なしと返す (開くたびに作れない縮小画像を頼ませないため)。
         let video = preview_of("clip.mp4", &path("clip.mp4"));
-        assert_eq!(video.thumbnail, crate::os_thumbnail::SUPPORTED);
+        assert!(!video.thumbnail);
         let _ = crate::os_thumbnail::thumbnail(&path("clip.mp4"), "clip.mp4", 128);
         // 前に手元で読んだ大きさを残すアーカイブは、行から縮小画像を頼むことがある。作らず、作れなかったとも覚えない。
         let cache = temp_dir("thumbnails-online-only-cache");

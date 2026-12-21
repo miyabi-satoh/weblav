@@ -930,6 +930,18 @@ async fn run_due_rescans(
     )
     .fetch_all(&state.pool)
     .await?;
+    // 中止の時刻の記録は、消したフォルダーの分だけ捨てる。自動や一覧の表示をやめているフォルダーも、後で戻したときに使うので残す。
+    let folder_ids: HashSet<i64> =
+        sqlx::query_scalar!(r#"SELECT id as "id!" FROM contents WHERE type = 'folder'"#)
+            .fetch_all(&state.pool)
+            .await?
+            .into_iter()
+            .collect();
+    state
+        .archive_scans
+        .retain_cancelled(|id| folder_ids.contains(&id));
+    tried.retain(|id, _| folder_ids.contains(id));
+    failed.retain(|id, _| folder_ids.contains(id));
     let now = crate::auth::unix_now();
     for row in rows {
         let auto = AutoRefresh::from_columns(
@@ -944,10 +956,13 @@ async fn run_due_rescans(
             _ => None,
         };
         // 時間間隔の失敗は次の回まで、毎日の失敗は30分待つ。ログを埋めないため。
+        // 手で中止したスキャンも試したものとして数える。中止したのは読み方 (パターンなど) を直すためなので、
+        // すぐ裏で同じスキャンを始めると、直した内容の保存が 409 で断られ続けるため。
         let last = row
             .last_scanned_at
             .map(|at| at / 1000)
-            .max(tried.get(&row.id).copied());
+            .max(tried.get(&row.id).copied())
+            .max(state.archive_scans.cancelled_at(row.id));
         if !rescan_due(&auto, last, now, daily_mark, failed.get(&row.id).copied()) {
             continue;
         }
@@ -1547,6 +1562,7 @@ pub(super) struct DerivedAxisValue {
 }
 
 /// 値の辞書 (`archive_axis_values`) の1行。
+#[derive(Clone)]
 pub(super) struct AxisDictRow {
     pub raw_value: String,
     pub display_name: Option<String>,
