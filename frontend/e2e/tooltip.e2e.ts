@@ -13,8 +13,9 @@ test('ヘッダーのアイコンだけのボタンは、ポインターを合�
 	await page.mouse.move(0, 400);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
 
-	// ロゴの次がヘッダーの検索。
-	await page.keyboard.press('Tab');
+	// ロゴの次がヘッダーの検索。ロゴから Tab で移る。
+	// FIX: Windows の WebKit は、Safari と同じく tabindex のないリンク (ロゴ) を Tab で飛ばすので、ページの頭から数えない。
+	await page.getByRole('link', { name: 'WebLAV' }).focus();
 	await page.keyboard.press('Tab');
 	await expect(search).toBeFocused();
 	await expect(page.getByRole('tooltip', { name: 'Search' })).toBeVisible();
