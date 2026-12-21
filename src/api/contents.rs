@@ -2459,7 +2459,7 @@ async fn with_previews(
                 let size = metadata.as_ref().map_or(0, |metadata| metadata.len());
                 let preview = match &metadata {
                     Some(metadata) => super::thumbnails::file_preview(&file_name, &path, metadata),
-                    None => super::thumbnails::unread_preview(&file_name),
+                    None => super::thumbnails::unread_preview(),
                 };
                 (index, size, preview)
             })

@@ -256,7 +256,10 @@ mod desktop_entry {
         if exists(&exe) {
             return Ok(exe);
         }
-        match exe.to_str().and_then(|text| text.strip_suffix(" (deleted)")) {
+        match exe
+            .to_str()
+            .and_then(|text| text.strip_suffix(" (deleted)"))
+        {
             Some(replaced) if exists(Path::new(replaced)) => Ok(PathBuf::from(replaced)),
             _ => Err(exe),
         }

@@ -19,6 +19,7 @@ Check these in order.
 <!-- /os -->
 <!-- os: linux -->
    - **Ubuntu**: If you have turned on the firewall (ufw), enter `sudo ufw allow 8370/tcp` in Terminal (if the number after `:` in that address is not 8370, use that number).
+   - **Arch Linux**: If you have turned on a firewall (such as firewalld or nftables), allow connections to 8370/tcp (the number after `:` in that address).
 <!-- /os -->
 5. Check the device settings, if it opens in one browser but not another.
    - **iPhone and iPad**: In Settings > Privacy & Security > Local Network, turn on the browser.

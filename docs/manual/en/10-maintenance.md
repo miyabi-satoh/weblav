@@ -68,6 +68,10 @@ The records are listed newest first on the “Activity” tab in the admin pages
 
 Files inside shares are not included.
 
+<!-- os: macos -->
+If you restore on a different Mac, permission to read the shared folders is not restored, so choose the same folder again for each share (→ “Choose the location again after moving the folder” in [Add shares](04-shares.md)).
+<!-- /os -->
+
 ## Update
 
 <!-- os: windows -->
@@ -78,6 +82,7 @@ Files inside shares are not included.
 <!-- /os -->
 <!-- os: linux -->
 - **Ubuntu**: Updates arrive with your other apps in Software Updater.
+- **Arch Linux**: Update it with your other packages using an AUR helper such as `yay` (`yay -Syu`).
 <!-- /os -->
 
 Settings and data are kept.
@@ -93,6 +98,10 @@ The version appears under “About WebLAV” at the bottom of the “Site settin
 <!-- /os -->
 <!-- os: macos -->
 - **macOS**: Turn off “Start at Login” (on macOS 12 or earlier, remove WebLAV from Login Items), quit WebLAV, then move `WebLAV.app` to the Trash.
+<!-- /os -->
+<!-- os: linux -->
+- **Ubuntu**: Turn off “Start at Login”, quit WebLAV, then enter `sudo apt remove weblav` in Terminal.
+- **Arch Linux**: Turn off “Start at Login”, quit WebLAV, then enter `sudo pacman -R weblav-bin` in Terminal.
 <!-- /os -->
 
 Files inside shares are not deleted.

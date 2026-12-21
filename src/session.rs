@@ -275,7 +275,10 @@ mod tests {
             .await
             .expect("読めなかった")
             .expect("残っているはず");
-        assert_eq!(loaded.data.get(&generation_key), Some(&serde_json::json!(2)));
+        assert_eq!(
+            loaded.data.get(&generation_key),
+            Some(&serde_json::json!(2))
+        );
     }
 
     fn config_with_secret(secret: &str) -> SessionConfig {

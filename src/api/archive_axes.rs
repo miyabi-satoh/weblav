@@ -716,14 +716,14 @@ async fn replace_axis_values(
     } else {
         let before: Vec<super::archive::AxisDictRow> = before
             .iter()
-            .map(
-                |(raw_value, display_name, position, match_position)| super::archive::AxisDictRow {
+            .map(|(raw_value, display_name, position, match_position)| {
+                super::archive::AxisDictRow {
                     raw_value: raw_value.clone(),
                     display_name: display_name.clone(),
                     position: *position,
                     match_position: *match_position,
-                },
-            )
+                }
+            })
             .collect();
         keep_unsent_rows(&before, &rows)
     };
@@ -1372,7 +1372,13 @@ mod tests {
 
         let got: Vec<_> = merged
             .iter()
-            .map(|row| (row.raw_value.as_str(), row.display_name.as_deref(), row.position))
+            .map(|row| {
+                (
+                    row.raw_value.as_str(),
+                    row.display_name.as_deref(),
+                    row.position,
+                )
+            })
             .collect();
         assert_eq!(
             got,

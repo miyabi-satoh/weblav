@@ -28,6 +28,10 @@ To start automatically, turn on “Start at Login” from the WebLAV icon in the
 ### Ubuntu
 
 To start automatically, turn on “Start at Login” from the WebLAV icon at the top right of the screen.
+
+### Arch Linux
+
+Quit WebLAV and turn on “Start at Login” from the WebLAV icon in the tray. On GNOME, install an extension that shows tray icons (AppIndicator) first. Without it, the icon does not appear, and you cannot quit WebLAV after closing its window.
 <!-- /os -->
 
 ## 2. Use the WebLAV window

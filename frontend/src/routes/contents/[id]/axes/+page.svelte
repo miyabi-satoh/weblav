@@ -287,12 +287,11 @@
 						// 画面を残しても保存できないため受け入れる。
 						// 取り直すと入力欄が保存済みの値に戻るので、表示タイトルの書きかけは、サーバーと同じ
 						// 置き換え (`{旧名}` → `{新名}`) をしてから戻す。確認なしに書きかけが消えないように。
-						const draft =
-							!templateForm.dirty
-								? null
-								: previousName !== undefined && previousName !== updated.name
-									? titleTemplateInput.replaceAll(`{${previousName}}`, `{${updated.name}}`)
-									: titleTemplateInput;
+						const draft = !templateForm.dirty
+							? null
+							: previousName !== undefined && previousName !== updated.name
+								? titleTemplateInput.replaceAll(`{${previousName}}`, `{${updated.name}}`)
+								: titleTemplateInput;
 						await refreshAll();
 						if (draft !== null) titleTemplateInput = draft;
 					}

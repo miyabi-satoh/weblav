@@ -68,7 +68,11 @@ struct Running(&'static Slots);
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let mut running = self.0.running.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut running = self
+            .0
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         *running -= 1;
         self.0.freed.notify_one();
     }

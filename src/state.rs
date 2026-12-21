@@ -399,6 +399,9 @@ mod tests {
         progress.start_listing();
         scans.cancel(1);
         assert!(progress.is_cancelled());
-        assert!(scans.cancelled_at(1).is_some(), "中止を頼んだ時刻を覚えるはず");
+        assert!(
+            scans.cancelled_at(1).is_some(),
+            "中止を頼んだ時刻を覚えるはず"
+        );
     }
 }

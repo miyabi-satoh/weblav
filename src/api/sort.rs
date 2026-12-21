@@ -290,7 +290,12 @@ mod tests {
             }
         }
         // 21 件を超えると並べ替えの実装が変わるので、その長さでも落ちずに並ぶことを見る。
-        let mut many: Vec<&str> = titles.iter().cycle().take(titles.len() * 3).copied().collect();
+        let mut many: Vec<&str> = titles
+            .iter()
+            .cycle()
+            .take(titles.len() * 3)
+            .copied()
+            .collect();
         many.sort_by(|a, b| title_cmp(a, b));
         assert!(
             many.windows(2)
