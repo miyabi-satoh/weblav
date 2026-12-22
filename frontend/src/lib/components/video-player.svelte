@@ -16,7 +16,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import MediaSeekBar from '#lib/components/media-seek-bar.svelte';
 	import { clampTime, SKIP_SECONDS } from '#lib/media.ts';
-	import { videoKeyAction } from '#lib/video-keys.ts';
+	import { videoKeyAction, videoShortcut } from '#lib/video-keys.ts';
 
 	// ファイルのビューアーの動画 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
 	// 操作は `<video controls>` を使わずに自前で置く。
@@ -199,7 +199,7 @@
 		></video>
 		{#if paused}
 			<!-- 標準の操作部品が無いので、止まっている間は中央に再生ボタンを出して、押せば鳴ると分かるようにする。 -->
-			<WithTooltip onDark label={m.media_play_button()} shortcut="K">
+			<WithTooltip onDark label={m.media_play_button()} shortcut={videoShortcut('toggle-play')}>
 				{#snippet child({ props })}
 					<button
 						{...props}
@@ -227,13 +227,13 @@
 			{@render iconButton(
 				paused ? PlayIcon : PauseIcon,
 				paused ? m.media_play_button() : m.media_pause_button(),
-				'K',
+				videoShortcut('toggle-play'),
 				togglePlay
 			)}
-			{@render iconButton(RotateCcwIcon, m.media_rewind_button(), 'J', () =>
+			{@render iconButton(RotateCcwIcon, m.media_rewind_button(), videoShortcut('rewind'), () =>
 				seek(currentTime - SKIP_SECONDS)
 			)}
-			{@render iconButton(RotateCwIcon, m.media_forward_button(), 'L', () =>
+			{@render iconButton(RotateCwIcon, m.media_forward_button(), videoShortcut('forward'), () =>
 				seek(currentTime + SKIP_SECONDS)
 			)}
 		</div>
@@ -248,7 +248,7 @@
 			{@render iconButton(
 				muted ? VolumeXIcon : Volume2Icon,
 				m.media_mute_button(),
-				'M',
+				videoShortcut('toggle-mute'),
 				() => (muted = !muted),
 				muted
 			)}
@@ -256,7 +256,7 @@
 				{@render iconButton(
 					fullscreen ? Minimize2Icon : Maximize2Icon,
 					fullscreen ? m.video_player_exit_fullscreen_button() : m.video_player_fullscreen_button(),
-					'F',
+					videoShortcut('toggle-fullscreen'),
 					toggleFullscreen
 				)}
 			{/if}

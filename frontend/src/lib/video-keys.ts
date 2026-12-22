@@ -11,6 +11,22 @@ export type VideoKeyAction =
 	/** 全体のうちの割合 (0〜1) の位置へ移る。 */
 	| { type: 'seek-fraction'; fraction: number };
 
+/** 文字のキーに割り当てる操作とそのキー。ツールチップにも同じキーを添える (`videoShortcut`)。 */
+const LETTER_KEYS = {
+	'toggle-play': 'k',
+	rewind: 'j',
+	forward: 'l',
+	'toggle-mute': 'm',
+	'toggle-fullscreen': 'f'
+} as const satisfies Partial<Record<VideoKeyAction['type'], string>>;
+
+type LetterKeyAction = keyof typeof LETTER_KEYS;
+
+/** ツールチップに添える、操作に割り当てたキー (「K」)。 */
+export function videoShortcut(type: LetterKeyAction): string {
+	return LETTER_KEYS[type].toUpperCase();
+}
+
 // 要素のクラスでなく tagName で見る。単体テストを DOM の無い環境で流すため。
 type KeyInput = Pick<
 	KeyboardEvent,
@@ -42,21 +58,15 @@ export function videoKeyAction(event: KeyInput): VideoKeyAction | null {
 			// リンクはスペースでは開かないので任せない (開いた直後のフォーカスは「新しいタブで開く」にある)。
 			if (target?.tagName === 'BUTTON') return null;
 			return { type: 'toggle-play' };
-		case 'k':
-			return { type: 'toggle-play' };
-		case 'j':
-			return { type: 'rewind' };
-		case 'l':
-			return { type: 'forward' };
-		case 'm':
-			return { type: 'toggle-mute' };
-		case 'f':
-			return { type: 'toggle-fullscreen' };
 		case 'Home':
 			return { type: 'seek-fraction', fraction: 0 };
 		case 'End':
 			return { type: 'seek-fraction', fraction: 1 };
 	}
+	const letter = (Object.keys(LETTER_KEYS) as LetterKeyAction[]).find(
+		(type) => LETTER_KEYS[type] === key
+	);
+	if (letter) return { type: letter };
 	if (/^[0-9]$/.test(key)) return { type: 'seek-fraction', fraction: Number(key) / 10 };
 	return null;
 }

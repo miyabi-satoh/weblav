@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::archive::AxisRowMatch;
+use super::archive::{AxisDictRow, AxisRowMatch};
 use super::error_detail::ValidationDetail;
 use super::operations::{FieldChange, Op, OpRecord, record_or_warn};
 use crate::auth::AuthUser;
@@ -296,7 +296,7 @@ async fn insert_axis(
 async fn insert_axis_values(
     conn: &mut SqliteConnection,
     axis_id: i64,
-    rows: &[super::archive::AxisDictRow],
+    rows: &[AxisDictRow],
 ) -> Result<(), AppError> {
     for row in rows {
         sqlx::query!(
@@ -693,38 +693,10 @@ async fn replace_axis_values(
 
     let mut tx = crate::db::begin_write(&state.pool).await?;
     // 同じ値の辞書で保存したものは記録に残さないため、前の辞書を取っておく。
-    let before: Vec<(String, Option<String>, i64, AxisMatchPosition)> = sqlx::query!(
-        r#"SELECT raw_value, display_name, position,
-                  match_position as "match_position: AxisMatchPosition"
-           FROM archive_axis_values WHERE axis_id = ? ORDER BY position"#,
-        axis_id
-    )
-    .fetch_all(&mut *tx)
-    .await?
-    .into_iter()
-    .map(|row| {
-        (
-            row.raw_value,
-            row.display_name,
-            row.position,
-            row.match_position,
-        )
-    })
-    .collect();
+    let before = super::archive::load_axis_dict(&mut *tx, axis_id).await?;
     let stored = if axis.source == AxisSource::FilenameWord {
         rows.clone()
     } else {
-        let before: Vec<super::archive::AxisDictRow> = before
-            .iter()
-            .map(|(raw_value, display_name, position, match_position)| {
-                super::archive::AxisDictRow {
-                    raw_value: raw_value.clone(),
-                    display_name: display_name.clone(),
-                    position: *position,
-                    match_position: *match_position,
-                }
-            })
-            .collect();
         keep_unsent_rows(&before, &rows)
     };
     sqlx::query!("DELETE FROM archive_axis_values WHERE axis_id = ?", axis_id)
@@ -732,18 +704,7 @@ async fn replace_axis_values(
         .await?;
     insert_axis_values(&mut tx, axis_id, &stored).await?;
     tx.commit().await?;
-    let after: Vec<(String, Option<String>, i64, AxisMatchPosition)> = stored
-        .iter()
-        .map(|row| {
-            (
-                row.raw_value.clone(),
-                row.display_name.clone(),
-                row.position,
-                row.match_position,
-            )
-        })
-        .collect();
-    if before != after {
+    if before != stored {
         record_or_warn(
             &state.pool,
             &axis_record(&state, &user, Op::ReplaceAxisValues, id, Some(&axis.name)).await,
@@ -768,12 +729,9 @@ async fn replace_axis_values(
 /// 全部を入れ替えると、外している間にほかの値を直して保存しただけで、その値の表示名と並び順が消えるため。
 /// 残す行は、前の並びで直前にあった (送られてきたか残した) 行の後ろに置き、前と同じ並びを保つ。
 /// 値は画面から消せない (アイテムに現れる限り並ぶ) ので、送られてこない行を消す意図とは読まない。
-fn keep_unsent_rows(
-    before: &[super::archive::AxisDictRow],
-    sent: &[super::archive::AxisDictRow],
-) -> Vec<super::archive::AxisDictRow> {
+fn keep_unsent_rows(before: &[AxisDictRow], sent: &[AxisDictRow]) -> Vec<AxisDictRow> {
     let sent_values: HashSet<&str> = sent.iter().map(|row| row.raw_value.as_str()).collect();
-    let mut merged: Vec<super::archive::AxisDictRow> = sent.to_vec();
+    let mut merged: Vec<AxisDictRow> = sent.to_vec();
     let mut before = before.to_vec();
     before.sort_by_key(|row| row.position);
     // 前の並びで直前にあった行の生の値。
@@ -804,7 +762,7 @@ const FILENAME_WORD_VALUES_LIMIT: usize = 1_000;
 fn normalize_axis_values(
     source: AxisSource,
     values: Vec<AxisValueInput>,
-) -> Result<Vec<super::archive::AxisDictRow>, AppError> {
+) -> Result<Vec<AxisDictRow>, AppError> {
     if source == AxisSource::FilenameWord && values.len() > FILENAME_WORD_VALUES_LIMIT {
         return Err(AppError::Validation(format!(
             "too many values (limit {FILENAME_WORD_VALUES_LIMIT})"
@@ -840,7 +798,7 @@ fn normalize_axis_values(
         }
         let display_name =
             super::validate::trimmed_or_none(entry.display_name.as_deref()).map(str::to_string);
-        rows.push(super::archive::AxisDictRow {
+        rows.push(AxisDictRow {
             raw_value,
             display_name,
             position: i64::try_from(position).expect("要求ボディの件数がi64に収まらない"),
@@ -1019,7 +977,7 @@ struct ImportAxis {
     dir_level: Option<i64>,
     optional_in_title: bool,
     filterable: bool,
-    rows: Vec<super::archive::AxisDictRow>,
+    rows: Vec<AxisDictRow>,
 }
 
 /// 取り込む定義を、軸の追加・値の辞書の更新・テンプレートの保存と同じ決まりで確かめる。
@@ -1351,13 +1309,11 @@ mod tests {
 
     #[test]
     fn keep_unsent_rows_keeps_hidden_values_where_they_were() {
-        let row = |raw_value: &str, display_name: Option<&str>, position: i64| {
-            super::super::archive::AxisDictRow {
-                raw_value: raw_value.to_string(),
-                display_name: display_name.map(str::to_string),
-                position,
-                match_position: AxisMatchPosition::Anywhere,
-            }
+        let row = |raw_value: &str, display_name: Option<&str>, position: i64| AxisDictRow {
+            raw_value: raw_value.to_string(),
+            display_name: display_name.map(str::to_string),
+            position,
+            match_position: AxisMatchPosition::Anywhere,
         };
         let before = vec![
             row("2022", None, 0),

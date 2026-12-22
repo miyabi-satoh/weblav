@@ -1562,7 +1562,7 @@ pub(super) struct DerivedAxisValue {
 }
 
 /// 値の辞書 (`archive_axis_values`) の1行。
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct AxisDictRow {
     pub raw_value: String,
     pub display_name: Option<String>,
@@ -1610,7 +1610,7 @@ impl DisplayPositions {
 
 /// 軸1本ぶんの値の辞書を `position` 順で読む。
 pub(super) async fn load_axis_dict(
-    pool: &sqlx::SqlitePool,
+    executor: impl sqlx::SqliteExecutor<'_>,
     axis_id: i64,
 ) -> Result<Vec<AxisDictRow>, AppError> {
     let rows = sqlx::query_as!(
@@ -1620,7 +1620,7 @@ pub(super) async fn load_axis_dict(
            FROM archive_axis_values WHERE axis_id = ? ORDER BY position, id"#,
         axis_id
     )
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await?;
     Ok(rows)
 }
