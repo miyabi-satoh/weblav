@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // e2e は SvelteKit の SPA のビルド単体ではなく、backend (/api/v1) 込みの weblav に当てる。
@@ -35,6 +36,21 @@ function e2eWorkers(): number {
 	return MEASURED_WORKERS.get(machine)?.local ?? UNMEASURED_WORKERS;
 }
 
+/**
+ * FIX: macOS 27 は、ターミナルから起動した Firefox に `~/Library/Application Support/Firefox` を読ませず、
+ * Playwright の Firefox が「Could not find profile folder.」で起動しない (Playwright 1.66.1 でも同じ。
+ * https://github.com/microsoft/playwright/issues/42768)。アプリのデータの置き場を一時フォルダーに変える。
+ */
+function firefoxEnv(): Record<string, string | undefined> | undefined {
+	if (process.platform !== 'darwin') return undefined;
+	const dir = path.join(os.tmpdir(), 'weblav-e2e-firefox');
+	return {
+		...process.env,
+		MOZ_APP_DATA: path.join(dir, 'app-data'),
+		MOZ_LOCAL_APP_DATA: path.join(dir, 'local-app-data')
+	};
+}
+
 export default defineConfig({
 	testDir: 'e2e',
 	testMatch: '**/*.e2e.ts',
@@ -59,7 +75,18 @@ export default defineConfig({
 		// 見る側の iPhone・iPad の Safari と同じ WebKit で、タッチのある端末として通す。
 		// ADR: iPhone の幅にしないのは、管理画面の筋がデスクトップの幅の列やボタンを前提にしていて、
 		// 幅の違いは WebKit によらないため。
-		{ name: 'webkit', use: { ...devices['iPad Pro 11'] } },
+		{
+			name: 'webkit',
+			use: {
+				...devices['iPad Pro 11'],
+				// FIX: Windows では trace の画面の連写 (screenshots) だけを外す。画素が縦横2倍の端末なので、Windows の WebKit では
+				// 1コマごとの取り込みが重く、画面を2つ開くテストのクリックや待ちが数秒ずつ延びて、時間切れになるため。
+				// 操作ごとの DOM のスナップショットは残る。重いと測ったのは Windows だけなので、CI (Linux) などでは連写を残す。
+				...(process.platform === 'win32'
+					? { trace: { mode: 'retain-on-failure', screenshots: false } }
+					: {})
+			}
+		},
 		// 見る側のパソコンと Android の Firefox と同じ Gecko で通す。Firefox のときだけ当たる CSS (`::-moz-range-*`) もここで通る。
 		{
 			name: 'firefox',
@@ -70,6 +97,7 @@ export default defineConfig({
 				// FIX: Playwright の Firefox には clipboard-read の許可が無いので、クリップボードのテストが写った中身を
 				// `navigator.clipboard.readText()` で読めるよう、Firefox の設定で許す (→ e2e/clipboard.e2e.ts)。
 				launchOptions: {
+					env: firefoxEnv(),
 					firefoxUserPrefs: {
 						'dom.events.asyncClipboard.readText': true,
 						'dom.events.testing.asyncClipboard': true

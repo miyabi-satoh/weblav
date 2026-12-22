@@ -53,7 +53,11 @@ export default defineConfig({
 				extends: './vite.config.ts',
 				// FIX: 動的 import だけで読む依存は、テストの途中で初めて見つかって最適化し直され、Vite がテストを読み直して
 				// 同じ回の別のテストが立ち上がらずに落ちる (vitest の「Vite unexpectedly reloaded a test」)。先に最適化しておく。
+				// FIX: 前の回の最適化の結果が残っていると、Vite は起動時にテストの import をたどり直さない。そのあとに足した依存
+				// (新しいアイコンなど) はテストの途中で初めて見つかり、上と同じく最適化し直して読み直す。毎回たどり直して先に最適化する
+				// (たどり直す分は、測ると1秒に満たない)。
 				optimizeDeps: {
+					force: true,
 					include: ['@silurus/ooxml/docx', '@silurus/ooxml/pptx', '@silurus/ooxml/xlsx']
 				},
 				test: {

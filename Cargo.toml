@@ -280,3 +280,11 @@ debug-embed = ["rust-embed/debug-embed"]
 # 変数を覗くデバッガを使うときだけ、一時的に `debug = true` に戻すこと。
 [profile.dev]
 debug = "line-tables-only"
+
+# パスワードのハッシュ (Argon2id) だけは、開発のビルドでも最適化する。最適化しないと1回に数百ミリ秒かかり、
+# ログインやユーザーの追加を何度も通る e2e が、遅い機械で時間切れになるため。
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
