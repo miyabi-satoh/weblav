@@ -369,6 +369,18 @@
 	body {
 		@apply bg-ground text-foreground;
 	}
+	/* ADR: 選んだ文字は、差し色の地に差し色の上の文字色で示す (→ docs/ui.md「見た目の決めごと」)。
+	 * ブラウザーの既定では、ダークで選んだ範囲が地とほとんど見分けられず (Chromium・Firefox とも 2:1 前後)、
+	 * ライトでも差し色の文字 (リンクなど) が既定の青の地に溶けるため。shadcn の new-york の入力欄
+	 * (`selection:bg-primary selection:text-primary-foreground`) と同じ組み合わせ。
+	 * PDF の文字の層は pdf.js の指定 (より詳しいセレクター) のまま、ページの絵に重ねる半透明の地で示す。
+	 * FIX: 地は 99% の不透明度にする。WebKit (Safari) は不透明な地を半透明に変えて描き
+	 * (`RenderTheme::transformSelectionBackgroundColor`)、iPhone・iPad のダークでは差し色が暗くなって
+	 * 上の暗い文字が読めなくなるため。透明度を持つ色は変えずに描くので、どのエンジンでも同じ色になる。 */
+	::selection {
+		background-color: color-mix(in oklab, var(--primary) 99%, transparent);
+		color: var(--primary-foreground);
+	}
 	/* 題・ボタン・ラベルなどの短い文だけ、文節の切れ目で折る。説明文などのまとまった文は、
 	 * 右端まで詰める通常の折り返しのままにする (→ docs/ui.md「UI 全般」)。
 	 * auto-phrase は Chrome だけが効き、Safari は通常の折り返しのまま。 */
