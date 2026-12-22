@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // e2e は SvelteKit の SPA のビルド単体ではなく、backend (/api/v1) 込みの weblav に当てる。
@@ -33,6 +34,21 @@ function e2eWorkers(): number {
 	}
 	const machine = process.env.CI ? 'ci' : os.hostname().split('.')[0].toLowerCase();
 	return MEASURED_WORKERS.get(machine)?.local ?? UNMEASURED_WORKERS;
+}
+
+/**
+ * FIX: macOS 27 は、ターミナルから起動した Firefox に `~/Library/Application Support/Firefox` を読ませず、
+ * Playwright の Firefox が「Could not find profile folder.」で起動しない (Playwright 1.66.1 でも同じ。
+ * https://github.com/microsoft/playwright/issues/42768)。アプリのデータの置き場を一時フォルダーに変える。
+ */
+function firefoxEnv(): Record<string, string | undefined> | undefined {
+	if (process.platform !== 'darwin') return undefined;
+	const dir = path.join(os.tmpdir(), 'weblav-e2e-firefox');
+	return {
+		...process.env,
+		MOZ_APP_DATA: path.join(dir, 'app-data'),
+		MOZ_LOCAL_APP_DATA: path.join(dir, 'local-app-data')
+	};
 }
 
 export default defineConfig({
@@ -70,6 +86,7 @@ export default defineConfig({
 				// FIX: Playwright の Firefox には clipboard-read の許可が無いので、クリップボードのテストが写った中身を
 				// `navigator.clipboard.readText()` で読めるよう、Firefox の設定で許す (→ e2e/clipboard.e2e.ts)。
 				launchOptions: {
+					env: firefoxEnv(),
 					firefoxUserPrefs: {
 						'dom.events.asyncClipboard.readText': true,
 						'dom.events.testing.asyncClipboard': true
