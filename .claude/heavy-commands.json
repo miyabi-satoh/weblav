@@ -36,5 +36,6 @@
 		{ "regex": "^node( -\\S+)* (\\S*[/\\\\])?(run-e2e|generate-spec|shots|setup-content-data)\\.ts\\b" },
 		{ "regex": "^node( -\\S+)* --test\\b" }
 	],
+	"resident": ["just dev-backend"],
 	"light": []
 }
