@@ -79,10 +79,12 @@ export default defineConfig({
 			name: 'webkit',
 			use: {
 				...devices['iPad Pro 11'],
-				// FIX: trace の画面の連写 (screenshots) だけを外す。画素が縦横2倍の端末なので、Windows の WebKit では1コマごとの
-				// 取り込みが重く、画面を2つ開くテストのクリックや待ちが数秒ずつ延びて、時間切れになるため。
-				// 操作ごとの DOM のスナップショットは残る。
-				trace: { mode: 'retain-on-failure', screenshots: false }
+				// FIX: Windows では trace の画面の連写 (screenshots) だけを外す。画素が縦横2倍の端末なので、Windows の WebKit では
+				// 1コマごとの取り込みが重く、画面を2つ開くテストのクリックや待ちが数秒ずつ延びて、時間切れになるため。
+				// 操作ごとの DOM のスナップショットは残る。重いと測ったのは Windows だけなので、CI (Linux) などでは連写を残す。
+				...(process.platform === 'win32'
+					? { trace: { mode: 'retain-on-failure', screenshots: false } }
+					: {})
 			}
 		},
 		// 見る側のパソコンと Android の Firefox と同じ Gecko で通す。Firefox のときだけ当たる CSS (`::-moz-range-*`) もここで通る。
