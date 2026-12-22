@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { videoKeyAction } from './video-keys';
+import { videoKeyAction, videoShortcut } from './video-keys';
 
 function key(key: string, init: Partial<Parameters<typeof videoKeyAction>[0]> = {}) {
 	return videoKeyAction({
@@ -57,5 +57,21 @@ describe('videoKeyAction', () => {
 		expect(key('f', { altKey: true })).toBeNull();
 		expect(key('F', { shiftKey: true })).toBeNull();
 		expect(key('k', { isComposing: true })).toBeNull();
+	});
+});
+
+describe('videoShortcut', () => {
+	it('ツールチップには、キーで効く割り当てと同じキーを大文字で添える', () => {
+		for (const type of [
+			'toggle-play',
+			'rewind',
+			'forward',
+			'toggle-mute',
+			'toggle-fullscreen'
+		] as const) {
+			const shortcut = videoShortcut(type);
+			expect(shortcut).toMatch(/^[A-Z]$/);
+			expect(key(shortcut.toLowerCase())).toEqual({ type });
+		}
 	});
 });
