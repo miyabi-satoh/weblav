@@ -1,0 +1,80 @@
+name: CI cache
+
+# PR の CI (ci.yml) が使うキャッシュを、main で作る。
+# キャッシュを読めるのは、作ったブランチと、そこへ向けた PR だけ。PR の中で作ると、次の PR からは読めず、
+# どの PR も Rust の依存を最初からビルドし直すことになる。
+# 検査はしない (main に入る内容は、PR の CI で確認してある)。同じ入力のキャッシュが main にもうあれば、何も作らずに終わる。
+# 入力は Cargo.lock・rustc の版などなので、ほとんどのマージでは作り直さない。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 続けてマージしても、作っている途中のものは止めない (止めると、マージが続く間は1つもできない)。
+concurrency:
+  group: ci-cache
+  cancel-in-progress: false
+
+env:
+  SQLX_OFFLINE: "true"
+
+jobs:
+  cache:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # shared-key は ci.yml と揃える。
+      - id: rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          lookup-only: true
+          save-if: false
+
+      - if: steps.rust.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+
+      # path と key は ci.yml と揃える。cargo-about の版は ci.yml にも書くので、key に ci.yml も入れる。
+      - id: licenses
+        uses: actions/cache@v6
+        with:
+          path: |
+            frontend/static/third-party-licenses/rust.json
+            target/rust-licenses.stamp
+          key: rust-licenses-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'about.toml', 'license-texts/*.txt', 'scripts/generate-rust-licenses.mjs', 'scripts/license-display.mjs', '.github/workflows/ci.yml') }}
+
+      - if: steps.rust.outputs.cache-hit != 'true'
+        name: Install system libraries for the tray and the window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+
+      # `just ci` と同じ3通り (clippy・テストを含むデバッグ・リリース) で依存をビルドする。
+      # weblav 自身のコンパイルに画面のビルド結果の置き場が要るので、空のフォルダーを置く (weblav 自身はキャッシュに入らない)。
+      - if: steps.rust.outputs.cache-hit != 'true'
+        name: Build the dependencies
+        run: |
+          mkdir -p frontend/build
+          cargo clippy --all-targets
+          cargo test --no-run
+          cargo build --release
+
+      - if: steps.licenses.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      - if: steps.licenses.outputs.cache-hit != 'true'
+        name: Generate the licenses of the Rust dependencies
+        run: node scripts/generate-rust-licenses.mjs
