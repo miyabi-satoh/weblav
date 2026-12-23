@@ -17,6 +17,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const MEASURED_WORKERS = new Map<string, { local?: number }>([
 	['aero-13be', { local: 4 }],
+	['x1-nano-g1', { local: 2 }],
 	['ci', { local: 2 }]
 ]);
 

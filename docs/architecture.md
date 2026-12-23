@@ -134,7 +134,7 @@ API のエラーは共通の envelope で返す。
 
 `build_app` (`src/lib.rs`) が、全ての応答にまとめて掛ける。
 
-- **gzip の圧縮は、内容が既に圧縮されている形式に掛けない** (音声・動画・PDF・zip・7z・Office の文書・バックアップの zip など)。
+- **gzip の圧縮は、内容が既に圧縮されている形式に掛けない** (音声・動画・PDF・zip・7z・Office の文書・バックアップの zip・画面の書体の woff2 など)。
   圧縮すると `Content-Length` と `Accept-Ranges` が外れ、ダウンロードの合計と残り時間が出ず、途中からの再開も、動画の早送りもできなくなる。小さくもならず CPU を使うだけになる。
 - **CSP は `frame-ancestors 'none'` などに絞る**。ほかのサイトの枠 (iframe) に入れて押させること (クリックジャッキング) を防ぐ。
   スクリプトとスタイルの出どころ (`script-src`・`style-src`) は絞らない。PDF と Office の表示が wasm・`data:` の Worker・差し込みのスタイルを使い、どこまで許せば壊れないかを自動の検査で確認しきれないため。

@@ -288,3 +288,11 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# 応答の gzip も同じ理由で最適化する。最適化しないと画面の JS を圧縮する間に CPU を使い切り、
+# 遅い機械や混んだ機械で、画面が出るのを待つ e2e が時間切れになるため。
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.zlib-rs]
+opt-level = 3
