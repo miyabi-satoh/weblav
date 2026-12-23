@@ -1,7 +1,22 @@
 // J5 PDF・画像・テキストを一覧の上に重ねて開く。
-import type { Locator } from '@playwright/test';
+import { setTimeout } from 'node:timers/promises';
+import type { Locator, Page } from '@playwright/test';
 import { pdfDocument, pngImage } from './files';
 import { createContent, expect, test } from './fixtures';
+
+/**
+ * 最初の PDF が出るのを待つ時間。pdf.js の本体・worker・wasm を読み込んでから描くので、CPU が混んでいると既定の5秒を超える。
+ */
+const FIRST_PDF_TIMEOUT = 15_000;
+
+/**
+ * ダブルタップする。
+ * FIX: 1回目の応答を待ってから2回目を送ると、CPU が混んでいるときに間が空き、2回の別のタップになる
+ * (ダブルタップとみなすのは 300ms まで。→ pdf-view.svelte の `DOUBLE_TAP_MS`)。応答を待たずに続けて送る。
+ */
+async function doubleTap(page: Page, x: number, y: number): Promise<void> {
+	await Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)]);
+}
 
 test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて開き、前後へ移り、ブラウザーの戻るで閉じる', async ({
 	page,
@@ -38,7 +53,7 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 	else await textViewer.getByRole('button', { name: 'Next file' }).click();
 	const pdfViewer = page.getByRole('dialog', { name: 'b-handout.pdf' });
 	await expect(pdfViewer.getByText('2 / 4')).toBeVisible();
-	await expect(pdfViewer.getByLabel('Page 1')).toBeVisible();
+	await expect(pdfViewer.getByLabel('Page 1')).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
 	const zoom = pdfViewer.getByLabel('Zoom', { exact: true });
 	const fit = Number((await zoom.textContent())?.replace('%', ''));
 	const steps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -124,15 +139,13 @@ test.describe('スマートフォンの幅', () => {
 		});
 		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
 		const pdfPage = page.getByRole('dialog', { name: 'a-handout.pdf' }).getByLabel('Page 1');
-		await expect(pdfPage).toBeVisible({ timeout: 15_000 });
+		await expect(pdfPage).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
 		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
 		const fitWidth = await width();
 
-		await page.touchscreen.tap(195, 400);
-		await page.touchscreen.tap(195, 400);
+		await doubleTap(page, 195, 400);
 		await expect.poll(async () => (await width()) / fitWidth).toBeCloseTo(3, 1);
-		await page.touchscreen.tap(195, 400);
-		await page.touchscreen.tap(195, 400);
+		await doubleTap(page, 195, 400);
 		await expect.poll(width).toBeCloseTo(fitWidth, 0);
 
 		const close = page.getByRole('button', { name: 'Close' });
@@ -164,8 +177,7 @@ test.describe('スマートフォンの幅', () => {
 		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
 		const viewer = page.getByRole('dialog', { name: 'a-handout.pdf' });
 		const pdfPage = viewer.getByLabel('Page 1');
-		// 最初の PDF は pdf.js の本体・worker・wasm を読み込んでから描くので、CPU が混んでいると 5 秒を超える。
-		await expect(pdfPage).toBeVisible({ timeout: 15_000 });
+		await expect(pdfPage).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
 		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
 		const fitWidth = await width();
 		// 狭い幅では、拡大・縮小のボタンと倍率を出さない。
@@ -199,29 +211,29 @@ test.describe('スマートフォンの幅', () => {
 		};
 		// 1本の指で横に払う。PhotoSwipe は 50ms ごとに指の速さを測るので、間を置いて動かし、動かし終えたらすぐ離す
 		// (止まってから離すと速さが 0 になり、移らない。人が払うときと同じ)。
+		// FIX: 1歩ごとに応答を待つと、CPU が混んでいるときに払いが遅くなり、移る速さ (0.5px/ms) に届かないので、
+		// 応答を待たずに、決まった間隔で送る。
 		const swipe = async (dx: number) => {
 			const from = 195 - dx / 2;
-			await touch('touchStart', [{ x: from, y: 400 }]);
+			const sent = [touch('touchStart', [{ x: from, y: 400 }])];
 			for (let i = 1; i <= 10; i++) {
-				if (i > 1) await page.waitForTimeout(16);
-				await touch('touchMove', [{ x: from + (dx * i) / 10, y: 400 }]);
+				if (i > 1) await setTimeout(16);
+				sent.push(touch('touchMove', [{ x: from + (dx * i) / 10, y: 400 }]));
 			}
-			await touch('touchEnd');
+			sent.push(touch('touchEnd'));
+			await Promise.all(sent);
 		};
 
 		// ダブルタップは、幅に合わせた大きさなら3倍に寄せ (画像のビューアーと同じ)、もう一度で戻す。
-		await page.touchscreen.tap(195, 400);
-		await page.touchscreen.tap(195, 400);
+		await doubleTap(page, 195, 400);
 		await expect.poll(async () => (await width()) / fitWidth).toBeCloseTo(3, 1);
-		await page.touchscreen.tap(195, 400);
-		await page.touchscreen.tap(195, 400);
+		await doubleTap(page, 195, 400);
 		await expect.poll(width).toBeCloseTo(fitWidth, 0);
 
 		await pinch(30, 120);
 		await expect.poll(width).toBeGreaterThan(fitWidth * 1.5);
 		// 拡大しているときのダブルタップは、幅に合わせた大きさに戻す。
-		await page.touchscreen.tap(195, 400);
-		await page.touchscreen.tap(195, 400);
+		await doubleTap(page, 195, 400);
 		await expect.poll(width).toBeCloseTo(fitWidth, 0);
 
 		// タップで帯を隠す。ダブルタップでは隠さない。
@@ -304,7 +316,7 @@ test.describe('スマートフォンの幅', () => {
 
 		await page.goto(`/folders/${folder.id}?preview=b-weekly-handout-for-the-class.pdf`);
 		const pdfViewer = page.getByRole('dialog', { name: 'b-weekly-handout-for-the-class.pdf' });
-		await expect(pdfViewer.getByLabel('Page 1')).toBeVisible({ timeout: 15_000 });
+		await expect(pdfViewer.getByLabel('Page 1')).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
 		const pdfTitle = pdfViewer.getByRole('heading', { name: 'b-weekly-handout-for-the-class.pdf' });
 		// バーの並びの隙間 (`gap-x-1`) だけ空く。PDF のバーの読み込み中の印は、隣の画像へ移る間だけ置く。
 		await expect.poll(() => titleRoom(pdfTitle)).toEqual({ gap: 4, truncated: true });
