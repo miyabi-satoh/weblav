@@ -57,6 +57,21 @@ jobs:
 
       - if: steps.changes.outputs.code != 'false'
         uses: Swatinem/rust-cache@v2
+        with:
+          # キャッシュは main で作る (ci-cache.yml)。PR で作ったものはほかの PR から読めず、置き場の上限を使って
+          # main のものを追い出すだけなので、ここでは読むだけにする。
+          shared-key: ci
+          save-if: false
+
+      # Rust の依存のライセンス表示。入力が同じなら作り直しても同じものになり、generate-rust-licenses.mjs が印を見て飛ばす。
+      # path と key は ci-cache.yml と揃える。
+      - if: steps.changes.outputs.code != 'false'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            frontend/static/third-party-licenses/rust.json
+            target/rust-licenses.stamp
+          key: rust-licenses-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'about.toml', 'license-texts/*.txt', 'scripts/generate-rust-licenses.mjs', 'scripts/license-display.mjs', '.github/workflows/ci.yml') }}
 
       # フロントエンドのビルドが Rust の依存のライセンス表示を作るのに使う。版は DEVELOPMENT.md のセットアップと揃える。
       - if: steps.changes.outputs.code != 'false'
@@ -76,10 +91,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 26
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            frontend/pnpm-lock.yaml
 
       - if: steps.changes.outputs.code != 'false'
         name: Install dependencies
