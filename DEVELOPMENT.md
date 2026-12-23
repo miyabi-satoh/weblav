@@ -40,7 +40,7 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 `openapi.json` / `schema.d.ts` / `.sqlx/` の再生成漏れを自動検知する。
 `git push` 時には整形 (`just fmt-check`) だけを確認する。
 `just ci` (フォーマット→lint→型検査→生成物→test→build→e2e) は、GitHub Actions の CI が PR ごとに実行する (`.github/workflows/ci.yml`)。
-PR の CI が使うキャッシュ (Rust の依存のビルド結果とライセンス表示) は、main への push のときに `.github/workflows/ci-cache.yml` が作る。
+PR の CI が使うキャッシュ (Rust の依存のビルド結果とライセンス表示) は、main への push のとき (か手動の実行) に `.github/workflows/ci-cache.yml` が作る。
 PR の中で作ったキャッシュは、ほかの PR から読めないため。
 
 ## 開発
