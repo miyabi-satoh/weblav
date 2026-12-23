@@ -78,10 +78,10 @@ export function windowActions(running, shareName) {
 
 export async function withShareWindow(ctx, files) {
 	const running = await withAdminWindow(ctx);
+	// 最初のページが出てから共有を足す。先に足すと、最初のページにも共有が並び、読み込み直す前のページを押すことがある
+	await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
 	const state = await withShare(ctx, { 'note.txt': 'hello from weblav e2e' });
 	await mediaFixtures(state.folder, files);
-	// 最初のページ (ログインを済ませる) が出てから読み込み直す。途中で読み込み直すと、ログインが取り消されることがある
-	await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
 	await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 	await openShare(running, state.shareName);
 	return { ...state, saveDir: await ctx.work('save') };
