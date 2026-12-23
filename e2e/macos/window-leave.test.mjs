@@ -66,7 +66,6 @@ scenario(
 					label + ': アイコン付きの配置に組み直されない'
 				);
 		};
-		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
 		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
 		await press(running.pid, { role: 'AXLink', name: 'サイト設定' });

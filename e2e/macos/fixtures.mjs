@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import { cancelDialog, createAdmin, pickAndAddRoot, waitFor, weblavPids } from '../lib/macos.mjs';
+import { cancelDialog, CONTAINER, createAdmin, waitFor, weblavPids } from '../lib/macos.mjs';
 
 const execFileAsync = promisify(execFile);
 // ホストで作って VM に送ったもの (../lib/macos-vm.mjs)
@@ -25,7 +25,7 @@ async function withAdminWindow(ctx) {
 	return running;
 }
 
-/** 後片付けで、開いたままのフォルダー選択の窓を閉じる。そのときに動いているアプリだけを見る (テストが止めた後は何もしない) */
+/** 後片付けで、開いたままのフォルダー・ファイル選択や保存の窓を閉じる。そのときに動いているアプリだけを見る (テストが止めた後は何もしない) */
 export function closeDialogOnCleanup(ctx) {
 	ctx.defer(async () => {
 		const pid = ctx.running?.pid;
@@ -33,15 +33,20 @@ export function closeDialogOnCleanup(ctx) {
 	});
 }
 
+/**
+ * 共有を1つ用意する。サンドボックスのアプリは、窓で選んでいないフォルダーを自分のコンテナの中しか読めないので、そこに作って
+ * API で足す。フォルダー選択の窓を操作すると1本に数秒かかる。窓とその許可は shares.test.mjs が確かめる
+ */
 async function withShare(ctx, files = {}) {
 	const running = ctx.running;
-	const folder = await ctx.work('share');
+	const folder = await fs.mkdtemp(path.join(CONTAINER, 'weblav-e2e-share-'));
+	ctx.deferAfterStop(() => fs.rm(folder, { recursive: true, force: true }));
 	for (const [name, contents] of Object.entries(files)) {
 		await fs.mkdir(path.dirname(path.join(folder, name)), { recursive: true });
 		await fs.writeFile(path.join(folder, name), contents);
 	}
 	closeDialogOnCleanup(ctx);
-	const share = await pickAndAddRoot(running, folder);
+	const share = await running.api.addRoot(folder);
 	return { folder, share, shareName: path.basename(folder) };
 }
 
@@ -75,6 +80,8 @@ export async function withShareWindow(ctx, files) {
 	const running = await withAdminWindow(ctx);
 	const state = await withShare(ctx, { 'note.txt': 'hello from weblav e2e' });
 	await mediaFixtures(state.folder, files);
+	// 最初のページ (ログインを済ませる) が出てから読み込み直す。途中で読み込み直すと、ログインが取り消されることがある
+	await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
 	await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 	await openShare(running, state.shareName);
 	return { ...state, saveDir: await ctx.work('save') };

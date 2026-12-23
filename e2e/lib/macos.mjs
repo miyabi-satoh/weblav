@@ -42,7 +42,7 @@ export const APP =
 	fileURLToPath(new URL('../../target/release/bundle-check/WebLAV%20Check.app', import.meta.url));
 const EXECUTABLE = path.join(APP, 'Contents', 'MacOS', 'weblav');
 // サンドボックスのコンテナは識別子で分かれるので、常用の WebLAV のデータには触れない
-const CONTAINER = path.join(
+export const CONTAINER = path.join(
 	os.homedir(),
 	'Library',
 	'Containers',
