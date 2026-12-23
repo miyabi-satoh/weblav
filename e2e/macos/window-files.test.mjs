@@ -24,8 +24,6 @@ import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
 const execFileAsync = promisify(execFile);
-const jxaEscape = () =>
-	execFileAsync('osascript', ['-e', 'tell application "System Events" to key code 53']);
 
 const { scenario } = defineScenarios(platform);
 
@@ -225,7 +223,7 @@ scenario('「ほかのアプリで共有...」で、macOS の共有の窓が出�
 	await press(running.pid, { role: 'AXPopUpButton', name: 'このページを共有' });
 	await press(running.pid, { role: 'AXMenuItem', name: 'ほかのアプリで共有...' });
 	await waitElement(running.pid, { role: 'AXPopover' });
-	await jxaEscape();
+	await pressKey(running.pid, 'escape');
 	await waitFor(
 		() => hasElement(running.pid, { role: 'AXPopover' }),
 		(shown) => !shown,

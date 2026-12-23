@@ -20,7 +20,7 @@ import {
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { closeDialogOnCleanup } from './fixtures.mjs';
+import { closeDialogOnCleanup, windowCount } from './fixtures.mjs';
 
 // 共有のフォルダーと OS のつながり: フォルダー選択の窓 (src/folder_picker.rs)、サンドボックスの外のフォルダーを
 // 次の起動でも読むためのブックマーク (src/folder_access.rs)、OS のごみ箱と、別のボリュームへの移動 (src/api/shares/fsops.rs)
@@ -117,7 +117,13 @@ scenario(
 );
 
 scenario('共有の中で消すと、OS のごみ箱に入る', async (ctx) => {
-	const running = await ctx.launch();
+	// フォルダー選択の窓は、アプリのウィンドウを開いたまま出すのがふつうの使い方なので、ここではその形で選ぶ
+	const running = await ctx.launch({ openWindowOnLaunch: true });
+	await waitFor(
+		() => windowCount(running),
+		(count) => count > 0,
+		{ label: 'ウィンドウが出る' }
+	);
 	await createAdmin(running);
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
