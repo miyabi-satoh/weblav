@@ -56,6 +56,8 @@ const CONTENT_SECURITY_POLICY: &str =
 const NOT_COMPRESSED_CONTENT_TYPES: &[&str] = &[
     "audio/",
     "video/",
+    // 画面の書体 (woff2)。日本語の書体は1つ 1.3 MB あり、圧縮し直すと、混んだ機械ではその間ほかの応答まで遅れる。
+    "font/woff",
     "application/pdf",
     "application/octet-stream",
     "application/zip",
@@ -238,6 +240,7 @@ mod tests {
             "application/epub+zip",
             "Application/GZIP",
             "video/mp4",
+            "font/woff2",
             "application/pdf",
         ] {
             assert!(
