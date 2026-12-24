@@ -4,7 +4,7 @@ name: CI cache
 # main で作ったキャッシュはどのブランチや PR からも読めるが、PR の中で作ったものはその PR からしか読めない。
 # PR の中で作ると、どの PR も Rust の依存を最初からビルドし直すことになる。
 # 検査はしない (main に入る内容は、PR の CI で確認してある)。同じ入力のキャッシュが main にもうあれば、何も作らずに終わる。
-# 入力は Cargo.lock・rustc の版などなので、ほとんどのマージでは作り直さない。
+# 入力は Cargo.lock・rustc の版などなので、ほとんどのマージでは作り直さない。apt のパッケージだけは、版が上がったかを知るのに毎回導入する。
 on:
   push:
     branches: [main]
@@ -13,16 +13,16 @@ on:
 permissions:
   contents: read
 
-# 続けてマージしても、作っている途中のものは止めない (止めると、マージが続く間は1つもできない)。
-concurrency:
-  group: ci-cache
-  cancel-in-progress: false
-
 env:
   SQLX_OFFLINE: "true"
 
 jobs:
+  # concurrency はどちらのジョブも、続けてマージしたときに、作っている途中のものを止めない (止めると、マージが続く間は1つもできない)。
+  # ジョブごとに分けるのは、apt の配布元が遅い日に、次のマージの Rust のキャッシュを待たせないため。
   cache:
+    concurrency:
+      group: ci-cache-rust
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -78,3 +78,49 @@ jobs:
       - if: steps.licenses.outputs.cache-hit != 'true'
         name: Generate the licenses of the Rust dependencies
         run: node scripts/generate-rust-licenses.mjs
+
+  # apt の配布元 (azure.archive.ubuntu.com) は、接続は切れないまま毎秒 100KB ほどに落ちる日があり、約 190MB の導入に30分かかる。
+  # 時間切れと再試行では縮まないので、ci.yml が導入する .deb をキャッシュに入れておき、ダウンロードを省く。
+  apt:
+    concurrency:
+      group: ci-cache-apt
+      cancel-in-progress: false
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install dependencies
+        run: pnpm --dir frontend install --frozen-lockfile
+
+      # ci.yml と同じ導入をして、apt が残した .deb を集める。前のキャッシュは復元しない (復元すると、要らなくなった版の .deb が新しいキャッシュにも入る)。
+      - name: Install the packages that the CI needs
+        run: |
+          sudo apt-get clean
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+          pnpm --dir frontend exec playwright install-deps chromium webkit firefox
+
+      # key はパッケージの名前と版から作る。同じ組み合わせのものがもうあれば、保存は飛ばされる。
+      - id: packages
+        name: Collect the downloaded packages
+        run: |
+          mkdir ~/apt-packages
+          cp /var/cache/apt/archives/*.deb ~/apt-packages/
+          du -sh ~/apt-packages
+          hash=$(ls ~/apt-packages | sha256sum | cut -c1-16)
+          echo "key=apt-$ImageOS-$ImageVersion-$hash" >> "$GITHUB_OUTPUT"
+
+      # path と key の頭は ci.yml と揃える。
+      - uses: actions/cache/save@v6
+        with:
+          path: ~/apt-packages
+          key: ${{ steps.packages.outputs.key }}
