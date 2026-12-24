@@ -43,6 +43,30 @@ jobs:
               - '!.claude/CLAUDE.md'
               - '!docs/*.md'
 
+      # apt の配布元が遅い日に導入が長引かないように、main で集めた .deb (ci-cache.yml) を apt の置き場に入れておく。
+      # apt は版が同じものをダウンロードせずに使い、上がったものだけをダウンロードする。
+      # ランナーのイメージの版が同じものを先に探し、無ければ別の版のイメージで集めたものを使う (足りない分だけダウンロードになる)。
+      - if: steps.changes.outputs.code != 'false'
+        id: image
+        name: Read the version of the runner image
+        run: |
+          echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - if: steps.changes.outputs.code != 'false'
+        id: apt
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/apt-packages
+          key: apt-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}-
+          restore-keys: |
+            apt-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}-
+            apt-${{ steps.image.outputs.os }}-
+
+      - if: steps.changes.outputs.code != 'false' && steps.apt.outputs.cache-matched-key != ''
+        name: Put the cached packages where apt looks for them
+        run: sudo cp ~/apt-packages/*.deb /var/cache/apt/archives/
+
       # tao と tray-icon (と muda) が Linux では GTK 3・AppIndicator を、wry が WebKitGTK を使う。
       - if: steps.changes.outputs.code != 'false'
         name: Install system libraries for the tray and the window
