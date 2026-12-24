@@ -464,8 +464,30 @@ export async function launch({
 	try {
 		return await waitReady();
 	} catch (error) {
+		// 止めるとポートの状態が消えるので、記録 (`captureEvidence`) の分を先に取る
+		error.network = await networkState();
 		await stopLeftover();
 		throw error;
+	}
+}
+
+/**
+ * 速さの絞り (macos-vm/prepare.sh) と WebLAV のポートの状態。絞りがポートを通さず、API が応えないことがまれにあるので、
+ * 失敗の記録に残す。取れなければ、その理由を返す
+ */
+async function networkState() {
+	try {
+		const { stdout } = await execFileAsync(
+			'/bin/bash',
+			[
+				'-c',
+				`echo admin | sudo -S -p '' bash -c 'dnctl show; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep 18370' 2>&1 || true`
+			],
+			{ timeout: 15_000 }
+		);
+		return stdout;
+	} catch (error) {
+		return String(error.stack || error);
 	}
 }
 
@@ -751,18 +773,9 @@ export const platform = {
 	async captureEvidence(dir, ctx) {
 		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
 		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));
-		// 速さの絞り (macos-vm/prepare.sh) が WebLAV のポートを通さず、API が応えないことがまれにあるので、通信の状態を残す
-		await attempt('network.txt', async () => {
-			const { stdout } = await execFileAsync(
-				'/bin/bash',
-				[
-					'-c',
-					`echo admin | sudo -S -p '' bash -c 'dnctl show; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep 18370' 2>&1 || true`
-				],
-				{ timeout: 15_000 }
-			);
-			await fs.writeFile(path.join(dir, 'network.txt'), stdout);
-		});
+		await attempt('network.txt', async () =>
+			fs.writeFile(path.join(dir, 'network.txt'), ctx.error?.network ?? (await networkState()))
+		);
 		const state = await attempt('windows', desktopState);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
 		await writeCommon(ctx);
