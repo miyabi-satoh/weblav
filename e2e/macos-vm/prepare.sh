@@ -6,6 +6,8 @@ set -euo pipefail
 defaults write com.apple.finder FXPreferredViewStyle Nlsv
 defaults write -g AppleShowAllExtensions -bool true
 killall Finder || true
+# 落ちたことを知らせるダイアログが前面に残ると、続くテストの操作が届かなくなる。クラッシュの記録は、止めても書かれる
+defaults write com.apple.CrashReporter DialogType none
 osascript -e 'tell application "System Settings" to quit' || true
 
 echo admin | sudo -S -p '' true

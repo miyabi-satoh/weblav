@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
+import { watchCrashes } from './lib/macos-crash-record.mjs';
 import { runFiles } from './lib/run-files.mjs';
 
 // キーボードとマウスを使い、ごみ箱やログイン項目も変えるので、使っている Mac では流さない
@@ -58,6 +59,7 @@ const awake = spawn('caffeinate', ['-d', '-i', '-u', '-w', String(process.pid)],
 const failureDir = path.join(e2eDir, 'failures', 'macos');
 const dialogLog = path.join(failureDir, 'system-dialogs.txt');
 const dialogLines = [];
+const collectCrashes = await watchCrashes(path.join(failureDir, 'crashes'));
 const stopWatching = watchSystemDialogs((windows) => {
 	for (const { owner, name } of windows) {
 		const line = `[macos-check] システムの確認のダイアログが出ています: ${owner}「${name}」。答えないと、テストの操作が届かずに落ちることがあります`;
@@ -71,15 +73,27 @@ try {
 	await stopWatching();
 	awake.kill();
 	try {
-		await platform.stopLeftover();
-	} finally {
-		fs.rmSync(HOME, { recursive: true, force: true });
+		try {
+			await platform.stopLeftover();
+		} finally {
+			fs.rmSync(HOME, { recursive: true, force: true });
+		}
+	} catch (error) {
+		// 投げると、下の記録を集めずに終わる
+		console.error(`[macos-check] 残った WebLAV を片付けられませんでした: ${error.message}`);
+		process.exitCode ||= 1;
 	}
 	if (dialogLines.length) {
 		fs.mkdirSync(failureDir, { recursive: true });
 		fs.writeFileSync(dialogLog, `${dialogLines.join('\n')}\n`);
 		console.error(
 			'[macos-check] 実行中にシステムの確認のダイアログが出ました (e2e/failures/macos/system-dialogs.txt)'
+		);
+	}
+	const crashes = await collectCrashes();
+	if (crashes.length) {
+		console.error(
+			`[macos-check] 実行中に WebLAV が落ちました (${crashes.length} 件)。クラッシュの記録は記録の置き場の failures/crashes/ にあります: ${crashes.join(', ')}`
 		);
 	}
 }
