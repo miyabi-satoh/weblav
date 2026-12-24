@@ -101,7 +101,7 @@ jobs:
       - name: Install dependencies
         run: pnpm --dir frontend install --frozen-lockfile
 
-      # ci.yml と同じ導入をして、apt が残した .deb を集める。前のキャッシュは使わない (使うと、要らなくなった版が溜まる)。
+      # ci.yml と同じ導入をして、apt が残した .deb を集める。前のキャッシュは復元しない (復元すると、要らなくなった版の .deb が新しいキャッシュにも入る)。
       - name: Install the packages that the CI needs
         run: |
           sudo apt-get clean
