@@ -36,6 +36,16 @@ async function inVm(archive, args) {
 		`mkdir -p ${RECORDS}; cd e2e; PATH="$PATH:/usr/sbin:/sbin" exec env ${env.join(' ')} ~/bin/node macos-run.mjs "$@"`,
 		...tests
 	);
+	if (code !== 0) {
+		// 速さの絞り (macos-vm/prepare.sh) が WebLAV のポートを通さず、API が応えないことがまれにある
+		try {
+			g.sh(
+				`echo admin | sudo -S -p '' bash -c 'dnctl show; pfctl -s info; pfctl -s rules -v; netstat -anv -p tcp | grep 18370' >${RECORDS}/network.txt 2>&1 || true`
+			);
+		} catch (error) {
+			console.error(`[macos-check-vm] 通信の状態を残せませんでした: ${error.message}`);
+		}
+	}
 	try {
 		g.sh(
 			`if [ -d e2e/failures/macos ]; then cp -R e2e/failures/macos ${RECORDS}/failures; fi; if [ -d ${COVERAGE} ]; then cp -R ${COVERAGE} ${RECORDS}/cov; fi`
