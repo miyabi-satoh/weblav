@@ -88,14 +88,15 @@ export async function watchCrashes(dir) {
 			// 数えられない・そろわないときも、書かれた分は集める
 			report(error);
 		}
-		try {
-			for (const name of await added()) {
+		for (const name of await added().catch((error) => (report(error), []))) {
+			try {
 				await fs.mkdir(dir, { recursive: true });
 				await copyReport(name, dir);
 				copied.push(name);
+			} catch (error) {
+				// 1件写せなくても、残りは集める
+				report(error);
 			}
-		} catch (error) {
-			report(error);
 		}
 		return copied;
 	};
