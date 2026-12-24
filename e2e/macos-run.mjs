@@ -73,13 +73,15 @@ try {
 	await stopWatching();
 	awake.kill();
 	try {
-		await platform.stopLeftover();
+		try {
+			await platform.stopLeftover();
+		} finally {
+			fs.rmSync(HOME, { recursive: true, force: true });
+		}
 	} catch (error) {
 		// 投げると、下の記録を集めずに終わる
-		console.error(`[macos-check] 残った WebLAV を止められませんでした: ${error.message}`);
+		console.error(`[macos-check] 残った WebLAV を片付けられませんでした: ${error.message}`);
 		process.exitCode ||= 1;
-	} finally {
-		fs.rmSync(HOME, { recursive: true, force: true });
 	}
 	if (dialogLines.length) {
 		fs.mkdirSync(failureDir, { recursive: true });
