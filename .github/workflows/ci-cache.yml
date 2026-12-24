@@ -13,16 +13,16 @@ on:
 permissions:
   contents: read
 
-# 続けてマージしても、作っている途中のものは止めない (止めると、マージが続く間は1つもできない)。
-concurrency:
-  group: ci-cache
-  cancel-in-progress: false
-
 env:
   SQLX_OFFLINE: "true"
 
 jobs:
+  # concurrency はどちらのジョブも、続けてマージしたときに、作っている途中のものを止めない (止めると、マージが続く間は1つもできない)。
+  # ジョブごとに分けるのは、apt の配布元が遅い日に、次のマージの Rust のキャッシュを待たせないため。
   cache:
+    concurrency:
+      group: ci-cache-rust
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -82,6 +82,9 @@ jobs:
   # apt の配布元 (azure.archive.ubuntu.com) は、接続は切れないまま毎秒 100KB ほどに落ちる日があり、約 190MB の導入に30分かかる。
   # 時間切れと再試行では縮まないので、ci.yml が導入する .deb をキャッシュに入れておき、ダウンロードを省く。
   apt:
+    concurrency:
+      group: ci-cache-apt
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
