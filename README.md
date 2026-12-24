@@ -24,7 +24,8 @@
 ## 入れ方・使い方
 
 - Windows: [Microsoft Store](https://apps.microsoft.com/detail/9N56ZV7G3N8S) から入れる。
-- macOS・Linux は、まだ配っていない。
+- macOS: [Mac App Store](https://apps.apple.com/app/id6836168722) から入れる。
+- Linux は、まだ配っていない。
 - 使い方は、アプリの中のマニュアル (システムトレイのアイコンの「マニュアル」) にある。原稿は `docs/manual/`。
 
 ## ライセンス
