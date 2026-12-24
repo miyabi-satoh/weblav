@@ -10,6 +10,8 @@ import { sleep, waitFor } from './common.mjs';
 const execFileAsync = promisify(execFile);
 
 const REPORTS_DIR = path.join(os.homedir(), 'Library', 'Logs', 'DiagnosticReports');
+// macOS 26 は、書き終わった記録を1分ほどで Retired へ移す
+const REPORT_DIRS = [REPORTS_DIR, path.join(REPORTS_DIR, 'Retired')];
 /** 終わる間際に落ちた分が OS のログに出るまで待つ長さ */
 const LOG_DELAY_MS = 3_000;
 /** .ips がそろうまで待つ長さの上限。VM では、落ちてから書き終わるまで1分を超えることがある */
@@ -17,11 +19,29 @@ const REPORTS_TIMEOUT_MS = 180_000;
 
 // 名前は、束の名前でなく実行ファイルの名前 (weblav) で始まる
 async function crashReports() {
-	const names = await fs.readdir(REPORTS_DIR).catch((error) => {
-		if (error.code === 'ENOENT') return [];
-		throw error;
-	});
-	return names.filter((name) => name.startsWith('weblav-') && name.endsWith('.ips'));
+	const found = new Set();
+	for (const dir of REPORT_DIRS) {
+		const names = await fs.readdir(dir).catch((error) => {
+			if (error.code === 'ENOENT') return [];
+			throw error;
+		});
+		for (const name of names)
+			if (name.startsWith('weblav-') && name.endsWith('.ips')) found.add(name);
+	}
+	return [...found];
+}
+
+/** 記録を `dir` に写す。一覧を読んだ後に Retired へ移っていることがあるので、順に探す */
+async function copyReport(name, dir) {
+	for (const from of REPORT_DIRS) {
+		try {
+			await fs.copyFile(path.join(from, name), path.join(dir, name));
+			return;
+		} catch (error) {
+			if (error.code !== 'ENOENT') throw error;
+		}
+	}
+	throw new Error(`${name} がありません`);
 }
 
 /**
@@ -71,7 +91,7 @@ export async function watchCrashes(dir) {
 		try {
 			for (const name of await added()) {
 				await fs.mkdir(dir, { recursive: true });
-				await fs.copyFile(path.join(REPORTS_DIR, name), path.join(dir, name));
+				await copyReport(name, dir);
 				copied.push(name);
 			}
 		} catch (error) {
