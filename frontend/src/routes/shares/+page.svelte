@@ -10,7 +10,9 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{pageTitle(m.shares_heading())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.shares_heading())}</title>
+</svelte:head>
 
 <div class="py-6">
 	<div class={browseGutterClass}>

@@ -102,7 +102,9 @@
 	{/if}
 {/snippet}
 
-<svelte:head><title>{pageTitle(currentName)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(currentName)}</title>
+</svelte:head>
 
 <div class="py-6">
 	<div class={browseGutterClass}>

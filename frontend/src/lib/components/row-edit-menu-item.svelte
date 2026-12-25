@@ -13,9 +13,7 @@
 <DropdownMenu.Item>
 	{#snippet child({ props })}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- 呼び出し側で resolve() を使う。 -->
-		<a {href} {...props} aria-label={ariaLabel}>
-			<PencilIcon />{m.action_edit_page()}
-		</a>
+		<a {href} {...props} aria-label={ariaLabel}><PencilIcon />{m.action_edit_page()}</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/snippet}
 </DropdownMenu.Item>

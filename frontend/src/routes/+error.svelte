@@ -19,7 +19,9 @@
 	let lead = $derived(page.status === 404 ? '' : (page.error?.message ?? ''));
 </script>
 
-<svelte:head><title>{pageTitle(heading)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(heading)}</title>
+</svelte:head>
 
 <div class={docPageClass}>
 	<h1 class={docPageHeadingClass}>{heading}</h1>

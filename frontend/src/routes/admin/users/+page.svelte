@@ -101,7 +101,9 @@
 	let deletingUser = $state<UserListItem | null>(null);
 </script>
 
-<svelte:head><title>{pageTitle(m.admin_users_nav_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.admin_users_nav_title())}</title>
+</svelte:head>
 
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
@@ -150,9 +152,11 @@
 									{target.username}
 								</a>
 							{/if}
-							{#if target.isOwner}<span class="text-sm text-muted-foreground">
+							{#if target.isOwner}
+								<span class="text-sm text-muted-foreground">
 									{m.account_owner_username_label()}
-								</span>{/if}
+								</span>
+							{/if}
 						</Table.Cell>
 						<!-- 権限は編集ページで変える。 -->
 						<Table.Cell class={fitColumnClass}>{roleLabel(target.role)}</Table.Cell>
@@ -216,9 +220,9 @@
 				<LoadingButton
 					type="submit"
 					loading={creating}
-					disabled={createUsername.trim() === '' ||
-						createPassword === '' ||
-						createPasswordConfirm === ''}
+					disabled={
+						createUsername.trim() === '' || createPassword === '' || createPasswordConfirm === ''
+					}
 				>
 					{m.action_add()}
 				</LoadingButton>

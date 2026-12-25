@@ -57,7 +57,9 @@
 	);
 </script>
 
-<svelte:head><title>{pageTitle(linksFile.title)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(linksFile.title)}</title>
+</svelte:head>
 
 <div class="py-6">
 	<div class={browseGutterClass}>

@@ -11,7 +11,8 @@ export function shareUploadUrl(shareId: number, path: string): string {
 
 /** 1ファイルを送った結果。 */
 export type UploadOutcome =
-	{ ok: true; file: UploadedFile } | { ok: false; message: string; aborted: boolean };
+	| { ok: true; file: UploadedFile }
+	| { ok: false; message: string; aborted: boolean };
 
 /**
  * 1ファイルを1回の要求で送る。

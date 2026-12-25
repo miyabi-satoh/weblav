@@ -12,7 +12,9 @@
 	);
 </script>
 
-<svelte:head><title>{pageTitle(data.helpPage.title)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(data.helpPage.title)}</title>
+</svelte:head>
 
 <!-- 本文の言語はアプリの表示言語と違うことがあるため、読み上げ・自動翻訳の判断が
      ページ全体の `<html lang>` に引きずられないよう、ここで明示する。

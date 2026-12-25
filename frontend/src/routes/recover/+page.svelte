@@ -65,7 +65,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(m.recover_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.recover_title())}</title>
+</svelte:head>
 
 <div class={centeredPageClass}>
 	<div class={centeredPageInnerClass}>

@@ -89,7 +89,9 @@
 		<br />
 		{m.contents_delete_confirm_loosened_note({ count: formatNumber(loosenedChildren.length) })}
 		<ul class="mt-1 list-disc pl-5 text-left">
-			{#each loosenedChildren.slice(0, LOOSENED_CHILDREN_SHOWN) as { content: child, before } (child.id)}
+			{#each
+				loosenedChildren.slice(0, LOOSENED_CHILDREN_SHOWN) as { content: child, before } (child.id)
+			}
 				<li>
 					{m.contents_delete_confirm_loosened_item({
 						title: child.title,

@@ -64,7 +64,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(m.login_nav_label())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.login_nav_label())}</title>
+</svelte:head>
 
 <div class={centeredPageClass}>
 	<div class={centeredPageInnerClass}>

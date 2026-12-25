@@ -125,7 +125,9 @@
 	{/each}
 {/snippet}
 
-<svelte:head><title>{pageTitle(m.admin_operations_nav_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.admin_operations_nav_title())}</title>
+</svelte:head>
 
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
@@ -145,9 +147,11 @@
 		>
 			<BrowseSelectTrigger
 				label={m.admin_operations_filter_category_label()}
-				value={data.filters.category === undefined
-					? m.common_filter_all()
-					: opCategoryLabel(data.filters.category)}
+				value={
+					data.filters.category === undefined
+						? m.common_filter_all()
+						: opCategoryLabel(data.filters.category)
+				}
 				highlighted={categoryValue !== ALL}
 			/>
 			<Select.Content>

@@ -112,7 +112,9 @@
 	};
 </script>
 
-<svelte:head><title>{pageTitle(view.archiveTitle)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(view.archiveTitle)}</title>
+</svelte:head>
 
 <div class="py-6">
 	<div class={browseGutterClass}>

@@ -1,6 +1,8 @@
 /** 整数の入力欄に打った文字列を読んだ結果。 */
 export type IntegerInputParse =
-	{ kind: 'empty' } | { kind: 'ok'; value: number } | { kind: 'invalid' };
+	| { kind: 'empty' }
+	| { kind: 'ok'; value: number }
+	| { kind: 'invalid' };
 
 // 数字だけを受ける。符号・小数・指数は、上限のある正の整数の設定には要らないため。
 const DIGITS = /^[0-9]+$/;

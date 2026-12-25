@@ -35,7 +35,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(browse.groupTitle)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(browse.groupTitle)}</title>
+</svelte:head>
 
 {#snippet sortSelect()}
 	<BrowseSortSelect value={data.sort} options={SORT_OPTIONS} href={sortHref} />

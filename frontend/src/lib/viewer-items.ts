@@ -20,7 +20,8 @@ import { viewerBars } from '#lib/viewer-bars.svelte.ts';
  * 一覧の中で重ならず、読み込み直しても変わらないものを、一覧が持つ値から作る。一覧に無いものは持たない。
  */
 export type ViewerItem = (
-	{ type: 'image'; image: ViewerImage } | { type: 'file'; file: ViewerFile }
+	| { type: 'image'; image: ViewerImage }
+	| { type: 'file'; file: ViewerFile }
 ) & { key?: string };
 
 /** 一覧の行から、ページ内で開くものを表示順に並べる。行の出し分けと同じく、画像を先に見る。 */
