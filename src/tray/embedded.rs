@@ -656,6 +656,7 @@ const PRESS_READ_WAIT: std::time::Duration = std::time::Duration::from_millis(50
 fn reread_before_press(item: Option<CheckMenuItem>, locale: Rc<Cell<TrayLocale>>) -> Box<dyn Fn()> {
     Box::new(move || {
         let Some(item) = item.as_ref().filter(|item| item.is_enabled()) else {
+            tracing::info!("opened the menu without reading the login item");
             return;
         };
         let (sender, receiver) = mpsc::channel();
@@ -672,7 +673,14 @@ fn reread_before_press(item: Option<CheckMenuItem>, locale: Rc<Cell<TrayLocale>>
             }
         });
         match receiver.recv_timeout(PRESS_READ_WAIT) {
-            Ok(Some(state)) => show_login_state(item, state, locale.get()),
+            Ok(Some(state)) => {
+                tracing::info!(
+                    ?state,
+                    elapsed_ms = started.elapsed().as_millis(),
+                    "read the login item before opening the menu"
+                );
+                show_login_state(item, state, locale.get());
+            }
             // 読めなかった理由は `read_login_state` がログに出す。
             Ok(None) => {}
             Err(error) => tracing::warn!(
