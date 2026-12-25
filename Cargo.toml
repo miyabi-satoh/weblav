@@ -115,7 +115,7 @@ ureq = { version = "3.4.2", default-features = false, features = ["native-tls"] 
 url = "2.5.8"
 utoipa = { version = "6.0.0", features = ["axum_extras"] }
 utoipa-axum = "0.3.0"
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 # WebLAV の画面をアプリのウィンドウで開く (→ src/tray/app_window/)。
 wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 # バックアップを1つの zip にする (→ src/api/backup)。圧縮は deflate だけにし、
