@@ -290,8 +290,7 @@ export async function launch(
 	await fs.rm(path.join(dirs.data, 'weblav.addr'), { force: true });
 	// パッケージに入れない版 (開発中の exe) が前に書いたものと見分けるため、起動の前からあるものを除いて見る
 	const existedBefore = new Set();
-	for (const dir of UNREDIRECTED_DIRS)
-		if (await fileExists(dir)) existedBefore.add(dir);
+	for (const dir of UNREDIRECTED_DIRS) if (await fileExists(dir)) existedBefore.add(dir);
 	await openApp(pkg);
 	const actualPort = await waitAddr(async () => {
 		for (const dir of UNREDIRECTED_DIRS)

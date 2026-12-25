@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import { cancelDialog, CONTAINER, createAdmin, jxa, waitFor, weblavPids } from '../lib/macos.mjs';
+import { cancelDialog, CONTAINER, jxa, waitFor, weblavPids } from '../lib/macos.mjs';
 
 const execFileAsync = promisify(execFile);
 // ホストで作って VM に送ったもの (../lib/macos-vm.mjs)
@@ -40,7 +40,7 @@ async function withAdminWindow(ctx) {
 		(count) => count > 0,
 		{ label: 'ウィンドウが出る' }
 	);
-	await createAdmin(running);
+	await running.api.createAdmin();
 	return running;
 }
 

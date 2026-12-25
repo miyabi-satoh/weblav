@@ -3,7 +3,7 @@
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
 import { jxa, waitFor } from './macos.mjs';
 import { callWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
+import { AX_IMPORTS, axGet, BRING_FRONT, GO_TO_PATH, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
 // 役割 (`q.role`・`q.subrole`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む。`q.pattern` は正規表現) で探す
@@ -11,6 +11,7 @@ const WEB = `
 ${AX_IMPORTS}
 	ObjC.import('CoreGraphics');
 ${axGet('get')}
+${BRING_FRONT}
 	const str = (el, n) => { const v = get(el, n); try { return v && v.isKindOfClass($.NSString) ? v.js : null; } catch { return null; } };
 	const kids = (el) => { const v = get(el, 'AXChildren'); const o = []; for (let i = 0; v && i < v.count; i++) o.push(v.objectAtIndex(i)); return o; };
 	const app = $.AXUIElementCreateApplication(args.pid);
@@ -29,6 +30,16 @@ ${axGet('get')}
 			stack.push(...kids(el));
 		}
 		return null;
+	};
+	const count = (q, root = front()) => {
+		const stack = root ? [root] : [];
+		let found = 0;
+		while (stack.length > 0) {
+			const el = stack.shift();
+			if (matches(el, q)) found++;
+			stack.push(...kids(el));
+		}
+		return found;
 	};
 	const describe = (root = front(), depth = 0, out = []) => {
 		if (!root || depth > 40 || out.length > 600) return out;
@@ -61,18 +72,7 @@ export function hasElement(pid, query) {
 
 /** 前面のウィンドウで `query` に合う要素の数 */
 export function countElements(pid, query) {
-	return jxa(
-		`${WEB}
-	const stack = front() ? [front()] : [];
-	let count = 0;
-	while (stack.length) {
-		const el = stack.shift();
-		if (matches(el, args.query)) count++;
-		stack.push(...kids(el));
-	}
-	return count;`,
-		{ pid, query }
-	);
+	return jxa(`${WEB} return count(args.query);`, { pid, query });
 }
 
 /** `query` に合う要素が出るまで待つ。出なければ、ウィンドウの中身を添えて落とす */
@@ -133,9 +133,8 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 		`${WEB}
 	const el = find(args.query);
 	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
-	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	for (let i = 0; i < 30 && ${FRONT_PID} !== args.pid; i++) delay(0.1);
-	if (${FRONT_PID} !== args.pid) throw new Error('WebLAV が前面でないので押さない');
+	bringFront();
+	if (!isFront()) throw new Error('WebLAV が前面でないので押さない');
 	// FIX: JXA から AXValueGetValue を呼ぶと osascript が落ちる。AXValue の説明の文字列 ({value = x:10 y:20 ...}) から読む
 	const value = (name, a, b) => {
 		const text = get(el, name).description.js;
@@ -176,15 +175,7 @@ export function sheetImageCount(pid) {
 		`${WEB}
 	// 前面のウィンドウのシートを先に見る (ほかのウィンドウに別のシートが残っていても取り違えない)
 	const sheet = [front(), ...windows()].filter(Boolean).flatMap((w) => [w, ...kids(w)]).find((el) => str(el, 'AXRole') === 'AXSheet');
-	if (!sheet) return null;
-	let count = 0;
-	const stack = [sheet];
-	while (stack.length > 0) {
-		const el = stack.shift();
-		if (str(el, 'AXRole') === 'AXImage') count++;
-		stack.push(...kids(el));
-	}
-	return count;`,
+	return sheet ? count({ role: 'AXImage' }, sheet) : null;`,
 		{ pid }
 	);
 }
@@ -206,11 +197,10 @@ export async function choosePath(pid, location) {
 		`ObjC.import('AppKit');
 	ObjC.import('Carbon');
 	const se = Application('System Events');
-	const front = () => ${FRONT_PID} === args.pid;
-	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	for (let i = 0; i < 30 && !front(); i++) delay(0.1);
+${BRING_FRONT}
+	bringFront();
 	delay(0.5);
-	const guard = (step) => { if (!front()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
+	const guard = (step) => { if (!isFront()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
 	const inputSource = $.TISCopyCurrentKeyboardInputSource();
 	try {
 		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
@@ -246,9 +236,7 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 		`${WEB}
 	const el = find(args.query);
 	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
-	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	const mine = () => ${FRONT_PID} === args.pid;
-	for (let i = 0; i < 30 && !mine(); i++) delay(0.1);
+	bringFront();
 	$.AXUIElementSetAttributeValue(el, $('AXFocused'), $.kCFBooleanTrue);
 	delay(0.3);
 	// 打たずに貼り付ける。1文字ずつ打つと、打った直後に日本語入力がかなに切り替わり、変換に入ることがある (英字かを確かめても防げない)。
@@ -258,7 +246,7 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	const before = str(el, 'AXValue');
 	try {
 		delay(0.3);
-		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
+		if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
 		pasteboard.clearContents;
 		pasteboard.setStringForType($(args.text), $.NSPasteboardTypeString);
 		if (args.replace) {
@@ -268,7 +256,7 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 			for (let i = 0; i < 20 && str(el, 'AXValue'); i++) delay(0.1);
 			if (str(el, 'AXValue')) throw new Error('欄を空にできない');
 		}
-		if (!mine()) throw new Error('WebLAV が前面でないので打たない');
+		if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
 		Application('System Events').keystroke('v', { using: 'command down' });
 		// ページが貼り付けを読む前にクリップボードを戻さないよう、欄に入ったのを見てから戻す
 		// 置き換えなら、空にした欄が狙った文字そのものになったかで見る
@@ -287,10 +275,10 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 export function pressKey(pid, key) {
 	return jxa(
 		`ObjC.import('AppKit');
-	$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-	for (let i = 0; i < 30 && ${FRONT_PID} !== args.pid; i++) delay(0.1);
+${BRING_FRONT}
+	bringFront();
 	delay(0.3);
-	if (${FRONT_PID} !== args.pid) throw new Error('WebLAV が前面でないので打たない');
+	if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
 	Application('System Events').keyCode(args.key === 'return' ? 36 : 53);`,
 		{ pid, key }
 	);

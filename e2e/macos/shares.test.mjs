@@ -4,7 +4,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	platform,
-	createAdmin,
 	activateFinder,
 	assertMissing,
 	attachRamDisk,
@@ -29,7 +28,7 @@ const { scenario } = defineScenarios(platform);
 
 scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
 	const running = await ctx.launch();
-	await createAdmin(running);
+	await running.api.createAdmin();
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 	closeDialogOnCleanup(ctx);
@@ -44,7 +43,7 @@ scenario(
 	'共有の追加で、OS の窓がほかのアプリより前に出て、選んだフォルダーが共有になり中を見られる',
 	async (ctx) => {
 		const running = await ctx.launch();
-		await createAdmin(running);
+		await running.api.createAdmin();
 		const folder = await ctx.work('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 		closeDialogOnCleanup(ctx);
@@ -66,7 +65,7 @@ scenario(
 
 scenario('起動し直しても、選んだフォルダーを読める', async (ctx) => {
 	let running = await ctx.launch();
-	await createAdmin(running);
+	await running.api.createAdmin();
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 	closeDialogOnCleanup(ctx);
@@ -82,7 +81,7 @@ scenario(
 	'バックアップから戻すと、選んだフォルダーの共有が戻り、起動し直しても読める',
 	async (ctx) => {
 		let running = await ctx.launch();
-		await createAdmin(running);
+		await running.api.createAdmin();
 		const folder = await ctx.work('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 		closeDialogOnCleanup(ctx);
@@ -124,7 +123,7 @@ scenario('共有の中で消すと、OS のごみ箱に入る', async (ctx) => {
 		(count) => count > 0,
 		{ label: 'ウィンドウが出る' }
 	);
-	await createAdmin(running);
+	await running.api.createAdmin();
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 	closeDialogOnCleanup(ctx);
@@ -143,7 +142,7 @@ scenario('共有の中で消すと、OS のごみ箱に入る', async (ctx) => {
 
 scenario('共有の中で上書きすると、今あったものが OS のごみ箱に入る', async (ctx) => {
 	const running = await ctx.launch();
-	await createAdmin(running);
+	await running.api.createAdmin();
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 	closeDialogOnCleanup(ctx);
@@ -171,7 +170,7 @@ scenario(
 	'別のボリュームの共有へフォルダーを上書きで移動すると、置き先が新しいものに替わり、元が消える',
 	async (ctx) => {
 		const running = await ctx.launch();
-		await createAdmin(running);
+		await running.api.createAdmin();
 		const folder = await ctx.work('folders');
 		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 		closeDialogOnCleanup(ctx);
