@@ -9,6 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
+	fileExists,
 	evidenceWriter,
 	readLogs,
 	writeTestConfig,
