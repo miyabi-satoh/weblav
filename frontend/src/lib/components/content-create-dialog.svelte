@@ -168,7 +168,7 @@
 			<Dialog.Body>
 				<ContentTypeChooser
 					types={CREATABLE_TYPES}
-					label={m.contents_create_type_label()}
+					label={m.contents_type_label()}
 					disabledTypes={unavailableTypes}
 					disabledReason={m.contents_create_type_needs_shared_folder()}
 					disabledNote={unavailableNote}

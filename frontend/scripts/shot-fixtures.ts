@@ -4,8 +4,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { rmSync, mkdirSync, readFileSync, writeFileSync, readdirSync, utimesSync } from 'node:fs';
 import path from 'node:path';
-import { crc32, deflateSync } from 'node:zlib';
 import { withDatabase, type Backend } from './backend-process.ts';
+import { encodePng } from './png.ts';
 import type { ShotFixtures } from './shots.ts';
 import { TEST_ADMIN } from './test-account.ts';
 import { silentWav } from './silent-wav.ts';
@@ -52,24 +52,7 @@ function gradientPng(width: number, height: number, from: Rgb, to: Rgb): Buffer 
 			pixels.set(color, y * rowBytes + 1 + x * 3);
 		}
 	}
-	const chunk = (type: string, data: Buffer) => {
-		const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-		const length = Buffer.alloc(4);
-		length.writeUInt32BE(data.length);
-		const crc = Buffer.alloc(4);
-		crc.writeUInt32BE(crc32(body));
-		return Buffer.concat([length, body, crc]);
-	};
-	const header = Buffer.alloc(13);
-	header.writeUInt32BE(width, 0);
-	header.writeUInt32BE(height, 4);
-	header.set([8, 2, 0, 0, 0], 8); // 8bit・RGB・圧縮/フィルタ/インターレースは既定
-	return Buffer.concat([
-		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-		chunk('IHDR', header),
-		chunk('IDAT', deflateSync(pixels)),
-		chunk('IEND', Buffer.alloc(0))
-	]);
+	return encodePng(width, height, pixels);
 }
 
 // フォルダー閲覧画面は更新日時を表示するため、実行時刻のままだと生成物が毎回差分を

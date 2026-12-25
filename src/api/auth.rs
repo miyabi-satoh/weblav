@@ -235,7 +235,7 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
     let moved_port = state
         .owner
         .as_ref()
-        .filter(|_| user.is_owner && user.window_session)
+        .filter(|_| user.is_owner_window())
         .and_then(|owner| owner.moved_from_port)
         .map(|configured| MovedPort {
             configured,
@@ -685,7 +685,7 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
         state: &AppState,
     ) -> Result<Self, AppError> {
         match auth::Viewer::from_request_parts(parts, state).await? {
-            auth::Viewer::User(user) if user.is_owner && user.window_session => Ok(Self(user)),
+            auth::Viewer::User(user) if user.is_owner_window() => Ok(Self(user)),
             auth::Viewer::User(_) => Err(AppError::Forbidden),
             // 長く使わずにログインが切れたウィンドウ。画面が 401 を受けて、新しい鍵でログインし直す。
             auth::Viewer::Anonymous => Err(AppError::Unauthorized),

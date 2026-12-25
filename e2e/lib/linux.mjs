@@ -273,7 +273,7 @@ async function trayItems(pid) {
 }
 
 /** トレイのアイコンを受け付けるデスクトップか (受け手の D-Bus の名前があるか) */
-export async function trayAvailable() {
+async function trayAvailable() {
 	const out = await busctl([
 		'call',
 		'org.freedesktop.DBus',
@@ -418,7 +418,7 @@ export function readLog() {
  * `locale` はトレイの表示言語を決める `LANG` (src/tray/mod.rs の tray_locale)。`background` はログイン時の自動の起動と
  * 同じ引数を付ける
  */
-export function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
+function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
 	const env = { ...process.env, WEBLAV_HOME: HOME, LANG: locale };
 	delete env.LC_ALL;
 	delete env.LC_MESSAGES;

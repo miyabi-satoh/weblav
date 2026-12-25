@@ -393,24 +393,14 @@ async fn view_archive_page(
     Query(query): Query<PageQuery>,
 ) -> Result<Json<ArchivePageResponse>, AppError> {
     load_viewable_archive(&state.pool, &viewer, id).await?;
-    let snapshot = state
-        .archive_index
-        .snapshot(
-            &query.snapshot,
-            id,
-            SnapshotKind::View,
-            snapshot_owner(&viewer),
-        )
-        .ok_or_else(snapshot_gone)?;
-    let (versions, index) = archive_index::index(&state, id).await?;
-    let filter = FileFilter::load(&state.pool, id).await?;
-    let limit = page_limit(query.limit);
-    let items = page_items(&index, &filter, &snapshot, query.offset, limit);
-    Ok(Json(ArchivePageResponse {
-        items,
-        stale: versions != snapshot.versions,
-        positions: page_positions(&snapshot, query.offset, limit),
-    }))
+    page_response(
+        &state,
+        id,
+        SnapshotKind::View,
+        snapshot_owner(&viewer),
+        query,
+    )
+    .await
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -453,16 +443,52 @@ async fn view_archive_shuffle(
     Query(query): Query<ShuffleQuery>,
 ) -> Result<Json<ArchiveShuffleResponse>, AppError> {
     load_viewable_archive(&state.pool, &viewer, id).await?;
+    shuffle_response(
+        &state,
+        id,
+        SnapshotKind::View,
+        snapshot_owner(&viewer),
+        query,
+    )
+    .await
+}
+
+/// 区切りの続きの応答。アーカイブを見られるかは、呼ぶ前に確かめておく。
+async fn page_response(
+    state: &AppState,
+    id: i64,
+    kind: SnapshotKind,
+    owner: Option<i64>,
+    query: PageQuery,
+) -> Result<Json<ArchivePageResponse>, AppError> {
+    let snapshot = state
+        .archive_index
+        .snapshot(&query.snapshot, id, kind, owner)
+        .ok_or_else(snapshot_gone)?;
+    let (versions, index) = archive_index::index(state, id).await?;
+    let filter = FileFilter::load(&state.pool, id).await?;
+    let limit = page_limit(query.limit);
+    let items = page_items(&index, &filter, &snapshot, query.offset, limit);
+    Ok(Json(ArchivePageResponse {
+        items,
+        stale: versions != snapshot.versions,
+        positions: page_positions(&snapshot, query.offset, limit),
+    }))
+}
+
+/// 音声の行を混ぜた結果の先頭の区切りの応答。アーカイブを見られるかは、呼ぶ前に確かめておく。
+async fn shuffle_response(
+    state: &AppState,
+    id: i64,
+    kind: SnapshotKind,
+    owner: Option<i64>,
+    query: ShuffleQuery,
+) -> Result<Json<ArchiveShuffleResponse>, AppError> {
     let source = state
         .archive_index
-        .snapshot(
-            &query.snapshot,
-            id,
-            SnapshotKind::View,
-            snapshot_owner(&viewer),
-        )
+        .snapshot(&query.snapshot, id, kind, owner)
         .ok_or_else(snapshot_gone)?;
-    let (shuffled, index, filter) = shuffle_snapshot(&state, id, source).await?;
+    let (shuffled, index, filter) = shuffle_snapshot(state, id, source).await?;
     let limit = page_limit(query.limit);
     let items = page_items(&index, &filter, &shuffled, 0, limit);
     let positions = page_positions(&shuffled, 0, limit).unwrap_or_default();
@@ -599,19 +625,7 @@ async fn manage_view_archive_page(
     Query(query): Query<PageQuery>,
 ) -> Result<Json<ArchivePageResponse>, AppError> {
     archive::load_manageable_archive(&state.pool, &user, id).await?;
-    let snapshot = state
-        .archive_index
-        .snapshot(&query.snapshot, id, SnapshotKind::Manage, Some(user.id))
-        .ok_or_else(snapshot_gone)?;
-    let (versions, index) = archive_index::index(&state, id).await?;
-    let filter = FileFilter::load(&state.pool, id).await?;
-    let limit = page_limit(query.limit);
-    let items = page_items(&index, &filter, &snapshot, query.offset, limit);
-    Ok(Json(ArchivePageResponse {
-        items,
-        stale: versions != snapshot.versions,
-        positions: page_positions(&snapshot, query.offset, limit),
-    }))
+    page_response(&state, id, SnapshotKind::Manage, Some(user.id), query).await
 }
 
 /// 管理画面のファイルのタブの一覧の、音声の行を混ぜた結果 (→ `view_archive_shuffle`)。
@@ -633,22 +647,7 @@ async fn manage_view_archive_shuffle(
     Query(query): Query<ShuffleQuery>,
 ) -> Result<Json<ArchiveShuffleResponse>, AppError> {
     archive::load_manageable_archive(&state.pool, &user, id).await?;
-    let source = state
-        .archive_index
-        .snapshot(&query.snapshot, id, SnapshotKind::Manage, Some(user.id))
-        .ok_or_else(snapshot_gone)?;
-    let (shuffled, index, filter) = shuffle_snapshot(&state, id, source).await?;
-    let limit = page_limit(query.limit);
-    let items = page_items(&index, &filter, &shuffled, 0, limit);
-    let positions = page_positions(&shuffled, 0, limit).unwrap_or_default();
-    let total = shuffled.ids.len();
-    let snapshot = state.archive_index.create_snapshot(shuffled)?;
-    Ok(Json(ArchiveShuffleResponse {
-        snapshot,
-        total,
-        items,
-        positions,
-    }))
+    shuffle_response(&state, id, SnapshotKind::Manage, Some(user.id), query).await
 }
 
 // --- GET /contents/{id}/excluded-items (管理用: 対象外のタブ) ---

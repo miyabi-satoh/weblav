@@ -101,7 +101,7 @@ export function parseScenarios(source, file = 'test', name = 'scenario') {
 }
 
 /** docs/testing.md の一覧の節と、そのテストの置き場・ファイル名の末尾・題を渡す関数の名前。 */
-export const LISTS = [
+const LISTS = [
 	{
 		heading: 'macOS の確認の一覧',
 		directory: 'e2e/macos',
@@ -151,7 +151,7 @@ export function parseList(markdown, heading = LISTS[0].heading, suffix = LISTS[0
 	return files;
 }
 
-export function checkList(root) {
+function checkList(root) {
 	const markdown = fs.readFileSync(path.join(root, 'docs/testing.md'), 'utf8');
 	return LISTS.flatMap((list) => checkOneList(root, markdown, list));
 }

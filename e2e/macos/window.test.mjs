@@ -27,7 +27,7 @@ import {
 import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
-import { withShareWindow } from './fixtures.mjs';
+import { windowTitles, withShareWindow } from './fixtures.mjs';
 
 const { scenario } = defineScenarios(platform);
 
@@ -91,24 +91,6 @@ const LABELS = {
 		quit: 'Quit WebLAV'
 	}
 };
-
-function windowTitles(pid) {
-	return jxa(
-		`ObjC.import('ApplicationServices');
-		const app = $.AXUIElementCreateApplication(args.pid);
-		const ref = Ref();
-		if ($.AXUIElementCopyAttributeValue(app, $('AXWindows'), ref) !== 0) return [];
-		const windows = ObjC.castRefToObject(ref[0]);
-		const titles = [];
-		for (let i = 0; windows && i < windows.count; i++) {
-			const title = Ref();
-			if ($.AXUIElementCopyAttributeValue(windows.objectAtIndex(i), $('AXTitle'), title) === 0)
-				titles.push(ObjC.unwrap(ObjC.castRefToObject(title[0])));
-		}
-		return titles;`,
-		{ pid }
-	);
-}
 
 const MAIN_MENU = `
 ${MAIN_MENU_PROCESS}

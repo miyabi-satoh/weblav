@@ -18,7 +18,7 @@ import { withShareWindow, windowActions } from './fixtures.mjs';
 const logCount = async (...texts) =>
 	(await readLog()).split('\n').filter((line) => texts.every((text) => line.includes(text))).length;
 
-/** 鍵でのログインが効かなかったとみなす間 (src/tray/app_window.rs の LOGIN_RETRY_INTERVAL) */
+/** 鍵でのログインが効かなかったとみなす間 (src/tray/app_window/mod.rs の LOGIN_RETRY_INTERVAL) */
 const LOGIN_RETRY_INTERVAL = 10_000;
 
 const { scenario } = defineScenarios(platform);

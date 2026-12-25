@@ -965,7 +965,7 @@ async function shootAdmin() {
 			await shotElement(page, 'add-archive-picker', dialog(page));
 		}
 
-		// マニュアルの手順 (06-archive-setup.md) と同じく、フォルダーを作ってから一覧の表示を使う。
+		// マニュアルの手順 (07-archive-setup.md) と同じく、フォルダーを作ってから一覧の表示を使う。
 		const created = (await send(page.request, 'post', '/contents', {
 			type: 'folder',
 			title: data().recordings,
@@ -1059,7 +1059,7 @@ async function shootAdmin() {
 		];
 		for (const [position, axis] of axes.entries())
 			await send(page.request, 'post', `/contents/${archive.id}/axes`, { ...axis, position });
-		// マニュアルの手順 (06-archive-setup.md) と同じ表示タイトルにする。
+		// マニュアルの手順 (07-archive-setup.md) と同じ表示タイトルにする。
 		// 完全上書き型の PUT なので、作成時の応答をそのまま送り直す。
 		await send(page.request, 'put', `/contents/${archive.id}`, {
 			...archive,

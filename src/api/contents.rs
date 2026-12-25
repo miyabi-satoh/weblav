@@ -829,6 +829,46 @@ async fn validate_folder_path(
     path: Option<&str>,
     current: Option<&str>,
 ) -> Result<String, AppError> {
+    validate_target_path(
+        state,
+        user,
+        path,
+        current,
+        super::fs::canonical_dir_within_roots,
+    )
+    .await
+}
+
+/// ショートカットの先のファイルを検証し、実体のパスを返す。見られる共有の扱いは `validate_folder_path` と同じ。
+/// 今の先 (`current`) のままなら、ファイルが無くなった後でも通す。場所を選び直すまで、題などを直せるように。
+async fn validate_shortcut_path(
+    state: &AppState,
+    user: &AuthUser,
+    path: Option<&str>,
+    current: Option<&str>,
+) -> Result<String, AppError> {
+    validate_target_path(
+        state,
+        user,
+        path,
+        current,
+        super::fs::canonical_file_within_roots,
+    )
+    .await
+}
+
+/// `validate_folder_path` と `validate_shortcut_path` の中身。`canonicalize` は、共有の中かを確かめて実体のパスを返す処理。
+async fn validate_target_path(
+    state: &AppState,
+    user: &AuthUser,
+    path: Option<&str>,
+    current: Option<&str>,
+    canonicalize: fn(
+        &str,
+        &[super::roots::Root],
+        &super::hidden::Hidden,
+    ) -> Result<PathBuf, AppError>,
+) -> Result<String, AppError> {
     // 入力は選択UIが返した値をそのまま送る想定なので trim しない。Unix系では
     // 前後に空白を含むディレクトリ名が有効で、落とすと別のパスとして扱われる。
     let path = path.unwrap_or_default().to_string();
@@ -841,33 +881,10 @@ async fn validate_folder_path(
     // 「共有」はその前に読む (`run_blocking` の中ではDBに触れない)。
     super::roots::ensure_input_reachable(state, &path).await?;
     let roots = super::roots::load_roots_for(state, user).await?;
-    let canonical = super::hidden::with_hidden(state, move |hidden| {
-        super::fs::canonical_dir_within_roots(&path, &roots, hidden)
-    })
-    .await?;
+    let canonical =
+        super::hidden::with_hidden(state, move |hidden| canonicalize(&path, &roots, hidden))
+            .await?;
 
-    super::fs::path_to_string(canonical)
-}
-
-/// ショートカットの先のファイルを検証し、実体のパスを返す。見られる共有の扱いは `validate_folder_path` と同じ。
-/// 今の先 (`current`) のままなら、ファイルが無くなった後でも通す。場所を選び直すまで、題などを直せるように。
-async fn validate_shortcut_path(
-    state: &AppState,
-    user: &AuthUser,
-    path: Option<&str>,
-    current: Option<&str>,
-) -> Result<String, AppError> {
-    let path = path.unwrap_or_default().to_string();
-    super::validate::non_empty(&path, "path is required")?;
-    if current == Some(path.as_str()) {
-        return Ok(path);
-    }
-    super::roots::ensure_input_reachable(state, &path).await?;
-    let roots = super::roots::load_roots_for(state, user).await?;
-    let canonical = super::hidden::with_hidden(state, move |hidden| {
-        super::fs::canonical_file_within_roots(&path, &roots, hidden)
-    })
-    .await?;
     super::fs::path_to_string(canonical)
 }
 
