@@ -1,4 +1,5 @@
 // J5 PDF・画像・テキストを一覧の上に重ねて開く。
+import { writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import type { Locator, Page } from '@playwright/test';
 import { pdfDocument, pngImage } from './files';
@@ -16,6 +17,61 @@ const FIRST_PDF_TIMEOUT = 15_000;
  */
 async function doubleTap(page: Page, x: number, y: number): Promise<void> {
 	await Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)]);
+}
+
+/** ページに届いたタップのイベント1件。時刻はどちらもページの時計 (ms) で、`timeStamp` は起きた時刻、`handledAt` は処理した時刻。 */
+type TapEvent = {
+	type: string;
+	timeStamp: number;
+	handledAt: number;
+	x: number | undefined;
+	y: number | undefined;
+	pointerType: string | undefined;
+	detail: number;
+};
+
+declare global {
+	interface Window {
+		/** `recordTapEvents` が残す記録。 */
+		tapEvents?: TapEvent[];
+	}
+}
+
+/**
+ * ページに届いたタップのイベントを記録する。次に開くページから効く。
+ * ダブルタップがまれに1回のタップとして扱われたとき、`click` が1回しか出なかったのか、2回の間が空いたのかを見分けるため。
+ * pdf.js が指の pointerdown を捕捉の段階で止めるので、それより先に受ける window の捕捉の段階で見る。
+ */
+async function recordTapEvents(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const events: TapEvent[] = (window.tapEvents = []);
+		for (const type of [
+			'touchstart',
+			'touchend',
+			'touchcancel',
+			'pointerdown',
+			'pointercancel',
+			'click'
+		])
+			window.addEventListener(
+				type,
+				(event) => {
+					// 位置は、タッチのイベントでは動いた指に、ほかはイベントそのものに付く。
+					const touch = (event as TouchEvent).changedTouches?.[0];
+					const { clientX, clientY, pointerType } = event as PointerEvent;
+					events.push({
+						type,
+						timeStamp: event.timeStamp,
+						handledAt: performance.now(),
+						x: touch?.clientX ?? clientX,
+						y: touch?.clientY ?? clientY,
+						pointerType,
+						detail: (event as UIEvent).detail
+					});
+				},
+				{ capture: true, passive: true }
+			);
+	});
 }
 
 test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて開き、前後へ移り、ブラウザーの戻るで閉じる', async ({
@@ -122,6 +178,16 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 
 test.describe('スマートフォンの幅', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test.beforeEach(({ page }) => recordTapEvents(page));
+
+	// 落ちたテストの記録 (test-results/) に、届いたタップのイベントを残す。
+	test.afterEach(async ({ page }, testInfo) => {
+		if (testInfo.status === testInfo.expectedStatus) return;
+		// 記録を取れなくても (ページが閉じているなど)、もとの失敗だけを見せる。
+		const events = await page.evaluate(() => window.tapEvents ?? []).catch(String);
+		writeFileSync(testInfo.outputPath('tap-events.json'), JSON.stringify(events, null, '\t'));
+	});
 
 	// iOS の Safari と同じ WebKit で、1本の指のタップを見る (下の筋は2本指のタッチを送るので Chromium でしか流せない)。
 	// WebKit はタップの click の `pointerType` を `mouse` にする (WebKit の bug 282988) ので、click の値では見分けられない。
