@@ -71,9 +71,9 @@ ConvertTo-Json -Compress -InputObject @{ familyName = $p.PackageFamilyName; inst
 /** MSIX を入れる。入っている版より新しければ、データを残したまま更新する (動いていれば止める) */
 export async function addPackage(msix) {
 	const startedAt = new Date().toISOString();
-	// 残っていたファイルとプロセスは、失敗した後には消えていることがあるので、入れる前のものも読んでおく
+	// 残っていたフォルダー・ファイル・プロセスは、失敗した後には消えていることがあるので、入れる前のものも読んでおく
 	const before = await packageDataFiles();
-	const processesBefore = before.files.length > 0 ? startReadingProcesses() : [];
+	const processesBefore = before.folders.length > 0 ? startReadingProcesses() : [];
 	try {
 		await runPowerShell('Add-AppxPackage -Path $args[0] -ForceApplicationShutdown', [msix]);
 	} catch (error) {
@@ -90,10 +90,12 @@ export async function addPackage(msix) {
 }
 
 /**
- * 確かめ用のパッケージごとの場所に残っているファイルと、読めなかったフォルダー。入れ損なったときはパッケージから場所を
- * 引けないので、ファミリー名の頭 (パッケージの名前) で探す。消えかけのフォルダーは読めないことがあるので、1つずつ読む
+ * 確かめ用のパッケージごとの場所に残っているフォルダーとファイルと、読めなかったフォルダー。入れ損なったときはパッケージから
+ * 場所を引けないので、ファミリー名の頭 (パッケージの名前) で探す。消えかけのフォルダーは読めないことがあるので、1つずつ読む。
+ * ファイルが無くても、だれかが作業フォルダーにしているフォルダーが残ると前のデータを消せない (0x80073D05) ので、フォルダーも返す
  */
 async function packageDataFiles() {
+	const folders = [];
 	const files = [];
 	const errors = [];
 	const walk = async (dir, accept = () => true) => {
@@ -106,14 +108,16 @@ async function packageDataFiles() {
 		}
 		for (const entry of entries.filter(accept)) {
 			const file = path.join(dir, entry.name);
-			if (entry.isDirectory()) await walk(file);
-			else files.push(file);
+			if (entry.isDirectory()) {
+				folders.push(file);
+				await walk(file);
+			} else files.push(file);
 		}
 	};
 	await walk(path.join(process.env.LOCALAPPDATA, 'Packages'), (entry) =>
 		entry.name.startsWith(`${PACKAGE_NAME}_`)
 	);
-	return { files, errors };
+	return { folders, files, errors };
 }
 
 // WebLAV と WebView2 のプロセス。WebView2 のコマンドラインには、パッケージごとの場所に回される前のパスが出ることがあるので、
