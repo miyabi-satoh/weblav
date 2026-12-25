@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { callWithLimit } from './macos-call.mjs';
 import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH } from './macos-jxa.mjs';
 
 import {
@@ -60,10 +61,13 @@ export async function workDir(name) {
 	return fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), `weblav-e2e-${name}-`));
 }
 
-/** JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める */
-export async function jxa(body, args = {}, { timeout } = {}) {
+/**
+ * JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める。
+ * `run` は `osascript` の呼び方。ふつうは上限を過ぎると画面が止まっていないかを確かめる (`callWithLimit`)
+ */
+export async function jxa(body, args = {}, { timeout, run = callWithLimit } = {}) {
 	const script = `function run(argv) { const args = JSON.parse(argv[0]); const result = (() => { ${body} })(); return JSON.stringify(result === undefined ? null : result); }`;
-	const { stdout } = await execFileAsync(
+	const { stdout } = await run(
 		'osascript',
 		['-l', 'JavaScript', '-e', script, JSON.stringify(args)],
 		{
@@ -325,7 +329,9 @@ export function removeFromLoginItems(appName) {
 		// 閉じられなくても、元の失敗を伝える
 		try { if (!wasOpen && settingsPid()) Application('System Settings').quit(); } catch (e) {}
 	}`,
-		{ appName }
+		{ appName },
+		// 一覧が出るのを待つ間に部品を何度も読むので、混んだ VM では長くかかる
+		{ timeout: 120_000 }
 	);
 }
 
@@ -398,7 +404,7 @@ function appEnv() {
 export async function openApp({ reason, activate = false } = {}) {
 	const env = appEnv();
 	if (reason === undefined)
-		return execFileAsync('open', [
+		return callWithLimit('open', [
 			'-n',
 			...(activate ? [] : ['-g']),
 			...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
@@ -772,18 +778,19 @@ export const platform = {
 	stopLeftover,
 	async captureEvidence(dir, ctx) {
 		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
+		// 画面が止まっていると、画面を読む所で確認の全体が終わるので、落ちた理由を先に残す
+		await writeCommon(ctx);
 		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));
 		await attempt('network.txt', async () =>
 			fs.writeFile(path.join(dir, 'network.txt'), ctx.error?.network ?? (await networkState()))
 		);
 		const state = await attempt('windows', desktopState);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
-		await writeCommon(ctx);
 		const screenErrors = [];
 		for (let i = 0; i < (state?.displays.length ?? ctx.startState?.displays.length ?? 0); i++) {
 			try {
 				// 材料を取る間に止まると、後片付けまで止まるので、待つ長さを区切る
-				await execFileAsync(
+				await callWithLimit(
 					'screencapture',
 					['-x', '-D', String(i + 1), path.join(dir, `screen-${i + 1}.png`)],
 					{ timeout: 15_000 }
@@ -850,7 +857,7 @@ export async function assertPermissions() {
 		...(accessibility ? [] : ['「アクセシビリティ」']),
 		...(fullDiskAccess ? [] : ['「フルディスクアクセス」'])
 	];
-	await execFileAsync('open', ['-g', '-j', '-b', 'com.apple.systemevents']).catch(() => {});
+	await callWithLimit('open', ['-g', '-j', '-b', 'com.apple.systemevents']).catch(() => {});
 	const automationPermission = () =>
 		jxa(`
 	ObjC.import('CoreServices');
@@ -899,8 +906,9 @@ export function watchSystemDialogs(onFound) {
 	return list.filter((w) => args.owners.includes(w.kCGWindowOwnerName)).map((w) => ({ owner: w.kCGWindowOwnerName, name: w.kCGWindowName || '', layer: w.kCGWindowLayer }));
 `,
 				{ owners: SYSTEM_DIALOG_OWNERS },
-				// 止まった読みを待ち続けると、テストの後で見張りを止められず、確認の全体が終わらない
-				{ timeout: 10_000 }
+				// 止まった読みを待ち続けると、テストの後で見張りを止められず、確認の全体が終わらない。
+				// 画面が止まっていないかは、テストの側の呼び出しが確かめる
+				{ timeout: 10_000, run: execFileAsync }
 			);
 			if (stopped) return;
 			const current = new Set();

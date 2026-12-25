@@ -27,6 +27,12 @@ pub(super) enum UserEvent {
     ServerExited,
     // 「ログイン時に起動」の読み直しの結果。読めなければ `None`。
     LoginState(Option<login_item::State>),
+    // メニューを開いた後に届いた読み直しの結果と、開いたときに出していたチェック (→ `Controls::late_login_item_read`)。
+    #[cfg(target_os = "macos")]
+    LateLoginState {
+        state: login_item::State,
+        shown: bool,
+    },
     // フォルダー選択の窓を開く頼み (→ weblav::folder_picker)。
     #[cfg(not(target_os = "linux"))]
     PickFolder(PickRequest),
@@ -170,6 +176,12 @@ pub fn run(
             )) => controls.reread_login_item(),
             Event::UserEvent(UserEvent::LoginState(read)) => {
                 if controls.login_item_read(read) {
+                    windows.settings_changed();
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::LateLoginState { state, shown }) => {
+                if controls.late_login_item_read(state, shown) {
                     windows.settings_changed();
                 }
             }

@@ -1,8 +1,7 @@
 // ウィンドウのリンクと既定のブラウザーとの連携を確認する。
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import http from 'node:http';
-import { promisify } from 'node:util';
+import { callWithLimit } from '../lib/macos-call.mjs';
 import {
 	click,
 	describeMenus,
@@ -15,9 +14,8 @@ import { platform, readLog, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
-const execFileAsync = promisify(execFile);
 const jxaEscape = () =>
-	execFileAsync('osascript', ['-e', 'tell application "System Events" to key code 53']);
+	callWithLimit('osascript', ['-e', 'tell application "System Events" to key code 53']);
 
 const logCount = async (...texts) =>
 	(await readLog()).split('\n').filter((line) => texts.every((text) => line.includes(text))).length;
