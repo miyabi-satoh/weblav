@@ -659,11 +659,27 @@ fn reread_before_press(item: Option<CheckMenuItem>, locale: Rc<Cell<TrayLocale>>
             return;
         };
         let (sender, receiver) = mpsc::channel();
+        let started = std::time::Instant::now();
         std::thread::spawn(move || {
-            let _ = sender.send(read_login_state());
+            let state = read_login_state();
+            // 待つ側がもう諦めていた。かかった時間と読めた状態は、待ちの長さを見直す材料になる。
+            if sender.send(state).is_err() {
+                tracing::warn!(
+                    elapsed_ms = started.elapsed().as_millis(),
+                    ?state,
+                    "finished reading the login item after the menu opened"
+                );
+            }
         });
-        if let Ok(Some(state)) = receiver.recv_timeout(PRESS_READ_WAIT) {
-            show_login_state(item, state, locale.get());
+        match receiver.recv_timeout(PRESS_READ_WAIT) {
+            Ok(Some(state)) => show_login_state(item, state, locale.get()),
+            // 読めなかった理由は `read_login_state` がログに出す。
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                %error,
+                wait_ms = PRESS_READ_WAIT.as_millis(),
+                "opened the menu with the previous login item state"
+            ),
         }
     })
 }

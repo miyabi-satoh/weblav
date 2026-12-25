@@ -69,8 +69,119 @@ ConvertTo-Json -Compress -InputObject @{ familyName = $p.PackageFamilyName; inst
 
 /** MSIX を入れる。入っている版より新しければ、データを残したまま更新する (動いていれば止める) */
 export async function addPackage(msix) {
-	await runPowerShell('Add-AppxPackage -Path $args[0] -ForceApplicationShutdown', [msix]);
+	const startedAt = new Date().toISOString();
+	// 入れる前に残っていたファイルは、失敗した後には消えていることがあるので、先に名前だけ読んでおく
+	const filesBefore = await packageDataFiles();
+	try {
+		await runPowerShell('Add-AppxPackage -Path $args[0] -ForceApplicationShutdown', [msix]);
+	} catch (error) {
+		// 落ちた記録 (platform.captureEvidence) が、残っていたものを読むのに使う
+		error.packageInstall = { msix, startedAt, failedAt: new Date().toISOString(), filesBefore };
+		throw error;
+	}
 	return readPackage();
+}
+
+/**
+ * 確かめ用のパッケージごとの場所にあるファイル。入れ損なったときはパッケージから場所を引けないので、ファミリー名の
+ * 頭 (パッケージの名前) で探す。読めなければ、その理由を返す
+ */
+async function packageDataFiles() {
+	const root = path.join(process.env.LOCALAPPDATA, 'Packages');
+	try {
+		const files = [];
+		for (const name of await fs.readdir(root)) {
+			if (!name.startsWith(`${PACKAGE_NAME}_`)) continue;
+			files.push(path.join(root, name));
+			for (const entry of await fs.readdir(path.join(root, name), { recursive: true }))
+				files.push(path.join(root, name, entry));
+		}
+		return files;
+	} catch (error) {
+		return [`読めない: ${error.message}`];
+	}
+}
+
+/**
+ * パッケージを入れ損なったときに残っていたもの。前のデータを消せない (0x80073D05) のは、だれかがファイルを開いているときなので、
+ * 開かれているファイルと、WebLAV と WebView2 のプロセスを読む。WebView2 のコマンドラインには、パッケージごとの場所に回される前の
+ * パスが出ることがあるので、場所の名前だけでは絞らない
+ */
+async function packageLeftovers() {
+	const processes = JSON.parse(
+		await runPowerShell(`
+$found = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -or $_.CommandLine -match 'weblav' -or $_.ExecutablePath -match 'weblav' } | ForEach-Object {
+    [ordered]@{ pid = $_.ProcessId; parent = $_.ParentProcessId; name = $_.Name; started = $(if ($_.CreationDate) { $_.CreationDate.ToString('o') }); commandLine = $_.CommandLine }
+})
+ConvertTo-Json -Compress -InputObject $found
+`)
+	);
+	const files = await packageDataFiles();
+	// 共有なしで開けないものが、だれかの開いているファイル。どのプロセスかは、再起動マネージャー (Restart Manager) に聞く
+	const locked = JSON.parse(
+		await runPowerShell(
+			`
+Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class E2EFileUsers {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct INFO {
+        public int Pid; public uint StartLow; public uint StartHigh;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+        public int Type; public uint Status; public uint Session; [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+    }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint session);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint session, uint files, string[] names, uint apps, IntPtr appList, uint services, IntPtr serviceList);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] INFO[] list, out uint reasons);
+
+    static void Check(int code, string name) { if (code != 0) throw new Exception(name + ": " + code); }
+
+    // file を開いているプロセス。1つずつ「番号 名前」
+    public static string[] Of(string file) {
+        uint session;
+        Check(RmStartSession(out session, 0, new StringBuilder(33)), "RmStartSession");
+        try {
+            Check(RmRegisterResources(session, 1, new[] { file }, 0, IntPtr.Zero, 0, IntPtr.Zero), "RmRegisterResources");
+            var list = new INFO[64];
+            uint needed, reasons, count = 64;
+            Check(RmGetList(session, out needed, ref count, list, out reasons), "RmGetList");
+            var users = new List<string>();
+            for (int i = 0; i < count; i++) users.Add(list[i].Pid + " " + list[i].App);
+            return users.ToArray();
+        } finally { RmEndSession(session); }
+    }
+}
+"@
+$found = @(foreach ($file in ($args[0] | ConvertFrom-Json)) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+    try { [IO.File]::Open($file, 'Open', 'Read', 'None').Dispose() } catch {
+        $reason = $_.Exception.GetBaseException().Message
+        $users = try { @([E2EFileUsers]::Of($file)) } catch { @($_.Exception.GetBaseException().Message) }
+        [ordered]@{ file = $file; error = $reason; users = $users }
+    }
+})
+ConvertTo-Json -Depth 3 -Compress -InputObject $found
+`,
+			[JSON.stringify(files)]
+		)
+	);
+	return { at: new Date().toISOString(), processes, files, locked };
+}
+
+/** 入れ損なったときの、OS の配置のログ。`error` の文言にある番号 (ActivityId) のものを読み、無ければ最後の配置のものを読む */
+function packageLog(error) {
+	const activity = /ActivityId\]?\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(error.message);
+	return runPowerShell(
+		`
+$log = if ($args[0]) { Get-AppxPackageLog -ActivityID $args[0] } else { Get-AppxPackageLog }
+$log | ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.Id + ' ' + $_.Message }
+`,
+		[activity?.[1] ?? '']
+	);
 }
 
 /** 確かめ用のパッケージを外す。入っていなければ何もしない */
@@ -768,6 +879,17 @@ export const platform = {
 		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir, {
 			wrap: (action, name) => withTimeout(action(), 30_000, name, killPowerShell)
 		});
+		// 残っていたプロセスは時間がたつと終わるので、ほかの材料より先に読む
+		const install = ctx.error?.packageInstall;
+		if (install) {
+			const leftovers = await attempt('package-install', packageLeftovers);
+			await attempt('package-install.json', () =>
+				json('package-install.json', { ...install, leftovers })
+			);
+			await attempt('package-install.log', async () =>
+				fs.writeFile(path.join(dir, 'package-install.log'), await packageLog(ctx.error))
+			);
+		}
 		// 外したパッケージのログは、データごと消えている
 		const pkgs = new Map(ctx.apps.map((app) => [app.pkg.familyName, app.pkg]));
 		for (const pkg of pkgs.values())
