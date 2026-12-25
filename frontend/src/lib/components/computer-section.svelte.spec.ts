@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -48,6 +49,24 @@ it('トレイで変えられると、取り直して合わせる', async () => {
 	get.mockClear();
 	window.dispatchEvent(new Event('weblav:settings-changed'));
 	expect(get).toHaveBeenCalledTimes(1);
+	await expect.element(loginItem).toBeChecked();
+});
+
+it('続けて取り直したとき、先に始めた取り直しの応答が後から届いても、新しい状態のまま残る', async () => {
+	await render(ComputerSection, { initial: settings });
+	const first = Promise.withResolvers<ReturnType<typeof answer>>();
+	get.mockReset();
+	get.mockReturnValueOnce(first.promise);
+	get.mockResolvedValueOnce(answer({ ...settings, loginItem: 'on' }));
+	window.dispatchEvent(new Event('weblav:settings-changed'));
+	window.dispatchEvent(new Event('weblav:settings-changed'));
+	expect(get).toHaveBeenCalledTimes(2);
+	await expect.element(loginItem).toBeChecked();
+
+	first.resolve(answer(settings));
+	// 応答を受け取った側の続きと、画面の書き換えが終わるまで待つ。
+	await new Promise((resolve) => setTimeout(resolve));
+	await tick();
 	await expect.element(loginItem).toBeChecked();
 });
 

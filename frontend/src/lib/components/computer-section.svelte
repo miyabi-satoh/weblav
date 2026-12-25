@@ -24,7 +24,7 @@
 
 	let settings = $state.raw(untrack(() => initial));
 	let changing = $state(false);
-	// 変える前に始めた取り直しの古い応答で、変えた後の状態を上書きしないよう、変えるたびに進める。
+	// 古い取り直しの応答が後から届いても新しい状態を上書きしないよう、変えるたび・取り直すたびに進める。
 	let revision = 0;
 	const errorDialog = new ErrorDialogState();
 
@@ -60,7 +60,7 @@
 	// トレイや OS の設定で変えられたときに合わせる。変えている途中なら、その応答が今の状態を持ってくる。
 	async function refresh() {
 		if (changing) return;
-		const started = revision;
+		const started = (revision += 1);
 		try {
 			const { data } = await client.GET('/api/v1/app/settings');
 			if (data && revision === started) settings = data;
