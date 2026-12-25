@@ -20,7 +20,7 @@ const loginItem = page.getByRole('switch', { name: 'ログイン時に起動' })
 const menuLanguage = page.getByRole('combobox', { name: /^メニューの表示言語/ });
 
 it('変えた項目だけをすぐ送り、返ってきた実際の状態を出す', async () => {
-	await render(ComputerSection, { initial: settings, movedPort: null });
+	await render(ComputerSection, { initial: settings });
 	patch.mockResolvedValueOnce(answer({ ...settings, loginItem: 'on' }));
 	await loginItem.click();
 	await expect.element(loginItem).toBeChecked();
@@ -34,7 +34,7 @@ it('変えた項目だけをすぐ送り、返ってきた実際の状態を出�
 });
 
 it('OS が受け付けなければ、スイッチは元のまま残る', async () => {
-	await render(ComputerSection, { initial: settings, movedPort: null });
+	await render(ComputerSection, { initial: settings });
 	patch.mockResolvedValueOnce(answer(settings));
 	await loginItem.click();
 	await expect.poll(() => patch.mock.calls.length).toBe(1);
@@ -44,7 +44,7 @@ it('OS が受け付けなければ、スイッチは元のまま残る', async (
 
 it('トレイで変えられると、取り直して合わせる', async () => {
 	get.mockResolvedValue(answer({ ...settings, loginItem: 'on' }));
-	await render(ComputerSection, { initial: settings, movedPort: null });
+	await render(ComputerSection, { initial: settings });
 	get.mockClear();
 	window.dispatchEvent(new Event('weblav:settings-changed'));
 	expect(get).toHaveBeenCalledTimes(1);
@@ -53,8 +53,7 @@ it('トレイで変えられると、取り直して合わせる', async () => {
 
 it('Windows の設定で止められていると、押せない理由を出す', async () => {
 	await render(ComputerSection, {
-		initial: { ...settings, os: 'windows', loginItem: 'off_locked' },
-		movedPort: null
+		initial: { ...settings, os: 'windows', loginItem: 'off_locked' }
 	});
 	await expect.element(page.getByRole('switch', { name: 'サインイン時に起動' })).toBeDisabled();
 	await expect.element(page.getByText(/^Windows の設定で止められているため/)).toBeVisible();
@@ -62,22 +61,15 @@ it('Windows の設定で止められていると、押せない理由を出す',
 
 it('macOS の許可を待っていると、システム設定を開くボタンを出す', async () => {
 	await render(ComputerSection, {
-		initial: { ...settings, os: 'macos', loginItem: 'needs_approval' },
-		movedPort: null
+		initial: { ...settings, os: 'macos', loginItem: 'needs_approval' }
 	});
 	patch.mockResolvedValueOnce(answer({ ...settings, os: 'macos', loginItem: 'needs_approval' }));
 	await page.getByRole('button', { name: 'システム設定を開く' }).click();
 	expect(patch).toHaveBeenCalledWith('/api/v1/app/settings', { body: { loginItem: true } });
 });
 
-it('対応していない環境では「ログイン時に起動」を出さず、ポートがずれていれば知らせる', async () => {
-	await render(ComputerSection, {
-		initial: { ...settings, loginItem: null },
-		movedPort: { configured: 8370, actual: 8371 }
-	});
+it('対応していない環境では「ログイン時に起動」を出さない', async () => {
+	await render(ComputerSection, { initial: { ...settings, loginItem: null } });
 	await expect.element(menuLanguage).toBeVisible();
 	await expect.element(loginItem).not.toBeInTheDocument();
-	await expect
-		.element(page.getByText(/^ポート 8370 を使えないため、8371 で実行中です。/))
-		.toBeVisible();
 });

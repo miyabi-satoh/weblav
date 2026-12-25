@@ -332,10 +332,7 @@
 	     保存は区画ごと。サーバーの区画だけが次の起動から効くため。 -->
 	<div class={sectionGridClass} {@attach masonry}>
 		{#if data.isComputer}
-			<ComputerSection
-				initial={data.computerSettings}
-				movedPort={page.data.user?.movedPort ?? null}
-			/>
+			<ComputerSection initial={data.computerSettings} />
 		{/if}
 		<form
 			onsubmit={handleSiteSubmit}
@@ -443,7 +440,10 @@
 							)}
 						</div>
 						<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
-						{@render runningValue(server.saved.port, server.running.port)}
+						<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
+						{#if page.data.user?.movedPort?.configured !== server.saved.port}
+							{@render runningValue(server.saved.port, server.running.port)}
+						{/if}
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="server-upload" required>

@@ -19,14 +19,8 @@
 	type Settings = components['schemas']['ComputerSettings'];
 	type Change = components['schemas']['ComputerSettingsChange'];
 
-	let {
-		initial,
-		movedPort
-	}: {
-		/** 取れなかったとき (null) は、理由だけを出す。 */
-		initial: Settings | null;
-		movedPort: components['schemas']['MovedPort'] | null;
-	} = $props();
+	/** `initial` が取れなかったとき (null) は、理由だけを出す。 */
+	let { initial }: { initial: Settings | null } = $props();
 
 	let settings = $state.raw(untrack(() => initial));
 	let changing = $state(false);
@@ -84,9 +78,6 @@
 	<h2 id="computer-section-heading" class={sectionHeadingClass}>
 		{m.computer_settings_heading()}
 	</h2>
-	{#if movedPort}
-		<p class="text-sm">{m.computer_moved_port_notice(movedPort)}</p>
-	{/if}
 	{#if settings}
 		<Field.FieldGroup>
 			{#if loginItem === 'needs_approval'}
