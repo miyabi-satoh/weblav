@@ -151,7 +151,9 @@
 	// 階層ごとの値 (→ docs/archive.md「軸の設定を助ける表示」)。保存・再スキャンで変わるので、ダイアログを開くたびに取り直す。
 	// 取れなかったとき・アイテムが無いときは、階層番号の入力欄に戻す。
 	type DirLevelsState =
-		{ status: 'loading' } | { status: 'loaded'; levels: DirLevelSummary[] } | { status: 'failed' };
+		| { status: 'loading' }
+		| { status: 'loaded'; levels: DirLevelSummary[] }
+		| { status: 'failed' };
 
 	let dirLevels = $state<DirLevelsState>({ status: 'loading' });
 	const dirLevelsRequests = new LatestRequest();
@@ -1223,7 +1225,10 @@
 												{m.archive_axes_words_more()}
 											</Button>
 										{/if}
-										{#if shownWordCount > WORD_CANDIDATES_PAGE_SIZE && wordCandidateList.length > WORD_CANDIDATES_PAGE_SIZE}
+										{#if
+											shownWordCount > WORD_CANDIDATES_PAGE_SIZE &&
+											wordCandidateList.length > WORD_CANDIDATES_PAGE_SIZE
+										}
 											<Button
 												type="button"
 												variant="link"

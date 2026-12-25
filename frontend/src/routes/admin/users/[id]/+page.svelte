@@ -151,7 +151,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(target.username)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(target.username)}</title>
+</svelte:head>
 
 <div class={editPageHeaderClass}>
 	<BackLink href={resolve('admin/users')} label={m.admin_users_nav_title()} />

@@ -335,7 +335,11 @@
 						</span>
 						{@render rowTrailing(content)}
 					</div>
-				{:else if content.type === 'folder' || content.type === 'group' || (content.type === 'file' && isLinksFileName(content.fileName))}
+				{:else if
+					content.type === 'folder' ||
+					content.type === 'group' ||
+					(content.type === 'file' && isLinksFileName(content.fileName))
+				}
 					<div class={browseRowClass()}>
 						{#if content.type === 'file'}
 							<ListRowIcon icon={LinksFileIcon} />

@@ -23,7 +23,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(m.hidden_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.hidden_title())}</title>
+</svelte:head>
 
 {#snippet sortSelect()}
 	<BrowseSortSelect value={data.sort} options={SORT_OPTIONS} href={sortHref} />

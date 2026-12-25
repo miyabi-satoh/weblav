@@ -208,7 +208,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(root.name)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(root.name)}</title>
+</svelte:head>
 
 <div class={editPageHeaderClass}>
 	<BackLink href={resolve('admin/roots')} label={m.admin_roots_nav_title()} />
@@ -227,12 +229,11 @@
 		<div class="sm:hidden">
 			<RowActionsMenu name={root.name}>
 				<DropdownMenu.Item>
-					{#snippet child({ props })}<a
-							href={resolve('/shares/[id]', { id: String(root.id) })}
-							{...props}
-						>
+					{#snippet child({ props })}
+						<a href={resolve('/shares/[id]', { id: String(root.id) })} {...props}>
 							<BookOpenIcon />{m.contents_menu_view()}
-						</a>{/snippet}
+						</a>
+					{/snippet}
 				</DropdownMenu.Item>
 			</RowActionsMenu>
 		</div>

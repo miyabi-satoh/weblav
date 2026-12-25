@@ -375,7 +375,9 @@
 	);
 </script>
 
-<svelte:head><title>{pageTitle(m.search_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.search_title())}</title>
+</svelte:head>
 
 {#snippet sectionHeading(title: string, count: number, truncated: boolean)}
 	<h2 class={['mb-2 flex items-baseline gap-2', browseGutterClass]}>
@@ -498,8 +500,11 @@
 							{@const OpenedIcon = openedIcon(data.from)}
 							<DropdownMenu.Item onSelect={() => data.from && addScope(data.from)}>
 								<!-- 絵柄が無くても、ほかの区画の項目と文字の始まりを揃える。 -->
-								{#if OpenedIcon}<OpenedIcon class="size-4" />{:else}<span class="size-4 shrink-0"
-									></span>{/if}
+								{#if OpenedIcon}
+									<OpenedIcon class="size-4" />
+								{:else}
+									<span class="size-4 shrink-0"></span>
+								{/if}
 								{titleWithPath(fromTitle ?? '', data.from.path)}
 							</DropdownMenu.Item>
 						{/if}

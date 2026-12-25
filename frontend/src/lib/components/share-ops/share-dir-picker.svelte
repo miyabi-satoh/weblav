@@ -165,7 +165,8 @@
 			type="button"
 			class={pickerRowClass}
 			onclick={() =>
-				current.parent == null ? showShares() : load(current.share.id, current.parent)}
+				current.parent == null ? showShares() : load(current.share.id, current.parent)
+			}
 		>
 			<ChevronLeftIcon class="size-5 shrink-0 text-muted-foreground" />
 			<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>

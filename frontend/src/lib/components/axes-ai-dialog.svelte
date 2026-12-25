@@ -237,7 +237,8 @@
 							{m.archive_axes_ai_prompt_show()}
 						</summary>
 						<pre
-							class="mt-2 max-h-48 overflow-auto rounded-md border p-2 font-mono text-xs whitespace-pre-wrap">{prompt}</pre>
+							class="mt-2 max-h-48 overflow-auto rounded-md border p-2 font-mono text-xs whitespace-pre-wrap"
+							>{prompt}</pre>
 					</details>
 				</section>
 

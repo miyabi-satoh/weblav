@@ -13,7 +13,8 @@
 
 <div class="flex flex-col">
 	<p class="text-sm">
-		WebLAV <span class="text-muted-foreground">
+		WebLAV
+		<span class="text-muted-foreground">
 			{m.admin_settings_about_version({ version: versionText })}
 		</span>
 	</p>

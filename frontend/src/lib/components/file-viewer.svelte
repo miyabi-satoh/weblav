@@ -396,9 +396,11 @@
 						<!-- 前後のファイルへ。画像のビューアーと同じく、左右の端の中ほどに置く。 -->
 						<WithTooltip
 							onDark
-							label={fileViewer.previousIsImage
-								? m.image_viewer_previous_button()
-								: m.file_viewer_previous_button()}
+							label={
+								fileViewer.previousIsImage
+									? m.image_viewer_previous_button()
+									: m.file_viewer_previous_button()
+							}
 							shortcut="←"
 						>
 							{#snippet child({ props })}
@@ -423,9 +425,9 @@
 						</WithTooltip>
 						<WithTooltip
 							onDark
-							label={fileViewer.nextIsImage
-								? m.image_viewer_next_button()
-								: m.file_viewer_next_button()}
+							label={
+								fileViewer.nextIsImage ? m.image_viewer_next_button() : m.file_viewer_next_button()
+							}
 							shortcut="→"
 						>
 							{#snippet child({ props })}

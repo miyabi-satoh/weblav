@@ -68,7 +68,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(m.admin_roots_nav_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.admin_roots_nav_title())}</title>
+</svelte:head>
 
 <div class={adminPageClass}>
 	<!-- 追加ボタンは、ほかの管理画面 (コンテンツ・ユーザー) と同じく見出しの段の右に置く。 -->

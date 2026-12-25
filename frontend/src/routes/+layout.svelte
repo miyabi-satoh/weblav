@@ -119,7 +119,9 @@
 	}
 </script>
 
-<svelte:head><link rel="icon" href={favicon} /></svelte:head>
+<svelte:head>
+	<link rel="icon" href={favicon} />
+</svelte:head>
 
 <!-- FOUC防止スクリプトはhooks.server.tsが%modewatcher.snippet%として差し込む
      (→ app.html)。ここでの自動注入は二重になるため無効化する。 -->

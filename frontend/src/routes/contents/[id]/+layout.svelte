@@ -83,7 +83,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(content.title)}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(content.title)}</title>
+</svelte:head>
 
 <div class={editPageHeaderClass}>
 	<BackLink href={back.href} label={back.label} />

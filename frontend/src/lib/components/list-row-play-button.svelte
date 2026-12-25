@@ -62,7 +62,8 @@
 			onclick={() =>
 				current === 'playing'
 					? nowPlaying.pause()
-					: nowPlaying.play(track, typeof queue === 'function' ? queue() : queue, more)}
+					: nowPlaying.play(track, typeof queue === 'function' ? queue() : queue, more)
+			}
 		>
 			{@render children()}
 			{#if current}

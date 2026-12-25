@@ -67,7 +67,8 @@
 		client.POST('/api/v1/shares/{id}/folders', {
 			params: { path: { id: dir.shareId } },
 			body: { path: dir.path, name }
-		})}
+		})
+	}
 	ondone={ops.onchanged}
 />
 
@@ -81,7 +82,8 @@
 		client.POST('/api/v1/shares/{id}/rename', {
 			params: { path: { id: dir.shareId } },
 			body: { path: renameTarget?.path ?? '', name }
-		})}
+		})
+	}
 	ondone={ops.onchanged}
 />
 

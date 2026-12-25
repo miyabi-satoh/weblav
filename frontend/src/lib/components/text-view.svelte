@@ -177,7 +177,8 @@
 				isCode
 					? 'code-view font-mono text-sm leading-6'
 					: 'font-sans text-sm leading-6 sm:text-base'
-			]}>{#if highlighted !== undefined}{@html highlighted}{:else}{text}{/if}</pre>
+			]}
+		>{#if highlighted !== undefined}{@html highlighted}{:else}{text}{/if}</pre>
 		<!-- eslint-enable svelte/no-at-html-tags -->
 	{/if}
 </div>

@@ -33,7 +33,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle()}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle()}</title>
+</svelte:head>
 
 <div class="py-6">
 	<!-- サイト名と見出しは管理画面で設定する。未設定の行は出さず、見出しが無ければ

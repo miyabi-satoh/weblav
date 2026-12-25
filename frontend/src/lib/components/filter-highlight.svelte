@@ -10,8 +10,16 @@
 	let hits = $derived(filter?.active ? (filter.match(text) ?? []) : []);
 </script>
 
-{#if hits.length === 0}{text}{:else}{#each highlightSegments(text, hits) as segment, index (index)}{#if segment.hit}<mark
-				class="bg-transparent font-bold text-primary"
-			>
+{#if hits.length === 0}
+	{text}
+{:else}
+	{#each highlightSegments(text, hits) as segment, index (index)}
+		{#if segment.hit}
+			<mark class="bg-transparent font-bold text-primary">
 				{segment.text}
-			</mark>{:else}{segment.text}{/if}{/each}{/if}
+			</mark>
+		{:else}
+			{segment.text}
+		{/if}
+	{/each}
+{/if}

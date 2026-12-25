@@ -217,7 +217,9 @@
 						<li class={[listItemClass, 'flex items-start gap-3 py-2']}>
 							{#if item.state === 'done'}
 								<CircleCheckIcon class="mt-0.5 size-4 shrink-0 text-primary" />
-							{:else if item.state === 'failed' || item.state === 'tooLarge' || item.state === 'folder'}
+							{:else if
+								item.state === 'failed' || item.state === 'tooLarge' || item.state === 'folder'
+							}
 								<CircleAlertIcon class="mt-0.5 size-4 shrink-0 text-destructive" />
 							{:else}
 								<FileIcon class="mt-0.5 size-4 shrink-0 text-muted-foreground" />

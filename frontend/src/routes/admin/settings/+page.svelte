@@ -293,7 +293,9 @@
 	}
 </script>
 
-<svelte:head><title>{pageTitle(m.admin_settings_nav_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.admin_settings_nav_title())}</title>
+</svelte:head>
 
 <!-- 保存した値が動いている値と違う (次の起動から効く、またはポートをずらして起動した) ときに添える。 -->
 {#snippet runningValue(saved: number | string, running: number | string)}

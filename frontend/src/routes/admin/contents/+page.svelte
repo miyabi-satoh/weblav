@@ -185,7 +185,9 @@
 	</span>
 {/snippet}
 
-<svelte:head><title>{pageTitle(m.admin_contents_nav_title())}</title></svelte:head>
+<svelte:head>
+	<title>{pageTitle(m.admin_contents_nav_title())}</title>
+</svelte:head>
 
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
@@ -444,7 +446,8 @@
 				disabled={reparenting}
 				onclick={() =>
 					pendingReparent &&
-					performReparent(pendingReparent.content, pendingReparent.target?.id ?? null)}
+					performReparent(pendingReparent.content, pendingReparent.target?.id ?? null)
+				}
 			>
 				<LoadingLabel loading={reparenting}>{m.action_save()}</LoadingLabel>
 			</AlertDialog.Action>

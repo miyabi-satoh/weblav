@@ -441,10 +441,12 @@
 			<LoadingButton
 				type="submit"
 				loading={savingPart === part}
-				disabled={saving ||
+				disabled={
+					saving ||
 					!partDirty(part) ||
 					(part === 'specific' && isPathContentType(form.type) && form.path === '') ||
-					(part === 'common' && visibilityError !== null)}
+					(part === 'common' && visibilityError !== null)
+				}
 			>
 				{m.action_save()}
 			</LoadingButton>
@@ -473,7 +475,8 @@
 	contents={data.contents}
 	{contentById}
 	ondeleted={() =>
-		gotoWithoutLeaveConfirm(contentEditBack(page.data.user, content, contentById).href)}
+		gotoWithoutLeaveConfirm(contentEditBack(page.data.user, content, contentById).href)
+	}
 />
 
 <DirPicker
@@ -489,10 +492,12 @@
 	path={confirmSpecific ? form.path : (content.path ?? '')}
 	pathLabel={confirmPathLabel}
 	visibility={confirmVisibility}
-	includePatterns={(confirmSpecific ? form.normalizedIncludePatterns : content.includePatterns) ??
-		undefined}
-	excludePatterns={(confirmSpecific ? form.normalizedExcludePatterns : content.excludePatterns) ??
-		undefined}
+	includePatterns={
+		(confirmSpecific ? form.normalizedIncludePatterns : content.includePatterns) ?? undefined
+	}
+	excludePatterns={
+		(confirmSpecific ? form.normalizedExcludePatterns : content.excludePatterns) ?? undefined
+	}
 	listView={confirmSpecific ? form.listView : content.listView}
 	editing
 	{saving}

@@ -22,7 +22,8 @@ const MAX_CHUNKS = 20;
  * 混ぜた結果 (`shuffled`) の区切りは、各行の混ぜる前の位置 (`positions`) を添える。
  */
 type ChunkResult<T> =
-	{ items: (T | null)[]; stale: boolean; positions?: number[] | null } | { expired: true };
+	| { items: (T | null)[]; stale: boolean; positions?: number[] | null }
+	| { expired: true };
 
 /** 最初の区切り。 */
 type FirstChunk<T> = {

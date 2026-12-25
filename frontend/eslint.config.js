@@ -21,6 +21,7 @@ export default defineConfig(
 	js.configs.recommended,
 	ts.configs.recommended,
 	svelte.configs.recommended,
+	// 整形とぶつかる規則を切る。oxfmt は prettier の書き方に合わせてあるので、そのまま使える
 	prettier,
 	svelte.configs.prettier,
 	{

@@ -160,11 +160,13 @@
 	<ListRowSubtitle
 		prefix={row.badge}
 		location={row.location}
-		text={row.listed
-			? row.listed.subtitle
-			: row.location || entry.isDir
-				? undefined
-				: [formatByteSize(entry.size), formatDate(entry.modifiedAt)].filter((part) => part !== '')}
+		text={
+			row.listed
+				? row.listed.subtitle
+				: row.location || entry.isDir
+					? undefined
+					: [formatByteSize(entry.size), formatDate(entry.modifiedAt)].filter((part) => part !== '')
+		}
 	/>
 {/snippet}
 
