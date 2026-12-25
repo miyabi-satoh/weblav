@@ -15,6 +15,7 @@ use sqlx::SqlitePool;
 use tower::ServiceExt;
 use tower_sessions::cookie::Key;
 use weblav::api::TrashPolicy;
+use weblav::computer::AppRequest;
 use weblav::config::{AppDirs, Config, LogOutput};
 use weblav::folder_picker::FolderPicker;
 use weblav::owner::{OwnerMode, WindowKeys};
@@ -213,18 +214,20 @@ async fn test_app(pool: SqlitePool) -> Router {
 }
 
 async fn owner_app(pool: SqlitePool, os_name: &str) -> (Router, Arc<WindowKeys>) {
-    owner_app_showing(pool, os_name, |_| false).await
+    owner_app_asking(pool, os_name, None, |_| false).await
 }
 
-/// `show_window` は、ウィンドウを前に出すよう伝えられたときに呼ぶ (トレイの代わり)。
-async fn owner_app_showing(
+/// `app` は、サーバーがトレイのイベントループに頼むときに呼ぶ (トレイの代わり)。
+/// `moved_from_port` は、ずらして起動したときの、設定のポート。
+async fn owner_app_asking(
     pool: SqlitePool,
     os_name: &str,
-    show_window: impl Fn(Option<String>) -> bool + Send + Sync + 'static,
+    moved_from_port: Option<u16>,
+    app: impl Fn(AppRequest) -> bool + Send + Sync + 'static,
 ) -> (Router, Arc<WindowKeys>) {
     let dir = next_app_dir();
     let keys = Arc::new(WindowKeys::default());
-    let app = build_app(
+    let router = build_app(
         pool,
         Key::generate(),
         &Config::default(),
@@ -238,12 +241,13 @@ async fn owner_app_showing(
         Some(OwnerMode {
             os_name: os_name.into(),
             keys: keys.clone(),
-            show_window: Arc::new(show_window),
+            app: Arc::new(app),
+            moved_from_port,
         }),
     )
     .await
     .expect("アプリを組み立てられるはず");
-    (app, keys)
+    (router, keys)
 }
 
 /// ウィンドウでログインし、セッションの Cookie と、鍵の再利用を試すための URI を返す。

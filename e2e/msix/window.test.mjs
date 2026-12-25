@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
 	answerMessage,
+	appDirs,
 	appWindows,
 	closeWindow,
 	fileExists,
@@ -35,9 +36,9 @@ const waitWindows = (running, count) =>
 		{ label: `ウィンドウが${count}つになる`, timeout: 20_000 }
 	);
 
-async function launchWindow(ctx) {
+async function launchWindow(ctx, options) {
 	await clearTrayGhosts();
-	const running = await ctx.launch({ openWindowOnLaunch: true });
+	const running = await ctx.launch({ openWindowOnLaunch: true, ...options });
 	await waitElement('button', USERNAME);
 	return running;
 }
@@ -80,6 +81,37 @@ scenario(
 		await waitWindows(running, 2);
 	}
 );
+
+scenario('閉じると終了するかを聞き、選んだ動きを次からは聞かずに使う', async (ctx) => {
+	const running = await launchWindow(ctx, { onClose: 'ask' });
+	const closeOnly = async () => closeWindow((await appWindows(running.pid))[0].hwnd);
+	await closeOnly();
+	await press('label', '次回から聞かない');
+	await press('button', '実行を続ける');
+	await waitWindows(running, 0);
+	assert.deepEqual(await packagePids(running.pkg), [running.pid], '実行を続ける');
+	await waitFor(
+		() => fs.readFile(path.join(appDirs(running.pkg).config, 'config.toml'), 'utf8'),
+		(text) => text.includes('on_close = "keep"'),
+		{ label: 'config.toml に選んだ動きが書かれる' }
+	);
+
+	await chooseInTray(running, 'appOpen');
+	await waitElement('button', USERNAME);
+	await closeOnly();
+	await waitWindows(running, 0);
+});
+
+scenario('ユーザーメニューの「WebLAV を終了」で終わる', async (ctx) => {
+	const running = await launchWindow(ctx);
+	await press('button', USERNAME);
+	await press('[role=menuitem]', 'WebLAV を終了');
+	await waitFor(
+		() => packagePids(running.pkg),
+		(pids) => pids.length === 0,
+		{ label: '終了' }
+	);
+});
 
 scenario('動いている間にもう一度起動すると、動いているほうのウィンドウが出る', async (ctx) => {
 	const running = await ctx.launch();

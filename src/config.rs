@@ -4,7 +4,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 /// `directories::ProjectDirs::from` の3引数。
 /// macOS: `com.amiiby.weblav` / Windows: `amiiby\weblav` / Linux: `weblav` に解決される。
@@ -414,8 +415,10 @@ pub struct TrayConfig {
     /// 前の名前で書いた設定も、起動できなくならないように読む。
     #[serde(alias = "open_setup_on_launch")]
     pub open_window_on_launch: bool,
-    /// トレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。トレイのメニューで選ぶ。
+    /// トレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。トレイのメニューかサイト設定で選ぶ。
     pub language: TrayLanguage,
+    /// ウィンドウを閉じたときの動き (→ docs/architecture.md「アプリのウィンドウ」)。サイト設定か、閉じたときの問いで選ぶ。
+    pub on_close: OnClose,
 }
 
 impl Default for TrayConfig {
@@ -423,12 +426,36 @@ impl Default for TrayConfig {
         Self {
             open_window_on_launch: true,
             language: TrayLanguage::System,
+            on_close: OnClose::Ask,
+        }
+    }
+}
+
+/// ウィンドウを閉じたときの動き。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OnClose {
+    /// 終了するかを聞く。
+    Ask,
+    /// ウィンドウだけを閉じ、実行を続ける。
+    Keep,
+    /// WebLAV を終了する。
+    Quit,
+}
+
+impl OnClose {
+    /// `config.toml` に書く値。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OnClose::Ask => "ask",
+            OnClose::Keep => "keep",
+            OnClose::Quit => "quit",
         }
     }
 }
 
 /// トレイのメニューの表示言語の選び方。`System` は OS の表示言語に合わせる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TrayLanguage {
     System,
@@ -455,6 +482,18 @@ pub fn write_tray_language(path: &Path, language: TrayLanguage) -> Result<(), Ed
             Ok(())
         } else {
             set_value(doc, "tray", "language", language.as_str())
+        }
+    })
+}
+
+/// ウィンドウを閉じたときの動きを `config.toml` に書く。既定 (`ask`) に戻したら項目を消す。
+pub fn write_on_close(path: &Path, on_close: OnClose) -> Result<(), EditError> {
+    edit_file(path, |doc| {
+        if on_close == OnClose::Ask {
+            remove_value(doc, "tray", "on_close");
+            Ok(())
+        } else {
+            set_value(doc, "tray", "on_close", on_close.as_str())
         }
     })
 }
@@ -663,6 +702,24 @@ mod tests {
         let text = std::fs::read_to_string(&path).expect("読めなかった");
         assert!(!text.contains("language"), "{text}");
         assert!(text.contains("open_window_on_launch = false"), "{text}");
+    }
+
+    #[test]
+    fn on_close_is_written_and_removed() {
+        let tmp = TempDir::new("on_close_is_written_and_removed");
+        let path = tmp.path().join("config.toml");
+        std::fs::write(&path, "[tray]\nlanguage = \"ja\"\n").expect("ファイルを書けなかった");
+
+        for on_close in [OnClose::Keep, OnClose::Quit] {
+            write_on_close(&path, on_close).expect("書けなかった");
+            let config = Config::load_from(&path).expect("設定を読めるはず");
+            assert_eq!(config.tray.on_close, on_close);
+            assert_eq!(config.tray.language, TrayLanguage::Ja);
+        }
+
+        write_on_close(&path, OnClose::Ask).expect("書けなかった");
+        let text = std::fs::read_to_string(&path).expect("読めなかった");
+        assert_eq!(text, "[tray]\nlanguage = \"ja\"\n");
     }
 
     /// 読めない `config.toml` は書き換えない。手で書いた内容を消さないため。

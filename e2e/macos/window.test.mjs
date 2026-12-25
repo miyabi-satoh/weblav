@@ -1,6 +1,8 @@
 // アプリのウィンドウと macOS のメニューを確認する。
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import os from 'node:os';
+import path from 'node:path';
 import {
 	countElements,
 	elementFrame,
@@ -14,6 +16,7 @@ import {
 import {
 	platform,
 	APP_NAME,
+	HOME,
 	jxa,
 	onScreenWindowCount,
 	preferredLanguage,
@@ -230,6 +233,43 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 	await waitFor(readLog, (text) => text.includes('quit menu item selected'), {
 		label: '終了のログが出る'
 	});
+});
+
+scenario('閉じると終了するかを聞き、選んだ動きを次からは聞かずに使う', async (ctx) => {
+	const { pid } = await ctx.launch({ openWindowOnLaunch: true, onClose: 'ask' });
+	const tray = labelsFor(await preferredLanguage());
+	const userMenu = { role: 'AXPopUpButton', name: os.userInfo().username };
+	const keep = { role: 'AXButton', name: '実行を続ける' };
+	const waitClosed = () =>
+		waitFor(
+			() => onScreenWindowCount(pid),
+			(n) => n === 0,
+			{ label: 'ウィンドウが閉じる' }
+		);
+	await waitElement(pid, userMenu);
+	await pressAppMenuItem(pid, 'ウインドウ', 'ウインドウを閉じる');
+	await waitElement(pid, keep);
+	await press(pid, { role: 'AXCheckBox', name: '次回から聞かない' });
+	await press(pid, keep);
+	await waitClosed();
+	assert.ok((await weblavPids()).includes(pid), '実行を続ける');
+	await waitFor(
+		() => fs.readFile(path.join(HOME, 'config.toml'), 'utf8'),
+		(text) => text.includes('on_close = "keep"'),
+		{ label: 'config.toml に選んだ動きが書かれる' }
+	);
+
+	await pressMenuItem(pid, tray.appOpen);
+	await waitElement(pid, userMenu);
+	await pressAppMenuItem(pid, 'ウインドウ', 'ウインドウを閉じる');
+	await waitClosed();
+});
+
+scenario('ユーザーメニューの「WebLAV を終了」で終わる', async (ctx) => {
+	const { pid } = await ctx.launch({ openWindowOnLaunch: true });
+	await press(pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+	await press(pid, { role: 'AXMenuItem', name: 'WebLAV を終了' });
+	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了' });
 });
 
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {

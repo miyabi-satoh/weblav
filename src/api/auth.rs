@@ -62,6 +62,16 @@ pub struct MeResponse {
     pub window_session: bool,
     /// ブラウザー用のパスワードを設定しているか。
     pub has_password: bool,
+    /// 設定のポートを使えず、ずらして起動しているとき。このコンピューターのユーザーのウィンドウにだけ返す。
+    pub moved_port: Option<MovedPort>,
+}
+
+/// 設定のポートと、代わりに待ち受けているポート。
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedPort {
+    pub configured: u16,
+    pub actual: u16,
 }
 
 /// 利用者と、その人に作ったリカバリコード。リカバリコードでの
@@ -222,12 +232,22 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
     .flatten();
     let window_session = user.window_session;
     let has_password = user.has_password;
+    let moved_port = state
+        .owner
+        .as_ref()
+        .filter(|_| user.is_owner && user.window_session)
+        .and_then(|owner| owner.moved_from_port)
+        .map(|configured| MovedPort {
+            configured,
+            actual: state.running_server_settings.port,
+        });
     Ok(Json(MeResponse {
         user: user.into(),
         hidden_content_count,
         recovery_code_created_at,
         window_session,
         has_password,
+        moved_port,
     }))
 }
 
@@ -653,7 +673,9 @@ async fn set_owner_hash(
     Ok(StatusCode::NO_CONTENT)
 }
 
-struct OwnerWindow(AuthUser);
+/// このコンピューターのユーザーが、アプリのウィンドウから送った要求だけを通す
+/// (→ docs/access.md「このコンピューターのユーザー」)。
+pub(super) struct OwnerWindow(AuthUser);
 
 impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     type Rejection = AppError;
@@ -664,7 +686,9 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     ) -> Result<Self, AppError> {
         match auth::Viewer::from_request_parts(parts, state).await? {
             auth::Viewer::User(user) if user.is_owner && user.window_session => Ok(Self(user)),
-            _ => Err(AppError::Forbidden),
+            auth::Viewer::User(_) => Err(AppError::Forbidden),
+            // 長く使わずにログインが切れたウィンドウ。画面が 401 を受けて、新しい鍵でログインし直す。
+            auth::Viewer::Anonymous => Err(AppError::Unauthorized),
         }
     }
 }
@@ -676,6 +700,7 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     request_body = ChangePasswordRequest,
     responses(
         (status = 204, description = "パスワードを設定した"),
+        (status = 401, description = "ログインが切れている", body = crate::error::ErrorResponse),
         (status = 403, description = "ウィンドウの本人ではない", body = crate::error::ErrorResponse),
         (status = 422, description = "パスワードが短い", body = crate::error::ErrorResponse),
     )
@@ -696,6 +721,7 @@ async fn set_owner_password(
     path = "/auth/owner-password",
     responses(
         (status = 204, description = "パスワードを消した"),
+        (status = 401, description = "ログインが切れている", body = crate::error::ErrorResponse),
         (status = 403, description = "ウィンドウの本人ではない", body = crate::error::ErrorResponse),
     )
 )]

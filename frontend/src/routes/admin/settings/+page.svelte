@@ -17,6 +17,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import ComputerSection from '#lib/components/computer-section.svelte';
 	import BackupRestore from '#lib/components/backup-restore.svelte';
 	import AboutSection from '#lib/components/about-section.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
@@ -330,6 +331,12 @@
 	<!-- 区画はカードにし、広い幅では石垣に並べる (→ docs/ui.md「UI 全般」の「サイト設定の区画」)。
 	     保存は区画ごと。サーバーの区画だけが次の起動から効くため。 -->
 	<div class={sectionGridClass} {@attach masonry}>
+		{#if data.isComputer}
+			<ComputerSection
+				initial={data.computerSettings}
+				movedPort={page.data.user?.movedPort ?? null}
+			/>
+		{/if}
 		<form
 			onsubmit={handleSiteSubmit}
 			aria-labelledby="home-section-heading"

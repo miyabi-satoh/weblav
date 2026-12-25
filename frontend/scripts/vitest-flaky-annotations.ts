@@ -20,7 +20,9 @@ export function flakyAnnotations(): Reporter {
 					if (!diagnostic?.flaky) continue;
 					const file = relative(repoRoot, module.moduleId).replaceAll('\\', '/');
 					const line = test.location?.line;
-					const message = `Passed on retry ${diagnostic.retryCount}: ${test.fullName}`;
+					// 通る前の失敗の中身。出さないと、また起きても時間切れか判定の失敗かを決められない。
+					const errors = (test.result().errors ?? []).map((error) => error.message).join('\n');
+					const message = `Passed on retry ${diagnostic.retryCount}: ${test.fullName}${errors && `\n${errors}`}`;
 					process.stdout.write(
 						onGitHubActions
 							? `::warning file=${escapeProperty(file)}${line ? `,line=${line}` : ''},title=Flaky test::${escapeData(message)}\n`

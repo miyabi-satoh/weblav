@@ -1803,6 +1803,212 @@
         }
       }
     },
+    "/api/v1/app/close": {
+      "post": {
+        "summary": "ウィンドウを閉じたときの問いに答える。聞いていないときの答えは、アプリが捨てる。",
+        "operationId": "answer_close",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "答えを伝えた"
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "アプリが終わりかけている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/quit": {
+      "post": {
+        "summary": "WebLAV を終了する。保存していない変更などがあれば、アプリが確かめてから終わる。",
+        "operationId": "quit",
+        "responses": {
+          "204": {
+            "description": "終了するよう伝えた"
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "アプリが終わりかけている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/settings": {
+      "get": {
+        "summary": "このコンピューターの設定を読む。",
+        "operationId": "get_computer_settings",
+        "responses": {
+          "200": {
+            "description": "今の状態",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputerSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "アプリが終わりかけている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "このコンピューターの設定を変える。渡した項目だけを変え、変えた後の実際の状態を返す。",
+        "operationId": "update_computer_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerSettingsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "変えた後の状態。OS が受け付けなければ、変わらないまま返る",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputerSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "アプリが終わりかけている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "知らない値や項目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/app/show-window": {
       "post": {
         "summary": "アプリのウィンドウを前に出す。開いていなければ開く。",
@@ -2058,6 +2264,16 @@
           "204": {
             "description": "パスワードを設定した"
           },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "403": {
             "description": "ウィンドウの本人ではない",
             "content": {
@@ -2086,6 +2302,16 @@
         "responses": {
           "204": {
             "description": "パスワードを消した"
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "403": {
             "description": "ウィンドウの本人ではない",
@@ -7517,6 +7743,92 @@
           }
         }
       },
+      "CloseAnswer": {
+        "type": "object",
+        "description": "ウィンドウを閉じたときの問いへの答え。",
+        "required": [
+          "quit",
+          "remember"
+        ],
+        "properties": {
+          "quit": {
+            "type": "boolean",
+            "description": "WebLAV を終了するか。`false` なら、ウィンドウだけを閉じて実行を続ける。"
+          },
+          "remember": {
+            "type": "boolean",
+            "description": "選んだ動きを、次に閉じたときから聞かずに使うか。"
+          }
+        }
+      },
+      "ComputerSettings": {
+        "type": "object",
+        "description": "サイト設定の区画「このコンピューター」に出す、今の状態。",
+        "required": [
+          "os",
+          "menuLanguage",
+          "onClose"
+        ],
+        "properties": {
+          "loginItem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LoginItemState",
+                "description": "「ログイン時に起動」の、OS の実際の状態。対応していない環境では無い。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "menuLanguage": {
+            "$ref": "#/components/schemas/TrayLanguage",
+            "description": "メニューの表示言語。"
+          },
+          "onClose": {
+            "$ref": "#/components/schemas/OnClose",
+            "description": "ウィンドウを閉じたときの動き。"
+          },
+          "os": {
+            "type": "string",
+            "description": "動いている OS (`std::env::consts::OS`。`windows`・`macos`・`linux`)。画面の文言を OS の呼び方に合わせるため。"
+          }
+        }
+      },
+      "ComputerSettingsChange": {
+        "type": "object",
+        "description": "`ComputerSettings` のうち、変える項目。",
+        "properties": {
+          "loginItem": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "「ログイン時に起動」をオンにするか。許可を待っている (`needs_approval`) ときは、OS の設定の画面を開く。"
+          },
+          "menuLanguage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrayLanguage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "onClose": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnClose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmPasswordRequest": {
         "type": "object",
         "required": [
@@ -9111,6 +9423,17 @@
           }
         }
       },
+      "LoginItemState": {
+        "type": "string",
+        "description": "「ログイン時に起動」の状態。",
+        "enum": [
+          "on",
+          "off",
+          "on_locked",
+          "off_locked",
+          "needs_approval"
+        ]
+      },
       "LoginRequest": {
         "type": "object",
         "required": [
@@ -9196,6 +9519,17 @@
                 "format": "int64",
                 "description": "非表示のコンテンツの一覧 (`GET /contents/hidden`) に並ぶ件数。ユーザーメニューに出す。"
               },
+              "movedPort": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MovedPort",
+                    "description": "設定のポートを使えず、ずらして起動しているとき。このコンピューターのユーザーのウィンドウにだけ返す。"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "recoveryCodeCreatedAt": {
                 "type": [
                   "string",
@@ -9223,6 +9557,35 @@
             "description": "新しい場所の絶対パス。フォルダー選択の窓 (`/admin/roots/pick`) が返す値をそのまま渡す。"
           }
         }
+      },
+      "MovedPort": {
+        "type": "object",
+        "description": "設定のポートと、代わりに待ち受けているポート。",
+        "required": [
+          "configured",
+          "actual"
+        ],
+        "properties": {
+          "actual": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "configured": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "OnClose": {
+        "type": "string",
+        "description": "ウィンドウを閉じたときの動き。",
+        "enum": [
+          "ask",
+          "keep",
+          "quit"
+        ]
       },
       "OnConflict": {
         "type": "string",
@@ -10698,6 +11061,15 @@
             "format": "int64"
           }
         }
+      },
+      "TrayLanguage": {
+        "type": "string",
+        "description": "トレイのメニューの表示言語の選び方。`System` は OS の表示言語に合わせる。",
+        "enum": [
+          "system",
+          "ja",
+          "en"
+        ]
       },
       "UpdateContentRequest": {
         "type": "object",

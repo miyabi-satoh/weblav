@@ -66,6 +66,7 @@ export const KEY = {
 	f: 33,
 	l: 38,
 	alt: 56,
+	space: 57,
 	home: 102,
 	delete: 111
 };
@@ -272,6 +273,54 @@ async function trayItems(pid) {
 	return found;
 }
 
+/** トレイのアイコンを受け付けるデスクトップか (受け手の D-Bus の名前があるか) */
+export async function trayAvailable() {
+	const out = await busctl([
+		'call',
+		'org.freedesktop.DBus',
+		'/org/freedesktop/DBus',
+		'org.freedesktop.DBus',
+		'NameHasOwner',
+		's',
+		'org.kde.StatusNotifierWatcher'
+	]);
+	return JSON.parse(out).data[0];
+}
+
+/**
+ * GNOME の、トレイを出す拡張を切り、トレイの無い素の GNOME と同じにする。アプリを止めた後に戻す。
+ * GNOME でなければ、何もせず false を返す
+ */
+export async function disableTray(ctx) {
+	await ensureSessionEnv();
+	if (desktopName() !== 'gnome') return false;
+	const { stdout } = await execFileAsync('gnome-extensions', ['list', '--enabled']);
+	const extensions = stdout.split('\n').filter((id) => /appindicator/i.test(id));
+	if (extensions.length === 0) throw new Error('トレイを出す拡張が入っていません');
+	ctx.deferAfterStop(async () => {
+		for (const id of extensions) await execFileAsync('gnome-extensions', ['enable', id]);
+		await waitFor(trayAvailable, Boolean, { label: 'トレイが戻る' });
+	});
+	for (const id of extensions) await execFileAsync('gnome-extensions', ['disable', id]);
+	await waitFor(trayAvailable, (available) => !available, { label: 'トレイが無くなる' });
+	return true;
+}
+
+/** ログイン時に起動の .desktop を、アプリを止めた後に今の状態へ戻す */
+export async function saveAutostart(ctx) {
+	const held = await fs.readFile(AUTOSTART_FILE, 'utf8').catch((error) => {
+		if (error.code === 'ENOENT') return null;
+		throw error;
+	});
+	ctx.deferAfterStop(async () => {
+		if (held === null) await fs.rm(AUTOSTART_FILE, { force: true });
+		else {
+			await fs.mkdir(path.dirname(AUTOSTART_FILE), { recursive: true });
+			await fs.writeFile(AUTOSTART_FILE, held);
+		}
+	});
+}
+
 /** プロセス `pid` のトレイのアイコンの数 */
 export async function trayIconCount(pid) {
 	return (await trayItems(pid)).length;
@@ -383,9 +432,29 @@ export function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
 	return child.pid;
 }
 
+/** もう一度起動し、2つ目が終わるまで待つ */
+export async function startSecond(ctx, options) {
+	const second = startApp(options);
+	ctx.defer(async () => {
+		if (!(await weblavPids()).includes(second)) return;
+		try {
+			process.kill(second, 'SIGTERM');
+		} catch (error) {
+			// 見た直後に自分で終わった
+			if (error.code !== 'ESRCH') throw error;
+		}
+	});
+	await waitFor(
+		() => weblavPids(),
+		(pids) => !pids.includes(second),
+		{ label: '2つ目が終わる' }
+	);
+}
+
 /**
  * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
  * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
+ * `tray` を偽にすると、トレイのアイコンを待たない (トレイを出さないデスクトップ)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
 export async function launch({
@@ -394,33 +463,37 @@ export async function launch({
 	trayLanguage,
 	locale,
 	openWindowOnLaunch = false,
+	onClose,
 	firstRun = false,
-	background = false
+	background = false,
+	tray = true
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
-	if (fresh && !firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
+	if (fresh && !firstRun)
+		await writeTestConfig(HOME, port, openWindowOnLaunch, { trayLanguage, onClose });
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	const pid = startApp({ locale, background });
 	try {
-		return await waitReady(pid);
+		return await waitReady(pid, tray);
 	} catch (error) {
 		await quit({ pid });
 		throw error;
 	}
 }
 
-async function waitReady(pid) {
+async function waitReady(pid, tray) {
 	const port = await waitAddr(() => readAddrFile(HOME));
 	const api = await waitApi(port, { database: path.join(HOME, 'weblav.db') });
 	// トレイのアイコンが出るまで (イベントループが回り始めるまで)
-	await waitFor(
-		() => trayIconCount(pid).catch(() => 0),
-		(n) => n > 0,
-		{ label: 'トレイのアイコンが出る', timeout: 15_000 }
-	);
+	if (tray)
+		await waitFor(
+			() => trayIconCount(pid).catch(() => 0),
+			(n) => n > 0,
+			{ label: 'トレイのアイコンが出る', timeout: 15_000 }
+		);
 	return { pid, port, api };
 }
 
@@ -562,11 +635,13 @@ export async function unmountSmb(url) {
 export async function desktopState() {
 	const desktop = await ensureSessionEnv();
 	const pids = await weblavPids();
+	const tray = await trayAvailable();
 	return {
 		desktop: desktopName(),
 		activeWindow: await desktop.activeWindow(),
 		windows: await desktop.windows(),
-		trayIcons: (await Promise.all(pids.map(trayIconCount))).reduce((a, b) => a + b, 0),
+		tray,
+		trayIcons: tray ? (await Promise.all(pids.map(trayIconCount))).reduce((a, b) => a + b, 0) : 0,
 		weblavPids: pids,
 		autostart: await fileExists(AUTOSTART_FILE),
 		smbMounts: await fs.readdir(path.join(process.env.XDG_RUNTIME_DIR, 'gvfs')).catch((error) => {
@@ -603,7 +678,9 @@ export const platform = {
 	async launch(options = {}) {
 		if (
 			options.fresh === false &&
-			(options.port !== undefined || options.trayLanguage !== undefined)
+			(options.port !== undefined ||
+				options.trayLanguage !== undefined ||
+				options.onClose !== undefined)
 		)
 			throw new Error('再起動時に設定を変更できません');
 		return launch(options);

@@ -301,6 +301,12 @@ export async function openImageViewer(
 	});
 
 	viewer.on('keydown', (event) => {
+		// 手前に出たダイアログ (→ close-dialog.svelte) で打ったキーは、ダイアログに任せる。
+		const { target } = event.originalEvent;
+		if (target instanceof Element && target.closest('[role="alertdialog"]')) {
+			event.preventDefault();
+			return;
+		}
 		const { key } = event.originalEvent;
 		// 拡大している間の左右キーは、前後へ移らず横に動かす (PDF のビューアーと同じ)。
 		// 動かす量は PhotoSwipe が上下キーで動かすのと同じ `KEY_PAN_STEP`。

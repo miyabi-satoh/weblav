@@ -46,8 +46,9 @@ Items you do not write use their default values.
 | `[upload]` | `max_size_mb` | none (no limit) | Maximum size in MB of each file uploaded to a share. No limit when omitted or 0. |
 | `[tray]` | `open_window_on_launch` | `true` | Open the WebLAV window when WebLAV starts. It does not open on an automatic start, even when set to `true`. |
 | | `language` | `"system"` | Language of the WebLAV icon menu. `"system"` follows the OS. `"ja"` or `"en"` fixes it. |
+| | `on_close` | `"ask"` | What happens when you close the WebLAV window. `"ask"` asks whether to quit, `"keep"` keeps WebLAV running, and `"quit"` quits it. |
 
-- You can also change `port`, `expiry_days`, and `max_size_mb` in Site settings in the admin pages. You can also change `language` with “Language” in the WebLAV icon menu.
+- You can also change `port`, `expiry_days`, `max_size_mb`, `language`, and `on_close` in Site settings in the admin pages. `language` and `on_close` appear only in the WebLAV window.
 - Even if you turn on “Detailed logs” in the pages, it returns to the `filter` value after WebLAV restarts.
 - A typo in `secret` prevents WebLAV from starting. Changing it logs everyone out.
 

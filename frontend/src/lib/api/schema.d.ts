@@ -420,6 +420,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ウィンドウを閉じたときの問いに答える。聞いていないときの答えは、アプリが捨てる。 */
+        post: operations["answer_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/quit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** WebLAV を終了する。保存していない変更などがあれば、アプリが確かめてから終わる。 */
+        post: operations["quit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** このコンピューターの設定を読む。 */
+        get: operations["get_computer_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** このコンピューターの設定を変える。渡した項目だけを変え、変えた後の実際の状態を返す。 */
+        patch: operations["update_computer_settings"];
+        trace?: never;
+    };
     "/api/v1/app/show-window": {
         parameters: {
             query?: never;
@@ -2115,6 +2167,30 @@ export interface components {
         ChangeUsernameRequest: {
             username: string;
         };
+        /** @description ウィンドウを閉じたときの問いへの答え。 */
+        CloseAnswer: {
+            /** @description WebLAV を終了するか。`false` なら、ウィンドウだけを閉じて実行を続ける。 */
+            quit: boolean;
+            /** @description 選んだ動きを、次に閉じたときから聞かずに使うか。 */
+            remember: boolean;
+        };
+        /** @description サイト設定の区画「このコンピューター」に出す、今の状態。 */
+        ComputerSettings: {
+            loginItem?: components["schemas"]["LoginItemState"] | null;
+            /** @description メニューの表示言語。 */
+            menuLanguage: components["schemas"]["TrayLanguage"];
+            /** @description ウィンドウを閉じたときの動き。 */
+            onClose: components["schemas"]["OnClose"];
+            /** @description 動いている OS (`std::env::consts::OS`。`windows`・`macos`・`linux`)。画面の文言を OS の呼び方に合わせるため。 */
+            os: string;
+        };
+        /** @description `ComputerSettings` のうち、変える項目。 */
+        ComputerSettingsChange: {
+            /** @description 「ログイン時に起動」をオンにするか。許可を待っている (`needs_approval`) ときは、OS の設定の画面を開く。 */
+            loginItem?: boolean | null;
+            menuLanguage?: components["schemas"]["TrayLanguage"] | null;
+            onClose?: components["schemas"]["OnClose"] | null;
+        };
         ConfirmPasswordRequest: {
             password: string;
         };
@@ -2686,6 +2762,11 @@ export interface components {
             /** @description 詳しいログを出しているか。起動し直すと `false` に戻る。 */
             verbose: boolean;
         };
+        /**
+         * @description 「ログイン時に起動」の状態。
+         * @enum {string}
+         */
+        LoginItemState: "on" | "off" | "on_locked" | "off_locked" | "needs_approval";
         LoginRequest: {
             password: string;
             username: string;
@@ -2709,6 +2790,7 @@ export interface components {
              * @description 非表示のコンテンツの一覧 (`GET /contents/hidden`) に並ぶ件数。ユーザーメニューに出す。
              */
             hiddenContentCount: number;
+            movedPort?: components["schemas"]["MovedPort"] | null;
             /**
              * @description リカバリコードを作った時刻。コードが無いときは `None`。
              *     アカウントのページで、控えの作成日時と見比べられるよう出す。
@@ -2721,6 +2803,18 @@ export interface components {
             /** @description 新しい場所の絶対パス。フォルダー選択の窓 (`/admin/roots/pick`) が返す値をそのまま渡す。 */
             path: string;
         };
+        /** @description 設定のポートと、代わりに待ち受けているポート。 */
+        MovedPort: {
+            /** Format: int32 */
+            actual: number;
+            /** Format: int32 */
+            configured: number;
+        };
+        /**
+         * @description ウィンドウを閉じたときの動き。
+         * @enum {string}
+         */
+        OnClose: "ask" | "keep" | "quit";
         /**
          * @description 置き先に同じ名前があるときの扱い。
          * @enum {string}
@@ -3271,6 +3365,11 @@ export interface components {
             /** Format: int64 */
             shareId: number;
         };
+        /**
+         * @description トレイのメニューの表示言語の選び方。`System` は OS の表示言語に合わせる。
+         * @enum {string}
+         */
+        TrayLanguage: "system" | "ja" | "en";
         UpdateContentRequest: {
             autoRescan?: components["schemas"]["AutoRefresh"] | null;
             description?: string | null;
@@ -5063,6 +5162,207 @@ export interface operations {
             };
         };
     };
+    answer_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseAnswer"];
+            };
+        };
+        responses: {
+            /** @description 答えを伝えた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description アプリが終わりかけている */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    quit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 終了するよう伝えた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description アプリが終わりかけている */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_computer_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 今の状態 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputerSettings"];
+                };
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description アプリが終わりかけている */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_computer_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputerSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description 変えた後の状態。OS が受け付けなければ、変わらないまま返る */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputerSettings"];
+                };
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description アプリが終わりかけている */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 知らない値や項目 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     show_window: {
         parameters: {
             query?: never;
@@ -5324,6 +5624,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description ウィンドウの本人ではない */
             403: {
                 headers: {
@@ -5359,6 +5668,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description ウィンドウの本人ではない */
             403: {

@@ -178,7 +178,6 @@ pub struct AppWindow {
     #[cfg(not(windows))]
     zoom_index: usize,
     downloading: Rc<Cell<usize>>,
-    #[cfg(windows)]
     shown: Rc<Cell<bool>>,
 }
 
@@ -202,8 +201,7 @@ impl AppWindow {
                 existing.load_url(url);
             }
             tracing::info!(window = ?existing.id(), "app window brought to front");
-            platform::activate();
-            platform::bring_to_front(&existing.window);
+            existing.bring_to_front();
             return Ok(());
         }
         let window = Self::create(
@@ -403,7 +401,6 @@ impl AppWindow {
             #[cfg(not(windows))]
             zoom_index: DEFAULT_ZOOM_INDEX,
             downloading: hooks.downloading,
-            #[cfg(windows)]
             shown: hooks.shown,
         })
     }
@@ -413,7 +410,6 @@ impl AppWindow {
     }
 
     /// ウィンドウを出したか。
-    #[cfg(windows)]
     pub fn shown(&self) -> bool {
         self.shown.get()
     }
@@ -437,7 +433,7 @@ impl AppWindow {
         Self::remove_window(slot, extras, id, Some(retired));
     }
 
-    /// 破棄の通知を受けたウィンドウを一覧から外す。閉じる要求は start_leave で先に扱う。
+    /// 破棄の通知を受けたウィンドウを一覧から外す。閉じる要求は `WindowSet::request_close` で先に扱う。
     pub fn forget(slot: &mut Option<Self>, extras: &mut Vec<Self>, id: WindowId) {
         Self::remove_window(slot, extras, id, None);
     }
@@ -483,6 +479,12 @@ impl AppWindow {
         self.window.id()
     }
 
+    /// しまっていれば戻し、前に出す。
+    pub fn bring_to_front(&self) {
+        platform::activate();
+        platform::bring_to_front(&self.window);
+    }
+
     pub fn load_url(&self, url: &str) {
         if let Err(error) = self.webview.load_url(url) {
             tracing::error!(%error, "failed to load app window URL");
@@ -499,6 +501,67 @@ impl AppWindow {
         const CHECK_LEAVE: &str = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()";
         self.webview
             .evaluate_script_with_callback(CHECK_LEAVE, callback)
+    }
+
+    /// 終了するかを聞くダイアログを、ページに出させる (→ frontend の `close-dialog.svelte`)。`callback` には、出したかを渡す。
+    /// 選んだ答えは `POST /api/v1/app/close` で届く。
+    ///
+    /// ADR: OS の窓でなくページの中に出す。「次回から聞かない」のチェックを、どの OS でも同じ形で置くため
+    /// (Windows の窓はチェックもボタンの文言も変えられない。→ `platform::confirm`)。
+    pub fn ask_on_close(
+        &self,
+        unsaved: bool,
+        downloading: bool,
+        callback: impl Fn(String) + Send + 'static,
+    ) -> wry::Result<()> {
+        self.webview.evaluate_script_with_callback(
+            &format!(
+                "(() => {{ const e = new CustomEvent('weblav:close', {{ cancelable: true, detail: {{ unsaved: {unsaved}, downloading: {downloading} }} }}); window.dispatchEvent(e); return e.defaultPrevented; }})()"
+            ),
+            callback,
+        )
+    }
+
+    /// ページがダイアログを出せないときに、終了するかをアプリの窓で聞く。終了するなら `true`。
+    pub fn confirm_quit_on_close(
+        window: Option<&Self>,
+        locale: TrayLocale,
+        downloading: bool,
+    ) -> bool {
+        let ja = locale == TrayLocale::Ja;
+        platform::confirm(
+            window,
+            &Confirm {
+                title: if ja {
+                    "WebLAV を終了しますか?"
+                } else {
+                    "Quit WebLAV?"
+                },
+                description: match (downloading, ja) {
+                    // Windows の窓はボタンの文言を変えられないので、押すと何が起きるかを書く (→ `platform::confirm`)。
+                    (_, true) if cfg!(windows) => {
+                        "終了すると、ほかの端末から見られなくなり、途中のダウンロードがあれば止まります。「キャンセル」を押すと、ウィンドウを閉じて実行を続けます。"
+                    }
+                    (_, false) if cfg!(windows) => {
+                        "Other devices won't be able to open WebLAV after you quit, and any downloads in progress will stop. Select Cancel to close the window and keep WebLAV running."
+                    }
+                    (false, true) => "終了すると、ほかの端末から見られなくなります。",
+                    (true, true) => {
+                        "終了すると、ほかの端末から見られなくなり、途中のダウンロードも止まります。"
+                    }
+                    (false, false) => "Other devices won't be able to open WebLAV after you quit.",
+                    (true, false) => {
+                        "Other devices won't be able to open WebLAV after you quit, and downloads in progress will stop."
+                    }
+                },
+                button: if ja { "終了" } else { "Quit" },
+                cancel: if ja {
+                    "実行を続ける"
+                } else {
+                    "Keep Running"
+                },
+            },
+        )
     }
 
     /// 離れてよいかを確かめる窓を出す。`window` があれば、そのウィンドウの前に出す。

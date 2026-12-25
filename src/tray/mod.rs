@@ -1,6 +1,7 @@
 //! システムトレイ。サーバーを同じプロセスで動かす (→ docs/distribution.md「常駐 (Windows)」)。
 
 mod app_window;
+mod controls;
 mod embedded;
 mod login_item;
 #[cfg(target_os = "macos")]
@@ -222,7 +223,8 @@ fn tray_icon_side(rgba_len: usize) -> Option<u32> {
 fn make_tray_icon() -> Icon {
     let side =
         tray_icon_side(TRAY_ICON_RGBA.len()).expect("tray icon asset is not a square RGBA buffer");
-    Icon::from_rgba(TRAY_ICON_RGBA.to_vec(), side, side).expect("failed to build tray icon")
+    Icon::from_rgba(TRAY_ICON_RGBA.to_vec(), side, side)
+        .expect("tray icon asset does not match its size")
 }
 
 /// ウィンドウのアイコン (タスクバーと、ウィンドウの左上)。macOS のウィンドウには無い。
@@ -239,7 +241,7 @@ const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
 /// 組み立てたメニューとツールチップからトレイアイコンを作る。
 /// tray-icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
 /// `NewEvents(Init)` を受けてから呼ぶこと。
-fn build_tray(menu: Menu, tooltip: &str) -> TrayIcon {
+fn build_tray(menu: Menu, tooltip: &str) -> tray_icon::Result<TrayIcon> {
     let builder = TrayIconBuilder::new();
     // macOS のメニューバーでは、明暗に合わせて OS が塗り直すテンプレートの絵として渡す。
     #[cfg(target_os = "macos")]
@@ -251,7 +253,6 @@ fn build_tray(menu: Menu, tooltip: &str) -> TrayIcon {
         .with_tooltip(tooltip)
         .with_guid(TRAY_ICON_GUID)
         .build()
-        .expect("failed to build tray icon")
 }
 
 /// ウィンドウで開く URL 用のアドレスを返す。

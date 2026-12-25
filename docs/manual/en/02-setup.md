@@ -12,7 +12,7 @@ Follow these steps on the computer that will run the server.
 While the network is “Public network”, other devices can't open WebLAV. Don't change this on public Wi-Fi.
 
 The WebLAV icon is at the right end of the taskbar (the system tray in Windows 11, the notification area in Windows 10). If you don't see it, select “^” to show the hidden icons (the hidden icons menu in Windows 11).
-To start automatically, turn on “Start at Sign-In” from the WebLAV icon in the system tray.
+To start automatically, turn on “Start at sign-in” on the “Site settings” tab in the admin pages (→ “3. Open the admin pages” below).
 <!-- /os -->
 
 <!-- os: macos -->
@@ -20,23 +20,19 @@ To start automatically, turn on “Start at Sign-In” from the WebLAV icon in t
 
 1. When asked whether to allow incoming network connections, select “Allow”.
 
-To start automatically, turn on “Start at Login” from the WebLAV icon in the menu bar. If “Start at Login (allow it in System Settings)” appears, select it, then turn on WebLAV in “Login Items”.
-“Start at Login” appears on macOS 13 or later. On macOS 12 or earlier, add WebLAV in System Preferences > Users & Groups > Login Items.
+To start automatically, turn on “Start at login” on the “Site settings” tab in the admin pages (→ “3. Open the admin pages” below). If “Open System Settings” appears, select it, then turn on WebLAV in “Login Items”.
+“Start at login” appears on macOS 13 or later. On macOS 12 or earlier, add WebLAV in System Preferences > Users & Groups > Login Items.
 <!-- /os -->
 
 <!-- os: linux -->
-### Ubuntu
+### Linux
 
-To start automatically, turn on “Start at Login” from the WebLAV icon at the top right of the screen.
-
-### Arch Linux
-
-Quit WebLAV and turn on “Start at Login” from the WebLAV icon in the tray. On GNOME, install an extension that shows tray icons (AppIndicator) first. Without it, the icon does not appear, and you cannot quit WebLAV after closing its window.
+To start automatically, turn on “Start at login” on the “Site settings” tab in the admin pages (→ “3. Open the admin pages” below).
 <!-- /os -->
 
 ## 2. Use the WebLAV window
 
-WebLAV opens in its window, where you can do everything without logging in. WebLAV keeps running after you close the window. To open it again, choose “Open WebLAV” from the WebLAV icon menu.
+WebLAV opens in its window, where you can do everything without logging in. When you close the window, WebLAV asks whether to quit. To keep it available to other devices, choose “Keep running”. To open the window again, start WebLAV again.
 
 To use the admin pages from other devices too, set a password under “Access from other devices” in the window (→ [Log in and display](03-account.md)).
 

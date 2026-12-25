@@ -442,6 +442,7 @@ export async function launch({
 	port = PORT,
 	trayLanguage,
 	openWindowOnLaunch = false,
+	onClose,
 	reason,
 	firstRun = false,
 	preserveConfig = false
@@ -453,12 +454,12 @@ export async function launch({
 	const configExists = await fileExists(path.join(HOME, 'config.toml'));
 	// ADR: 起動し直し (fresh: false) は、前の起動とテストが書き換えた設定 (メニューで選んだ言語など) をそのまま使う。
 	// 設定を変える引数を一緒に渡したら、黙って捨てずに断る
-	if (preserveConfig && (port !== PORT || trayLanguage || openWindowOnLaunch))
+	if (preserveConfig && (port !== PORT || trayLanguage || openWindowOnLaunch || onClose))
 		throw new Error(
-			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openWindowOnLaunch) を渡さない'
+			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openWindowOnLaunch・onClose) を渡さない'
 		);
 	if (!firstRun && !(preserveConfig && configExists))
-		await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
+		await writeTestConfig(HOME, port, openWindowOnLaunch, { trayLanguage, onClose });
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	await openApp({ reason, activate: firstRun });
 	try {

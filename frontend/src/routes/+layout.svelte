@@ -11,6 +11,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { client } from '#lib/api/client.ts';
 	import { isAdmin } from '#lib/auth.ts';
+	import { isOwnerWindow } from '#lib/window-session.ts';
 	import { GENERIC_ERROR_MESSAGE, messageForCode } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { headerIconActionClass, headerTextActionClass } from '#lib/header-action.ts';
@@ -21,6 +22,8 @@
 	import LanguageToggle from '#lib/components/language-toggle.svelte';
 	import ShareButton from '#lib/components/share-button.svelte';
 	import UserMenu from '#lib/components/user-menu.svelte';
+	import WarningBand from '#lib/components/warning-band.svelte';
+	import CloseDialog from '#lib/components/close-dialog.svelte';
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import AudioPlayerBar from '#lib/components/audio-player-bar.svelte';
 	import FileViewer from '#lib/components/file-viewer.svelte';
@@ -88,6 +91,16 @@
 			await logout();
 		} finally {
 			loggingOut = false;
+		}
+	}
+
+	// 保存していない変更などの確認は、アプリが終わる前に出す (→ docs/architecture.md「アプリのウィンドウ」)。
+	async function quit() {
+		try {
+			const { error, response } = await client.POST('/api/v1/app/quit');
+			if (!response.ok) errorDialog.showError(error, m.computer_quit_error_title());
+		} catch {
+			errorDialog.show(GENERIC_ERROR_MESSAGE(), m.computer_quit_error_title());
 		}
 	}
 
@@ -169,6 +182,7 @@
 					windowSession={page.data.user.windowSession}
 					isOwner={page.data.user.isOwner}
 					onlogout={handleLogout}
+					onquit={quit}
 				/>
 			{:else}
 				<!-- スマートフォン幅では文字を読み上げにだけ渡す (→ docs/ui.md「UI 全般」)。 -->
@@ -184,6 +198,12 @@
 			{/if}
 		</div>
 	</header>
+	{#if page.data.user?.movedPort}
+		<!-- 押しても直せないので閉じるボタンを付けず、直るまで (次の起動まで) 出しておく。ヘッダーの下線と重なる上の線は外す。 -->
+		<WarningBand class="border-t-0 py-3 text-sm md:px-6">
+			{m.computer_moved_port_notice(page.data.user.movedPort)}
+		</WarningBand>
+	{/if}
 	<!-- 画面下部固定のプレイヤーがコンテンツの最後を隠さないよう、表示中だけ
 	     バーの高さ分のpaddingを足す (幅や曲名で高さが変わるので測った値を使う)。 -->
 	<div
@@ -204,6 +224,9 @@
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
 <PasswordConfirmationDialog />
+{#if page.data.user && isOwnerWindow(page.data.user)}
+	<CloseDialog />
+{/if}
 
 <!-- ヘッダー (52px / md 以上 56px → docs/ui.md「UI 全般」) のすぐ下に出す。 -->
 <Toaster position="top-center" offset={{ top: 64 }} mobileOffset={{ top: 60 }} />

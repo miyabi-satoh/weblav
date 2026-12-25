@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
+	HOME,
 	KEY,
 	activeWindow,
 	appWindows,
@@ -46,8 +47,8 @@ const waitWindows = (count) =>
 		label: `ウィンドウが${count}つになる`
 	});
 
-async function launchWindow(ctx) {
-	const running = await ctx.launch({ openWindowOnLaunch: true });
+async function launchWindow(ctx, options) {
+	const running = await ctx.launch({ openWindowOnLaunch: true, ...options });
 	await waitElement(USER_MENU);
 	// キーを打つ前に、前面に出るまで待つ
 	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
@@ -81,6 +82,52 @@ scenario(
 		assert.deepEqual(await openedUrls(), [], 'マニュアルもブラウザーでは開かない');
 	}
 );
+
+scenario('閉じたときに終了する設定なら、最後のウィンドウを閉じると聞かずに終わる', async (ctx) => {
+	const running = await launchWindow(ctx, { onClose: 'quit' });
+	await pressMenuItem(running.pid, tray.manual);
+	await waitWindows(2);
+	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+	await pressKeys(KEY.ctrl, KEY.w);
+	await waitWindows(1);
+	await sleep(1000);
+	assert.ok((await weblavPids()).includes(running.pid), 'ほかのウィンドウが残れば終わらない');
+	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: '残りが前面に出る' });
+	await pressKeys(KEY.ctrl, KEY.w);
+	await waitFor(weblavPids, (pids) => !pids.includes(running.pid), { label: '終了' });
+});
+
+scenario('閉じると終了するかを聞き、選んだ動きを次からは聞かずに使う', async (ctx) => {
+	const running = await launchWindow(ctx, { onClose: 'ask' });
+	const keep = { role: 'button', name: 'Keep running' };
+	await pressKeys(KEY.ctrl, KEY.w);
+	await waitElement(keep);
+	await pressKeys(KEY.esc);
+	await waitFor(
+		() => hasElement(keep),
+		(shown) => !shown,
+		{ label: 'Esc でダイアログが閉じる' }
+	);
+	assert.equal((await appWindows()).length, 1, 'Esc ではウィンドウを閉じない');
+
+	await pressKeys(KEY.ctrl, KEY.w);
+	await focus({ role: 'check box', name: "Don't ask again" });
+	await pressKeys(KEY.space);
+	await press(keep);
+	await waitWindows(0);
+	assert.ok((await weblavPids()).includes(running.pid), '実行を続ける');
+	await waitFor(
+		() => fs.readFile(path.join(HOME, 'config.toml'), 'utf8'),
+		(text) => text.includes('on_close = "keep"'),
+		{ label: 'config.toml に選んだ動きが書かれる' }
+	);
+
+	await pressMenuItem(running.pid, tray.appOpen);
+	await waitElement(USER_MENU);
+	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+	await pressKeys(KEY.ctrl, KEY.w);
+	await waitWindows(0);
+});
 
 scenario('保存していない変更があると、閉じる前に確かめ、取り消せる', async (ctx) => {
 	await launchWindow(ctx);

@@ -9,6 +9,7 @@ import {
 	fileExists,
 	pressMenuItem,
 	readMenu,
+	saveAutostart,
 	waitFor,
 	platform
 } from '../lib/linux.mjs';
@@ -27,19 +28,6 @@ async function loginItem(pid) {
 }
 
 const { scenario } = defineScenarios(platform);
-async function saveAutostart(ctx) {
-	const held = await fs.readFile(AUTOSTART_FILE, 'utf8').catch((error) => {
-		if (error.code === 'ENOENT') return null;
-		throw error;
-	});
-	ctx.deferAfterStop(async () => {
-		if (held === null) await fs.rm(AUTOSTART_FILE, { force: true });
-		else {
-			await fs.mkdir(path.dirname(AUTOSTART_FILE), { recursive: true });
-			await fs.writeFile(AUTOSTART_FILE, held);
-		}
-	});
-}
 scenario('押すと、起動する実行ファイルを指す .desktop を置き、もう一度押すと消す', async (ctx) => {
 	await saveAutostart(ctx);
 	await fs.rm(AUTOSTART_FILE, { force: true });

@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use sqlx::SqlitePool;
 
+use crate::computer::AppRequests;
+
 /// アプリのウィンドウでの認証に必要な情報（docs/access.md「このコンピューターのユーザー」）。
 #[derive(Clone)]
 pub struct OwnerMode {
@@ -13,13 +15,11 @@ pub struct OwnerMode {
     pub os_name: String,
     /// ウィンドウとサーバーが共有する使い切り鍵。
     pub keys: Arc<WindowKeys>,
-    /// ウィンドウを前に出すよう、トレイに伝える。伝えられなければ `false`。
-    /// 引数は、デスクトップから受け取った印 (→ `api::app_window`)。
-    pub show_window: ShowWindow,
+    /// ウィンドウの操作や、このコンピューターの設定を、トレイのイベントループに頼む。
+    pub app: AppRequests,
+    /// 設定のポートを使えず、ほかの番号にずらして起動したときの、設定のポート。サーバーが起動するときに入れる。
+    pub moved_from_port: Option<u16>,
 }
-
-/// `OwnerMode::show_window` の形。
-pub type ShowWindow = Arc<dyn Fn(Option<String>) -> bool + Send + Sync>;
 
 /// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー」）。
 #[derive(Default)]

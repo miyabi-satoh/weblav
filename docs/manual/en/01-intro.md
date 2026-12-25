@@ -4,15 +4,7 @@ WebLAV lets you view files on your computer in a browser on phones and tablets o
 
 ![WebLAV open in a phone browser: a list of registered content, a list of photos, and an open photo, while audio plays at the bottom of the screen](images/intro-overview.webp)
 
-<!-- os: windows -->
-You can open this manual at any time from “Manual” on the WebLAV icon in the system tray.
-<!-- /os -->
-<!-- os: macos -->
-You can open this manual at any time from “Manual” on the WebLAV icon in the menu bar.
-<!-- /os -->
-<!-- os: linux -->
-You can open this manual at any time from “Manual” on the WebLAV icon in the top right of the screen.
-<!-- /os -->
+You can open this manual at any time: select your username at the top right, then choose “Manual”.
 
 ## What you can do
 
@@ -37,7 +29,7 @@ Only content registered in the admin pages appears for viewers.
 1. On Windows, set your home or work network to “Private network” (→ [Set up](02-setup.md)).
 <!-- /os -->
 
-1. Start WebLAV. Its window opens, and you can use it without logging in. If you close it, choose “Open WebLAV” from the WebLAV icon menu to open it again.
+1. Start WebLAV. Its window opens, and you can use it without logging in. If you close it, start WebLAV again to open it.
 
 3. In “Shares” in the admin pages, add a folder that you are willing to share. The button for adding appears only in the window on the computer running WebLAV (→ [Add shares](04-shares.md)).
 

@@ -1,3 +1,8 @@
+use std::sync::Mutex;
+
+use weblav::computer::{CloseAnswer, ComputerSettings, LoginItemState};
+use weblav::config::{OnClose, TrayLanguage};
+
 use super::*;
 
 #[sqlx::test]
@@ -162,8 +167,9 @@ async fn owner_can_change_own_username(pool: SqlitePool) {
 async fn a_second_launch_asks_the_tray_to_show_the_window(pool: SqlitePool) {
     const URI: &str = "/api/v1/app/show-window";
     let (shown, requests) = std::sync::mpsc::channel();
-    let (app, _) = owner_app_showing(pool.clone(), "owner", move |token| {
-        shown.send(token).is_ok()
+    let (app, _) = owner_app_asking(pool.clone(), "owner", None, move |request| match request {
+        AppRequest::ShowWindow(token) => shown.send(token).is_ok(),
+        _ => false,
     })
     .await;
     for (body, expected) in [
@@ -190,6 +196,139 @@ async fn a_second_launch_asks_the_tray_to_show_the_window(pool: SqlitePool) {
     let request = from_loopback(build_request("POST", URI, None, Some("{}")));
     let (status, _) = send(test_app(pool).await, request).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// 終了と、閉じたときの問いへの答えを、トレイのイベントループに伝える。
+#[sqlx::test]
+async fn the_window_can_quit_and_answer_the_close_question(pool: SqlitePool) {
+    let (asked, requests) = std::sync::mpsc::channel();
+    let (app, keys) = owner_app_asking(pool, "owner", None, move |request| {
+        let request = match request {
+            AppRequest::Quit => None,
+            AppRequest::CloseAnswered(answer) => Some(answer),
+            _ => return false,
+        };
+        asked.send(request).is_ok()
+    })
+    .await;
+    let (window, _) = window_login(app.clone(), &keys, None).await;
+    let (status, body) = send_empty(app.clone(), "POST", "/api/v1/app/quit", &window).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(requests.try_recv().expect("終了が伝わるはず"), None);
+    let (status, body) = send_json(
+        app,
+        "POST",
+        "/api/v1/app/close",
+        &window,
+        r#"{"quit":false,"remember":true}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        requests.try_recv().expect("答えが伝わるはず"),
+        Some(CloseAnswer {
+            quit: false,
+            remember: true
+        })
+    );
+}
+
+/// このコンピューターの設定は、渡した項目だけを変え、変えた後の状態を返す。
+#[sqlx::test]
+async fn the_window_reads_and_changes_the_computer_settings(pool: SqlitePool) {
+    const URI: &str = "/api/v1/app/settings";
+    let settings = Mutex::new(ComputerSettings {
+        os: "macos",
+        login_item: Some(LoginItemState::NeedsApproval),
+        menu_language: TrayLanguage::System,
+        on_close: OnClose::Ask,
+    });
+    let (app, keys) = owner_app_asking(pool, "owner", None, move |request| {
+        let AppRequest::Settings(change, reply) = request else {
+            return false;
+        };
+        let mut settings = settings.lock().expect("設定を取れるはず");
+        if let Some(on) = change.login_item {
+            settings.login_item = Some(if on {
+                LoginItemState::On
+            } else {
+                LoginItemState::Off
+            });
+        }
+        settings.menu_language = change.menu_language.unwrap_or(settings.menu_language);
+        settings.on_close = change.on_close.unwrap_or(settings.on_close);
+        reply.send(*settings).is_ok()
+    })
+    .await;
+    let (window, _) = window_login(app.clone(), &keys, None).await;
+    let (status, body) = send_empty(app.clone(), "GET", URI, &window).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        parse_json(&body),
+        serde_json::json!({ "os": "macos", "loginItem": "needs_approval", "menuLanguage": "system", "onClose": "ask" })
+    );
+    for (change, expected) in [
+        (
+            r#"{"onClose":"keep"}"#,
+            serde_json::json!({ "os": "macos", "loginItem": "needs_approval", "menuLanguage": "system", "onClose": "keep" }),
+        ),
+        (
+            r#"{"loginItem":true,"menuLanguage":"en"}"#,
+            serde_json::json!({ "os": "macos", "loginItem": "on", "menuLanguage": "en", "onClose": "keep" }),
+        ),
+    ] {
+        let (status, body) = send_json(app.clone(), "PATCH", URI, &window, change).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(parse_json(&body), expected);
+    }
+    let (status, body) = send_json(app, "PATCH", URI, &window, r#"{"onClose":"minimize"}"#).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+}
+
+/// このコンピューターだけの操作は、同じ人でも、ブラウザーからは受け付けない。
+/// ずらして起動していることも、ウィンドウにだけ返す。
+#[sqlx::test]
+async fn only_the_window_controls_the_app(pool: SqlitePool) {
+    let (app, keys) = owner_app_asking(pool, "owner", Some(8370), |_| {
+        panic!("ブラウザーからの頼みは伝わらないはず")
+    })
+    .await;
+    let (window, _) = window_login(app.clone(), &keys, None).await;
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        "/api/v1/auth/owner-password",
+        &window,
+        r#"{"newPassword":"new-password"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let browser = login(app.clone(), "owner", "new-password").await;
+    for (method, uri, body) in [
+        ("POST", "/api/v1/app/quit", None),
+        (
+            "POST",
+            "/api/v1/app/close",
+            Some(r#"{"quit":true,"remember":false}"#),
+        ),
+        ("GET", "/api/v1/app/settings", None),
+        ("PATCH", "/api/v1/app/settings", Some("{}")),
+    ] {
+        let request = from_loopback(build_request(method, uri, Some(&browser), body));
+        let (status, body) = send(app.clone(), request).await;
+        assert_error_case(status, &body, StatusCode::FORBIDDEN, "forbidden", uri);
+    }
+    let (status, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &browser).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["movedPort"], serde_json::Value::Null);
+    let (status, body) = send_empty(app, "GET", "/api/v1/auth/me", &window).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["movedPort"]["configured"], 8370);
 }
 
 /// セットアップで作った管理者を引き継いだとき、前に作ったリカバリコードは、パスワードを変えると使えなくなる。

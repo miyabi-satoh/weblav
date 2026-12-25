@@ -14,15 +14,7 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 
 ## Open it
 
-<!-- os: windows -->
-1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the system tray.
-<!-- /os -->
-<!-- os: macos -->
-1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the menu bar.
-<!-- /os -->
-<!-- os: linux -->
-1. On the computer running WebLAV, choose “Open WebLAV” from the WebLAV icon in the top right of the screen.
-<!-- /os -->
+1. On the computer running WebLAV, open the WebLAV window (if it is closed, start WebLAV again).
 
 2. Select your username at the top right, then choose “Admin”.
 

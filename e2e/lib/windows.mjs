@@ -277,7 +277,7 @@ export async function openApp(pkg) {
  */
 export async function launch(
 	pkg,
-	{ fresh = true, port = PORT, openWindowOnLaunch = false, firstRun = false } = {}
+	{ fresh = true, port = PORT, openWindowOnLaunch = false, onClose, firstRun = false } = {}
 ) {
 	await stopAll();
 	const dirs = appDirs(pkg);
@@ -286,7 +286,7 @@ export async function launch(
 	// 作ると、Local が作られず、データが回されずに実際の %LOCALAPPDATA% に書かれた (Windows 11 の実機で確かめた)。両方を作っておく
 	await fs.mkdir(path.dirname(path.dirname(path.dirname(dirs.data))), { recursive: true });
 	await fs.mkdir(dirs.config, { recursive: true });
-	if (!firstRun) await writeTestConfig(dirs.config, port, openWindowOnLaunch);
+	if (!firstRun) await writeTestConfig(dirs.config, port, openWindowOnLaunch, { onClose });
 	await fs.rm(path.join(dirs.data, 'weblav.addr'), { force: true });
 	// パッケージに入れない版 (開発中の exe) が前に書いたものと見分けるため、起動の前からあるものを除いて見る
 	const existedBefore = new Set();
