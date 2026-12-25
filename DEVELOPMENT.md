@@ -36,6 +36,13 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 ```
 
 `just install` で lefthook の hook が有効になる。
+`git commit` 時に、コミットする内容を整形する (`cargo fmt` と oxfmt と同じ結果)。
+
+- 整形するのは、コミットに入るファイルのうち、ステージした内容だけ (`scripts/format-staged.mjs`)。ステージしていない変更は、コミットに入れず、作業フォルダに残す。
+- 整形できないファイル (構文の誤り、`pnpm install` をしていない worktree など) は、知らせて、そのままコミットする。
+- `git add -N` をしただけのファイルと、一部だけをステージしたファイルが両方あると、lefthook がコミットを止める (evilmartians/lefthook #1561。変更は失われない)。`git add -N` のファイルを `git add` するか `git reset -- <ファイル>` で外して、コミットし直す。
+- rebase や、衝突なしのマージでは整形しない。崩れは push の前と CI の検査が止めるので、`just fmt` で整形してコミットする。
+
 `git commit` 時に `src/**/*.rs`(・`migrations/**/*.sql`)の変更があれば
 `openapi.json` / `schema.d.ts` / `.sqlx/` の再生成漏れを自動検知する。
 `git push` 時には整形 (`just fmt-check`) だけを確認する。

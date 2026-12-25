@@ -273,11 +273,12 @@ lint: ensure-frontend-build
 check: ensure-frontend-build
     cd {{ frontend_dir }} && pnpm run check
 
-# テストを実行する (cargo test + vitest)
+# pnpm exec で呼ぶのは、format-staged.test.mjs が PATH の lefthook を使うため
+# テストを実行する (cargo test + node --test + vitest)
 [group('検査')]
 test: ensure-frontend-build
     cargo test
-    node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/package-contents.test.mjs
+    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # e2e は build の後に置き、その時点のフロントで流す。
