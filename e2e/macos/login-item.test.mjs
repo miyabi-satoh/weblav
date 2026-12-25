@@ -10,6 +10,7 @@ import {
 	quit,
 	readMenu,
 	removeFromLoginItems,
+	sleep,
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -46,6 +47,24 @@ async function registration(ctx) {
 	return { running, labels, original, settled };
 }
 
+/**
+ * 一覧から外した後もオンのままだったとき、間を置いてアイコンを押し直した状態をメモに残す。押すたびに OS から読んだ状態か、
+ * 読み終わるのが間に合わなかったことがアプリのログに出るので、時刻で突き合わせると、どちらが前の状態のままだったかが分かる
+ */
+async function noteRepress(ctx, { running, settled }, off) {
+	const note = (text) => ctx.note(`${new Date().toISOString()} ${text}`);
+	note(`一覧から外した後に押した: ${JSON.stringify(off)}`);
+	for (const seconds of [2, 10]) {
+		try {
+			await sleep(seconds * 1000);
+			await pressIcon(running.pid);
+			note(`さらに ${seconds} 秒待って押し直した: ${JSON.stringify(await settled())}`);
+		} catch (error) {
+			note(`押し直した後の状態を読めない: ${error.message}`);
+		}
+	}
+}
+
 scenario('押すと OS の登録が切り替わり、もう一度押すと元に戻る', async (ctx) => {
 	await ctx.launch();
 	const state = await registration(ctx);
@@ -71,6 +90,7 @@ scenario(
 		await removeFromLoginItems(path.basename(APP));
 		await pressIcon(running.pid);
 		const off = await settled();
+		if (off.checked || off.title !== labels.loginItem) await noteRepress(ctx, state, off);
 		assert.equal(off.checked, false);
 		assert.equal(off.title, labels.loginItem);
 		await pressMenuItem(running.pid, labels.loginItem);

@@ -4,9 +4,10 @@
 // 確かめ用のパッケージは、常用の版 (amiiby.WebLAV) と名前と表示名だけが違う (scripts/msix.mjs の `--e2e`)。
 // データ・ログイン時の起動・ファイアウォールの規則はパッケージごとに分かれるので、常用の版のものには触れない。
 // トレイのアイコンの名前 (ツールチップ) は同じなので、回している間は常用の版を止める (msix-run.mjs)。
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import {
 	evidenceWriter,
 	readLogs,
@@ -17,7 +18,7 @@ import {
 	waitFor,
 	withTimeout
 } from './common.mjs';
-import { killPowerShell, runPowerShell } from './powershell.mjs';
+import { killPowerShell, powerShellArgs, runPowerShell } from './powershell.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
 export {
@@ -69,8 +70,147 @@ ConvertTo-Json -Compress -InputObject @{ familyName = $p.PackageFamilyName; inst
 
 /** MSIX を入れる。入っている版より新しければ、データを残したまま更新する (動いていれば止める) */
 export async function addPackage(msix) {
-	await runPowerShell('Add-AppxPackage -Path $args[0] -ForceApplicationShutdown', [msix]);
+	const startedAt = new Date().toISOString();
+	// 残っていたフォルダー・ファイル・プロセスは、失敗した後には消えていることがあるので、入れる前のものも読んでおく
+	const before = await packageDataFiles();
+	const processesBefore = before.folders.length > 0 ? startReadingProcesses() : [];
+	try {
+		await runPowerShell('Add-AppxPackage -Path $args[0] -ForceApplicationShutdown', [msix]);
+	} catch (error) {
+		// 落ちた記録 (platform.captureEvidence) が、残っていたものを読むのに使う
+		error.packageInstall = {
+			msix,
+			startedAt,
+			failedAt: new Date().toISOString(),
+			before: { ...before, processes: await processesBefore }
+		};
+		throw error;
+	}
 	return readPackage();
+}
+
+/**
+ * 確かめ用のパッケージごとの場所に残っているフォルダーとファイルと、読めなかったフォルダー。入れ損なったときはパッケージから
+ * 場所を引けないので、ファミリー名の頭 (パッケージの名前) で探す。消えかけのフォルダーは読めないことがあるので、1つずつ読む。
+ * ファイルが無くても、だれかが作業フォルダーにしているフォルダーが残ると前のデータを消せない (0x80073D05) ので、フォルダーも返す
+ */
+async function packageDataFiles() {
+	const folders = [];
+	const files = [];
+	const errors = [];
+	const walk = async (dir, accept = () => true) => {
+		let entries;
+		try {
+			entries = await fs.readdir(dir, { withFileTypes: true });
+		} catch (error) {
+			errors.push(`${dir}: ${error.message}`);
+			return;
+		}
+		for (const entry of entries.filter(accept)) {
+			const file = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				folders.push(file);
+				await walk(file);
+			} else files.push(file);
+		}
+	};
+	await walk(path.join(process.env.LOCALAPPDATA, 'Packages'), (entry) =>
+		entry.name.startsWith(`${PACKAGE_NAME}_`)
+	);
+	return { folders, files, errors };
+}
+
+// WebLAV と WebView2 のプロセス。WebView2 のコマンドラインには、パッケージごとの場所に回される前のパスが出ることがあるので、
+// 場所の名前では絞らない
+const PROCESSES_SCRIPT = `
+$found = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -or $_.CommandLine -match 'weblav' -or $_.ExecutablePath -match 'weblav' } | ForEach-Object {
+    [ordered]@{ pid = $_.ProcessId; parent = $_.ParentProcessId; name = $_.Name; started = $(if ($_.CreationDate) { $_.CreationDate.ToString('o') }); commandLine = $_.CommandLine }
+})
+ConvertTo-Json -Compress -InputObject $found
+`;
+
+/**
+ * プロセスの一覧を、入れるのと並べて読み始める。先に読み終えるのを待つと、その間に残っていたプロセスが終わって、
+ * 失敗の起き方が変わるため (立ち上げたままの PowerShell は1つずつ流すので、別に起動する)。読めなければ、その理由を返す
+ */
+function startReadingProcesses() {
+	return promisify(execFile)('powershell', powerShellArgs(PROCESSES_SCRIPT), {
+		windowsHide: true,
+		timeout: 30_000,
+		maxBuffer: 16 * 1024 * 1024
+	})
+		.then(({ stdout }) => JSON.parse(stdout))
+		.catch((error) => ({ error: error.message }));
+}
+
+/**
+ * `files` のうち、だれかが開いているもの (共有なしで開けないもの) と、開いているプロセス。前のデータを消せない (0x80073D05) のは、
+ * だれかがファイルを開いているときなので読む。プロセスは再起動マネージャー (Restart Manager) に聞く
+ */
+async function lockedFiles(files) {
+	const stdout = await runPowerShell(
+		`
+Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class E2EFileUsers {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct INFO {
+        public int Pid; public uint StartLow; public uint StartHigh;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+        public int Type; public uint Status; public uint Session; [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+    }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint session);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint session, uint files, string[] names, uint apps, IntPtr appList, uint services, IntPtr serviceList);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] INFO[] list, out uint reasons);
+
+    static void Check(int code, string name) { if (code != 0) throw new Exception(name + ": " + code); }
+
+    // file を開いているプロセス。1つずつ「番号 名前」
+    public static string[] Of(string file) {
+        uint session;
+        Check(RmStartSession(out session, 0, new StringBuilder(33)), "RmStartSession");
+        try {
+            Check(RmRegisterResources(session, 1, new[] { file }, 0, IntPtr.Zero, 0, IntPtr.Zero), "RmRegisterResources");
+            var list = new INFO[64];
+            uint needed, reasons, count = 64;
+            Check(RmGetList(session, out needed, ref count, list, out reasons), "RmGetList");
+            var users = new List<string>();
+            for (int i = 0; i < count; i++) users.Add(list[i].Pid + " " + list[i].App);
+            return users.ToArray();
+        } finally { RmEndSession(session); }
+    }
+}
+"@
+$found = @(foreach ($file in ($args[0] | ConvertFrom-Json)) {
+    try { [IO.File]::Open($file, 'Open', 'Read', 'None').Dispose() } catch {
+        $entry = [ordered]@{ file = $file; error = $_.Exception.GetBaseException().Message; users = @() }
+        try { $entry.users = @([E2EFileUsers]::Of($file)) } catch { $entry.usersError = $_.Exception.GetBaseException().Message }
+        $entry
+    }
+})
+ConvertTo-Json -Depth 3 -Compress -InputObject $found
+`,
+		[JSON.stringify(files)]
+	);
+	return JSON.parse(stdout);
+}
+
+/** 入れ損なったときの、OS の配置のログ。`error` の文言にある番号 (ActivityId) のものを読み、無ければ最後の配置のものを読む */
+function packageLog(error) {
+	const activity = /ActivityId\]?\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(
+		error.message
+	);
+	return runPowerShell(
+		`
+$log = if ($args[0]) { Get-AppxLog -ActivityId $args[0] } else { Get-AppxLog }
+$log | ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.Id + ' ' + $_.Message }
+`,
+		[activity?.[1] ?? '']
+	);
 }
 
 /** 確かめ用のパッケージを外す。入っていなければ何もしない */
@@ -768,6 +908,23 @@ export const platform = {
 		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir, {
 			wrap: (action, name) => withTimeout(action(), 30_000, name, killPowerShell)
 		});
+		// 残っていたプロセスは時間がたつと終わるので、ほかの材料より先に読む
+		const install = ctx.error?.packageInstall;
+		if (install) {
+			// 1つ読めなくても、ほかは残す。プロセスから読む
+			const after = { at: new Date().toISOString() };
+			after.processes = await attempt('package-install: processes', async () =>
+				JSON.parse(await runPowerShell(PROCESSES_SCRIPT))
+			);
+			Object.assign(after, await attempt('package-install: files', packageDataFiles));
+			after.locked = await attempt('package-install: locked', () => lockedFiles(after.files ?? []));
+			await attempt('package-install.json', () =>
+				json('package-install.json', { ...install, after })
+			);
+			await attempt('package-install.log', async () =>
+				fs.writeFile(path.join(dir, 'package-install.log'), await packageLog(ctx.error))
+			);
+		}
 		// 外したパッケージのログは、データごと消えている
 		const pkgs = new Map(ctx.apps.map((app) => [app.pkg.familyName, app.pkg]));
 		for (const pkg of pkgs.values())

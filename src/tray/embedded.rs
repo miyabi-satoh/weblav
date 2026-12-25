@@ -656,14 +656,38 @@ const PRESS_READ_WAIT: std::time::Duration = std::time::Duration::from_millis(50
 fn reread_before_press(item: Option<CheckMenuItem>, locale: Rc<Cell<TrayLocale>>) -> Box<dyn Fn()> {
     Box::new(move || {
         let Some(item) = item.as_ref().filter(|item| item.is_enabled()) else {
+            tracing::info!("opened the menu without reading the login item");
             return;
         };
         let (sender, receiver) = mpsc::channel();
+        let started = std::time::Instant::now();
         std::thread::spawn(move || {
-            let _ = sender.send(read_login_state());
+            let state = read_login_state();
+            // 待つ側がもう諦めていた。かかった時間と読めた状態は、待ちの長さを見直す材料になる。
+            if sender.send(state).is_err() {
+                tracing::warn!(
+                    elapsed_ms = started.elapsed().as_millis(),
+                    ?state,
+                    "finished reading the login item after the menu opened"
+                );
+            }
         });
-        if let Ok(Some(state)) = receiver.recv_timeout(PRESS_READ_WAIT) {
-            show_login_state(item, state, locale.get());
+        match receiver.recv_timeout(PRESS_READ_WAIT) {
+            Ok(Some(state)) => {
+                tracing::info!(
+                    ?state,
+                    elapsed_ms = started.elapsed().as_millis(),
+                    "read the login item before opening the menu"
+                );
+                show_login_state(item, state, locale.get());
+            }
+            // 読めなかった理由は `read_login_state` がログに出す。
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                %error,
+                wait_ms = PRESS_READ_WAIT.as_millis(),
+                "opened the menu with the previous login item state"
+            ),
         }
     })
 }
