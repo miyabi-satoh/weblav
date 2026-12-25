@@ -29,7 +29,8 @@ function signalTree(child, force) {
 	}
 }
 
-export async function runFiles({ files, cwd, failureDir, label }) {
+/** `stopCode` で終わったファイルがあれば、残りを流さずにその終了コードを返す (続けても通らないと分かったとき) */
+export async function runFiles({ files, cwd, failureDir, label, stopCode }) {
 	failureDir = path.resolve(failureDir);
 	await fs.rm(failureDir, { recursive: true, force: true });
 	await fs.mkdir(failureDir, { recursive: true });
@@ -50,9 +51,10 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 	const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 	for (const signal of signals) process.on(signal, interrupt);
 	const results = [];
+	let stopped = false;
 	try {
 		for (const file of files) {
-			if (interrupted) break;
+			if (interrupted || stopped) break;
 			const name = path.basename(file).replace(/\.test\.mjs$/, '');
 			const dir = path.join(failureDir, name);
 			await fs.mkdir(dir, { recursive: true });
@@ -91,6 +93,7 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 			clearTimeout(timer);
 			child = undefined;
 			const passed = code === 0 && !interrupted;
+			stopped = stopCode !== undefined && code === stopCode;
 			results.push({ file, dir, passed });
 			if (passed) {
 				try {
@@ -114,6 +117,9 @@ export async function runFiles({ files, cwd, failureDir, label }) {
 		console.log(`  ${result.passed ? '成功' : '失敗'}: ${result.file}`);
 		if (!result.passed) console.log(`    記録: ${result.dir}`);
 	}
+	if (stopped && results.length < files.length)
+		console.log(`  流していない: ${files.length - results.length} ファイル`);
 	if (interrupted) return interrupted;
+	if (stopped) return stopCode;
 	return results.every((result) => result.passed) ? 0 : 1;
 }

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { openShare, windowCount } from '../macos/fixtures.mjs';
+import { callWithLimit } from '../lib/macos-call.mjs';
 import {
 	cancelDialog,
 	createAdmin,
@@ -87,7 +88,7 @@ async function shootWindow(running, name, { dialog = false } = {}) {
 	const window = await frontWindow(running.pid, dialog);
 	if (!window) throw new Error(`${name}: ウィンドウがありません`);
 	const file = path.join(shots, `${name}.png`);
-	await exec('screencapture', ['-x', '-o', '-l', String(window.id), file]);
+	await callWithLimit('screencapture', ['-x', '-o', '-l', String(window.id), file]);
 	await checkSize(file, window);
 }
 
@@ -130,7 +131,7 @@ async function shootMenu(running, name) {
 			width: Math.ceil(menu.width) + 22,
 			height: Math.ceil(menu.y + menu.height) + 20
 		};
-		await exec('screencapture', ['-x', file]);
+		await callWithLimit('screencapture', ['-x', file]);
 		await exec('sips', [
 			...['-c', String(area.height * SCALE), String(area.width * SCALE)],
 			...['--cropOffset', '0', String(x * SCALE), file]
@@ -196,7 +197,7 @@ async function capture(lang, scenes) {
 		}
 	} catch (error) {
 		// アプリを止める前の画面を残す
-		await exec('screencapture', ['-x', path.join(shots, '..', 'failure-scene.png')]).catch(
+		await callWithLimit('screencapture', ['-x', path.join(shots, '..', 'failure-scene.png')]).catch(
 			() => {}
 		);
 		throw error;
