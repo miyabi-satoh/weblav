@@ -502,6 +502,7 @@ impl WindowSet {
                 if window.is_none() {
                     return Flow::Continue;
                 }
+                // 1つにまとめない。次の窓は「終了」と「実行を続ける」の2つで、閉じるのをやめられないため。
                 if unsaved && !AppWindow::confirm_leave(window, LeaveAction::Close, locale, false) {
                     return Flow::Continue;
                 }
