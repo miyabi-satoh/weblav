@@ -146,6 +146,8 @@ for (const runner of ['git', 'lefthook']) {
 			const repo = await Repo.create(t, runner);
 			repo.edit('main.rs', 'fn a() {}', 'fn a(){}\nfn 新(){}');
 			repo.write('web/日本語 名.ts', 'const a = "x"');
+			// 改行が1つもないと、rustfmt は OS の改行を付ける。Windows でも LF でコミットする
+			repo.write('改行なし.rs', 'fn a(){}');
 			await repo.git('add', '-A');
 			await repo.git('commit', '-qm', 'x');
 			assert.equal(
@@ -153,6 +155,7 @@ for (const runner of ['git', 'lefthook']) {
 				'mod sub;\n\nfn a() {}\nfn 新() {}\n\nfn b() {}\n\nfn c() {}\n'
 			);
 			assert.equal(await repo.committed('web/日本語 名.ts'), "const a = 'x';\n");
+			assert.equal(await repo.committed('改行なし.rs'), 'fn a() {}\n');
 			assert.equal(await repo.status(), '');
 			// `mod` でつながる、コミットに関係のないファイルには触れない
 			assert.equal(repo.read('sub.rs'), 'pub fn x(){}\n');

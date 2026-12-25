@@ -148,12 +148,10 @@ function runFormatter(command, args, cwd, blob) {
 
 async function rustfmt(edition, blob) {
 	// 標準入力で渡すと、`mod` でつながるほかのファイルまでは整形しない
-	const { code, stdout, stderr } = await runFormatter(
-		'rustfmt',
-		['--edition', edition],
-		root,
-		blob
-	);
+	const args = ['--edition', edition];
+	// FIX: 改行が1つもないファイルには、rustfmt が OS の改行 (Windows では CRLF) を付け、そのままステージに入るため
+	if (!blob.includes('\n')) args.push('--config', 'newline_style=Unix');
+	const { code, stdout, stderr } = await runFormatter('rustfmt', args, root, blob);
 	if (code !== 0) throw new Error(stderr || `rustfmt: exit ${code}`);
 	return stdout;
 }
