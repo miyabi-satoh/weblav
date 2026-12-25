@@ -506,7 +506,7 @@ impl AppWindow {
     /// 終了するかを聞くダイアログを、ページに出させる (→ frontend の `close-dialog.svelte`)。`callback` には、出したかを渡す。
     /// 選んだ答えは `POST /api/v1/app/close` で届く。
     ///
-    /// ADR: OS の窓でなくページの中に出す。「次回から聞かない」のチェックを、どの OS でも同じ形で置くため
+    /// ADR: OS の窓でなくページの中に出す。「次回から確認しない」のチェックを、どの OS でも同じ形で置くため
     /// (Windows の窓はチェックもボタンの文言も変えられない。→ `platform::confirm`)。
     pub fn ask_on_close(
         &self,

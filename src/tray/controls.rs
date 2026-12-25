@@ -1,4 +1,4 @@
-//! トレイのメニューと、このコンピューターの設定 (メニューの表示言語・ログイン時に起動・ウィンドウを閉じたときの動き)。
+//! トレイのメニューと、このコンピューターの設定 (メニューの表示言語・ログイン時に起動・ウィンドウを閉じるときの動き)。
 //! トレイのメニューとサイト設定のどちらから変えても、ここで1つの状態にする
 //! (→ docs/distribution.md「システムトレイ (`weblav`)」)。
 
@@ -135,7 +135,7 @@ impl Controls {
         self.locale.get()
     }
 
-    /// ウィンドウを閉じたときの動き。変えると、渡した先にもそのまま効く。
+    /// ウィンドウを閉じるときの動き。変えると、渡した先にもそのまま効く。
     pub fn on_close(&self) -> Rc<Cell<OnClose>> {
         self.on_close.clone()
     }
@@ -245,7 +245,7 @@ impl Controls {
         changed
     }
 
-    /// ウィンドウを閉じたときの動きを選ぶ。変わったら `true`。
+    /// ウィンドウを閉じるときの動きを選ぶ。変わったら `true`。
     pub fn choose_on_close(&mut self, on_close: OnClose) -> bool {
         if self.on_close.replace(on_close) == on_close {
             return false;
@@ -440,7 +440,7 @@ fn replace_submenu(
     Some(new)
 }
 
-/// メニューの表示言語か、ウィンドウを閉じたときの動きの書き換え。
+/// メニューの表示言語か、ウィンドウを閉じるときの動きの書き換え。
 enum ConfigEdit {
     Language(TrayLanguage),
     OnClose(OnClose),

@@ -86,7 +86,7 @@ scenario('閉じると終了するかを聞き、選んだ動きを次からは�
 	const running = await launchWindow(ctx, { onClose: 'ask' });
 	const closeOnly = async () => closeWindow((await appWindows(running.pid))[0].hwnd);
 	await closeOnly();
-	await press('label', '次回から聞かない');
+	await press('label', '次回から確認しない');
 	await press('button', '実行を続ける');
 	await waitWindows(running, 0);
 	assert.deepEqual(await packagePids(running.pkg), [running.pid], '実行を続ける');

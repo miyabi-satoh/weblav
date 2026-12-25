@@ -52,7 +52,7 @@ export function occupyPort(port) {
 }
 
 /**
- * 確かめ用の config.toml を書く。閉じたときに終了するかを聞くダイアログは、それを見るシナリオのほかでは出ないよう、
+ * 確かめ用の config.toml を書く。閉じるときに終了するかを聞くダイアログは、それを見るシナリオのほかでは出ないよう、
  * 既定で「実行を続ける」にする
  */
 export function writeTestConfig(

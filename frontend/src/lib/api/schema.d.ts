@@ -429,7 +429,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** ウィンドウを閉じたときの問いに答える。聞いていないときの答えは、アプリが捨てる。 */
+        /** ウィンドウを閉じるときの問いに答える。聞いていないときの答えは、アプリが捨てる。 */
         post: operations["answer_close"];
         delete?: never;
         options?: never;
@@ -2167,11 +2167,11 @@ export interface components {
         ChangeUsernameRequest: {
             username: string;
         };
-        /** @description ウィンドウを閉じたときの問いへの答え。 */
+        /** @description ウィンドウを閉じるときの問いへの答え。 */
         CloseAnswer: {
             /** @description WebLAV を終了するか。`false` なら、ウィンドウだけを閉じて実行を続ける。 */
             quit: boolean;
-            /** @description 選んだ動きを、次に閉じたときから聞かずに使うか。 */
+            /** @description 選んだ動きを、次に閉じるときから聞かずに使うか。 */
             remember: boolean;
         };
         /** @description サイト設定の区画「このコンピューター」に出す、今の状態。 */
@@ -2179,7 +2179,7 @@ export interface components {
             loginItem?: components["schemas"]["LoginItemState"] | null;
             /** @description メニューの表示言語。 */
             menuLanguage: components["schemas"]["TrayLanguage"];
-            /** @description ウィンドウを閉じたときの動き。 */
+            /** @description ウィンドウを閉じるときの動き。 */
             onClose: components["schemas"]["OnClose"];
             /** @description 動いている OS (`std::env::consts::OS`。`windows`・`macos`・`linux`)。画面の文言を OS の呼び方に合わせるため。 */
             os: string;
@@ -2811,7 +2811,7 @@ export interface components {
             configured: number;
         };
         /**
-         * @description ウィンドウを閉じたときの動き。
+         * @description ウィンドウを閉じるときの動き。
          * @enum {string}
          */
         OnClose: "ask" | "keep" | "quit";

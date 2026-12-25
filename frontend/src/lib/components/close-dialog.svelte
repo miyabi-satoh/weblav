@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * アプリのウィンドウを閉じたとき、WebLAV を終了するかを聞くダイアログ。ルートのレイアウトに1つだけ置く。
+	 * アプリのウィンドウを閉じるとき、WebLAV を終了するかを聞くダイアログ。ルートのレイアウトに1つだけ置く。
 	 * 開くのはアプリ (`src/tray/app_window/mod.rs` の `ask_on_close`)。`weblav:close` を受けたことを `preventDefault` で知らせる。
 	 * 受けなければ、アプリが自分の窓で聞く (→ docs/architecture.md「アプリのウィンドウ」)。
 	 */

@@ -417,7 +417,7 @@ pub struct TrayConfig {
     pub open_window_on_launch: bool,
     /// トレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。トレイのメニューかサイト設定で選ぶ。
     pub language: TrayLanguage,
-    /// ウィンドウを閉じたときの動き (→ docs/architecture.md「アプリのウィンドウ」)。サイト設定か、閉じたときの問いで選ぶ。
+    /// ウィンドウを閉じるときの動き (→ docs/architecture.md「アプリのウィンドウ」)。サイト設定か、閉じるときの問いで選ぶ。
     pub on_close: OnClose,
 }
 
@@ -431,7 +431,7 @@ impl Default for TrayConfig {
     }
 }
 
-/// ウィンドウを閉じたときの動き。
+/// ウィンドウを閉じるときの動き。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum OnClose {
@@ -486,7 +486,7 @@ pub fn write_tray_language(path: &Path, language: TrayLanguage) -> Result<(), Ed
     })
 }
 
-/// ウィンドウを閉じたときの動きを `config.toml` に書く。既定 (`ask`) に戻したら項目を消す。
+/// ウィンドウを閉じるときの動きを `config.toml` に書く。既定 (`ask`) に戻したら項目を消す。
 pub fn write_on_close(path: &Path, on_close: OnClose) -> Result<(), EditError> {
     edit_file(path, |doc| {
         if on_close == OnClose::Ask {

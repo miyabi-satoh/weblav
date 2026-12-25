@@ -12,7 +12,7 @@
 - Start: Open WebLAV from the applications list.
 <!-- /os -->
 - Quit: Select your username at the top right, then choose “Quit WebLAV” (shown only in the WebLAV window).
-- Closing the window: WebLAV asks whether to quit or keep running. Select “Don't ask again” before choosing to do the same from then on. You can change this under “When the window is closed” in Site settings.
+- Closing the window: WebLAV asks whether to quit or keep running. Select “Don't ask again” before choosing to do the same from then on. You can change this under “When closing the window” in Site settings.
 <!-- os: windows -->
 - Icon menu: You can also open the window, quit, and more from the WebLAV icon in the system tray.
 <!-- /os -->
@@ -39,7 +39,7 @@ Change these on the “Site settings” tab in the admin pages.
 <!-- os: macos linux -->
   - Start at login: Starts WebLAV automatically when you log in to the computer.
 <!-- /os -->
-  - When the window is closed: Ask every time, keep running, or quit WebLAV.
+  - When closing the window: Ask every time, keep running, or quit WebLAV.
   - Menu language: The language of the WebLAV icon menu and WebLAV's confirmation dialogs. “System” follows the OS display language. Choose the language of the pages separately with the globe icon at the top right.
 
 - Home page: The site name and home heading. Leave them blank to hide them.

@@ -31,7 +31,7 @@ pub enum WindowMessage {
     Login(WindowId, String),
     /// ページに聞いたこと (`Question`) への答え。
     PageAnswered(u64, bool),
-    /// ウィンドウを閉じたときの問いで、終了 (`true`) か、実行を続ける (`false`) を選んだ。
+    /// ウィンドウを閉じるときの問いで、終了 (`true`) か、実行を続ける (`false`) を選んだ。
     CloseAnswered(bool),
     DownloadFinished(WindowId, DownloadOutcome),
     OpenExtra(String),

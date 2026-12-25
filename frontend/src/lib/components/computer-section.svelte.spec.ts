@@ -18,7 +18,7 @@ const settings = {
 } as const;
 const answer = (data: object) => ({ data, response: new Response(null, { status: 200 }) });
 const loginItem = page.getByRole('switch', { name: 'ログイン時に起動' });
-const onClose = page.getByRole('combobox', { name: /^ウィンドウを閉じたとき/ });
+const onClose = page.getByRole('combobox', { name: /^ウィンドウを閉じるときの動作/ });
 
 it('変えた項目だけをすぐ送り、返ってきた実際の状態を出す', async () => {
 	await render(ComputerSection, { initial: settings, movedPort: null });

@@ -198,7 +198,7 @@ async fn a_second_launch_asks_the_tray_to_show_the_window(pool: SqlitePool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// 終了と、閉じたときの問いへの答えを、トレイのイベントループに伝える。
+/// 終了と、閉じるときの問いへの答えを、トレイのイベントループに伝える。
 #[sqlx::test]
 async fn the_window_can_quit_and_answer_the_close_question(pool: SqlitePool) {
     let (asked, requests) = std::sync::mpsc::channel();

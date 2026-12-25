@@ -26,7 +26,7 @@ it('閉じようとするとダイアログを出し、選んだ答えと次か�
 	await expect.element(keep).toHaveFocus();
 	await expect.element(cancel).not.toBeInTheDocument();
 
-	await page.getByRole('checkbox', { name: '次回から聞かない' }).click();
+	await page.getByRole('checkbox', { name: '次回から確認しない' }).click();
 	await keep.click();
 	await expect.element(dialog).not.toBeInTheDocument();
 	expect(post).toHaveBeenLastCalledWith('/api/v1/app/close', {
@@ -81,7 +81,7 @@ it('画像を見ている間も手前に出し、Esc でやめると画像に戻
 		requestClose();
 		await expect.element(keep).toHaveFocus();
 		// 後ろに隠れていると、画像のビューアーに遮られて押せない
-		await page.getByRole('checkbox', { name: '次回から聞かない' }).click();
+		await page.getByRole('checkbox', { name: '次回から確認しない' }).click();
 		// ダイアログの外を押すと、開いたままフォーカスだけが外れる。そのときの Esc も、ビューアーには渡さない
 		const overlay = document.querySelector('[data-slot="alert-dialog-overlay"]')!;
 		await userEvent.click(overlay, { position: { x: 5, y: 5 } });

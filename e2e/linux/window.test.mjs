@@ -83,7 +83,7 @@ scenario(
 	}
 );
 
-scenario('閉じたときに終了する設定なら、最後のウィンドウを閉じると聞かずに終わる', async (ctx) => {
+scenario('閉じるときに終了する設定なら、最後のウィンドウを閉じると聞かずに終わる', async (ctx) => {
 	const running = await launchWindow(ctx, { onClose: 'quit' });
 	await pressMenuItem(running.pid, tray.manual);
 	await waitWindows(2);

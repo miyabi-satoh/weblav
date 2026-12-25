@@ -249,7 +249,7 @@ scenario('閉じると終了するかを聞き、選んだ動きを次からは�
 	await waitElement(pid, userMenu);
 	await pressAppMenuItem(pid, 'ウインドウ', 'ウインドウを閉じる');
 	await waitElement(pid, keep);
-	await press(pid, { role: 'AXCheckBox', name: '次回から聞かない' });
+	await press(pid, { role: 'AXCheckBox', name: '次回から確認しない' });
 	await press(pid, keep);
 	await waitClosed();
 	assert.ok((await weblavPids()).includes(pid), '実行を続ける');

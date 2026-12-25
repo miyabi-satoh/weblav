@@ -1805,7 +1805,7 @@
     },
     "/api/v1/app/close": {
       "post": {
-        "summary": "ウィンドウを閉じたときの問いに答える。聞いていないときの答えは、アプリが捨てる。",
+        "summary": "ウィンドウを閉じるときの問いに答える。聞いていないときの答えは、アプリが捨てる。",
         "operationId": "answer_close",
         "requestBody": {
           "content": {
@@ -7745,7 +7745,7 @@
       },
       "CloseAnswer": {
         "type": "object",
-        "description": "ウィンドウを閉じたときの問いへの答え。",
+        "description": "ウィンドウを閉じるときの問いへの答え。",
         "required": [
           "quit",
           "remember"
@@ -7757,7 +7757,7 @@
           },
           "remember": {
             "type": "boolean",
-            "description": "選んだ動きを、次に閉じたときから聞かずに使うか。"
+            "description": "選んだ動きを、次に閉じるときから聞かずに使うか。"
           }
         }
       },
@@ -7787,7 +7787,7 @@
           },
           "onClose": {
             "$ref": "#/components/schemas/OnClose",
-            "description": "ウィンドウを閉じたときの動き。"
+            "description": "ウィンドウを閉じるときの動き。"
           },
           "os": {
             "type": "string",
@@ -9580,7 +9580,7 @@
       },
       "OnClose": {
         "type": "string",
-        "description": "ウィンドウを閉じたときの動き。",
+        "description": "ウィンドウを閉じるときの動き。",
         "enum": [
           "ask",
           "keep",

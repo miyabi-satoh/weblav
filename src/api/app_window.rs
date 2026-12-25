@@ -79,7 +79,7 @@ async fn quit(_: OwnerWindow, State(state): State<AppState>) -> Result<StatusCod
     ask(&state, AppRequest::Quit)
 }
 
-/// ウィンドウを閉じたときの問いに答える。聞いていないときの答えは、アプリが捨てる。
+/// ウィンドウを閉じるときの問いに答える。聞いていないときの答えは、アプリが捨てる。
 #[utoipa::path(
     post,
     path = "/app/close",

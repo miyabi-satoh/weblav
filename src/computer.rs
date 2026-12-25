@@ -1,4 +1,4 @@
-//! このコンピューターだけの操作と設定 (終了・ログイン時に起動・メニューの表示言語・ウィンドウを閉じたときの動き)。
+//! このコンピューターだけの操作と設定 (終了・ログイン時に起動・メニューの表示言語・ウィンドウを閉じるときの動き)。
 //! 持っているのはトレイのイベントループで、API (`api::app_window`) はここの頼みを送って答えを待つ
 //! (→ docs/architecture.md「アプリのウィンドウ」)。
 
@@ -15,7 +15,7 @@ pub enum AppRequest {
     ShowWindow(Option<String>),
     /// 離れてよいかを確かめてから終了する。トレイの「終了」と同じ。
     Quit,
-    /// ウィンドウを閉じたときの問いへの答え。
+    /// ウィンドウを閉じるときの問いへの答え。
     CloseAnswered(CloseAnswer),
     /// 設定を変え (何も渡さなければ読むだけ)、変えた後の実際の状態を返す。
     Settings(ComputerSettingsChange, SettingsReply),
@@ -27,13 +27,13 @@ pub type SettingsReply = tokio::sync::oneshot::Sender<ComputerSettings>;
 /// 頼みを送る。イベントループが終わっていて送れなければ `false`。
 pub type AppRequests = Arc<dyn Fn(AppRequest) -> bool + Send + Sync>;
 
-/// ウィンドウを閉じたときの問いへの答え。
+/// ウィンドウを閉じるときの問いへの答え。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CloseAnswer {
     /// WebLAV を終了するか。`false` なら、ウィンドウだけを閉じて実行を続ける。
     pub quit: bool,
-    /// 選んだ動きを、次に閉じたときから聞かずに使うか。
+    /// 選んだ動きを、次に閉じるときから聞かずに使うか。
     pub remember: bool,
 }
 
@@ -47,7 +47,7 @@ pub struct ComputerSettings {
     pub login_item: Option<LoginItemState>,
     /// メニューの表示言語。
     pub menu_language: TrayLanguage,
-    /// ウィンドウを閉じたときの動き。
+    /// ウィンドウを閉じるときの動き。
     pub on_close: OnClose,
 }
 
