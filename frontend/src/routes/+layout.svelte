@@ -198,8 +198,10 @@
 	</header>
 	{#if page.data.user?.movedPort}
 		<!-- 押しても直せないので閉じるボタンを付けず、直るまで (次の起動まで) 出しておく。ヘッダーの下線と重なる上の線は外す。 -->
-		<WarningBand class="border-t-0 py-3 text-sm md:px-6">
-			{m.computer_moved_port_notice(page.data.user.movedPort)}
+		<WarningBand class="border-t-0 md:px-6">
+			<p class="text-sm leading-relaxed">
+				{m.computer_moved_port_notice(page.data.user.movedPort)}
+			</p>
 		</WarningBand>
 	{/if}
 	<!-- 画面下部固定のプレイヤーがコンテンツの最後を隠さないよう、表示中だけ
