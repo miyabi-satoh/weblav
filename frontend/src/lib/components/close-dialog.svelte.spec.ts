@@ -82,6 +82,10 @@ it('画像を見ている間も手前に出し、Esc でやめると画像に戻
 		await expect.element(keep).toHaveFocus();
 		// 後ろに隠れていると、画像のビューアーに遮られて押せない
 		await page.getByRole('checkbox', { name: '次回から聞かない' }).click();
+		// ダイアログの外を押すと、開いたままフォーカスだけが外れる。そのときの Esc も、ビューアーには渡さない
+		const overlay = document.querySelector('[data-slot="alert-dialog-overlay"]')!;
+		await userEvent.click(overlay, { position: { x: 5, y: 5 } });
+		await expect.element(dialog).toBeVisible();
 		await userEvent.keyboard('{Escape}');
 		await expect.element(dialog).not.toBeInTheDocument();
 		expect(document.querySelector('.pswp')).not.toBeNull();

@@ -5,6 +5,7 @@
  * 画像を開くまで読み込まないよう、本体と CSS は開くときに取りに行く。
  */
 
+import { alertDialogOpen } from '#lib/alert-dialog-open.ts';
 import { isWindowSession } from '#lib/window-session.ts';
 import type { ContentLocation } from '#lib/content-location.ts';
 import { page } from '$app/state';
@@ -301,9 +302,7 @@ export async function openImageViewer(
 	});
 
 	viewer.on('keydown', (event) => {
-		// 手前に出たダイアログ (→ close-dialog.svelte) で打ったキーは、ダイアログに任せる。
-		const { target } = event.originalEvent;
-		if (target instanceof Element && target.closest('[role="alertdialog"]')) {
+		if (alertDialogOpen()) {
 			event.preventDefault();
 			return;
 		}

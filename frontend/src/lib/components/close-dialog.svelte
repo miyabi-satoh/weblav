@@ -7,6 +7,7 @@
 	import { on } from 'svelte/events';
 	import * as m from '#lib/paraglide/messages.js';
 	import { client } from '#lib/api/client.ts';
+	import { exitFullscreen } from '#lib/fullscreen.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -31,7 +32,7 @@
 			if (!open) remember = false;
 			open = true;
 			// 全画面にした動画などは、ダイアログより手前に出たままになる。
-			if (document.fullscreenElement) void document.exitFullscreen();
+			exitFullscreen();
 		})
 	);
 
