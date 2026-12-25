@@ -17,6 +17,7 @@ function requestClose(detail = { unsaved: false, downloading: false }): boolean 
 const dialog = page.getByRole('alertdialog', { name: 'WebLAV を終了しますか？' });
 const keep = page.getByRole('button', { name: '実行を続ける' });
 const cancel = page.getByRole('button', { name: 'キャンセル' });
+const remember = page.getByRole('checkbox', { name: '次回から確認しない' });
 
 it('閉じようとするとダイアログを出し、選んだ答えと次から聞かないかを送って閉じる', async () => {
 	post.mockResolvedValue({ response: new Response(null, { status: 204 }) });
@@ -24,9 +25,8 @@ it('閉じようとするとダイアログを出し、選んだ答えと次か�
 	expect(requestClose()).toBe(true);
 	await expect.element(dialog).toBeVisible();
 	await expect.element(keep).toHaveFocus();
-	await expect.element(cancel).not.toBeInTheDocument();
 
-	await page.getByRole('checkbox', { name: '次回から確認しない' }).click();
+	await remember.click();
 	await keep.click();
 	await expect.element(dialog).not.toBeInTheDocument();
 	expect(post).toHaveBeenLastCalledWith('/api/v1/app/close', {
@@ -42,29 +42,30 @@ it('閉じようとするとダイアログを出し、選んだ答えと次か�
 	});
 });
 
-it('Esc では答えを送らずに閉じる', async () => {
+it('キャンセルか Esc では、チェックを付けてあっても答えを送らずに閉じる', async () => {
 	await render(CloseDialog);
-	requestClose();
-	await expect.element(keep).toHaveFocus();
-	await userEvent.keyboard('{Escape}');
-	await expect.element(dialog).not.toBeInTheDocument();
+	for (const dismiss of [() => cancel.click(), () => userEvent.keyboard('{Escape}')]) {
+		requestClose();
+		await expect.element(remember).not.toBeChecked();
+		await remember.click();
+		await expect.element(remember).toBeChecked();
+		await dismiss();
+		await expect.element(dialog).not.toBeInTheDocument();
+	}
 	expect(post).not.toHaveBeenCalled();
 });
 
-it('失うものがあると書き添え、保存していない変更があるときはキャンセルも出す', async () => {
+it('失うものがあると書き添える', async () => {
 	await render(CloseDialog);
+	const unsaved = dialog.getByText(/保存していない変更や途中のアップロードは失われます。/);
+	const downloading = dialog.getByText('終了すると、途中のダウンロードも止まります。');
 	requestClose({ unsaved: false, downloading: true });
-	await expect
-		.element(dialog.getByText('終了すると、途中のダウンロードも止まります。'))
-		.toBeVisible();
-	await expect.element(cancel).not.toBeInTheDocument();
+	await expect.element(downloading).toBeVisible();
+	await expect.element(unsaved).not.toBeInTheDocument();
 
 	requestClose({ unsaved: true, downloading: false });
-	await expect.element(dialog.getByText(/^保存していない変更や途中のアップロードは/)).toBeVisible();
-	await expect.element(dialog.getByText(/途中のダウンロード/)).not.toBeInTheDocument();
-	await cancel.click();
-	await expect.element(dialog).not.toBeInTheDocument();
-	expect(post).not.toHaveBeenCalled();
+	await expect.element(unsaved).toBeVisible();
+	await expect.element(downloading).not.toBeInTheDocument();
 });
 
 it('画像を見ている間も手前に出し、Esc でやめると画像に戻る', async () => {
@@ -81,7 +82,7 @@ it('画像を見ている間も手前に出し、Esc でやめると画像に戻
 		requestClose();
 		await expect.element(keep).toHaveFocus();
 		// 後ろに隠れていると、画像のビューアーに遮られて押せない
-		await page.getByRole('checkbox', { name: '次回から確認しない' }).click();
+		await remember.click();
 		// ダイアログの外を押すと、開いたままフォーカスだけが外れる。そのときの Esc も、ビューアーには渡さない
 		const overlay = document.querySelector('[data-slot="alert-dialog-overlay"]')!;
 		await userEvent.click(overlay, { position: { x: 5, y: 5 } });

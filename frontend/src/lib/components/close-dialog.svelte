@@ -60,7 +60,7 @@
 	}
 </script>
 
-<!-- Esc は、閉じるのをやめる (ウィンドウを残す)。 -->
+<!-- 「キャンセル」と Esc は、閉じるのをやめる (ウィンドウを残す)。チェックを付けてあっても、設定は変えない。 -->
 <AlertDialog.Root bind:open>
 	<AlertDialog.Content
 		escapeKeydownBehavior={answering ? 'ignore' : 'close'}
@@ -89,10 +89,7 @@
 			<Field.FieldLabel for="close-remember">{m.computer_close_remember_label()}</Field.FieldLabel>
 		</Field.Field>
 		<AlertDialog.Footer>
-			<!-- どちらを選んでも失うものがあるときだけ、書きかけに戻れることをボタンでも示す。 -->
-			{#if losses.unsaved}
-				<AlertDialog.Cancel disabled={answering}>{m.action_cancel()}</AlertDialog.Cancel>
-			{/if}
+			<AlertDialog.Cancel disabled={answering}>{m.action_cancel()}</AlertDialog.Cancel>
 			<AlertDialog.Action variant="outline" disabled={answering} onclick={() => answer(true)}>
 				{m.computer_close_quit_button()}
 			</AlertDialog.Action>

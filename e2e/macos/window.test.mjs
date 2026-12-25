@@ -250,6 +250,17 @@ scenario('閉じると終了するかを聞き、選んだ動きを次からは�
 	await pressAppMenuItem(pid, 'ウインドウ', 'ウインドウを閉じる');
 	await waitElement(pid, keep);
 	await press(pid, { role: 'AXCheckBox', name: '次回から確認しない' });
+	await press(pid, { role: 'AXButton', name: 'キャンセル' });
+	await waitFor(
+		() => hasElement(pid, keep),
+		(shown) => !shown,
+		{ label: 'キャンセルでダイアログが閉じる' }
+	);
+	assert.equal(await onScreenWindowCount(pid), 1, 'キャンセルではウィンドウを閉じない');
+
+	await pressAppMenuItem(pid, 'ウインドウ', 'ウインドウを閉じる');
+	await waitElement(pid, keep);
+	await press(pid, { role: 'AXCheckBox', name: '次回から確認しない' });
 	await press(pid, keep);
 	await waitClosed();
 	assert.ok((await weblavPids()).includes(pid), '実行を続ける');

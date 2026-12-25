@@ -510,11 +510,13 @@ export async function appWindows(pid) {
 /** WebLAV が出した、確かめやお知らせの窓 (MessageBox)。出ていなければ null */
 export const messageBox = folderDialog;
 
-/** 確かめの窓に「OK」か「キャンセル」で答える (IDOK は 1、IDCANCEL は 2) */
-export async function answerMessage(hwnd, ok) {
+const MESSAGE_BUTTONS = { ok: 1, cancel: 2, yes: 6, no: 7 };
+
+/** 確かめの窓に答える。`button` は `MESSAGE_BUTTONS` の名前 (IDOK・IDCANCEL・IDYES・IDNO) */
+export async function answerMessage(hwnd, button) {
 	await runPowerShell(
 		`${WINDOW_TYPE}\n[void][E2EWindows]::PostMessageW([IntPtr][long]$args[0], 0x0111, [IntPtr][int]$args[1], [IntPtr]::Zero)`,
-		[hwnd, ok ? '1' : '2']
+		[hwnd, String(MESSAGE_BUTTONS[button])]
 	);
 }
 

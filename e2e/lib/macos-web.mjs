@@ -147,6 +147,17 @@ export function pressAppMenuItem(pid, menu, title) {
 	);
 }
 
+/** 後ろにあるウィンドウを、閉じるボタンで閉じる */
+export function closeBackWindow(pid) {
+	return jxa(
+		`${WEB}
+	const back = windows().find((w) => Number(get(w, 'AXMain')?.js) === 0);
+	if (!back) throw new Error('後ろのウィンドウが無い');
+	if ($.AXUIElementPerformAction(get(back, 'AXCloseButton'), $('AXPress')) !== 0) throw new Error('閉じるボタンを押せない');`,
+		{ pid }
+	);
+}
+
 /** ウィンドウに出ているシートの中の画像 (AXImage) の数。シートが無ければ null */
 export function sheetImageCount(pid) {
 	return jxa(

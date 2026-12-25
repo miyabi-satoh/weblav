@@ -15,7 +15,7 @@ use weblav::owner::WindowKeys;
 #[cfg(not(windows))]
 use super::app_window::BrowserAction;
 use super::app_window::{
-    self, AppWindow, DownloadOutcome, LeaveAction, WindowCallbacks, WindowContext,
+    self, AppWindow, CloseChoice, DownloadOutcome, LeaveAction, WindowCallbacks, WindowContext,
 };
 use super::embedded::{UserEvent, send_window as send};
 use super::{TrayLocale, browser_origin};
@@ -498,16 +498,14 @@ impl WindowSet {
             Question::AskOnClose { .. } if yes => Flow::Continue,
             // ページが出せない (読み込めていない・応えない) ときは、アプリの窓で聞く。
             Question::AskOnClose { unsaved } => {
-                let window = self.find(id);
-                if window.is_none() {
+                let Some(window) = self.find(id) else {
                     return Flow::Continue;
+                };
+                match window.confirm_quit_on_close(locale, unsaved, self.downloading()) {
+                    CloseChoice::Quit => self.close_answered(true, locale),
+                    CloseChoice::Keep => self.close_answered(false, locale),
+                    CloseChoice::Cancel => Flow::Continue,
                 }
-                // 1つにまとめない。次の窓は「終了」と「実行を続ける」の2つで、閉じるのをやめられないため。
-                if unsaved && !AppWindow::confirm_leave(window, LeaveAction::Close, locale, false) {
-                    return Flow::Continue;
-                }
-                let quit = AppWindow::confirm_quit_on_close(window, locale, self.downloading());
-                self.close_answered(quit, locale)
             }
         }
     }

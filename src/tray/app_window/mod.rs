@@ -522,44 +522,30 @@ impl AppWindow {
         )
     }
 
-    /// ページがダイアログを出せないときに、終了するかをアプリの窓で聞く。終了するなら `true`。
+    /// ページがダイアログを出せないときに、終了するかをアプリの窓で聞く。選べることは、ページのダイアログと同じにする。
     pub fn confirm_quit_on_close(
-        window: Option<&Self>,
+        &self,
         locale: TrayLocale,
+        unsaved: bool,
         downloading: bool,
-    ) -> bool {
+    ) -> CloseChoice {
         let ja = locale == TrayLocale::Ja;
-        platform::confirm(
-            window,
-            &Confirm {
+        platform::choose_on_close(
+            self,
+            &CloseQuestion {
                 title: if ja {
                     "WebLAV を終了しますか?"
                 } else {
                     "Quit WebLAV?"
                 },
-                description: match (downloading, ja) {
-                    // Windows の窓はボタンの文言を変えられないので、押すと何が起きるかを書く (→ `platform::confirm`)。
-                    (_, true) if cfg!(windows) => {
-                        "終了すると、ほかの端末から見られなくなり、途中のダウンロードがあれば止まります。「キャンセル」を押すと、ウィンドウを閉じて実行を続けます。"
-                    }
-                    (_, false) if cfg!(windows) => {
-                        "Other devices won't be able to open WebLAV after you quit, and any downloads in progress will stop. Select Cancel to close the window and keep WebLAV running."
-                    }
-                    (false, true) => "終了すると、ほかの端末から見られなくなります。",
-                    (true, true) => {
-                        "終了すると、ほかの端末から見られなくなり、途中のダウンロードも止まります。"
-                    }
-                    (false, false) => "Other devices won't be able to open WebLAV after you quit.",
-                    (true, false) => {
-                        "Other devices won't be able to open WebLAV after you quit, and downloads in progress will stop."
-                    }
-                },
-                button: if ja { "終了" } else { "Quit" },
-                cancel: if ja {
+                description: close_description(locale, unsaved, downloading),
+                quit: if ja { "終了" } else { "Quit" },
+                keep: if ja {
                     "実行を続ける"
                 } else {
                     "Keep Running"
                 },
+                cancel: if ja { "キャンセル" } else { "Cancel" },
             },
         )
     }
@@ -647,6 +633,79 @@ struct Confirm {
     description: &'static str,
     button: &'static str,
     cancel: &'static str,
+}
+
+/// 最後のウィンドウを閉じるときに選べること。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseChoice {
+    /// WebLAV を終える。
+    Quit,
+    /// ウィンドウだけを閉じ、実行を続ける。
+    Keep,
+    /// ウィンドウを閉じるのをやめる。
+    Cancel,
+}
+
+/// 最後のウィンドウを閉じるときに聞く窓の文言。
+#[cfg_attr(windows, allow(dead_code))]
+struct CloseQuestion {
+    title: &'static str,
+    description: String,
+    quit: &'static str,
+    keep: &'static str,
+    cancel: &'static str,
+}
+
+/// 最後のウィンドウを閉じるときに聞く窓の本文。画面の `computer_close_description` などと同じことを書く。
+fn close_description(locale: TrayLocale, unsaved: bool, downloading: bool) -> String {
+    // 「ウインドウ」は macOS の表記、「ウィンドウ」は Windows・Linux の表記。
+    let window = if cfg!(target_os = "macos") {
+        "ウインドウ"
+    } else {
+        "ウィンドウ"
+    };
+    let mut lines = match locale {
+        TrayLocale::Ja => vec![format!(
+            "終了すると、ほかの端末から見られなくなります。実行を続けると、{window}だけを閉じます。"
+        )],
+        TrayLocale::En => vec![
+            "Other devices won't be able to open WebLAV after you quit. Keeping it running closes only the window.".to_owned(),
+        ],
+    };
+    if unsaved {
+        lines.push(match locale {
+            TrayLocale::Ja => {
+                format!("{window}を閉じると、保存していない変更や途中のアップロードは失われます。")
+            }
+            TrayLocale::En => {
+                "Closing the window discards unsaved changes and uploads in progress.".to_owned()
+            }
+        });
+    }
+    if downloading {
+        lines.push(
+            match locale {
+                TrayLocale::Ja => "終了すると、途中のダウンロードも止まります。",
+                TrayLocale::En => "Quitting also stops downloads in progress.",
+            }
+            .to_owned(),
+        );
+    }
+    // Windows の窓はボタンの文言を変えられないので、押すと何が起きるかを書く (→ `platform::choose_on_close`)。
+    if cfg!(windows) {
+        lines.push(
+            match locale {
+                TrayLocale::Ja => {
+                    "終了するときは「はい」、実行を続けるときは「いいえ」、ウィンドウを閉じるのをやめるときは「キャンセル」を押してください。"
+                }
+                TrayLocale::En => {
+                    "Select Yes to quit, No to keep WebLAV running, or Cancel to leave the window open."
+                }
+            }
+            .to_owned(),
+        );
+    }
+    lines.join("\n\n")
 }
 
 /// ウィンドウの操作。macOS はアプリのメニュー、Linux はキーから届く。Windows は WebView2 が自分で受ける。

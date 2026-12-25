@@ -9,11 +9,13 @@ import {
 	activeWindow,
 	appWindows,
 	fileExists,
+	onGnome,
 	openedUrls,
 	platform,
 	pressKeys,
 	pressMenuItem,
 	sleep,
+	switchWindow,
 	typeText,
 	waitDialog,
 	waitFor,
@@ -102,13 +104,13 @@ scenario('閉じると終了するかを聞き、選んだ動きを次からは�
 	const keep = { role: 'button', name: 'Keep running' };
 	await pressKeys(KEY.ctrl, KEY.w);
 	await waitElement(keep);
-	await pressKeys(KEY.esc);
+	await press({ role: 'button', name: 'Cancel' });
 	await waitFor(
 		() => hasElement(keep),
 		(shown) => !shown,
-		{ label: 'Esc でダイアログが閉じる' }
+		{ label: 'キャンセルでダイアログが閉じる' }
 	);
-	assert.equal((await appWindows()).length, 1, 'Esc ではウィンドウを閉じない');
+	assert.equal((await appWindows()).length, 1, 'キャンセルではウィンドウを閉じない');
 
 	await pressKeys(KEY.ctrl, KEY.w);
 	await focus({ role: 'check box', name: "Don't ask again" });
@@ -127,6 +129,43 @@ scenario('閉じると終了するかを聞き、選んだ動きを次からは�
 	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
 	await pressKeys(KEY.ctrl, KEY.w);
 	await waitWindows(0);
+});
+
+scenario('ファイルだけを開いたウィンドウを閉じるときは OS の窓で聞き、取り消せる', async (ctx) => {
+	if (!(await onGnome())) {
+		ctx.t.skip('GNOME でだけ確かめる');
+		return;
+	}
+	const running = await launchWindow(ctx, { onClose: 'ask' });
+	await openShare(ctx, running, { 'note.txt': 'hello from weblav e2e' });
+	await press({ role: 'link', name: 'note.txt' });
+	await waitElement({ role: 'link', name: 'Download' });
+	const viewer = await activeWindow();
+	await press({ role: 'link', name: 'Open in new tab' });
+	await waitWindows(2);
+	await waitFor(activeWindow, (w) => w?.app === 'weblav' && w.title !== viewer.title, {
+		label: 'ファイルのウィンドウが前面に出る'
+	});
+	await switchWindow(viewer.title);
+	await pressKeys(KEY.ctrl, KEY.w);
+	await waitWindows(1);
+	assert.equal(await hasElement(USER_MENU), false, 'ファイルのウィンドウが残る');
+	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: '残りが前面に出る' });
+
+	const keep = { role: 'button', name: '実行を続ける' };
+	await pressKeys(KEY.ctrl, KEY.w);
+	await press({ role: 'button', name: 'キャンセル' });
+	await waitFor(
+		() => hasElement(keep),
+		(shown) => !shown,
+		{ label: 'キャンセルで窓が閉じる' }
+	);
+	assert.equal((await appWindows()).length, 1, 'キャンセルではウィンドウを閉じない');
+	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に戻る' });
+	await pressKeys(KEY.ctrl, KEY.w);
+	await press(keep);
+	await waitWindows(0);
+	assert.ok((await weblavPids()).includes(running.pid), '実行を続ける');
 });
 
 scenario('保存していない変更があると、閉じる前に確かめ、取り消せる', async (ctx) => {

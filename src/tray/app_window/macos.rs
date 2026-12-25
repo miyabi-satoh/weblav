@@ -12,9 +12,9 @@ use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSApplicationActivationPolicy,
-    NSAutoresizingMaskOptions, NSEvent, NSMenu, NSTextFinder, NSTextFinderAction,
-    NSTextFinderBarContainer, NSView, NSWindow,
+    NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertStyle, NSApplication,
+    NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSEvent, NSMenu, NSModalResponse,
+    NSTextFinder, NSTextFinderAction, NSTextFinderBarContainer, NSView, NSWindow,
 };
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
@@ -26,7 +26,10 @@ use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem,
 use wry::{WebView, WebViewBuilder, WebViewExtMacOS};
 
 use super::super::TrayLocale;
-use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
+use super::{
+    AppWindow, BrowserAction, CloseChoice, CloseQuestion, Confirm, DownloadOutcome, FindAction,
+    Hooks, WindowContext,
+};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
 pub const NEW_WINDOW_MODIFIER: &str = "metaKey";
@@ -371,27 +374,12 @@ pub fn confirm(window: Option<&AppWindow>, confirm: &Confirm) -> bool {
     // 「"localhost"から:」と添えたアプリモーダルで出すが、それはページの言葉として出すブラウザーの形で、
     // アプリの言葉で書くこの確認には当てない
     if let Some(window) = window {
-        let mtm = MainThreadMarker::new().expect("leave confirmation must run on the main thread");
-        let alert = NSAlert::new(mtm);
-        alert.setAlertStyle(NSAlertStyle::Warning);
-        alert.setMessageText(&NSString::from_str(confirm.title));
-        alert.setInformativeText(&NSString::from_str(confirm.description));
-        alert.addButtonWithTitle(&NSString::from_str(confirm.button));
-        alert.addButtonWithTitle(&NSString::from_str(confirm.cancel));
-        // シートはウィンドウに付くので、しまったウィンドウや後ろのアプリのウィンドウのままだと見えずに待ち続ける。
-        // 戻して前に出してから出す
-        activate();
-        bring_to_front(&window.window);
-        let parent = ns_window(&window.window);
-        let completion = block2::RcBlock::new(move |code| {
-            NSApplication::sharedApplication(mtm).stopModalWithCode(code);
-        });
-        // FIX: rfd 0.18 は同じ NSAlert をシートと runModal の両方で出すため、アイコンの無い
-        // シートからアイコン付きのアプリモーダルへ表示後に組み直される。シートだけで出す。
-        alert.beginSheetModalForWindow_completionHandler(parent, Some(&completion));
-        // ADR: 呼び出し元は同期的な答えを期待するため、確認中はイベントループを止める。
-        return NSApplication::sharedApplication(mtm).runModalForWindow(&alert.window())
-            == NSAlertFirstButtonReturn;
+        return run_sheet(
+            window,
+            confirm.title,
+            confirm.description,
+            &[confirm.button, confirm.cancel],
+        ) == NSAlertFirstButtonReturn;
     }
     // 親が無ければ、rfd はシステムの通知の窓 (CFUserNotification) で出す。アプリが後ろにいても前面に出る
     let result = rfd::MessageDialog::new()
@@ -405,6 +393,58 @@ pub fn confirm(window: Option<&AppWindow>, confirm: &Confirm) -> bool {
         .show();
     result == rfd::MessageDialogResult::Custom(confirm.button.into())
         || result == rfd::MessageDialogResult::Ok
+}
+
+/// 最後のウィンドウを閉じるときに、終了・実行を続ける・やめるを、そのウィンドウのシートで選ばせる。
+pub fn choose_on_close(window: &AppWindow, question: &CloseQuestion) -> CloseChoice {
+    // 先頭のボタンは Return で押せるので、失うものの少ない「実行を続ける」にする。
+    let response = run_sheet(
+        window,
+        question.title,
+        &question.description,
+        &[question.keep, question.quit, question.cancel],
+    );
+    if response == NSAlertFirstButtonReturn {
+        CloseChoice::Keep
+    } else if response == NSAlertSecondButtonReturn {
+        CloseChoice::Quit
+    } else {
+        CloseChoice::Cancel
+    }
+}
+
+/// ウィンドウを戻して前に出し、シートで聞く。最後のボタンは、Esc でも押せる。
+fn run_sheet(
+    window: &AppWindow,
+    title: &str,
+    description: &str,
+    buttons: &[&str],
+) -> NSModalResponse {
+    let mtm = MainThreadMarker::new().expect("confirmation sheet must run on the main thread");
+    let alert = NSAlert::new(mtm);
+    alert.setAlertStyle(NSAlertStyle::Warning);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(description));
+    let mut last = None;
+    for button in buttons {
+        last = Some(alert.addButtonWithTitle(&NSString::from_str(button)));
+    }
+    if let Some(cancel) = last {
+        cancel.setKeyEquivalent(&NSString::from_str("\u{1b}"));
+    }
+    // シートはウィンドウに付くので、しまったウィンドウや後ろのアプリのウィンドウのままだと見えずに待ち続ける。
+    // 戻して前に出してから出す
+    activate();
+    bring_to_front(&window.window);
+    let parent = ns_window(&window.window);
+    let completion = block2::RcBlock::new(move |code| {
+        NSApplication::sharedApplication(mtm).stopModalWithCode(code);
+    });
+    // FIX: rfd 0.18 は同じ NSAlert をシートと runModal の両方で出すため、アイコンの無い
+    // シートからアイコン付きのアプリモーダルへ表示後に組み直される。シートだけで出す。
+    alert.beginSheetModalForWindow_completionHandler(parent, Some(&completion));
+    // ADR: 呼び出し元は同期的な答えを期待するため、確認中はイベントループを止める。
+    NSApplication::sharedApplication(mtm).runModalForWindow(&alert.window())
 }
 
 /// 保存し終えたことを macOS に伝える (Dock の「ダウンロード」が弾む)。
