@@ -173,7 +173,7 @@ export async function assertMissing(file, message) {
 export const entryNames = (browse) => browse.entries.map((entry) => entry.name).sort();
 
 /** クッキーを持ち回る、確かめ用の WebLAV の API */
-export class Api {
+class Api {
 	/** `database` は、確かめ用の管理者を作るときに書く DB のファイル */
 	constructor(port, { database } = {}) {
 		this.port = port;
@@ -328,7 +328,7 @@ export async function runSql(file, statement) {
  * 確認用の管理者を DB に直に入れる SQL 文。このコンピューターのユーザーはアプリのウィンドウからしかログインできず、
  * ほかの管理者はその画面から作るため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
  */
-export function adminInsertSql(username) {
+function adminInsertSql(username) {
 	const salt = crypto.randomBytes(16);
 	const params = {
 		message: PASSWORD,
