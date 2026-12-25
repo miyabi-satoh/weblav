@@ -17,7 +17,7 @@
 
 ## 要るもの
 
-- 動かすパソコン: Windows 10 (1809) 以降の 64 ビット・macOS 13 以降・Linux (Ubuntu 24.04 以降のデスクトップ・Arch Linux。Arch の GNOME ではトレイのアイコンを出す拡張 (AppIndicator) が要る)。macOS 11・12 でも入れて使えるが、動作は確かめていない。
+- 動かすパソコン: Windows 10 (1809) 以降の 64 ビット・macOS 13 以降・Linux (Ubuntu 24.04 以降のデスクトップ・Arch Linux)。macOS 11・12 でも入れて使えるが、動作は確かめていない。
 - 見る側: 同じ LAN にいるスマホ・タブレット・パソコンの Safari・Chrome・Edge・Firefox (最新バージョン)
 - LAN の外からは使えない。インターネットに公開するしくみは持たない。
 
@@ -26,7 +26,7 @@
 - Windows: [Microsoft Store](https://apps.microsoft.com/detail/9N56ZV7G3N8S) から入れる。
 - macOS: [Mac App Store](https://apps.apple.com/app/id6836168722) から入れる。
 - Linux は、まだ配っていない。
-- 使い方は、アプリの中のマニュアル (システムトレイのアイコンの「マニュアル」) にある。原稿は `docs/manual/`。
+- 使い方は、アプリの中のマニュアル (画面右上のユーザー名のメニューの「マニュアル」) にある。原稿は `docs/manual/`。
 
 ## ライセンス
 

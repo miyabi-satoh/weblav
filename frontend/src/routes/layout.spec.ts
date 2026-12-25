@@ -8,6 +8,10 @@ vi.mock('$app/paths', () => ({ resolve: (path: string) => `/${path}` }));
 vi.mock('#lib/paraglide/messages.js', () => ({ layout_me_fetch_failed: () => 'me fetch failed' }));
 vi.mock('#lib/api/errors.ts', () => ({ GENERIC_ERROR_MESSAGE: () => 'generic error' }));
 
+// ほかのテストと並んで走ると、最初の変換 (SvelteKit も含む) だけでテストの時間切れに届くことがあるので、
+// 時間を数えない所で一度読んでおく。
+await import('./+layout');
+
 const user = { username: 'alice' };
 
 async function load() {

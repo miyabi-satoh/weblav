@@ -5,6 +5,7 @@
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import MonitorSmartphoneIcon from '@lucide/svelte/icons/monitor-smartphone';
+	import PowerIcon from '@lucide/svelte/icons/power';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
@@ -19,7 +20,8 @@
 		isAdmin,
 		windowSession,
 		isOwner,
-		onlogout
+		onlogout,
+		onquit
 	}: {
 		username: string;
 		/** 管理画面の入口を出すか。管理画面は admin 専用 (→ docs/access.md「ロールと操作」)。 */
@@ -30,6 +32,8 @@
 		/** 非表示のコンテンツの一覧に並ぶ件数。0 なら項目を出さない。 */
 		hiddenCount: number;
 		onlogout: () => void;
+		/** WebLAV を終了する。出すのはこのコンピューターのウィンドウだけ (→ docs/access.md「このコンピューターのユーザー」)。 */
+		onquit: () => void;
 	} = $props();
 </script>
 
@@ -85,6 +89,11 @@
 			{#if !windowSession}
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item onSelect={onlogout}><LogOutIcon />{m.logout_button()}</DropdownMenu.Item>
+			{:else if isOwnerWindow({ windowSession, isOwner })}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onSelect={onquit}>
+					<PowerIcon />{m.computer_quit_button()}
+				</DropdownMenu.Item>
 			{/if}
 		</DropdownMenu.Group>
 	</DropdownMenu.Content>

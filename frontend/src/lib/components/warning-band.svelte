@@ -13,7 +13,8 @@
 		className
 	)}
 >
-	<TriangleAlertIcon class="mt-0.5 size-5 shrink-0 text-warning-icon" />
+	<!-- 中の文 (text-sm leading-relaxed) の1行目と、縦の中心を揃える。 -->
+	<TriangleAlertIcon class="mt-px size-5 shrink-0 text-warning-icon" />
 	<div class="flex-1">
 		{@render children()}
 	</div>

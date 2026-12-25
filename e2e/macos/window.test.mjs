@@ -232,6 +232,13 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 	});
 });
 
+scenario('ユーザーメニューの「WebLAV を終了」で終わる', async (ctx) => {
+	const { pid } = await ctx.launch({ openWindowOnLaunch: true });
+	await press(pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+	await press(pid, { role: 'AXMenuItem', name: 'WebLAV を終了' });
+	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了' });
+});
+
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());
 	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;

@@ -29,7 +29,7 @@ Check these in order.
 
 ## The port number changed
 
-This applies when the menu says something like “Port 8370 was unavailable; running on 8371”.
+This applies when the top of the WebLAV window says something like “Port 8370 is unavailable, so WebLAV is running on 8371.” Bookmarks on other devices and QR codes you already shared won't open.
 Open the current address. To see it, select the share icon at the top right, then choose “Show QR code...”.
 
 If it changes often, change the port.

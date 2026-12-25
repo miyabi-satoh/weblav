@@ -4,7 +4,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 /// `directories::ProjectDirs::from` の3引数。
 /// macOS: `com.amiiby.weblav` / Windows: `amiiby\weblav` / Linux: `weblav` に解決される。
@@ -414,7 +415,7 @@ pub struct TrayConfig {
     /// 前の名前で書いた設定も、起動できなくならないように読む。
     #[serde(alias = "open_setup_on_launch")]
     pub open_window_on_launch: bool,
-    /// トレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。トレイのメニューで選ぶ。
+    /// トレイのメニューの表示言語 (→ docs/architecture.md「システムトレイの表示言語」)。トレイのメニューかサイト設定で選ぶ。
     pub language: TrayLanguage,
 }
 
@@ -428,7 +429,7 @@ impl Default for TrayConfig {
 }
 
 /// トレイのメニューの表示言語の選び方。`System` は OS の表示言語に合わせる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TrayLanguage {
     System,

@@ -96,7 +96,7 @@ pub struct Running {
     pub open_window_on_launch: bool,
     /// `config.toml` の `[tray] language`。
     pub tray_language: TrayLanguage,
-    /// `config.toml` の置き場所。トレイで選んだ表示言語を書く。
+    /// `config.toml` の置き場所。トレイかウィンドウで選んだ設定を書く。
     pub config_path: PathBuf,
     /// アプリのウィンドウの WebView のデータの置き場 (`AppDirs::webview_dir`)。
     pub webview_dir: PathBuf,
@@ -454,6 +454,12 @@ fn spawn(
             // (config.example.toml 参照。IPv6 bind は未サポート) ので、それと厳密に比較する。
             let lan_port = (addr.ip() == IpAddr::V4(Ipv4Addr::UNSPECIFIED)).then_some(addr.port());
 
+            // ずらして起動したことを、ウィンドウの中でも知らせる (→ docs/distribution.md「システムトレイ (`weblav`)」)。
+            let moved_from_port = (addr.port() != config.server.port).then_some(config.server.port);
+            let owner = owner.map(|owner| crate::owner::OwnerMode {
+                moved_from_port,
+                ..owner
+            });
             // 管理画面に今のポートとして出す値。ずらして起動したときは実際の番号にする。
             let mut config = config;
             config.server.port = addr.port();

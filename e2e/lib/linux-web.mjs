@@ -49,6 +49,16 @@ export function waitElement(query) {
 	});
 }
 
+/** 名前が `name` で始まる、押して切り替える要素 (スイッチ) の役割。AT-SPI と WebKitGTK のバージョンで名前が違うので、出ているものから引く */
+export async function waitSwitch(name) {
+	const roles = ['switch', 'toggle button', 'check box'];
+	const find = (found) =>
+		found.find((element) => roles.includes(element.role) && element.name.startsWith(name));
+	return find(
+		await waitFor(elements, find, { label: `スイッチ「${name}」が出る`, timeout: 20_000 })
+	);
+}
+
 export async function focus(query) {
 	await waitElement(query);
 	await execFileAsync('python3', [ATSPI, 'focus', APP_NAME, query.role, query.name]);

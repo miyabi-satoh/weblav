@@ -5,7 +5,7 @@ import {
 	appWindows,
 	openedUrls,
 	sleep,
-	startApp,
+	startSecond,
 	trayIconCount,
 	waitFor,
 	weblavPids,
@@ -14,25 +14,6 @@ import {
 import { defineScenarios } from '../lib/scenario.mjs';
 
 const { scenario } = defineScenarios(platform);
-
-/** もう一度起動し、2つ目が終わるまで待つ */
-async function startSecond(ctx, options) {
-	const second = startApp(options);
-	ctx.defer(async () => {
-		if (!(await weblavPids()).includes(second)) return;
-		try {
-			process.kill(second, 'SIGTERM');
-		} catch (error) {
-			// 見た直後に自分で終わった
-			if (error.code !== 'ESRCH') throw error;
-		}
-	});
-	await waitFor(
-		() => weblavPids(),
-		(pids) => !pids.includes(second),
-		{ label: '2つ目が終わる' }
-	);
-}
 
 scenario('初めて開くと (設定ファイルが無い起動)、ウィンドウが開く', async (ctx) => {
 	await ctx.launch({ firstRun: true });

@@ -81,6 +81,17 @@ scenario(
 	}
 );
 
+scenario('ユーザーメニューの「WebLAV を終了」で終わる', async (ctx) => {
+	const running = await launchWindow(ctx);
+	await press('button', USERNAME);
+	await press('[role=menuitem]', 'WebLAV を終了');
+	await waitFor(
+		() => packagePids(running.pkg),
+		(pids) => pids.length === 0,
+		{ label: '終了' }
+	);
+});
+
 scenario('動いている間にもう一度起動すると、動いているほうのウィンドウが出る', async (ctx) => {
 	const running = await ctx.launch();
 	assert.deepEqual(await appWindows(running.pid), []);

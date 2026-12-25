@@ -65,7 +65,12 @@ export default defineConfig({
 					browser: {
 						enabled: true,
 						// 表示言語はブラウザーの言語で決まるので、実行する PC の言語で結果が変わらないよう固定する。
-						provider: playwright({ contextOptions: { locale: 'ja-JP' } }),
+						// クリックなどの操作は、テストの時間切れ (15秒) より先に打ち切る。テストのほうが先に切れると、
+						// 何を待っていたか (要素が隠れている・動いているなど) の Playwright の記録が出ない。
+						provider: playwright({
+							contextOptions: { locale: 'ja-JP' },
+							actionTimeout: 10_000
+						}),
 						instances: [{ browser: 'chromium', headless: true }]
 					},
 					include: ['src/**/*.svelte.{test,spec}.{js,ts}'],

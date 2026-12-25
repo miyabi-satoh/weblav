@@ -100,6 +100,9 @@ const LOGIN_REQUIRED_APIS: &[(&str, &str)] = &[
 const OWNER_WINDOW_ONLY_APIS: &[(&str, &str)] = &[
     ("PUT", "/api/v1/auth/owner-password"),
     ("DELETE", "/api/v1/auth/owner-password"),
+    ("POST", "/api/v1/app/quit"),
+    ("GET", "/api/v1/app/settings"),
+    ("PATCH", "/api/v1/app/settings"),
 ];
 
 /// 管理者だけの API のうち、この PC の中からだけの口 (`LOCAL_ONLY_APIS`) を除いたもの。
@@ -160,6 +163,7 @@ async fn login_required_apis_reject_requests_without_a_session(pool: SqlitePool)
         .map(|(method, uri)| (*method, *uri, true));
     let cases = LOGIN_REQUIRED_APIS
         .iter()
+        .chain(OWNER_WINDOW_ONLY_APIS)
         .map(|(method, uri)| (*method, *uri, false))
         .chain(roots);
     for (method, uri, local) in cases {
@@ -175,16 +179,6 @@ async fn login_required_apis_reject_requests_without_a_session(pool: SqlitePool)
             &body,
             StatusCode::UNAUTHORIZED,
             "unauthorized",
-            &format!("{method} {uri}"),
-        );
-    }
-    for (method, uri) in OWNER_WINDOW_ONLY_APIS {
-        let (status, body) = send(app.clone(), build_request(method, uri, None, None)).await;
-        assert_error_case(
-            status,
-            &body,
-            StatusCode::FORBIDDEN,
-            "forbidden",
             &format!("{method} {uri}"),
         );
     }

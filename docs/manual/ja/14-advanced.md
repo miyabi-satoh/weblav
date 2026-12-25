@@ -47,7 +47,7 @@
 | `[tray]` | `open_window_on_launch` | `true` | 起動したときに WebLAV のウィンドウを開く。自動で起動したときは、`true` でも開かない |
 | | `language` | `"system"` | WebLAV アイコンのメニューの表示言語。`"system"` は OS に合わせる。`"ja"`・`"en"` で固定する |
 
-- `port`・`expiry_days`・`max_size_mb` は、管理ページのサイト設定でも変えられます。`language` は、WebLAV アイコンのメニューの「表示言語」でも変えられます。
+- `port`・`expiry_days`・`max_size_mb`・`language` は、管理ページのサイト設定でも変えられます。`language` が出るのは、WebLAV のウィンドウだけです。
 - 「詳細ログ」を画面でオンにしても、起動し直すと `filter` の値に戻ります。
 - `secret` を書き間違えると起動できなくなり、書き換えると全員のログインが切れます。
 

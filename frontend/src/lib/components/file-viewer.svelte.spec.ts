@@ -25,7 +25,10 @@ it('読めない PDF は新しいタブで開くリンクを表示する', async
 		0,
 		async () => {}
 	);
-	await expect.element(page.getByText('このファイルはここでは表示できません。')).toBeVisible();
+	// PDF の部品 (pdf.js) を初めて読み込むので、機械が混んでいると既定の1秒では足りない。
+	await expect
+		.element(page.getByText('このファイルはここでは表示できません。'), { timeout: 10_000 })
+		.toBeVisible();
 	// 上部のバーの同じ名前のボタンの後ろに、本文のリンクが並ぶ。
 	await expect
 		.element(page.getByRole('link', { name: '新しいタブで開く' }).last())

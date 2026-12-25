@@ -260,6 +260,13 @@ impl WindowSet {
         }
     }
 
+    /// 開いているウィンドウに、このコンピューターの設定が変わったことを知らせる (→ frontend の `computer-section.svelte`)。
+    pub fn settings_changed(&self) {
+        for window in self.windows() {
+            window.script("window.dispatchEvent(new Event('weblav:settings-changed'))");
+        }
+    }
+
     fn windows(&self) -> impl Iterator<Item = &AppWindow> {
         self.main.iter().chain(&self.extras)
     }

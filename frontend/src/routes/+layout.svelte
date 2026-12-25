@@ -21,6 +21,7 @@
 	import LanguageToggle from '#lib/components/language-toggle.svelte';
 	import ShareButton from '#lib/components/share-button.svelte';
 	import UserMenu from '#lib/components/user-menu.svelte';
+	import WarningBand from '#lib/components/warning-band.svelte';
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import AudioPlayerBar from '#lib/components/audio-player-bar.svelte';
 	import FileViewer from '#lib/components/file-viewer.svelte';
@@ -88,6 +89,16 @@
 			await logout();
 		} finally {
 			loggingOut = false;
+		}
+	}
+
+	// 保存していない変更などの確認は、アプリが終わる前に出す (→ docs/architecture.md「アプリのウィンドウ」)。
+	async function quit() {
+		try {
+			const { error, response } = await client.POST('/api/v1/app/quit');
+			if (!response.ok) errorDialog.showError(error, m.computer_quit_error_title());
+		} catch {
+			errorDialog.show(GENERIC_ERROR_MESSAGE(), m.computer_quit_error_title());
 		}
 	}
 
@@ -169,6 +180,7 @@
 					windowSession={page.data.user.windowSession}
 					isOwner={page.data.user.isOwner}
 					onlogout={handleLogout}
+					onquit={quit}
 				/>
 			{:else}
 				<!-- スマートフォン幅では文字を読み上げにだけ渡す (→ docs/ui.md「UI 全般」)。 -->
@@ -184,6 +196,14 @@
 			{/if}
 		</div>
 	</header>
+	{#if page.data.user?.movedPort}
+		<!-- 押しても直せないので閉じるボタンを付けず、直るまで (次の起動まで) 出しておく。ヘッダーの下線と重なる上の線は外す。 -->
+		<WarningBand class="border-t-0 md:px-6">
+			<p class="text-sm leading-relaxed">
+				{m.computer_moved_port_notice(page.data.user.movedPort)}
+			</p>
+		</WarningBand>
+	{/if}
 	<!-- 画面下部固定のプレイヤーがコンテンツの最後を隠さないよう、表示中だけ
 	     バーの高さ分のpaddingを足す (幅や曲名で高さが変わるので測った値を使う)。 -->
 	<div

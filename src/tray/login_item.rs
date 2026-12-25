@@ -5,36 +5,7 @@
 //! - Linux: XDG Autostart の `.desktop` ファイルを作る・消す。
 
 /// OS の実際の状態。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-// 対応していない OS では項目を出さないので、どれも作らない。
-#[cfg_attr(
-    not(any(windows, target_os = "macos", target_os = "linux")),
-    allow(dead_code)
-)]
-pub enum State {
-    On,
-    Off,
-    /// ポリシーでオンにされていて、アプリからは止められない (Windows)。
-    #[cfg_attr(not(windows), allow(dead_code))]
-    OnLocked,
-    /// 利用者が「設定」やタスクマネージャーで止めたか、ポリシーで止められていて、
-    /// アプリからは戻せない (Windows)。
-    #[cfg_attr(not(windows), allow(dead_code))]
-    OffLocked,
-    /// 登録はしたが、システム設定で利用者の許可が要る (macOS)。押すとシステム設定を開く。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    NeedsApproval,
-}
-
-impl State {
-    pub fn checked(self) -> bool {
-        matches!(self, State::On | State::OnLocked)
-    }
-
-    pub fn changeable(self) -> bool {
-        !matches!(self, State::OnLocked | State::OffLocked)
-    }
-}
+pub use weblav::computer::LoginItemState as State;
 
 #[cfg(windows)]
 pub use platform::{launched_as_startup_task, register_restart_after_update};

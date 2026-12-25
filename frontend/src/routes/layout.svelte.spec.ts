@@ -12,7 +12,7 @@ const { goto, state } = vi.hoisted(() => ({
 		params: {},
 		state: {},
 		error: null,
-		data: { user: null }
+		data: { user: null } as { user: object | null }
 	}
 }));
 vi.mock('$app/navigation', () => ({
@@ -24,12 +24,17 @@ vi.mock('$app/navigation', () => ({
 	replaceState: vi.fn()
 }));
 vi.mock('$app/state', () => ({ page: state, navigating: { to: null } }));
+// ログインしていると、続いている処理を取りに行く。手元で動いている WebLAV に届かないようにする。
+vi.mock('#lib/api/client.ts', () => ({
+	client: { GET: vi.fn().mockResolvedValue({ data: [], response: new Response() }) }
+}));
 const children = createRawSnippet(() => ({ render: () => '<p>本文</p>' }));
 afterEach(() => {
 	document.cookie = 'WEBLAV_LOCALE=; Max-Age=0; path=/';
 	document.documentElement.lang = 'en';
 	goto.mockReset();
 	state.url = new URL('http://localhost/');
+	state.data = { user: null };
 });
 
 it('error クエリの理由を知らせてクエリを取り除く', async () => {
@@ -39,6 +44,22 @@ it('error クエリの理由を知らせてクエリを取り除く', async () =
 	await expect.poll(() => goto.mock.calls.length).toBe(1);
 	expect(goto.mock.calls[0][0].search).toBe('?keep=1');
 	expect(goto.mock.calls[0][1]).toEqual({ replace: true, reset: false });
+});
+
+it('設定のポートを使えずに起動していると、ヘッダーの下に実行中のポートを知らせる', async () => {
+	state.data = {
+		user: {
+			username: 'owner',
+			role: 'admin',
+			isOwner: true,
+			windowSession: true,
+			movedPort: { configured: 8370, actual: 8371 }
+		}
+	};
+	await render(RootLayout, { children });
+	await expect
+		.element(page.getByText('ポート 8370 を使えないため、8371 で実行中です。'))
+		.toBeVisible();
 });
 
 it('表示言語の cookie がなければ日本語のブラウザー言語を html に反映する', async () => {

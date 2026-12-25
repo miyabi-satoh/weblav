@@ -26,11 +26,12 @@ fn main() {
     // 設定のポートが使えなければずらして起動し、トレイで知らせる (→ docs/distribution.md「システムトレイ (`weblav`)」)。
     // フォルダー選択の窓はメインスレッドでしか開けない OS があるので、トレイのイベントループで開く。
     let (folder_picker, pick_requests) = weblav::folder_picker::on_main_thread();
-    let (show_window, show_requests) = std::sync::mpsc::channel();
+    let (app, app_requests) = std::sync::mpsc::channel();
     let owner = weblav::owner::OwnerMode {
         os_name: login_name().unwrap_or_else(|| "owner".to_string()),
         keys: std::sync::Arc::default(),
-        show_window: std::sync::Arc::new(move |token| show_window.send(token).is_ok()),
+        app: std::sync::Arc::new(move |request| app.send(request).is_ok()),
+        moved_from_port: None,
     };
     match weblav::server::start_with_owner(
         weblav::server::OnPortUnavailable::TryNext,
@@ -38,7 +39,7 @@ fn main() {
         Some(owner),
     ) {
         Ok((server, exited)) => {
-            tray::run(server, exited, pick_requests, show_requests, background);
+            tray::run(server, exited, pick_requests, app_requests, background);
         }
         // ログイン時の自動起動が、動いているものに重なったとき。ウィンドウを出す場面ではないので、黙って終える。
         Err(weblav::server::StartupError {
