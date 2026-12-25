@@ -1,8 +1,8 @@
 // macOS のアプリのウィンドウ (WKWebView) の中のページを、アクセシビリティから読んで押す。
 // WKWebView はページの中身を、アプリに AXEnhancedUserInterface を立てるまでアクセシビリティに出さない
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
-import { execFile } from 'node:child_process';
 import { jxa, waitFor } from './macos.mjs';
+import { callWithLimit } from './macos-call.mjs';
 import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
@@ -86,6 +86,29 @@ export async function waitElement(pid, query, { label, timeout = 15_000 } = {}) 
 		const tree = await describeWindow(pid).catch(() => []);
 		throw new Error(`${error.message}\n--- 前面のウィンドウ ---\n${tree.join('\n')}`);
 	}
+}
+
+/**
+ * キーを受ける要素が、`query` に合う要素の中に入るまで待つ。ウィンドウや吹き出しは、出てからキーを受けるまでに
+ * 少しかかり、その間に送ったキーは届かない
+ */
+export async function waitFocusWithin(pid, query) {
+	return waitFor(
+		() =>
+			jxa(
+				`${WEB}
+	const chain = [];
+	let within = false;
+	for (let el = get(app, 'AXFocusedUIElement'); el && chain.length < 40; el = get(el, 'AXParent')) {
+		if (chain.length > 0 && matches(el, args.query)) within = true;
+		chain.push([str(el, 'AXRole'), ...names(el)].join(' ').slice(0, 80));
+	}
+	return { within, chain };`,
+				{ pid, query }
+			),
+		(focus) => focus.within,
+		{ label: `フォーカスが ${JSON.stringify(query)} の中に入る` }
+	);
 }
 
 /** `query` に合う要素を押す (AXPress。VoiceOver で押すのと同じ) */
@@ -322,9 +345,7 @@ export async function pressMenu(pid, title) {
  * そのファイルの項目のアイコンの位置と、ウィンドウの名前 (閉じるのに使う) を返す
  */
 export async function revealInFinder(file, { x, y, width = 420, height = 420 }) {
-	await new Promise((resolve, reject) =>
-		execFile('open', ['-R', file], (error) => (error ? reject(error) : resolve()))
-	);
+	await callWithLimit('open', ['-R', file]);
 	const name = file.split('/').pop();
 	return waitFor(
 		() =>

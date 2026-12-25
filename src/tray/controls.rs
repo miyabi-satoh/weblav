@@ -264,7 +264,20 @@ impl Controls {
     #[cfg(target_os = "macos")]
     pub fn before_press(&self) -> Box<dyn Fn()> {
         let item = self.login.as_ref().map(|login| login.item.clone());
-        reread_before_press(item, self.locale.clone())
+        reread_before_press(item, self.locale.clone(), self.proxy.clone())
+    }
+
+    /// `reread_before_press` の読み取りが、メニューを開いた後に届いた。`shown` は、メニューを開いたときに出していたチェック。
+    /// 前と変わっていれば `true`。
+    /// 問い合わせの途中か、チェックが `shown` から変わっていれば使わない。利用者が押して変えたチェックを、
+    /// 押されたことを受ける (`press`) 前に上書きすると、押した向きと逆に切り替えるため。どちらも、この後に読み直した状態で揃う。
+    #[cfg(target_os = "macos")]
+    pub fn late_login_item_read(&mut self, read: login_item::State, shown: bool) -> bool {
+        let usable = self
+            .login
+            .as_ref()
+            .is_some_and(|login| !login.busy && login.item.is_checked() == shown);
+        usable && self.login_item_read(Some(read))
     }
 
     /// 終わる前に、選んだ表示言語を書き終える。選んだ直後に終わっても残すため。
@@ -464,24 +477,31 @@ fn spawn_login_task(proxy: EventLoopProxy<UserEvent>, change: Option<bool>) {
 }
 
 /// アクセシビリティから押されたときに、読み終わるのを待ってメインスレッドを止めておく上限。
-/// 間に合わないのは OS が詰まっているときだけで、そのときにメニューを長く待たせない。
+/// ふつうは 0.3 秒ほどで読み終わるが、混んだ Mac では 1.4 秒かかることがある。古い状態を見せると、押したときに
+/// 思ったのと逆に切り替わるので、遅いときは開くのを待たせる。
 #[cfg(target_os = "macos")]
-const PRESS_READ_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+const PRESS_READ_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// アクセシビリティから押されたときに、メニューを開く前に「ログイン時に起動」を OS から読んで見せる。
 /// 押す操作はポインタを通らず、載せたときの読み直しが起きないため。
 /// メニューを開いている間はイベントループが止まるので、`PRESS_READ_WAIT` まではここで待って項目に入れる。
-/// 間に合わなければ前の状態のまま開き、結果は捨てる。メニューを開いている間に届いた結果で項目を変えると、
-/// 利用者が押して変わったチェックを上書きするため。
+/// 間に合わなければ前の状態のまま開き、遅れた結果は `UserEvent::LateLoginState` で送って、メニューを閉じた後に
+/// 項目へ入れる (→ `late_login_item_read`)。次に開いたときに、古い状態を出さないため。
 /// 切り替えの途中 (押せない間) は、途中の状態を見せないよう読まない。
-/// 変えるのは項目の見た目だけで、`LoginItem` の `state` は次の読み直しで揃う。
+/// 間に合ったときに変えるのは項目の見た目だけで、`LoginItem` の `state` は次の読み直しで揃う。
 #[cfg(target_os = "macos")]
-fn reread_before_press(item: Option<CheckMenuItem>, locale: Rc<Cell<TrayLocale>>) -> Box<dyn Fn()> {
+fn reread_before_press(
+    item: Option<CheckMenuItem>,
+    locale: Rc<Cell<TrayLocale>>,
+    proxy: EventLoopProxy<UserEvent>,
+) -> Box<dyn Fn()> {
     Box::new(move || {
         let Some(item) = item.as_ref().filter(|item| item.is_enabled()) else {
             tracing::info!("opened the menu without reading the login item");
             return;
         };
+        let shown = item.is_checked();
+        let proxy = proxy.clone();
         let (sender, receiver) = mpsc::channel();
         let started = std::time::Instant::now();
         std::thread::spawn(move || {
@@ -493,6 +513,9 @@ fn reread_before_press(item: Option<CheckMenuItem>, locale: Rc<Cell<TrayLocale>>
                     ?state,
                     "finished reading the login item after the menu opened"
                 );
+                if let Some(state) = state {
+                    let _ = proxy.send_event(UserEvent::LateLoginState { state, shown });
+                }
             }
         });
         match receiver.recv_timeout(PRESS_READ_WAIT) {

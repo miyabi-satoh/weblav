@@ -1,6 +1,8 @@
 // macOS のログイン項目との連携を確認する。
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import {
 	APP,
 	platform,
@@ -8,6 +10,7 @@ import {
 	pressIcon,
 	pressMenuItem,
 	quit,
+	readLog,
 	readMenu,
 	removeFromLoginItems,
 	sleep,
@@ -16,6 +19,7 @@ import {
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
 
+const execFileAsync = promisify(execFile);
 const { scenario } = defineScenarios(platform);
 
 async function registration(ctx) {
@@ -97,3 +101,40 @@ scenario(
 		await settled((m) => m.checked);
 	}
 );
+
+/** ログイン項目の問い合わせに答える OS のプロセスを、`STOP` で止めるか `CONT` で動かす。sudo のパスワードは、公開の画像の既定のもの */
+const signalLoginItemDaemon = (signal) =>
+	execFileAsync('/bin/bash', [
+		'-c',
+		`echo admin | sudo -S -p '' pkill -${signal} -x backgroundtaskmanagementd`
+	]);
+
+scenario('OS の答えが遅れて前の状態で開いても、閉じた後に正しい状態に揃う', async (ctx) => {
+	await ctx.launch();
+	const state = await registration(ctx);
+	if (!state) return;
+	const { running, labels, original, settled } = state;
+	if (!original.checked) {
+		await pressMenuItem(running.pid, labels.loginItem);
+		await settled((m) => m.checked);
+	}
+	await removeFromLoginItems(path.basename(APP));
+	ctx.defer(() => signalLoginItemDaemon('CONT'));
+	await signalLoginItemDaemon('STOP');
+	const from = (await readLog()).length;
+	await pressIcon(running.pid);
+	await waitFor(
+		readLog,
+		(log) => log.slice(from).includes('opened the menu with the previous login item state'),
+		{
+			label: '前の状態のまま開く'
+		}
+	);
+	assert.equal((await settled()).checked, true);
+	await signalLoginItemDaemon('CONT');
+	// 押し直さずに読む。押し直すと、そのときの読み取りで揃う
+	const off = await settled((m) => !m.checked);
+	assert.equal(off.title, labels.loginItem);
+	await pressMenuItem(running.pid, labels.loginItem);
+	await settled((m) => m.checked);
+});

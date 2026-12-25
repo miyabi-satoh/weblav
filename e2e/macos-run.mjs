@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
 import { watchCrashes } from './lib/macos-crash-record.mjs';
+import { SCREEN_STOPPED_CODE } from './lib/macos-call.mjs';
 import { runFiles } from './lib/run-files.mjs';
 
 // キーボードとマウスを使い、ごみ箱やログイン項目も変えるので、使っている Mac では流さない
@@ -68,13 +69,20 @@ const stopWatching = watchSystemDialogs((windows) => {
 	}
 });
 try {
-	process.exitCode = await runFiles({ files, cwd: e2eDir, failureDir, label: 'macos-check' });
+	process.exitCode = await runFiles({
+		files,
+		cwd: e2eDir,
+		failureDir,
+		label: 'macos-check',
+		stopCode: SCREEN_STOPPED_CODE
+	});
 } finally {
 	await stopWatching();
 	awake.kill();
 	try {
 		try {
-			await platform.stopLeftover();
+			// 画面が止まっていると、WebLAV を止める操作も戻らない。VM の複製は、流し手が消す
+			if (process.exitCode !== SCREEN_STOPPED_CODE) await platform.stopLeftover();
 		} finally {
 			fs.rmSync(HOME, { recursive: true, force: true });
 		}

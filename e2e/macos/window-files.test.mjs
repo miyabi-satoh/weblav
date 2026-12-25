@@ -17,7 +17,8 @@ import {
 	hasElement,
 	press,
 	pressKey,
-	waitElement
+	waitElement,
+	waitFocusWithin
 } from '../lib/macos-web.mjs';
 import { platform, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -223,6 +224,8 @@ scenario('「ほかのアプリで共有...」で、macOS の共有の窓が出�
 	await press(running.pid, { role: 'AXPopUpButton', name: 'このページを共有' });
 	await press(running.pid, { role: 'AXMenuItem', name: 'ほかのアプリで共有...' });
 	await waitElement(running.pid, { role: 'AXPopover' });
+	// 閉じるまで Escape を送り直す形にはしない。1回で閉じない不具合があっても通ってしまうため
+	await waitFocusWithin(running.pid, { role: 'AXPopover' });
 	await pressKey(running.pid, 'escape');
 	await waitFor(
 		() => hasElement(running.pid, { role: 'AXPopover' }),

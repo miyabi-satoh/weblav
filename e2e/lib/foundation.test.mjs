@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { callWithLimit, SCREEN_STOPPED_CODE } from './macos-call.mjs';
 import { runFiles } from './run-files.mjs';
 import { waitFor } from './common.mjs';
 import { ICON_GUID, ICON_NAME } from './windows-tray.mjs';
@@ -28,6 +29,60 @@ test('ファイルごとの結果と失敗時の出力を残し、失敗の次�
 		/failure/
 	);
 	await assert.rejects(fs.access(path.join(evidence, 'passed')));
+});
+
+test('画面が止まった終了コードで終わると、残りのファイルを流さずにそのコードを返す', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-stop-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const stopped = path.join(dir, 'a-stopped.test.mjs');
+	const next = path.join(dir, 'b-next.test.mjs');
+	const marker = path.join(dir, 'next');
+	await fs.writeFile(
+		stopped,
+		`import test from 'node:test'; test('止まる', () => process.exit(${SCREEN_STOPPED_CODE}));\n`
+	);
+	await fs.writeFile(
+		next,
+		`import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(marker)}, 'started');\n`
+	);
+	const code = await runFiles({
+		files: [stopped, next],
+		cwd: dir,
+		failureDir: path.join(dir, 'failures'),
+		label: '確認',
+		stopCode: SCREEN_STOPPED_CODE
+	});
+	assert.equal(code, SCREEN_STOPPED_CODE);
+	await assert.rejects(fs.access(marker));
+});
+
+test('戻らないコマンドは上限で止め、画面も答えないときだけ確認の全体を終わらせる', async () => {
+	const hang = ['-e', 'setTimeout(() => {}, 60_000)'];
+	for (const alive of [true, false]) {
+		const gaveUp = [];
+		await assert.rejects(
+			callWithLimit(
+				process.execPath,
+				hang,
+				{ timeout: 200 },
+				{ answers: async () => alive, giveUp: (error) => gaveUp.push(error) }
+			),
+			/200ms たっても戻らない/
+		);
+		assert.equal(gaveUp.length, alive ? 0 : 1);
+	}
+});
+
+test('時間切れのほかの失敗では、画面を確かめずにそのまま投げる', async () => {
+	await assert.rejects(
+		callWithLimit(
+			process.execPath,
+			['-e', 'process.exit(3)'],
+			{},
+			{ answers: () => assert.fail('画面を確かめない') }
+		),
+		{ code: 3 }
+	);
 });
 
 test('失敗の記録を後片付けの前に残し、失敗した後片付けがあっても残りを実行する', async (t) => {
