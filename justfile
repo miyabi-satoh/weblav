@@ -12,6 +12,8 @@ export DATABASE_URL := "sqlite:" + dev_db
 # 呼び出し側 (CI など) が渡した値はそのまま使う
 export SQLX_OFFLINE := env("SQLX_OFFLINE", if path_exists(dev_db) == "true" { "false" } else { "true" })
 bin_name := "weblav"
+# e2e/ と scripts/ も frontend の設定で整形する。oxfmt は `..` を含むパスを受け付けないので、リポジトリの直下から実行する
+oxfmt := "node " + frontend_dir + "/node_modules/oxfmt/bin/oxfmt -c " + frontend_dir + "/.oxfmtrc.jsonc " + frontend_dir + " e2e scripts"
 
 # 使えるコマンド一覧を表示
 default:
@@ -243,20 +245,17 @@ spec: spec-dir frontend-build
     cd {{ frontend_dir }} && node scripts/generate-spec.ts
     mo -R docs/generated/spec/ --target weblav-spec --no-open
 
-# コードを整形する (cargo fmt + prettier)
+# コードを整形する (cargo fmt + oxfmt)
 [group('開発')]
 fmt:
     cargo fmt
-    cd {{ frontend_dir }} && pnpm run format
-    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --ignore-path ../.gitignore --ignore-path .prettierignore --write ../e2e ../scripts
+    {{ oxfmt }}
 
-# ../e2e と ../scripts には root の .gitignore を当てる。既定の --ignore-path は frontend の中しか見ず、OS ごとの確認が e2e/failures/ に残す記録で落ちるため
 # フォーマット崩れがないか確認する (pre-push hook から呼ばれる。書き換えない)
 [group('検査')]
 fmt-check:
     cargo fmt --check
-    cd {{ frontend_dir }} && pnpm run format:check
-    cd {{ frontend_dir }} && pnpm exec prettier --config prettier.config.js --ignore-path ../.gitignore --ignore-path .prettierignore --check ../e2e ../scripts
+    {{ oxfmt }} --check
 
 # Lint を実行する (clippy + eslint + 表記の検査)
 [group('検査')]

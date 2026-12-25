@@ -52,4 +52,7 @@ updates:
     groups:
       npm-minor-patch:
         patterns: ["*"]
+        # 上げると整形の結果が変わって CI が止まることがあるので、ほかの依存を巻き込まないよう別の PR にする
+        # (直し方は DEVELOPMENT.md「セットアップ」)
+        exclude-patterns: ["oxfmt"]
         update-types: ["minor", "patch"]

@@ -39,6 +39,8 @@ cargo install --locked cargo-about@0.9.3 --features cli   # `--features cli` が
 `git commit` 時に `src/**/*.rs`(・`migrations/**/*.sql`)の変更があれば
 `openapi.json` / `schema.d.ts` / `.sqlx/` の再生成漏れを自動検知する。
 `git push` 時には整形 (`just fmt-check`) だけを確認する。
+[oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) は、バージョンを上げると整形の結果が変わることがあるので、`frontend/package.json` でバージョンを固定する。
+上げるとき (Dependabot が、ほかの依存と分けた PR を作る) は、そのブランチで `just install` と `just fmt` を実行し、変わったファイルも同じ PR に入れる。
 `just ci` (フォーマット→lint→型検査→生成物→test→build→e2e) は、GitHub Actions の CI が PR ごとに実行する (`.github/workflows/ci.yml`)。
 PR の CI が使うキャッシュ (Rust の依存のビルド結果・ライセンス表示・apt のパッケージ) は、main への push のとき (か手動の実行) に `.github/workflows/ci-cache.yml` が作る。
 PR の中で作ったキャッシュは、ほかの PR から読めないため。
@@ -264,7 +266,7 @@ just api-types   # openapi.json から frontend 用の TypeScript 型を生成
 just spec        # アプリ仕様書を生成して mo に追加する。ブラウザーは開かない (要 mo)
 just sqlx-prepare # sqlx::query! 系マクロのオフラインキャッシュ (.sqlx/) を再生成 (要 開発用 DB)
 just licenses    # Rust の依存のライセンス表示 (frontend/static/third-party-licenses/rust.json。git 管理外) を作る。フロントエンドのビルドが毎回流すので、ふだんは必要ない (要 cargo-about)
-just fmt         # コード整形 (cargo fmt + prettier)
+just fmt         # コード整形 (cargo fmt + oxfmt。frontend と e2e・scripts)
 just lint        # Lint (clippy + eslint + 表記の検査)
 just check       # フロントエンドの型検査 (svelte-check。Rust の型検査は lint の clippy が兼ねる)
 just clean       # ビルド成果物を削除
