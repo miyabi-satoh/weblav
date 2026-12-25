@@ -18,10 +18,7 @@ use webkit2gtk::{
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
 use super::super::TrayLocale;
-use super::{
-    AppWindow, BrowserAction, CloseChoice, CloseQuestion, Confirm, DownloadOutcome, FindAction,
-    Hooks, WindowContext,
-};
+use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
 pub const NEW_WINDOW_MODIFIER: &str = "ctrlKey";
@@ -378,66 +375,23 @@ fn shortcut(key: gdk::keys::Key, state: gdk::ModifierType) -> Option<BrowserActi
 /// ADR: 離れてよいかの確認は GTK のダイアログで出す。rfd の窓 (zenity) は閉じるまでイベントループを止め、
 /// その間にデスクトップが「応答していません」と出す。
 pub fn confirm(window: Option<&AppWindow>, confirm: &Confirm) -> bool {
-    let response = run_dialog(
-        window,
-        confirm.title,
-        confirm.description,
-        &[
-            (confirm.cancel, gtk::ResponseType::Cancel),
-            (confirm.button, gtk::ResponseType::Accept),
-        ],
-        // 失うものがあるので、Enter だけで進まないようにする。
-        gtk::ResponseType::Cancel,
-    );
-    response == gtk::ResponseType::Accept
-}
-
-/// 最後のウィンドウを閉じるときに、終了・実行を続ける・やめるを選ばせる。
-pub fn choose_on_close(window: &AppWindow, question: &CloseQuestion) -> CloseChoice {
-    let response = run_dialog(
-        Some(window),
-        question.title,
-        &question.description,
-        &[
-            (question.cancel, gtk::ResponseType::Cancel),
-            (question.quit, gtk::ResponseType::Yes),
-            (question.keep, gtk::ResponseType::No),
-        ],
-        gtk::ResponseType::No,
-    );
-    match response {
-        gtk::ResponseType::Yes => CloseChoice::Quit,
-        gtk::ResponseType::No => CloseChoice::Keep,
-        // Esc や閉じるボタンで閉じたときも、ここに来る。
-        _ => CloseChoice::Cancel,
-    }
-}
-
-/// ボタンを `buttons` の順に左から並べた窓を出し、押されたものを返す。
-fn run_dialog(
-    window: Option<&AppWindow>,
-    title: &str,
-    description: &str,
-    buttons: &[(&str, gtk::ResponseType)],
-    default: gtk::ResponseType,
-) -> gtk::ResponseType {
     let dialog = message_dialog(
         window.map(|window| window.window.gtk_window()),
         gtk::MessageType::Warning,
-        title,
-        description,
+        confirm.title,
+        confirm.description,
     );
-    for (label, response) in buttons {
-        dialog.add_button(label, *response);
-    }
-    dialog.set_default_response(default);
+    dialog.add_button(confirm.cancel, gtk::ResponseType::Cancel);
+    dialog.add_button(confirm.button, gtk::ResponseType::Accept);
+    // 失うものがあるので、Enter だけで進まないようにする。
+    dialog.set_default_response(gtk::ResponseType::Cancel);
     if let Some(window) = window {
         bring_to_front(&window.window);
     }
     let response = dialog.run();
     // SAFETY: この後は使わない。
     unsafe { dialog.destroy() };
-    response
+    response == gtk::ResponseType::Accept
 }
 
 pub fn show_error(title: &str, description: &str) {

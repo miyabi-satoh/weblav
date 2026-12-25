@@ -121,7 +121,7 @@
   - `schedule_` — 自動で実行する処理の時刻の選択肢 (一覧の表示を使うフォルダーの自動の再スキャンで使う。`schedule_off`)
   - `not_shown_` — 表示しないもの (サイト設定と共有の編集ページの区画で共有する。`not_shown_title`)
   - `shares_` — 共有 (ホームの「共有」の区画・共有の一覧・共有の中の画面で共有する。`shares_heading`)
-  - `computer_` — WebLAV を実行しているコンピューターのウィンドウだけに出すもの (サイト設定の区画・閉じるときのダイアログ・ユーザーメニューの終了・ポートの案内で共有する。`computer_quit_button`)
+  - `computer_` — WebLAV を実行しているコンピューターのウィンドウだけに出すもの (サイト設定の区画・ユーザーメニューの終了・ポートの案内で共有する。`computer_quit_button`)
 - **API エラーの表示文言は `error_<code>` に統一**し、`ErrorCode` の文字列とそのまま対応させる。
   例: `code: "not_found"` → キー `error_not_found`。
   個々の API 呼び出し側で文言を書き分けない。

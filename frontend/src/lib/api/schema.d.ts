@@ -420,23 +420,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/app/close": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** ウィンドウを閉じるときの問いに答える。聞いていないときの答えは、アプリが捨てる。 */
-        post: operations["answer_close"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/app/quit": {
         parameters: {
             query?: never;
@@ -2167,20 +2150,11 @@ export interface components {
         ChangeUsernameRequest: {
             username: string;
         };
-        /** @description ウィンドウを閉じるときの問いへの答え。 */
-        CloseAnswer: {
-            /** @description WebLAV を終了するか。`false` なら、ウィンドウだけを閉じて実行を続ける。 */
-            quit: boolean;
-            /** @description 選んだ動きを、次に閉じるときから聞かずに使うか。 */
-            remember: boolean;
-        };
         /** @description サイト設定の区画「このコンピューター」に出す、今の状態。 */
         ComputerSettings: {
             loginItem?: components["schemas"]["LoginItemState"] | null;
             /** @description メニューの表示言語。 */
             menuLanguage: components["schemas"]["TrayLanguage"];
-            /** @description ウィンドウを閉じるときの動き。 */
-            onClose: components["schemas"]["OnClose"];
             /** @description 動いている OS (`std::env::consts::OS`。`windows`・`macos`・`linux`)。画面の文言を OS の呼び方に合わせるため。 */
             os: string;
         };
@@ -2189,7 +2163,6 @@ export interface components {
             /** @description 「ログイン時に起動」をオンにするか。許可を待っている (`needs_approval`) ときは、OS の設定の画面を開く。 */
             loginItem?: boolean | null;
             menuLanguage?: components["schemas"]["TrayLanguage"] | null;
-            onClose?: components["schemas"]["OnClose"] | null;
         };
         ConfirmPasswordRequest: {
             password: string;
@@ -2810,11 +2783,6 @@ export interface components {
             /** Format: int32 */
             configured: number;
         };
-        /**
-         * @description ウィンドウを閉じるときの動き。
-         * @enum {string}
-         */
-        OnClose: "ask" | "keep" | "quit";
         /**
          * @description 置き先に同じ名前があるときの扱い。
          * @enum {string}
@@ -5153,55 +5121,6 @@ export interface operations {
             };
             /** @description ユーザー名が空、またはほかのユーザーが使っている */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    answer_close: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CloseAnswer"];
-            };
-        };
-        responses: {
-            /** @description 答えを伝えた */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description ログインが切れている */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description ウィンドウの本人ではない */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description アプリが終わりかけている */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -12,7 +12,7 @@ use tower_sessions::session_store::ExpiredDeletion;
 use tower_sessions_sqlx_store::SqliteStore;
 use tracing_appender::non_blocking::WorkerGuard;
 
-use crate::config::{self, AppDirs, Config, OnClose, TrayLanguage};
+use crate::config::{self, AppDirs, Config, TrayLanguage};
 use crate::error::error_chain;
 use crate::folder_picker::FolderPicker;
 use crate::{build_app, db, logging, session, single_instance};
@@ -96,8 +96,6 @@ pub struct Running {
     pub open_window_on_launch: bool,
     /// `config.toml` の `[tray] language`。
     pub tray_language: TrayLanguage,
-    /// `config.toml` の `[tray] on_close`。
-    pub on_close: OnClose,
     /// `config.toml` の置き場所。トレイかウィンドウで選んだ設定を書く。
     pub config_path: PathBuf,
     /// アプリのウィンドウの WebView のデータの置き場 (`AppDirs::webview_dir`)。
@@ -160,7 +158,6 @@ pub fn start_with_owner(
     let open_window_on_launch = config.tray.open_window_on_launch;
     let webview_dir = dirs.webview_dir();
     let tray_language = config.tray.language;
-    let on_close = config.tray.on_close;
     let config_path = dirs.config_path();
     let log_guard = logging::init(&config, &dirs)
         .map_err(|err| StartupError::new(format!("failed to initialize logging: {err}")))?;
@@ -273,7 +270,6 @@ pub fn start_with_owner(
                     configured,
                     open_window_on_launch,
                     tray_language,
-                    on_close,
                     config_path,
                     webview_dir,
                     handle,

@@ -1,21 +1,18 @@
 //! 開いているアプリのウィンドウの一覧と、開く・閉じる・終了の進め方 (→ docs/architecture.md「アプリのウィンドウ」)。
 
-use std::cell::Cell;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use tao::event::WindowEvent;
 use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::WindowId;
-use weblav::config::OnClose;
 use weblav::owner::WindowKeys;
 
 #[cfg(not(windows))]
 use super::app_window::BrowserAction;
 use super::app_window::{
-    self, AppWindow, CloseChoice, DownloadOutcome, LeaveAction, WindowCallbacks, WindowContext,
+    self, AppWindow, DownloadOutcome, LeaveAction, WindowCallbacks, WindowContext,
 };
 use super::embedded::{UserEvent, send_window as send};
 use super::{TrayLocale, browser_origin};
@@ -23,16 +20,14 @@ use super::{TrayLocale, browser_origin};
 type Target = EventLoopWindowTarget<UserEvent>;
 
 /// ページの答えを待つ上限。応えないページのために、閉じる・終了を止めないため。
-const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+const LEAVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// ウィンドウ・サーバー・メニューから、イベントループに届く頼み。
 pub enum WindowMessage {
     /// ログインの画面へ移ろうとした。新しい鍵でログインし直して、続きを開く。
     Login(WindowId, String),
-    /// ページに聞いたこと (`Question`) への答え。
-    PageAnswered(u64, bool),
-    /// ウィンドウを閉じるときの問いで、終了 (`true`) か、実行を続ける (`false`) を選んだ。
-    CloseAnswered(bool),
+    /// 離れてよいかへのページの答え。止めたら `true`。
+    LeaveResult(u64, bool),
     DownloadFinished(WindowId, DownloadOutcome),
     OpenExtra(String),
     /// ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
@@ -56,21 +51,12 @@ pub enum Flow {
     Quit,
 }
 
-/// ページに聞くこと。
-#[derive(Clone, Copy)]
-enum Question {
-    /// 離れてよいか。止めたら `true`。
-    Leave(LeaveAction),
-    /// 終了するかを聞くダイアログを、ページの中に出せるか。出したら `true`。
-    AskOnClose { unsaved: bool },
-}
-
-/// ページに聞いている途中。
-struct PendingQuestion {
+/// 離れてよいかを、ページに聞いている途中。
+struct PendingLeave {
     token: u64,
     current: WindowId,
     remaining: Vec<WindowId>,
-    question: Question,
+    action: LeaveAction,
 }
 
 pub struct WindowSet {
@@ -84,11 +70,8 @@ pub struct WindowSet {
     // ウィンドウより後に捨てる (フィールドは書いた順に捨てられる)。
     context: WindowContext,
     focused: Option<WindowId>,
-    on_close: Rc<Cell<OnClose>>,
-    pending: Option<PendingQuestion>,
+    pending: Option<PendingLeave>,
     token: u64,
-    /// 終了するかを聞くダイアログを出しているウィンドウ。取り消してもそのまま残り、次に聞くときに置き換わる。
-    asking_on_close: Option<WindowId>,
     /// 終了の確かめで、最初に止めたウィンドウ。
     quit_blocked: Option<WindowId>,
     /// 終了の答えを macOS が待っている。
@@ -101,7 +84,6 @@ impl WindowSet {
         addr: SocketAddr,
         keys: Arc<WindowKeys>,
         webview_dir: PathBuf,
-        on_close: Rc<Cell<OnClose>>,
         proxy: EventLoopProxy<UserEvent>,
     ) -> Self {
         Self {
@@ -113,10 +95,8 @@ impl WindowSet {
             retired: Vec::new(),
             context: WindowContext::new(webview_dir),
             focused: None,
-            on_close,
             pending: None,
             token: 0,
-            asking_on_close: None,
             quit_blocked: None,
             #[cfg(target_os = "macos")]
             terminate_pending: false,
@@ -130,10 +110,9 @@ impl WindowSet {
                     window.load_url(url.as_str());
                 }
             }
-            WindowMessage::PageAnswered(token, yes) => {
-                return self.page_answered(token, yes, locale);
+            WindowMessage::LeaveResult(token, blocked) => {
+                return self.leave_answered(token, blocked, locale);
             }
-            WindowMessage::CloseAnswered(quit) => return self.close_answered(quit, locale),
             WindowMessage::DownloadFinished(id, outcome) => {
                 self.download_finished(id, outcome, locale);
             }
@@ -165,7 +144,9 @@ impl WindowSet {
             WindowEvent::Focused(false) if self.focused == Some(id) => self.focused = None,
             WindowEvent::CloseRequested => {
                 tracing::info!(window = ?id, waiting = self.pending.is_some(), "app window close requested");
-                self.request_close(id);
+                if self.pending.is_none() {
+                    self.start_leave(LeaveAction::Close, vec![id]);
+                }
             }
             WindowEvent::Destroyed => AppWindow::forget(&mut self.main, &mut self.extras, id),
             _ => {}
@@ -279,6 +260,13 @@ impl WindowSet {
         }
     }
 
+    /// 開いているウィンドウに、このコンピューターの設定が変わったことを知らせる (→ frontend の `computer-section.svelte`)。
+    pub fn settings_changed(&self) {
+        for window in self.windows() {
+            window.script("window.dispatchEvent(new Event('weblav:settings-changed'))");
+        }
+    }
+
     fn windows(&self) -> impl Iterator<Item = &AppWindow> {
         self.main.iter().chain(&self.extras)
     }
@@ -307,19 +295,17 @@ impl WindowSet {
         else {
             return;
         };
-        match action {
-            BrowserAction::Reload => {
-                if self.pending.is_none() {
-                    self.ask_page(Question::Leave(LeaveAction::Reload), vec![id]);
-                }
-                return;
-            }
+        let leave = match action {
+            BrowserAction::Reload => Some(LeaveAction::Reload),
             #[cfg(target_os = "linux")]
-            BrowserAction::Close => {
-                self.request_close(id);
-                return;
+            BrowserAction::Close => Some(LeaveAction::Close),
+            _ => None,
+        };
+        if let Some(leave) = leave {
+            if self.pending.is_none() {
+                self.start_leave(leave, vec![id]);
             }
-            _ => {}
+            return;
         }
         let Some(window) = self
             .main
@@ -382,157 +368,52 @@ impl WindowSet {
         window.download(url);
     }
 
-    /// ほかにウィンドウが出ていないか。追加のウィンドウは、ページを読み始めるまで出ない。
-    fn is_last_shown(&self, id: WindowId) -> bool {
-        !self
-            .windows()
-            .any(|window| window.id() != id && window.shown())
-    }
-
-    /// ウィンドウを閉じる。最後の1つなら、選んである動きに従う (→ docs/architecture.md「アプリのウィンドウ」)。
-    fn request_close(&mut self, id: WindowId) {
-        if self.pending.is_some() {
-            return;
-        }
-        if self.on_close.get() == OnClose::Quit && self.is_last_shown(id) {
-            send(&self.proxy, WindowMessage::QuitRequested(false));
-        } else {
-            self.ask_page(Question::Leave(LeaveAction::Close), vec![id]);
-        }
-    }
-
-    /// 終了するかを聞くダイアログを、ページの中に出させる。`unsaved` は、閉じると失われるものがページにあるか。
-    fn ask_on_close(&mut self, id: WindowId, unsaved: bool) {
-        if let Some(window) = self.find(id) {
-            // しまったウィンドウや、後ろのウィンドウの中に出しても気づけない。
-            window.bring_to_front();
-        }
-        self.asking_on_close = Some(id);
-        self.ask_page(Question::AskOnClose { unsaved }, vec![id]);
-    }
-
-    /// 終了するかを聞いている途中か。
-    pub fn asking_on_close(&self) -> bool {
-        self.asking_on_close.is_some()
-    }
-
-    /// 終了するかを聞くダイアログで選ばれた。失うものはダイアログに書いてあるので、確かめ直さない。
-    fn close_answered(&mut self, quit: bool, locale: TrayLocale) -> Flow {
-        let Some(id) = self
-            .asking_on_close
-            .take()
-            .filter(|id| self.find(*id).is_some())
-        else {
-            return Flow::Continue;
-        };
-        if !quit {
-            self.retire(id);
-            return Flow::Continue;
-        }
-        // 聞いている間にトレイから開いたウィンドウがあれば、そこで失うものを確かめる。
-        if !self.is_last_shown(id) {
-            return self.request_quit(false, locale);
-        }
-        self.clear();
-        Flow::Quit
-    }
-
-    /// 開いているウィンドウに、このコンピューターの設定が変わったことを知らせる (→ frontend の `computer-section.svelte`)。
-    pub fn settings_changed(&self) {
-        for window in self.windows() {
-            window.script("window.dispatchEvent(new Event('weblav:settings-changed'))");
-        }
-    }
-
-    /// 終了すると止まるダウンロードがあるか。閉じた後も続けているウィンドウのものも含む。
-    fn downloading(&self) -> bool {
-        self.windows()
-            .chain(&self.retired)
-            .any(AppWindow::downloading)
-    }
-
-    /// `ids` の順にページに聞く。終了のとき以外は、聞くのは1つだけ。
-    fn ask_page(&mut self, question: Question, mut ids: Vec<WindowId>) {
+    /// 離れてよいかを `ids` の順に聞く。`Quit` 以外は、聞くのは1つだけ。
+    fn start_leave(&mut self, action: LeaveAction, mut ids: Vec<WindowId>) {
         let id = ids.remove(0);
         self.token += 1;
         let token = self.token;
-        self.pending = Some(PendingQuestion {
+        self.pending = Some(PendingLeave {
             token,
             current: id,
             remaining: ids,
-            question,
+            action,
         });
         let answer = {
             let proxy = self.proxy.clone();
-            move |yes| {
-                send(&proxy, WindowMessage::PageAnswered(token, yes));
+            move |blocked| {
+                send(&proxy, WindowMessage::LeaveResult(token, blocked));
             }
         };
         let answered = answer.clone();
-        let answered = move |value: String| answered(value == "true");
-        let asked = self.find(id).map(|window| match question {
-            Question::Leave(_) => window.check_leave(answered),
-            Question::AskOnClose { unsaved } => {
-                window.ask_on_close(unsaved, self.downloading(), answered)
-            }
-        });
+        let asked = self
+            .find(id)
+            .map(|window| window.check_leave(move |value| answered(value == "true")));
         if !matches!(asked, Some(Ok(()))) {
             answer(false);
             return;
         }
         std::thread::spawn(move || {
-            std::thread::sleep(ANSWER_TIMEOUT);
+            std::thread::sleep(LEAVE_TIMEOUT);
             answer(false);
         });
     }
 
-    fn page_answered(&mut self, token: u64, yes: bool, locale: TrayLocale) -> Flow {
+    fn leave_answered(&mut self, token: u64, blocked: bool, locale: TrayLocale) -> Flow {
         let Some(pending) = self.pending.take_if(|pending| pending.token == token) else {
             return Flow::Continue;
         };
         let id = pending.current;
-        match pending.question {
-            Question::Leave(action) => {
-                self.leave_answered(id, pending.remaining, action, yes, locale)
-            }
-            Question::AskOnClose { .. } if yes => Flow::Continue,
-            // ページが出せない (読み込めていない・応えない) ときは、アプリの窓で聞く。
-            Question::AskOnClose { unsaved } => {
-                let Some(window) = self.find(id) else {
-                    return Flow::Continue;
-                };
-                match window.confirm_quit_on_close(locale, unsaved, self.downloading()) {
-                    CloseChoice::Quit => self.close_answered(true, locale),
-                    CloseChoice::Keep => self.close_answered(false, locale),
-                    CloseChoice::Cancel => Flow::Continue,
-                }
-            }
-        }
-    }
-
-    /// 離れてよいかを、ページが答えた。止めたら `blocked` が `true`。
-    fn leave_answered(
-        &mut self,
-        id: WindowId,
-        remaining: Vec<WindowId>,
-        action: LeaveAction,
-        blocked: bool,
-        locale: TrayLocale,
-    ) -> Flow {
-        match action {
-            // 失うものは、終了するかを聞くダイアログに一緒に書く。確認を続けて2つ出さないため。
-            LeaveAction::Close if self.on_close.get() == OnClose::Ask && self.is_last_shown(id) => {
-                self.ask_on_close(id, blocked);
-            }
+        match pending.action {
             LeaveAction::Quit => {
                 if blocked && self.quit_blocked.is_none() {
                     self.quit_blocked = Some(id);
                 }
-                if remaining.is_empty() {
+                if pending.remaining.is_empty() {
                     let blocked = self.quit_blocked.take();
                     return self.confirm_quit(blocked, locale);
                 }
-                self.ask_page(Question::Leave(LeaveAction::Quit), remaining);
+                self.start_leave(LeaveAction::Quit, pending.remaining);
             }
             action => {
                 let window = self.find(id);
@@ -575,14 +456,18 @@ impl WindowSet {
         if ids.is_empty() {
             return self.confirm_quit(None, locale);
         }
-        self.ask_page(Question::Leave(LeaveAction::Quit), ids);
+        self.start_leave(LeaveAction::Quit, ids);
         Flow::Continue
     }
 
     /// 失うものがあれば確かめてから、ウィンドウを捨てて終える。`blocked` は、ページが止めたウィンドウ。
     fn confirm_quit(&mut self, blocked: Option<WindowId>, locale: TrayLocale) -> Flow {
         let window = blocked.and_then(|id| self.find(id));
-        let downloading = self.downloading();
+        // 終了すると、閉じた後もダウンロードを続けているウィンドウのものまで止まる
+        let downloading = self
+            .windows()
+            .chain(&self.retired)
+            .any(AppWindow::downloading);
         // ADR: ダウンロードのためだけに確かめるときは、前に出ているウィンドウがあればその上に出す。
         // 無ければどのウィンドウにも付けない (付けたウィンドウは戻して前に出すので、関係の無いウィンドウを出さないため)
         let parent = window.or_else(|| self.focused.and_then(|id| self.find(id)));

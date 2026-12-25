@@ -1,4 +1,4 @@
-//! トレイのメニューと、このコンピューターの設定 (メニューの表示言語・ログイン時に起動・ウィンドウを閉じるときの動き)。
+//! トレイのメニューと、このコンピューターの設定 (メニューの表示言語・ログイン時に起動)。
 //! トレイのメニューとサイト設定のどちらから変えても、ここで1つの状態にする
 //! (→ docs/distribution.md「システムトレイ (`weblav`)」)。
 
@@ -13,7 +13,7 @@ use tray_icon::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
 use weblav::computer::{ComputerSettings, ComputerSettingsChange, SettingsReply};
-use weblav::config::{self, OnClose, TrayLanguage};
+use weblav::config::{self, TrayLanguage};
 use weblav::server::Running;
 
 #[cfg(target_os = "macos")]
@@ -38,13 +38,12 @@ pub struct Controls {
     language: TrayLanguage,
     // macOS でアクセシビリティから押されたときの読み直し (`reread_before_press`) からも、今の言語を引く。
     locale: Rc<Cell<TrayLocale>>,
-    on_close: Rc<Cell<OnClose>>,
     items: LabeledItems,
     ja_item: CheckMenuItem,
     en_item: CheckMenuItem,
     port_moved: Option<PortMoved>,
     login: Option<LoginItem>,
-    saver: Option<ConfigSaver>,
+    saver: Option<LanguageSaver>,
     proxy: EventLoopProxy<UserEvent>,
     /// 「表示言語」を差し替えるために持っておく (`replace_submenu`)。
     #[cfg(target_os = "linux")]
@@ -112,13 +111,12 @@ impl Controls {
         let mut controls = Self {
             language,
             locale: Rc::new(Cell::new(locale)),
-            on_close: Rc::new(Cell::new(server.on_close)),
             items,
             ja_item,
             en_item,
             port_moved,
             login,
-            saver: Some(ConfigSaver::spawn(server.config_path.clone())),
+            saver: Some(LanguageSaver::spawn(server.config_path.clone())),
             proxy,
             #[cfg(target_os = "linux")]
             menu: None,
@@ -133,11 +131,6 @@ impl Controls {
     /// 今のメニューの表示言語。
     pub fn locale(&self) -> TrayLocale {
         self.locale.get()
-    }
-
-    /// ウィンドウを閉じるときの動き。変えると、渡した先にもそのまま効く。
-    pub fn on_close(&self) -> Rc<Cell<OnClose>> {
-        self.on_close.clone()
     }
 
     /// トレイのメニューを組み立てる。macOS では、アプリのメニューも出す。イベントループが始まってから呼ぶこと。
@@ -229,9 +222,6 @@ impl Controls {
             changed |= self.choose_language(language);
             self.show_language();
         }
-        if let Some(on_close) = change.on_close {
-            changed |= self.choose_on_close(on_close);
-        }
         match &mut self.login {
             // OS の設定で変えられていることがあるので、読むだけのときも OS に聞いてから返す。
             Some(login) => {
@@ -243,15 +233,6 @@ impl Controls {
             }
         }
         changed
-    }
-
-    /// ウィンドウを閉じるときの動きを選ぶ。変わったら `true`。
-    pub fn choose_on_close(&mut self, on_close: OnClose) -> bool {
-        if self.on_close.replace(on_close) == on_close {
-            return false;
-        }
-        self.save(ConfigEdit::OnClose(on_close));
-        true
     }
 
     /// OS の設定で変えられていることがあるので、メニューを開く前などに読み直す。
@@ -286,7 +267,7 @@ impl Controls {
         reread_before_press(item, self.locale.clone())
     }
 
-    /// 終わる前に、選んだものを書き終える。選んだ直後に終わっても残すため。
+    /// 終わる前に、選んだ表示言語を書き終える。選んだ直後に終わっても残すため。
     /// 答えを待っている画面も待たせない。サーバーは、答え終えるまで止まらないため。
     pub fn finish(&mut self) {
         if let Some(login) = &mut self.login {
@@ -303,13 +284,6 @@ impl Controls {
             os: std::env::consts::OS,
             login_item: self.login.as_ref().map(|login| login.state),
             menu_language: self.language,
-            on_close: self.on_close.get(),
-        }
-    }
-
-    fn save(&self, edit: ConfigEdit) {
-        if let Some(saver) = &self.saver {
-            saver.save(edit);
         }
     }
 
@@ -342,7 +316,9 @@ impl Controls {
                 .item
                 .set_text(locale.port_moved_label(moved.configured, moved.actual));
         }
-        self.save(ConfigEdit::Language(chosen));
+        if let Some(saver) = &self.saver {
+            saver.save(chosen);
+        }
         // 「ログイン時に起動」は、持っている状態ですぐ今の言語にし、古いことがあるので読み直して合わせる。
         // 読み直しや切り替えの途中なら、その結果が今の言語で出す。
         if let Some(login) = &self.login {
@@ -440,38 +416,32 @@ fn replace_submenu(
     Some(new)
 }
 
-/// メニューの表示言語か、ウィンドウを閉じるときの動きの書き換え。
-enum ConfigEdit {
-    Language(TrayLanguage),
-    OnClose(OnClose),
-}
-
-/// 選んだものを `config.toml` に書くスレッド。ファイルの読み書きでイベントループ (メインスレッド) を
-/// 止めないよう、別スレッドで届いた順に書く。書けなくても、今動いている間は選んだもののままにする。
-struct ConfigSaver {
-    sender: mpsc::Sender<ConfigEdit>,
+/// 選んだ表示言語を `config.toml` に書くスレッド。ファイルの読み書きでイベントループ (メインスレッド) を
+/// 止めないよう、別スレッドで書く。書けなくても、今動いている間のメニューは選んだ言語のままにする。
+/// 1つのスレッドが届いた順に書き、溜まっていれば最後のものだけを書くので、ファイルは最後に選んだものになる。
+struct LanguageSaver {
+    sender: mpsc::Sender<TrayLanguage>,
     handle: std::thread::JoinHandle<()>,
 }
 
-impl ConfigSaver {
+impl LanguageSaver {
     fn spawn(path: PathBuf) -> Self {
-        let (sender, receiver) = mpsc::channel::<ConfigEdit>();
+        let (sender, receiver) = mpsc::channel::<TrayLanguage>();
         let handle = std::thread::spawn(move || {
-            for edit in receiver {
-                let written = match edit {
-                    ConfigEdit::Language(language) => config::write_tray_language(&path, language),
-                    ConfigEdit::OnClose(on_close) => config::write_on_close(&path, on_close),
-                };
-                if let Err(err) = written {
-                    tracing::warn!(error = %err, "failed to save the tray settings");
+            while let Ok(mut language) = receiver.recv() {
+                while let Ok(next) = receiver.try_recv() {
+                    language = next;
+                }
+                if let Err(err) = config::write_tray_language(&path, language) {
+                    tracing::warn!(error = %err, "failed to save the tray language");
                 }
             }
         });
         Self { sender, handle }
     }
 
-    fn save(&self, edit: ConfigEdit) {
-        let _ = self.sender.send(edit);
+    fn save(&self, language: TrayLanguage) {
+        let _ = self.sender.send(language);
     }
 
     /// 頼んだ分を書き終えるまで待つ。
@@ -565,21 +535,18 @@ mod tests {
 
     /// 続けて選んでも最後に選んだものが残り、`finish` は書き終えるまで待つ。
     #[test]
-    fn config_saver_writes_the_last_choices_before_finishing() {
-        let dir = crate::test_support::TempDir::new("config-saver");
+    fn language_saver_writes_the_last_choice_before_finishing() {
+        let dir = crate::test_support::TempDir::new("language-saver");
         let path = dir.join("config.toml");
 
-        let saver = ConfigSaver::spawn(path.clone());
-        saver.save(ConfigEdit::Language(TrayLanguage::En));
-        saver.save(ConfigEdit::OnClose(OnClose::Quit));
-        saver.save(ConfigEdit::Language(TrayLanguage::System));
-        saver.save(ConfigEdit::OnClose(OnClose::Keep));
-        saver.save(ConfigEdit::Language(TrayLanguage::Ja));
+        let saver = LanguageSaver::spawn(path.clone());
+        saver.save(TrayLanguage::En);
+        saver.save(TrayLanguage::System);
+        saver.save(TrayLanguage::Ja);
         saver.finish();
 
         let text = std::fs::read_to_string(&path).expect("書かれているはず");
         let config: config::Config = toml::from_str(&text).expect("設定を読めるはず");
         assert_eq!(config.tray.language, TrayLanguage::Ja);
-        assert_eq!(config.tray.on_close, OnClose::Keep);
     }
 }

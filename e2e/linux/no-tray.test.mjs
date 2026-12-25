@@ -41,7 +41,7 @@ scenario(
 		}
 		await saveAutostart(ctx);
 		await fs.rm(AUTOSTART_FILE, { force: true });
-		const running = await ctx.launch({ openWindowOnLaunch: true, onClose: 'ask', tray: false });
+		const running = await ctx.launch({ openWindowOnLaunch: true, tray: false });
 		await waitElement(USER_MENU);
 		await waitFront();
 
@@ -52,7 +52,6 @@ scenario(
 		await waitFor(() => fileExists(AUTOSTART_FILE), Boolean, { label: '.desktop が置かれる' });
 
 		await pressKeys(KEY.ctrl, KEY.w);
-		await press({ role: 'button', name: 'Keep running' });
 		await waitWindows(0);
 		assert.ok((await weblavPids()).includes(running.pid), '閉じても動いている');
 

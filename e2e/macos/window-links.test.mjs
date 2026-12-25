@@ -5,16 +5,13 @@ import http from 'node:http';
 import { promisify } from 'node:util';
 import {
 	click,
-	closeBackWindow,
 	describeMenus,
 	pressMenu,
 	hasElement,
 	press,
-	pressKey,
-	sheetImageCount,
 	waitElement
 } from '../lib/macos-web.mjs';
-import { platform, readLog, sleep, waitFor, weblavPids } from '../lib/macos.mjs';
+import { platform, readLog, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
@@ -45,52 +42,6 @@ scenario(
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 	}
 );
-
-scenario('ファイルだけを開いたウィンドウを閉じるときは OS の窓で聞き、取り消せる', async (ctx) => {
-	const running = await ctx.launch({ openWindowOnLaunch: true, onClose: 'ask' });
-	const { shareName } = await withShareWindow(ctx);
-	const { windowCount, closeFront } = windowActions(running, shareName);
-	const keep = { role: 'AXButton', name: '実行を続ける' };
-	const text = { role: 'AXStaticText', name: 'hello from weblav e2e', contains: true };
-	const viewerLink = { role: 'AXLink', name: '新しいタブで開く' };
-	await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
-	await press(running.pid, { role: 'AXLink', name: '新しいタブで開く' });
-	await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
-	// ファイルのウィンドウが前に出るまで待つ。ビューアーにも同じ本文が出ているので、ビューアーのリンクが無いことも見る
-	await waitFor(
-		async () =>
-			(await hasElement(running.pid, text)) && !(await hasElement(running.pid, viewerLink)),
-		Boolean,
-		{ label: 'ファイルのウィンドウが前に出る' }
-	);
-	await closeBackWindow(running.pid);
-	await waitFor(windowCount, (n) => n === 1, { label: '元のウィンドウが閉じる' });
-
-	await closeFront();
-	await waitElement(running.pid, keep);
-	assert.notEqual(await sheetImageCount(running.pid), null, 'ページの中でなく、シートで出る');
-	await pressKey(running.pid, 'escape');
-	await waitFor(
-		() => hasElement(running.pid, keep),
-		(shown) => !shown,
-		{ label: 'Esc でシートが閉じる' }
-	);
-	assert.equal(await windowCount(), 1, 'Esc ではウィンドウを閉じない');
-
-	await closeFront();
-	await press(running.pid, { role: 'AXButton', name: 'キャンセル' });
-	await waitFor(
-		() => hasElement(running.pid, keep),
-		(shown) => !shown,
-		{ label: 'キャンセルでシートが閉じる' }
-	);
-	assert.equal(await windowCount(), 1, 'キャンセルではウィンドウを閉じない');
-
-	await closeFront();
-	await press(running.pid, keep);
-	await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
-	assert.ok((await weblavPids()).includes(running.pid), '実行を続ける');
-});
 
 scenario(
 	'⌘クリックと中ボタンのクリックは、今のページを残して2つ目のウィンドウで開く',

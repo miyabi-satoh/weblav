@@ -7,7 +7,6 @@ use tray_icon::TrayIconEvent;
 
 use tray_icon::menu::MenuEvent;
 use weblav::computer::AppRequest;
-use weblav::config::OnClose;
 #[cfg(not(target_os = "linux"))]
 use weblav::folder_picker::PickRequest;
 use weblav::folder_picker::PickRequests;
@@ -136,13 +135,7 @@ pub fn run(
 
     let window_proxy = event_loop.create_proxy();
     let mut controls = Controls::new(&server, window_proxy.clone());
-    let mut windows = WindowSet::new(
-        addr,
-        window_keys,
-        webview_dir,
-        controls.on_close(),
-        window_proxy.clone(),
-    );
+    let mut windows = WindowSet::new(addr, window_keys, webview_dir, window_proxy.clone());
     let mut server = Some(server);
     // tray_icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
     // NewEvents(Init) を待ってから生成する。
@@ -195,17 +188,6 @@ pub fn run(
                 AppRequest::Quit => {
                     tracing::info!("quit requested from the window");
                     send_window(&window_proxy, WindowMessage::QuitRequested(false));
-                }
-                AppRequest::CloseAnswered(answer) => {
-                    if answer.remember && windows.asking_on_close() {
-                        let on_close = if answer.quit {
-                            OnClose::Quit
-                        } else {
-                            OnClose::Keep
-                        };
-                        controls.choose_on_close(on_close);
-                    }
-                    send_window(&window_proxy, WindowMessage::CloseAnswered(answer.quit));
                 }
                 AppRequest::Settings(change, reply) => {
                     if controls.change(change, reply) {

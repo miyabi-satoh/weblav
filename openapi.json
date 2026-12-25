@@ -1803,57 +1803,6 @@
         }
       }
     },
-    "/api/v1/app/close": {
-      "post": {
-        "summary": "ウィンドウを閉じるときの問いに答える。聞いていないときの答えは、アプリが捨てる。",
-        "operationId": "answer_close",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CloseAnswer"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "答えを伝えた"
-          },
-          "401": {
-            "description": "ログインが切れている",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "ウィンドウの本人ではない",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "アプリが終わりかけている",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/app/quit": {
       "post": {
         "summary": "WebLAV を終了する。保存していない変更などがあれば、アプリが確かめてから終わる。",
@@ -7743,31 +7692,12 @@
           }
         }
       },
-      "CloseAnswer": {
-        "type": "object",
-        "description": "ウィンドウを閉じるときの問いへの答え。",
-        "required": [
-          "quit",
-          "remember"
-        ],
-        "properties": {
-          "quit": {
-            "type": "boolean",
-            "description": "WebLAV を終了するか。`false` なら、ウィンドウだけを閉じて実行を続ける。"
-          },
-          "remember": {
-            "type": "boolean",
-            "description": "選んだ動きを、次に閉じるときから聞かずに使うか。"
-          }
-        }
-      },
       "ComputerSettings": {
         "type": "object",
         "description": "サイト設定の区画「このコンピューター」に出す、今の状態。",
         "required": [
           "os",
-          "menuLanguage",
-          "onClose"
+          "menuLanguage"
         ],
         "properties": {
           "loginItem": {
@@ -7784,10 +7714,6 @@
           "menuLanguage": {
             "$ref": "#/components/schemas/TrayLanguage",
             "description": "メニューの表示言語。"
-          },
-          "onClose": {
-            "$ref": "#/components/schemas/OnClose",
-            "description": "ウィンドウを閉じるときの動き。"
           },
           "os": {
             "type": "string",
@@ -7810,16 +7736,6 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TrayLanguage"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "onClose": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OnClose"
               },
               {
                 "type": "null"
@@ -9577,15 +9493,6 @@
             "minimum": 0
           }
         }
-      },
-      "OnClose": {
-        "type": "string",
-        "description": "ウィンドウを閉じるときの動き。",
-        "enum": [
-          "ask",
-          "keep",
-          "quit"
-        ]
       },
       "OnConflict": {
         "type": "string",

@@ -40,11 +40,6 @@
 		ja: () => '日本語',
 		en: () => 'English'
 	};
-	const onCloseChoices: Record<Settings['onClose'], () => string> = {
-		ask: m.computer_settings_on_close_ask,
-		keep: m.computer_settings_on_close_keep,
-		quit: m.computer_settings_on_close_quit
-	};
 
 	let loginItem = $derived(settings?.loginItem ?? null);
 	let loginItemLocked = $derived(loginItem === 'on_locked' || loginItem === 'off_locked');
@@ -132,35 +127,6 @@
 					/>
 				</Field.Field>
 			{/if}
-			<Field.Field>
-				<Field.FieldLabel for="computer-on-close">
-					{m.computer_settings_on_close_label()}
-				</Field.FieldLabel>
-				<Select.Root
-					type="single"
-					disabled={changing}
-					bind:value={
-						() => settings?.onClose ?? 'ask',
-						(onClose) => change({ onClose: onClose as Settings['onClose'] })
-					}
-				>
-					<Select.Trigger
-						id="computer-on-close"
-						class="w-full"
-						aria-label={m.common_select_value_label({
-							label: m.computer_settings_on_close_label(),
-							value: onCloseChoices[settings.onClose]()
-						})}
-					>
-						{onCloseChoices[settings.onClose]()}
-					</Select.Trigger>
-					<Select.Content>
-						{#each Object.entries(onCloseChoices) as [value, label] (value)}
-							<Select.Item {value}>{label()}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="computer-menu-language">
 					{m.computer_settings_menu_language_label()}

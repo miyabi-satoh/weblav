@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use tao::platform::windows::WindowExtWindows;
 use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,
@@ -16,17 +15,11 @@ use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     StateChangedEventHandler, take_pwstr,
 };
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    IDNO, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNOCANCEL, MessageBoxW,
-};
-use windows::core::{BOOL, HSTRING, Interface, PWSTR, w};
+use windows::core::{BOOL, Interface, PWSTR};
 use wry::{WebView, WebViewBuilder, WebViewExtWindows};
 
 use super::super::TrayLocale;
-use super::{
-    AppWindow, CloseChoice, CloseQuestion, Confirm, DownloadOutcome, Hooks, WindowContext,
-};
+use super::{AppWindow, Confirm, DownloadOutcome, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
 pub const NEW_WINDOW_MODIFIER: &str = "ctrlKey";
@@ -174,28 +167,6 @@ pub fn confirm(window: Option<&AppWindow>, confirm: &Confirm) -> bool {
         dialog = dialog.set_parent(window.window.as_ref());
     }
     dialog.show() == rfd::MessageDialogResult::Ok
-}
-
-/// 最後のウィンドウを閉じるときに、終了・実行を続ける・やめるを選ばせる。ボタンは「はい」「いいえ」「キャンセル」にする
-/// (文言を変えられない理由は `confirm`)。
-// rfd の窓は、初めに選ばれているボタンを変えられず、Enter だけで終了してしまうので、直に呼ぶ。
-pub fn choose_on_close(window: &AppWindow, question: &CloseQuestion) -> CloseChoice {
-    bring_to_front(&window.window);
-    let text = HSTRING::from(format!("{}\n\n{}", question.title, question.description));
-    // SAFETY: 渡すウィンドウと文字列は、呼び出しの間は生きている。
-    let answer = unsafe {
-        MessageBoxW(
-            Some(HWND(window.window.hwnd() as _)),
-            &text,
-            w!("WebLAV"),
-            MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
-        )
-    };
-    match answer {
-        IDYES => CloseChoice::Quit,
-        IDNO => CloseChoice::Keep,
-        _ => CloseChoice::Cancel,
-    }
 }
 
 pub fn show_error(title: &str, description: &str) {

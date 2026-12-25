@@ -101,7 +101,6 @@ const OWNER_WINDOW_ONLY_APIS: &[(&str, &str)] = &[
     ("PUT", "/api/v1/auth/owner-password"),
     ("DELETE", "/api/v1/auth/owner-password"),
     ("POST", "/api/v1/app/quit"),
-    ("POST", "/api/v1/app/close"),
     ("GET", "/api/v1/app/settings"),
     ("PATCH", "/api/v1/app/settings"),
 ];

@@ -418,12 +418,6 @@
 	background: rgb(0 0 0 / 0.6);
 }
 
-/* 画像を見ている間に開いたダイアログ (z-50) が後ろに隠れないよう、PhotoSwipe の既定 (100000) をやめ、ダイアログより1つ低くする。
- * 同じ 50 では足りない。ダイアログの置き場所は画面と一緒にできるので、後から開く PhotoSwipe が手前になる。 */
-body > .pswp {
-	--pswp-root-z-index: 49;
-}
-
 /* 画像の連なりの端から、隣のファイルへ移る矢印と、ファイルも含めた何件目か (→ $lib/image-viewer.ts)。
  * PhotoSwipe は画像が1枚のときに矢印と数字を隠すため、ファイルも含めた並びに合わせて出す。 */
 .pswp .pswp__button--arrow.pswp__button--leave {

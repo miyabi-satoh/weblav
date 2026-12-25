@@ -13,7 +13,7 @@ use utoipa_axum::routes;
 
 use super::auth::OwnerWindow;
 use super::local::LocalRequest;
-use crate::computer::{AppRequest, CloseAnswer, ComputerSettings, ComputerSettingsChange};
+use crate::computer::{AppRequest, ComputerSettings, ComputerSettingsChange};
 use crate::error::{AppError, AppJson};
 use crate::state::AppState;
 
@@ -77,26 +77,6 @@ fn ask(state: &AppState, request: AppRequest) -> Result<StatusCode, AppError> {
 )]
 async fn quit(_: OwnerWindow, State(state): State<AppState>) -> Result<StatusCode, AppError> {
     ask(&state, AppRequest::Quit)
-}
-
-/// ウィンドウを閉じるときの問いに答える。聞いていないときの答えは、アプリが捨てる。
-#[utoipa::path(
-    post,
-    path = "/app/close",
-    request_body = CloseAnswer,
-    responses(
-        (status = 204, description = "答えを伝えた"),
-        (status = 401, description = "ログインが切れている", body = crate::error::ErrorResponse),
-        (status = 403, description = "ウィンドウの本人ではない", body = crate::error::ErrorResponse),
-        (status = 404, description = "アプリが終わりかけている", body = crate::error::ErrorResponse),
-    )
-)]
-async fn answer_close(
-    _: OwnerWindow,
-    State(state): State<AppState>,
-    AppJson(answer): AppJson<CloseAnswer>,
-) -> Result<StatusCode, AppError> {
-    ask(&state, AppRequest::CloseAnswered(answer))
 }
 
 /// このコンピューターの設定を読む。
@@ -166,7 +146,6 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(show_window))
         .routes(routes!(quit))
-        .routes(routes!(answer_close))
         .routes(routes!(get_computer_settings, update_computer_settings))
 }
 

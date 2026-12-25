@@ -11,7 +11,6 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { client } from '#lib/api/client.ts';
 	import { isAdmin } from '#lib/auth.ts';
-	import { isOwnerWindow } from '#lib/window-session.ts';
 	import { GENERIC_ERROR_MESSAGE, messageForCode } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { headerIconActionClass, headerTextActionClass } from '#lib/header-action.ts';
@@ -23,7 +22,6 @@
 	import ShareButton from '#lib/components/share-button.svelte';
 	import UserMenu from '#lib/components/user-menu.svelte';
 	import WarningBand from '#lib/components/warning-band.svelte';
-	import CloseDialog from '#lib/components/close-dialog.svelte';
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import AudioPlayerBar from '#lib/components/audio-player-bar.svelte';
 	import FileViewer from '#lib/components/file-viewer.svelte';
@@ -224,9 +222,6 @@
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
 <PasswordConfirmationDialog />
-{#if page.data.user && isOwnerWindow(page.data.user)}
-	<CloseDialog />
-{/if}
 
 <!-- ヘッダー (52px / md 以上 56px → docs/ui.md「UI 全般」) のすぐ下に出す。 -->
 <Toaster position="top-center" offset={{ top: 64 }} mobileOffset={{ top: 60 }} />

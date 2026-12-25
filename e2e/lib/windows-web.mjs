@@ -77,16 +77,6 @@ export function waitElement(selector, name) {
 	);
 }
 
-/** `selector` のうち名前が `name` の要素が、どのページからも消えるまで待つ */
-export function waitGone(selector, name) {
-	const expression = `Boolean((${FIND})(${JSON.stringify(selector)}, ${JSON.stringify(name)}))`;
-	return waitFor(
-		async () => Promise.all((await pages()).map((page) => evaluate(page, expression))),
-		(shown) => shown.length > 0 && !shown.includes(true),
-		{ label: `${selector}「${name}」が消える` }
-	);
-}
-
 /** 要素の真ん中を、マウスで押す */
 export async function press(selector, name) {
 	const page = await waitElement(selector, name);

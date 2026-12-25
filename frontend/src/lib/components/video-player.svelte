@@ -9,8 +9,6 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import Volume2Icon from '@lucide/svelte/icons/volume-2';
 	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
-	import { alertDialogOpen } from '#lib/alert-dialog-open.ts';
-	import { exitFullscreen, fullscreenElement, type WebkitDocument } from '#lib/fullscreen.ts';
 	import { videoSession } from '#lib/media-session.svelte.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import { videoLoop } from '#lib/video-loop.svelte.ts';
@@ -31,7 +29,13 @@
 		onerror: () => void;
 	} = $props();
 
-	// 接頭辞付きの全画面 (→ #lib/fullscreen.ts)。iPhone は要素の全画面が無く、動画だけを OS の全画面にできる。
+	// Safari の接頭辞付きの全画面。iPadOS 16.4 より前は接頭辞付きしか無く、
+	// iPhone は要素の全画面が無く、動画だけを OS の全画面にできる。
+	type WebkitDocument = Document & {
+		webkitFullscreenEnabled?: boolean;
+		webkitFullscreenElement?: Element | null;
+		webkitExitFullscreen?: () => void;
+	};
 	type WebkitElement = HTMLElement & { webkitRequestFullscreen?: () => void };
 	type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
@@ -60,7 +64,8 @@
 	});
 
 	$effect(() => {
-		const update = () => (fullscreen = fullscreenElement() === container);
+		const update = () =>
+			(fullscreen = (doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null) === container);
 		document.addEventListener('fullscreenchange', update);
 		document.addEventListener('webkitfullscreenchange', update);
 		return () => {
@@ -99,7 +104,6 @@
 	// 左右キーのほかは、ビューアーのどこにフォーカスがあっても効かせる (動画サイトと同じキー → #lib/video-keys.ts)。
 	// 開いた直後のフォーカスは動画の外にあり、動画の中だけで受けると押しても効かないため。
 	function handleDocumentKeydown(event: KeyboardEvent) {
-		if (alertDialogOpen()) return;
 		const action = videoKeyAction(event);
 		if (!action) return;
 		if (action.type === 'toggle-play') togglePlay();
@@ -120,7 +124,8 @@
 	function toggleFullscreen() {
 		if (!container || !video) return;
 		if (fullscreen) {
-			exitFullscreen();
+			if (doc.fullscreenElement) void doc.exitFullscreen();
+			else doc.webkitExitFullscreen?.();
 		} else if (doc.fullscreenEnabled) {
 			void container.requestFullscreen();
 		} else if (doc.webkitFullscreenEnabled) {

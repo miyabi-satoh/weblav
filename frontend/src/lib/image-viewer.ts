@@ -5,7 +5,6 @@
  * 画像を開くまで読み込まないよう、本体と CSS は開くときに取りに行く。
  */
 
-import { alertDialogOpen } from '#lib/alert-dialog-open.ts';
 import { isWindowSession } from '#lib/window-session.ts';
 import type { ContentLocation } from '#lib/content-location.ts';
 import { page } from '$app/state';
@@ -302,10 +301,6 @@ export async function openImageViewer(
 	});
 
 	viewer.on('keydown', (event) => {
-		if (alertDialogOpen()) {
-			event.preventDefault();
-			return;
-		}
 		const { key } = event.originalEvent;
 		// 拡大している間の左右キーは、前後へ移らず横に動かす (PDF のビューアーと同じ)。
 		// 動かす量は PhotoSwipe が上下キーで動かすのと同じ `KEY_PAN_STEP`。

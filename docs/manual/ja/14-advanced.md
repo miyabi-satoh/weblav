@@ -46,9 +46,8 @@
 | `[upload]` | `max_size_mb` | なし (上限なし) | 共有へアップロードするファイル1つあたりの大きさの上限 (MB)。書かないか 0 なら上限なし |
 | `[tray]` | `open_window_on_launch` | `true` | 起動したときに WebLAV のウィンドウを開く。自動で起動したときは、`true` でも開かない |
 | | `language` | `"system"` | WebLAV アイコンのメニューの表示言語。`"system"` は OS に合わせる。`"ja"`・`"en"` で固定する |
-| | `on_close` | `"ask"` | WebLAV のウィンドウを閉じるときの動き。`"ask"` は終了するかを確認する。`"keep"` は実行を続け、`"quit"` は終了する |
 
-- `port`・`expiry_days`・`max_size_mb`・`language`・`on_close` は、管理ページのサイト設定でも変えられます。`language` と `on_close` が出るのは、WebLAV のウィンドウだけです。
+- `port`・`expiry_days`・`max_size_mb`・`language` は、管理ページのサイト設定でも変えられます。`language` が出るのは、WebLAV のウィンドウだけです。
 - 「詳細ログ」を画面でオンにしても、起動し直すと `filter` の値に戻ります。
 - `secret` を書き間違えると起動できなくなり、書き換えると全員のログインが切れます。
 

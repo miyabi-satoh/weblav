@@ -12,7 +12,6 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
 	import ZoomOutIcon from '@lucide/svelte/icons/zoom-out';
-	import { alertDialogOpen } from '#lib/alert-dialog-open.ts';
 	import { fileViewer } from '#lib/file-viewer.svelte.ts';
 	import { isMarkdownFileName } from '#lib/markdown-preview.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
@@ -91,7 +90,7 @@
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (!fileViewer.open || event.defaultPrevented || alertDialogOpen()) return;
+		if (!fileViewer.open || event.defaultPrevented) return;
 		// 文字を打つ部品と、ビューアーの外 (上に重ねた別のダイアログなど) で押したキーは受けない。
 		// フォーカスが外れて body・html にあるときは受ける (→ 下の `<svelte:document>`)。
 		if (

@@ -178,6 +178,7 @@ pub struct AppWindow {
     #[cfg(not(windows))]
     zoom_index: usize,
     downloading: Rc<Cell<usize>>,
+    #[cfg(windows)]
     shown: Rc<Cell<bool>>,
 }
 
@@ -201,7 +202,8 @@ impl AppWindow {
                 existing.load_url(url);
             }
             tracing::info!(window = ?existing.id(), "app window brought to front");
-            existing.bring_to_front();
+            platform::activate();
+            platform::bring_to_front(&existing.window);
             return Ok(());
         }
         let window = Self::create(
@@ -401,6 +403,7 @@ impl AppWindow {
             #[cfg(not(windows))]
             zoom_index: DEFAULT_ZOOM_INDEX,
             downloading: hooks.downloading,
+            #[cfg(windows)]
             shown: hooks.shown,
         })
     }
@@ -410,6 +413,7 @@ impl AppWindow {
     }
 
     /// ウィンドウを出したか。
+    #[cfg(windows)]
     pub fn shown(&self) -> bool {
         self.shown.get()
     }
@@ -433,7 +437,7 @@ impl AppWindow {
         Self::remove_window(slot, extras, id, Some(retired));
     }
 
-    /// 破棄の通知を受けたウィンドウを一覧から外す。閉じる要求は `WindowSet::request_close` で先に扱う。
+    /// 破棄の通知を受けたウィンドウを一覧から外す。閉じる要求は start_leave で先に扱う。
     pub fn forget(slot: &mut Option<Self>, extras: &mut Vec<Self>, id: WindowId) {
         Self::remove_window(slot, extras, id, None);
     }
@@ -479,12 +483,6 @@ impl AppWindow {
         self.window.id()
     }
 
-    /// しまっていれば戻し、前に出す。
-    pub fn bring_to_front(&self) {
-        platform::activate();
-        platform::bring_to_front(&self.window);
-    }
-
     pub fn load_url(&self, url: &str) {
         if let Err(error) = self.webview.load_url(url) {
             tracing::error!(%error, "failed to load app window URL");
@@ -501,53 +499,6 @@ impl AppWindow {
         const CHECK_LEAVE: &str = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()";
         self.webview
             .evaluate_script_with_callback(CHECK_LEAVE, callback)
-    }
-
-    /// 終了するかを聞くダイアログを、ページに出させる (→ frontend の `close-dialog.svelte`)。`callback` には、出したかを渡す。
-    /// 選んだ答えは `POST /api/v1/app/close` で届く。
-    ///
-    /// ADR: OS の窓でなくページの中に出す。「次回から確認しない」のチェックを、どの OS でも同じ形で置くため
-    /// (Windows の窓はチェックもボタンの文言も変えられない。→ `platform::confirm`)。
-    pub fn ask_on_close(
-        &self,
-        unsaved: bool,
-        downloading: bool,
-        callback: impl Fn(String) + Send + 'static,
-    ) -> wry::Result<()> {
-        self.webview.evaluate_script_with_callback(
-            &format!(
-                "(() => {{ const e = new CustomEvent('weblav:close', {{ cancelable: true, detail: {{ unsaved: {unsaved}, downloading: {downloading} }} }}); window.dispatchEvent(e); return e.defaultPrevented; }})()"
-            ),
-            callback,
-        )
-    }
-
-    /// ページがダイアログを出せないときに、終了するかをアプリの窓で聞く。選べることは、ページのダイアログと同じにする。
-    pub fn confirm_quit_on_close(
-        &self,
-        locale: TrayLocale,
-        unsaved: bool,
-        downloading: bool,
-    ) -> CloseChoice {
-        let ja = locale == TrayLocale::Ja;
-        platform::choose_on_close(
-            self,
-            &CloseQuestion {
-                title: if ja {
-                    "WebLAV を終了しますか?"
-                } else {
-                    "Quit WebLAV?"
-                },
-                description: close_description(locale, unsaved, downloading),
-                quit: if ja { "終了" } else { "Quit" },
-                keep: if ja {
-                    "実行を続ける"
-                } else {
-                    "Keep Running"
-                },
-                cancel: if ja { "キャンセル" } else { "Cancel" },
-            },
-        )
     }
 
     /// 離れてよいかを確かめる窓を出す。`window` があれば、そのウィンドウの前に出す。
@@ -633,79 +584,6 @@ struct Confirm {
     description: &'static str,
     button: &'static str,
     cancel: &'static str,
-}
-
-/// 最後のウィンドウを閉じるときに選べること。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CloseChoice {
-    /// WebLAV を終える。
-    Quit,
-    /// ウィンドウだけを閉じ、実行を続ける。
-    Keep,
-    /// ウィンドウを閉じるのをやめる。
-    Cancel,
-}
-
-/// 最後のウィンドウを閉じるときに聞く窓の文言。
-#[cfg_attr(windows, allow(dead_code))]
-struct CloseQuestion {
-    title: &'static str,
-    description: String,
-    quit: &'static str,
-    keep: &'static str,
-    cancel: &'static str,
-}
-
-/// 最後のウィンドウを閉じるときに聞く窓の本文。画面の `computer_close_description` などと同じことを書く。
-fn close_description(locale: TrayLocale, unsaved: bool, downloading: bool) -> String {
-    // 「ウインドウ」は macOS の表記、「ウィンドウ」は Windows・Linux の表記。
-    let window = if cfg!(target_os = "macos") {
-        "ウインドウ"
-    } else {
-        "ウィンドウ"
-    };
-    let mut lines = match locale {
-        TrayLocale::Ja => vec![format!(
-            "終了すると、ほかの端末から見られなくなります。実行を続けると、{window}だけを閉じます。"
-        )],
-        TrayLocale::En => vec![
-            "Other devices won't be able to open WebLAV after you quit. Keeping it running closes only the window.".to_owned(),
-        ],
-    };
-    if unsaved {
-        lines.push(match locale {
-            TrayLocale::Ja => {
-                format!("{window}を閉じると、保存していない変更や途中のアップロードは失われます。")
-            }
-            TrayLocale::En => {
-                "Closing the window discards unsaved changes and uploads in progress.".to_owned()
-            }
-        });
-    }
-    if downloading {
-        lines.push(
-            match locale {
-                TrayLocale::Ja => "終了すると、途中のダウンロードも止まります。",
-                TrayLocale::En => "Quitting also stops downloads in progress.",
-            }
-            .to_owned(),
-        );
-    }
-    // Windows の窓はボタンの文言を変えられないので、押すと何が起きるかを書く (→ `platform::choose_on_close`)。
-    if cfg!(windows) {
-        lines.push(
-            match locale {
-                TrayLocale::Ja => {
-                    "終了するときは「はい」、実行を続けるときは「いいえ」、ウィンドウを閉じるのをやめるときは「キャンセル」を押してください。"
-                }
-                TrayLocale::En => {
-                    "Select Yes to quit, No to keep WebLAV running, or Cancel to leave the window open."
-                }
-            }
-            .to_owned(),
-        );
-    }
-    lines.join("\n\n")
 }
 
 /// ウィンドウの操作。macOS はアプリのメニュー、Linux はキーから届く。Windows は WebView2 が自分で受ける。

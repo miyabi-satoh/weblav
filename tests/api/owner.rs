@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
-use weblav::computer::{CloseAnswer, ComputerSettings, LoginItemState};
-use weblav::config::{OnClose, TrayLanguage};
+use weblav::computer::{ComputerSettings, LoginItemState};
+use weblav::config::TrayLanguage;
 
 use super::*;
 
@@ -198,39 +198,18 @@ async fn a_second_launch_asks_the_tray_to_show_the_window(pool: SqlitePool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// 終了と、閉じるときの問いへの答えを、トレイのイベントループに伝える。
+/// ユーザーメニューの終了を、トレイのイベントループに伝える。
 #[sqlx::test]
-async fn the_window_can_quit_and_answer_the_close_question(pool: SqlitePool) {
+async fn the_window_can_quit(pool: SqlitePool) {
     let (asked, requests) = std::sync::mpsc::channel();
     let (app, keys) = owner_app_asking(pool, "owner", None, move |request| {
-        let request = match request {
-            AppRequest::Quit => None,
-            AppRequest::CloseAnswered(answer) => Some(answer),
-            _ => return false,
-        };
-        asked.send(request).is_ok()
+        matches!(request, AppRequest::Quit) && asked.send(()).is_ok()
     })
     .await;
     let (window, _) = window_login(app.clone(), &keys, None).await;
-    let (status, body) = send_empty(app.clone(), "POST", "/api/v1/app/quit", &window).await;
+    let (status, body) = send_empty(app, "POST", "/api/v1/app/quit", &window).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    assert_eq!(requests.try_recv().expect("終了が伝わるはず"), None);
-    let (status, body) = send_json(
-        app,
-        "POST",
-        "/api/v1/app/close",
-        &window,
-        r#"{"quit":false,"remember":true}"#,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    assert_eq!(
-        requests.try_recv().expect("答えが伝わるはず"),
-        Some(CloseAnswer {
-            quit: false,
-            remember: true
-        })
-    );
+    requests.try_recv().expect("終了が伝わるはず");
 }
 
 /// このコンピューターの設定は、渡した項目だけを変え、変えた後の状態を返す。
@@ -241,7 +220,6 @@ async fn the_window_reads_and_changes_the_computer_settings(pool: SqlitePool) {
         os: "macos",
         login_item: Some(LoginItemState::NeedsApproval),
         menu_language: TrayLanguage::System,
-        on_close: OnClose::Ask,
     });
     let (app, keys) = owner_app_asking(pool, "owner", None, move |request| {
         let AppRequest::Settings(change, reply) = request else {
@@ -256,7 +234,6 @@ async fn the_window_reads_and_changes_the_computer_settings(pool: SqlitePool) {
             });
         }
         settings.menu_language = change.menu_language.unwrap_or(settings.menu_language);
-        settings.on_close = change.on_close.unwrap_or(settings.on_close);
         reply.send(*settings).is_ok()
     })
     .await;
@@ -265,23 +242,23 @@ async fn the_window_reads_and_changes_the_computer_settings(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         parse_json(&body),
-        serde_json::json!({ "os": "macos", "loginItem": "needs_approval", "menuLanguage": "system", "onClose": "ask" })
+        serde_json::json!({ "os": "macos", "loginItem": "needs_approval", "menuLanguage": "system" })
     );
     for (change, expected) in [
         (
-            r#"{"onClose":"keep"}"#,
-            serde_json::json!({ "os": "macos", "loginItem": "needs_approval", "menuLanguage": "system", "onClose": "keep" }),
+            r#"{"menuLanguage":"en"}"#,
+            serde_json::json!({ "os": "macos", "loginItem": "needs_approval", "menuLanguage": "en" }),
         ),
         (
-            r#"{"loginItem":true,"menuLanguage":"en"}"#,
-            serde_json::json!({ "os": "macos", "loginItem": "on", "menuLanguage": "en", "onClose": "keep" }),
+            r#"{"loginItem":true}"#,
+            serde_json::json!({ "os": "macos", "loginItem": "on", "menuLanguage": "en" }),
         ),
     ] {
         let (status, body) = send_json(app.clone(), "PATCH", URI, &window, change).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(parse_json(&body), expected);
     }
-    let (status, body) = send_json(app, "PATCH", URI, &window, r#"{"onClose":"minimize"}"#).await;
+    let (status, body) = send_json(app, "PATCH", URI, &window, r#"{"menuLanguage":"fr"}"#).await;
     assert_error(
         status,
         &body,
@@ -311,11 +288,6 @@ async fn only_the_window_controls_the_app(pool: SqlitePool) {
     let browser = login(app.clone(), "owner", "new-password").await;
     for (method, uri, body) in [
         ("POST", "/api/v1/app/quit", None),
-        (
-            "POST",
-            "/api/v1/app/close",
-            Some(r#"{"quit":true,"remember":false}"#),
-        ),
         ("GET", "/api/v1/app/settings", None),
         ("PATCH", "/api/v1/app/settings", Some("{}")),
     ] {

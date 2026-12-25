@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import {
 	answerMessage,
-	appDirs,
 	appWindows,
 	closeWindow,
 	fileExists,
@@ -22,7 +21,7 @@ import {
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsForLangId } from '../lib/tray-labels.mjs';
 import { clearTrayGhosts, clickTrayMenuItem, openTrayMenu } from '../lib/windows-tray.mjs';
-import { fill, press, reload, waitElement, waitGone } from '../lib/windows-web.mjs';
+import { fill, press, reload, waitElement } from '../lib/windows-web.mjs';
 
 // アプリのウィンドウ (src/tray/app_window/)。中のページは CDP で読む (lib/windows-web.mjs)。画面の文言は、VM の表示言語の日本語
 
@@ -36,9 +35,9 @@ const waitWindows = (running, count) =>
 		{ label: `ウィンドウが${count}つになる`, timeout: 20_000 }
 	);
 
-async function launchWindow(ctx, options) {
+async function launchWindow(ctx) {
 	await clearTrayGhosts();
-	const running = await ctx.launch({ openWindowOnLaunch: true, ...options });
+	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await waitElement('button', USERNAME);
 	return running;
 }
@@ -82,57 +81,6 @@ scenario(
 	}
 );
 
-scenario('閉じると終了するかを聞き、選んだ動きを次からは聞かずに使う', async (ctx) => {
-	const running = await launchWindow(ctx, { onClose: 'ask' });
-	const closeOnly = async () => closeWindow((await appWindows(running.pid))[0].hwnd);
-	await closeOnly();
-	await press('label', '次回から確認しない');
-	await press('button', 'キャンセル');
-	await waitGone('button', '実行を続ける');
-	assert.equal((await appWindows(running.pid)).length, 1, 'キャンセルではウィンドウを閉じない');
-
-	await closeOnly();
-	await press('label', '次回から確認しない');
-	await press('button', '実行を続ける');
-	await waitWindows(running, 0);
-	assert.deepEqual(await packagePids(running.pkg), [running.pid], '実行を続ける');
-	await waitFor(
-		() => fs.readFile(path.join(appDirs(running.pkg).config, 'config.toml'), 'utf8'),
-		(text) => text.includes('on_close = "keep"'),
-		{ label: 'config.toml に選んだ動きが書かれる' }
-	);
-
-	await chooseInTray(running, 'appOpen');
-	await waitElement('button', USERNAME);
-	await closeOnly();
-	await waitWindows(running, 0);
-});
-
-scenario('ファイルだけを開いたウィンドウを閉じるときは OS の窓で聞き、取り消せる', async (ctx) => {
-	const running = await launchWindow(ctx, { onClose: 'ask' });
-	await openShare(ctx, running, { 'note.txt': 'hello from weblav e2e' });
-	const [first] = await appWindows(running.pid);
-	await press('a', 'note.txt');
-	await press('a', '新しいタブで開く');
-	await waitWindows(running, 2);
-	await closeWindow(first.hwnd);
-	await waitWindows(running, 1);
-	const [file] = await appWindows(running.pid);
-	assert.notEqual(file.hwnd, first.hwnd, 'ファイルのウィンドウが残る');
-	for (const button of ['cancel', 'no']) {
-		await closeWindow(file.hwnd);
-		const box = await waitFor(() => messageBox(running.pid), Boolean, { label: 'OS の窓が出る' });
-		await answerMessage(box.hwnd, button);
-		await waitFor(
-			() => messageBox(running.pid),
-			(shown) => !shown,
-			{ label: 'OS の窓が閉じる' }
-		);
-		await waitWindows(running, button === 'cancel' ? 1 : 0);
-	}
-	assert.deepEqual(await packagePids(running.pkg), [running.pid], '実行を続ける');
-});
-
 scenario('ユーザーメニューの「WebLAV を終了」で終わる', async (ctx) => {
 	const running = await launchWindow(ctx);
 	await press('button', USERNAME);
@@ -171,7 +119,7 @@ scenario('保存していない変更があると、閉じる前に確かめ、�
 		const box = await waitFor(() => messageBox(running.pid), Boolean, {
 			label: '確かめの窓が出る'
 		});
-		await answerMessage(box.hwnd, ok ? 'ok' : 'cancel');
+		await answerMessage(box.hwnd, ok);
 		await waitFor(
 			() => messageBox(running.pid),
 			(shown) => !shown,

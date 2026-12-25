@@ -277,7 +277,7 @@ export async function openApp(pkg) {
  */
 export async function launch(
 	pkg,
-	{ fresh = true, port = PORT, openWindowOnLaunch = false, onClose, firstRun = false } = {}
+	{ fresh = true, port = PORT, openWindowOnLaunch = false, firstRun = false } = {}
 ) {
 	await stopAll();
 	const dirs = appDirs(pkg);
@@ -286,7 +286,7 @@ export async function launch(
 	// 作ると、Local が作られず、データが回されずに実際の %LOCALAPPDATA% に書かれた (Windows 11 の実機で確かめた)。両方を作っておく
 	await fs.mkdir(path.dirname(path.dirname(path.dirname(dirs.data))), { recursive: true });
 	await fs.mkdir(dirs.config, { recursive: true });
-	if (!firstRun) await writeTestConfig(dirs.config, port, openWindowOnLaunch, { onClose });
+	if (!firstRun) await writeTestConfig(dirs.config, port, openWindowOnLaunch);
 	await fs.rm(path.join(dirs.data, 'weblav.addr'), { force: true });
 	// パッケージに入れない版 (開発中の exe) が前に書いたものと見分けるため、起動の前からあるものを除いて見る
 	const existedBefore = new Set();
@@ -510,13 +510,11 @@ export async function appWindows(pid) {
 /** WebLAV が出した、確かめやお知らせの窓 (MessageBox)。出ていなければ null */
 export const messageBox = folderDialog;
 
-const MESSAGE_BUTTONS = { ok: 1, cancel: 2, yes: 6, no: 7 };
-
-/** 確かめの窓に答える。`button` は `MESSAGE_BUTTONS` の名前 (IDOK・IDCANCEL・IDYES・IDNO) */
-export async function answerMessage(hwnd, button) {
+/** 確かめの窓に「OK」か「キャンセル」で答える (IDOK は 1、IDCANCEL は 2) */
+export async function answerMessage(hwnd, ok) {
 	await runPowerShell(
 		`${WINDOW_TYPE}\n[void][E2EWindows]::PostMessageW([IntPtr][long]$args[0], 0x0111, [IntPtr][int]$args[1], [IntPtr]::Zero)`,
-		[hwnd, String(MESSAGE_BUTTONS[button])]
+		[hwnd, ok ? '1' : '2']
 	);
 }
 

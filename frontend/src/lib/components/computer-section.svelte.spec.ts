@@ -13,12 +13,11 @@ afterEach(() => {
 const settings = {
 	os: 'linux',
 	loginItem: 'off',
-	menuLanguage: 'system',
-	onClose: 'ask'
+	menuLanguage: 'system'
 } as const;
 const answer = (data: object) => ({ data, response: new Response(null, { status: 200 }) });
 const loginItem = page.getByRole('switch', { name: 'ログイン時に起動' });
-const onClose = page.getByRole('combobox', { name: /^ウィンドウを閉じるときの動作/ });
+const menuLanguage = page.getByRole('combobox', { name: /^メニューの表示言語/ });
 
 it('変えた項目だけをすぐ送り、返ってきた実際の状態を出す', async () => {
 	await render(ComputerSection, { initial: settings, movedPort: null });
@@ -27,11 +26,11 @@ it('変えた項目だけをすぐ送り、返ってきた実際の状態を出�
 	await expect.element(loginItem).toBeChecked();
 	expect(patch).toHaveBeenLastCalledWith('/api/v1/app/settings', { body: { loginItem: true } });
 
-	patch.mockResolvedValueOnce(answer({ ...settings, loginItem: 'on', onClose: 'quit' }));
-	await onClose.click();
-	await page.getByRole('option', { name: 'WebLAV を終了' }).click();
-	await expect.element(onClose).toHaveTextContent('WebLAV を終了');
-	expect(patch).toHaveBeenLastCalledWith('/api/v1/app/settings', { body: { onClose: 'quit' } });
+	patch.mockResolvedValueOnce(answer({ ...settings, loginItem: 'on', menuLanguage: 'en' }));
+	await menuLanguage.click();
+	await page.getByRole('option', { name: 'English' }).click();
+	await expect.element(menuLanguage).toHaveTextContent('English');
+	expect(patch).toHaveBeenLastCalledWith('/api/v1/app/settings', { body: { menuLanguage: 'en' } });
 });
 
 it('OS が受け付けなければ、スイッチは元のまま残る', async () => {
@@ -76,7 +75,7 @@ it('対応していない環境では「ログイン時に起動」を出さず�
 		initial: { ...settings, loginItem: null },
 		movedPort: { configured: 8370, actual: 8371 }
 	});
-	await expect.element(onClose).toBeVisible();
+	await expect.element(menuLanguage).toBeVisible();
 	await expect.element(loginItem).not.toBeInTheDocument();
 	await expect
 		.element(page.getByText(/^ポート 8370 を使えないため、8371 で実行中です。/))

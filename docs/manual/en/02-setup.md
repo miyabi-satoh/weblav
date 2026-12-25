@@ -32,7 +32,7 @@ To start automatically, turn on “Start at login” on the “Site settings” 
 
 ## 2. Use the WebLAV window
 
-WebLAV opens in its window, where you can do everything without logging in. When you close the window, WebLAV asks whether to quit. To keep it available to other devices, choose “Keep running”. To open the window again, start WebLAV again.
+WebLAV opens in its window, where you can do everything without logging in. WebLAV keeps running after you close the window, so other devices can still use it. To open the window again, start WebLAV again.
 
 To use the admin pages from other devices too, set a password under “Access from other devices” in the window (→ [Log in and display](03-account.md)).
 

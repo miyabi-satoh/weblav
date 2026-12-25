@@ -51,20 +51,12 @@ export function occupyPort(port) {
 	});
 }
 
-/**
- * 確かめ用の config.toml を書く。閉じるときに終了するかを聞くダイアログは、それを見るシナリオのほかでは出ないよう、
- * 既定で「実行を続ける」にする
- */
-export function writeTestConfig(
-	dir,
-	port,
-	openWindowOnLaunch,
-	{ trayLanguage, onClose = 'keep' } = {}
-) {
+/** 確かめ用の config.toml を書く */
+export function writeTestConfig(dir, port, openWindowOnLaunch, trayLanguage) {
 	const language = trayLanguage ? `language = "${trayLanguage}"\n` : '';
 	return fs.writeFile(
 		path.join(dir, 'config.toml'),
-		`[server]\nport = ${port}\n\n[tray]\nopen_window_on_launch = ${openWindowOnLaunch}\non_close = "${onClose}"\n${language}`
+		`[server]\nport = ${port}\n\n[tray]\nopen_window_on_launch = ${openWindowOnLaunch}\n${language}`
 	);
 }
 

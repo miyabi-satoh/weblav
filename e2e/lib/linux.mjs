@@ -66,13 +66,9 @@ export const KEY = {
 	f: 33,
 	l: 38,
 	alt: 56,
-	space: 57,
 	home: 102,
 	delete: 111
 };
-
-/** 半角/全角 (英語の配列では `) のキー。GNOME は Alt と合わせて、同じアプリの次のウィンドウに切り替える */
-const ABOVE_TAB = 41;
 
 // 2つ目の起動が開くブラウザーの代わり。開いた URL をファイルに書くだけにする。本物のブラウザーを開くと、
 // VM の中に窓が残り、続くテストの前面を乱すため。xdg-open (と GNOME の gio open) は mimeapps.list の既定を使う
@@ -223,19 +219,6 @@ export async function pressKeys(...codes) {
 	const down = codes.map((code) => `${code}:1`);
 	const up = [...codes].reverse().map((code) => `${code}:0`);
 	await ydotool(['key', '--key-delay', '30', ...down, ...up]);
-}
-
-/** GNOME で回しているか */
-export async function onGnome() {
-	return (await ensureSessionEnv()).name === 'gnome';
-}
-
-/** 同じアプリの、題が `title` のウィンドウに切り替える (出ているウィンドウが2つのとき)。GNOME でだけできる */
-export async function switchWindow(title) {
-	await pressKeys(KEY.alt, ABOVE_TAB);
-	await waitFor(activeWindow, (w) => w?.title === title, {
-		label: `ウィンドウ「${title}」が前面に出る`
-	});
 }
 
 /** ASCII の文字を打つ */
@@ -479,7 +462,6 @@ export async function launch({
 	trayLanguage,
 	locale,
 	openWindowOnLaunch = false,
-	onClose,
 	firstRun = false,
 	background = false,
 	tray = true
@@ -488,8 +470,7 @@ export async function launch({
 	await stopLeftover();
 	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
-	if (fresh && !firstRun)
-		await writeTestConfig(HOME, port, openWindowOnLaunch, { trayLanguage, onClose });
+	if (fresh && !firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	const pid = startApp({ locale, background });
 	try {
@@ -694,9 +675,7 @@ export const platform = {
 	async launch(options = {}) {
 		if (
 			options.fresh === false &&
-			(options.port !== undefined ||
-				options.trayLanguage !== undefined ||
-				options.onClose !== undefined)
+			(options.port !== undefined || options.trayLanguage !== undefined)
 		)
 			throw new Error('再起動時に設定を変更できません');
 		return launch(options);
