@@ -9,6 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
+	fileExists,
 	evidenceWriter,
 	readLogs,
 	writeTestConfig,
@@ -35,7 +36,7 @@ export {
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 /** scripts/msix.mjs の E2E_NAME と揃える */
-export const PACKAGE_NAME = 'amiiby.WebLAV.E2E';
+const PACKAGE_NAME = 'amiiby.WebLAV.E2E';
 /** 常用の版。回している間は止め、終わっても起動し直さない (起動は使う人がする) */
 export const DAILY_PACKAGE_NAME = 'amiiby.WebLAV';
 /** installer/msix/AppxManifest.xml の Application の Id と StartupTask の TaskId */
@@ -290,12 +291,11 @@ export async function launch(
 	await fs.rm(path.join(dirs.data, 'weblav.addr'), { force: true });
 	// パッケージに入れない版 (開発中の exe) が前に書いたものと見分けるため、起動の前からあるものを除いて見る
 	const existedBefore = new Set();
-	for (const dir of UNREDIRECTED_DIRS)
-		if (await fs.stat(dir).catch(() => null)) existedBefore.add(dir);
+	for (const dir of UNREDIRECTED_DIRS) if (await fileExists(dir)) existedBefore.add(dir);
 	await openApp(pkg);
 	const actualPort = await waitAddr(async () => {
 		for (const dir of UNREDIRECTED_DIRS)
-			if (!existedBefore.has(dir) && (await fs.stat(dir).catch(() => null)))
+			if (!existedBefore.has(dir) && (await fileExists(dir)))
 				throw new Error(`データがパッケージごとの場所に回されず、${dir} に書かれた`);
 		return readAddrFile(dirs.data);
 	});

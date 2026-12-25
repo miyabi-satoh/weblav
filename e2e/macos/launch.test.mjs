@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import {
 	platform,
-	jxa,
 	onScreenWindowCount,
 	preferredLanguage,
 	pressMenuItem,
@@ -18,6 +17,7 @@ import {
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsFor } from '../lib/tray-labels.mjs';
+import { windowTitles } from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
 // 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー」)。
@@ -26,24 +26,6 @@ import { labelsFor } from '../lib/tray-labels.mjs';
 const ALREADY_RUNNING = 'another instance is already running';
 const OPENED = 'opened the running instance in the browser';
 const count = (text, needle) => text.split(needle).length - 1;
-
-function windowTitles(pid) {
-	return jxa(
-		`ObjC.import('ApplicationServices');
-		const app = $.AXUIElementCreateApplication(args.pid);
-		const ref = Ref();
-		if ($.AXUIElementCopyAttributeValue(app, $('AXWindows'), ref) !== 0) return [];
-		const windows = ObjC.castRefToObject(ref[0]);
-		const titles = [];
-		for (let i = 0; windows && i < windows.count; i++) {
-			const title = Ref();
-			if ($.AXUIElementCopyAttributeValue(windows.objectAtIndex(i), $('AXTitle'), title) === 0)
-				titles.push(ObjC.unwrap(ObjC.castRefToObject(title[0])));
-		}
-		return titles;`,
-		{ pid }
-	);
-}
 
 const { scenario } = defineScenarios(platform);
 

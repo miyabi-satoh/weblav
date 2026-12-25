@@ -143,7 +143,7 @@ scenario(
 		await writeStartupTaskState(pkg, STARTUP_TASK_STATE.disabledByUser);
 		ctx.defer(() => writeStartupTaskState(pkg, STARTUP_TASK_STATE.disabled));
 		// アプリはメニューを開くたびに状態を読み直し、出ているメニューの上で文言・押せるか・チェックの順に書き換える
-		// (src/tray/embedded.rs の show_login_state)。文言だけで待つと、書き換えの途中 (文言は替わり、まだ押せる) を
+		// (src/tray/controls.rs の show_login_state)。文言だけで待つと、書き換えの途中 (文言は替わり、まだ押せる) を
 		// 読むことがある (VM の win11-26h2 で起きた)。書き換え終えた形になるまで待ち、ならないままなら待ちの期限で落とす
 		await menuUntil(
 			running.pid,

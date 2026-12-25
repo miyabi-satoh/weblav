@@ -282,7 +282,7 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	const { windowCount, openShare } = windowActions(running, shareName);
 	const tray = labelsFor(await preferredLanguage());
 	const ja = tray === labelsFor('ja');
-	// src/tray/embedded.rs の DownloadFinished の文言
+	// src/tray/window_set.rs の download_finished の文言
 	const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
 	const big = path.join(folder, 'big.bin');
 	const handle = await fs.open(big, 'w');

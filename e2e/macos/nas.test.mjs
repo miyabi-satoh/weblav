@@ -4,7 +4,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	platform,
-	createAdmin,
 	entryNames as names,
 	mountSmb,
 	pickAndAddRoot,
@@ -30,7 +29,7 @@ scenario(
 	'NAS の中のフォルダーを窓で選ぶと共有になり、中を見られる。ごみ箱は使えないと伝える',
 	async (ctx) => {
 		const running = await ctx.launch();
-		await createAdmin(running);
+		await running.api.createAdmin();
 		const wasMounted = (await smbMountPoint(SMB)) !== null;
 		// アプリが共有を開いているので、止めてから外す
 		ctx.deferAfterStop(async () => {
@@ -57,7 +56,7 @@ scenario(
 
 scenario('共有を取り出しても、開くとつなぎ直して見られる', async (ctx) => {
 	const running = await ctx.launch();
-	await createAdmin(running);
+	await running.api.createAdmin();
 	const wasMounted = (await smbMountPoint(SMB)) !== null;
 	// アプリが共有を開いているので、止めてから外す
 	ctx.deferAfterStop(async () => {
@@ -91,7 +90,7 @@ scenario('共有を取り出しても、開くとつなぎ直して見られる'
 
 scenario('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async (ctx) => {
 	let running = await ctx.launch();
-	await createAdmin(running);
+	await running.api.createAdmin();
 	const wasMounted = (await smbMountPoint(SMB)) !== null;
 	// アプリが共有を開いているので、止めてから外す
 	ctx.deferAfterStop(async () => {

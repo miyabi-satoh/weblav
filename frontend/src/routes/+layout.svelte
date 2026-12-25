@@ -11,7 +11,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { client } from '#lib/api/client.ts';
 	import { isAdmin } from '#lib/auth.ts';
-	import { GENERIC_ERROR_MESSAGE, messageForCode } from '#lib/api/errors.ts';
+	import { messageForCode } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { headerIconActionClass, headerTextActionClass } from '#lib/header-action.ts';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -94,28 +94,23 @@
 
 	// 保存していない変更などの確認は、アプリが終わる前に出す (→ docs/architecture.md「アプリのウィンドウ」)。
 	async function quit() {
-		try {
-			const { error, response } = await client.POST('/api/v1/app/quit');
-			if (!response.ok) errorDialog.showError(error, m.computer_quit_error_title());
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE(), m.computer_quit_error_title());
-		}
+		await errorDialog.attempt(
+			() => client.POST('/api/v1/app/quit'),
+			undefined,
+			m.computer_quit_error_title()
+		);
 	}
 
 	async function logout() {
-		try {
-			const { error, response } = await client.POST('/api/v1/auth/logout');
-			// サーバー側でセッションを破棄できていない状態のままログイン画面へ遷移すると、
-			// 共有端末で「ログアウトしたつもり」で有効なセッションが残ってしまう。
-			// 失敗時は遷移しない。
-			if (!response.ok) {
-				errorDialog.showError(error, m.logout_error_title());
-				return;
-			}
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE(), m.logout_error_title());
-			return;
-		}
+		const result = await errorDialog.attempt(
+			() => client.POST('/api/v1/auth/logout'),
+			undefined,
+			m.logout_error_title()
+		);
+		// サーバー側でセッションを破棄できていない状態のままログイン画面へ遷移すると、
+		// 共有端末で「ログアウトしたつもり」で有効なセッションが残ってしまう。
+		// 失敗時は遷移しない。
+		if (result === null) return;
 		// 認証が必要なarchive/folderの音声が、ログアウト後や共有端末で次の利用者に
 		// 画面を渡した後も再生・表示され続けないよう停止する。
 		nowPlaying.stop();

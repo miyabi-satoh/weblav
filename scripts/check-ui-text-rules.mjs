@@ -48,7 +48,7 @@ export function checkText(file, source) {
 	return violations;
 }
 
-export function checkFiles() {
+function checkFiles() {
 	const base = 'frontend/src';
 	return repoFiles(base, /\.(svelte|ts|css)$/)
 		.filter((file) => !file.startsWith(`${base}/lib/components/ui/`))

@@ -218,8 +218,7 @@ pub fn run(
             // Windows のサインアウト・シャットダウンのとき。
             // tao はこのイベントを送った直後にプロセスを終えるので、ここでサーバーを止めきる。
             Event::LoopDestroyed => {
-                windows.clear();
-                shut_down(&mut controls, &mut server);
+                close_and_shut_down(&mut windows, &mut controls, &mut server);
             }
             // 窓を閉じるまでイベントループは止まる。窓はモーダルで、閉じるまでほかの操作を受けないため。
             #[cfg(not(target_os = "linux"))]
@@ -227,14 +226,12 @@ pub fn run(
             #[cfg(target_os = "linux")]
             Event::UserEvent(UserEvent::Terminate) => {
                 tracing::info!("shutdown signal received");
-                windows.clear();
-                shut_down(&mut controls, &mut server);
+                close_and_shut_down(&mut windows, &mut controls, &mut server);
                 *control_flow = ControlFlow::Exit;
             }
             Event::UserEvent(UserEvent::ServerExited) => {
                 tracing::error!("the server stopped unexpectedly");
-                windows.clear();
-                shut_down(&mut controls, &mut server);
+                close_and_shut_down(&mut windows, &mut controls, &mut server);
                 *control_flow = ControlFlow::Exit;
             }
             Event::UserEvent(UserEvent::Menu(event)) => match controls.press(&event.id) {
@@ -349,6 +346,16 @@ fn shut_down(controls: &mut Controls, server: &mut Option<Running>) {
     if let Some(server) = server.take() {
         server.stop();
     }
+}
+
+/// ウィンドウを閉じてから `shut_down` する。
+fn close_and_shut_down(
+    windows: &mut WindowSet,
+    controls: &mut Controls,
+    server: &mut Option<Running>,
+) {
+    windows.clear();
+    shut_down(controls, server);
 }
 
 /// SIGTERM か SIGHUP が届くまで待つ。受けられなければ (登録に失敗したら) 戻らない。

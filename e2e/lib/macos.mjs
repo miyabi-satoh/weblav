@@ -12,10 +12,17 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { callWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axGet, FRONT_PID, GO_TO_PATH } from './macos-jxa.mjs';
+import {
+	AX_IMPORTS,
+	axGet,
+	BRING_FRONT,
+	GO_TO_PATH,
+	OPEN_WITH,
+	WINDOW_LIST
+} from './macos-jxa.mjs';
 
 import {
-	adminInsertSql,
+	runSql as runSqlOn,
 	readLogs,
 	writeTestConfig,
 	readAddrFile,
@@ -51,6 +58,7 @@ export const CONTAINER = path.join(
 	'Data'
 );
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
+const DATABASE = path.join(HOME, 'weblav.db');
 // 常用のもの (既定 8370) とぶつからない番号
 export const PORT = 18370;
 // このコンピューターのユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
@@ -102,15 +110,16 @@ const AX = `${AX_READ}
 		const menu = axKids(icon())[0];
 		return menu ? axKids(menu) : [];
 	};
-	const frontPid = () => ${FRONT_PID};
+${BRING_FRONT}
+	const itemState = (m) => ({ title: axStr(m, 'AXTitle') ?? '', enabled: axBool(m, 'AXEnabled'), checked: (axStr(m, 'AXMenuItemMarkChar') ?? '') !== '' });
 	const dialog = () => { const wins = axGet(app, 'AXWindows'); for (let i = 0; wins && i < wins.count; i++) { const w = wins.objectAtIndex(i); if (axStr(w, 'AXSubrole') === 'AXDialog') return w; } return null; };
 	// 窓がキーを受ける状態か。WebLAV が前面のアプリになっても、窓が前面の窓になるまで少しかかる
-	const dialogReady = () => { const focused = axGet(app, 'AXFocusedWindow'); return frontPid() === args.pid && focused !== null && axStr(focused, 'AXSubrole') === 'AXDialog'; };
+	const dialogReady = () => { const focused = axGet(app, 'AXFocusedWindow'); return isFront() && focused !== null && axStr(focused, 'AXSubrole') === 'AXDialog'; };
 	const focusState = () => { const focused = axGet(app, 'AXFocusedWindow'); return 'front=' + frontPid() + ' focused=' + (focused ? axStr(focused, 'AXSubrole') + '/' + axStr(focused, 'AXTitle') : 'none'); };
 	const bringDialogFront = () => {
 		for (let i = 0; i < 50 && !dialogReady(); i++) {
 			if (i % 10 === 0) {
-				$.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+				activate();
 				const w = dialog();
 				if (w) $.AXUIElementPerformAction(w, $('AXRaise'));
 			}
@@ -142,11 +151,8 @@ export function pressIcon(pid) {
  */
 export function onScreenWindowCount(pid) {
 	return jxa(
-		`ObjC.import('CoreGraphics');
-	ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
-	const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
-	if (!Array.isArray(list)) throw new Error('ウィンドウの一覧を読めない');
-	return list.filter((w) => w.kCGWindowOwnerPID === args.pid && w.kCGWindowLayer === 0).length;`,
+		`${WINDOW_LIST}
+	return windowList().filter((w) => w.kCGWindowOwnerPID === args.pid && w.kCGWindowLayer === 0).length;`,
 		{ pid }
 	);
 }
@@ -164,7 +170,7 @@ export function menuBarIconCount(pid) {
 export function readMenu(pid) {
 	return jxa(
 		`${AX}
-	return menuItems().map((m) => ({ title: axStr(m, 'AXTitle') ?? '', enabled: axBool(m, 'AXEnabled'), checked: (axStr(m, 'AXMenuItemMarkChar') ?? '') !== '' }));
+	return menuItems().map(itemState);
 `,
 		{ pid }
 	);
@@ -189,7 +195,7 @@ export function readSubmenu(pid, parent) {
 	const item = menuItems().find((m) => axStr(m, 'AXTitle') === args.parent);
 	if (!item) throw new Error('メニューに項目が無い: ' + args.parent);
 	const sub = axKids(item)[0];
-	return sub ? axKids(sub).map((m) => ({ title: axStr(m, 'AXTitle') ?? '', enabled: axBool(m, 'AXEnabled'), checked: (axStr(m, 'AXMenuItemMarkChar') ?? '') !== '' })) : [];
+	return sub ? axKids(sub).map(itemState) : [];
 `,
 		{ pid, parent }
 	);
@@ -239,8 +245,7 @@ export function chooseInDialog(pid, folder) {
 	const se = Application('System Events');
 	if (!dialog()) throw new Error('フォルダー選択の窓が無い');
 	bringDialogFront();
-	const mine = () => frontPid() === args.pid;
-	const guard = (step) => { if (!mine()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
+	const guard = (step) => { if (!isFront()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
 	if (!dialogReady()) throw new Error('フォルダー選択の窓が前面にならないので打たない (' + focusState() + ')');
 	// 日本語の入力ソースのままだと、打った場所が変換に入って移れない。打つ間だけ英字にして、落ちても戻す
 	ObjC.import('Carbon');
@@ -365,26 +370,8 @@ export function readLog() {
 	return readLogs(path.join(HOME, 'logs'));
 }
 
-/**
- * 確かめ用の管理者を DB に直に入れて、ログインする (→ common.mjs の adminInsertSql)
- */
-export async function createAdmin(running) {
-	await runSql(adminInsertSql(running.api.username));
-	await running.api.login();
-}
-
-/**
- * 確かめ用の WebLAV の DB に、`sqlite3` で SQL を1つ流す。アプリが書いている間は、ロックが外れるのを
- * 待ってから書く (待たないと `database is locked` で落ちる)。
- */
-export function runSql(statement) {
-	return execFileAsync('sqlite3', [
-		'-cmd',
-		'.timeout 5000',
-		path.join(HOME, 'weblav.db'),
-		statement
-	]);
-}
+/** 確かめ用の WebLAV の DB に SQL を流す */
+export const runSql = (statement) => runSqlOn(DATABASE, statement);
 
 /**
  * 確かめ用の WebLAV に渡す環境変数。`WEBLAV_E2E_PROFILE_FILE` があれば、計測つきでビルドしたアプリが
@@ -412,8 +399,9 @@ export async function openApp({ reason, activate = false } = {}) {
 			...(process.env.WEBLAV_E2E_STDERR ? ['--stderr', process.env.WEBLAV_E2E_STDERR] : []),
 			APP
 		]);
-	const error = await jxa(
+	const { error } = await jxa(
 		`ObjC.import('AppKit');
+${OPEN_WITH}
 		const code = (s) => [...s].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
 		const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
 			code('aevt'), code('oapp'), $.NSAppleEventDescriptor.nullDescriptor, -1, 0);
@@ -423,15 +411,7 @@ export async function openApp({ reason, activate = false } = {}) {
 		config.activates = args.activate;
 		config.createsNewApplicationInstance = true;
 		config.environment = $(args.env);
-		let done = false;
-		let failure = null;
-		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
-			$.NSURL.fileURLWithPath(args.app), config, (app, error) => {
-				if (error && !error.isNil()) failure = error.localizedDescription.js;
-				done = true;
-			});
-		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
-		return done ? failure : 'timed out';`,
+		return openWith(config)`,
 		{ reason, activate, env, app: APP }
 	);
 	if (error) throw new Error(`WebLAV を起動できない: ${error}`);
@@ -502,7 +482,7 @@ async function waitReady() {
 	const pid = await waitFor(() => listeningPid(actualPort), Boolean, {
 		label: '待ち受けているプロセス'
 	});
-	const api = await waitApi(actualPort);
+	const api = await waitApi(actualPort, { database: DATABASE });
 	api.username = ADMIN_USERNAME;
 	// メニューバーのアイコンが出るまで (イベントループが回り始めるまで)
 	await waitFor(
@@ -547,19 +527,10 @@ export async function relaunch(running) {
 export async function reopenApp() {
 	const { error, pid } = await jxa(
 		`ObjC.import('AppKit');
+${OPEN_WITH}
 		const config = $.NSWorkspaceOpenConfiguration.configuration;
 		config.activates = true;
-		let done = false;
-		let failure = null;
-		let pid = null;
-		$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
-			$.NSURL.fileURLWithPath(args.app), config, (app, error) => {
-				if (error && !error.isNil()) failure = error.localizedDescription.js;
-				else pid = app.processIdentifier;
-				done = true;
-			});
-		for (let i = 0; !done && i < 300; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
-		return { error: done ? failure : 'timed out', pid };`,
+		return openWith(config)`,
 		{ app: APP }
 	);
 	if (error) throw new Error(`WebLAV を開き直せない: ${error}`);
@@ -730,8 +701,7 @@ async function desktopState() {
 	return jxa(
 		`
 		ObjC.import('AppKit');
-		ObjC.import('CoreGraphics');
-		ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
+${WINDOW_LIST}
 		const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
 		const screens = $.NSScreen.screens;
 		const displays = [];
@@ -740,12 +710,10 @@ async function desktopState() {
 			const f = screen.frame;
 			displays.push({ frame: { x: f.origin.x, y: f.origin.y, width: f.size.width, height: f.size.height }, scale: screen.backingScaleFactor });
 		}
-		const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
-		if (!Array.isArray(list)) throw new Error('ウィンドウの一覧を読めない');
 		return {
 			frontmost: front.isNil() ? null : { name: ObjC.unwrap(front.localizedName), pid: front.processIdentifier },
 			displays,
-			windows: list.map((w) => ({ owner: w.kCGWindowOwnerName ?? null, pid: w.kCGWindowOwnerPID, name: w.kCGWindowName ?? null, layer: w.kCGWindowLayer, bounds: w.kCGWindowBounds, onScreen: w.kCGWindowIsOnscreen ?? true }))
+			windows: windowList().map((w) => ({ owner: w.kCGWindowOwnerName ?? null, pid: w.kCGWindowOwnerPID, name: w.kCGWindowName ?? null, layer: w.kCGWindowLayer, bounds: w.kCGWindowBounds, onScreen: w.kCGWindowIsOnscreen ?? true }))
 		};`,
 		{},
 		{ timeout: 15_000 }
@@ -900,10 +868,8 @@ export function watchSystemDialogs(onFound) {
 		try {
 			const windows = await jxa(
 				`
-	ObjC.import('CoreGraphics');
-	ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
-	const list = ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
-	return list.filter((w) => args.owners.includes(w.kCGWindowOwnerName)).map((w) => ({ owner: w.kCGWindowOwnerName, name: w.kCGWindowName || '', layer: w.kCGWindowLayer }));
+${WINDOW_LIST}
+	return windowList().filter((w) => args.owners.includes(w.kCGWindowOwnerName)).map((w) => ({ owner: w.kCGWindowOwnerName, name: w.kCGWindowName || '', layer: w.kCGWindowLayer }));
 `,
 				{ owners: SYSTEM_DIALOG_OWNERS },
 				// 止まった読みを待ち続けると、テストの後で見張りを止められず、確認の全体が終わらない。

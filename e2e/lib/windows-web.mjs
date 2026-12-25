@@ -6,7 +6,7 @@ import { waitFor } from './common.mjs';
 const DEBUG_PORT = 18390;
 
 /** 開いているページ (`{ title, url, webSocketDebuggerUrl }`)。まだ無ければ空 */
-export async function pages() {
+async function pages() {
 	const targets = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)
 		.then((response) => response.json())
 		.catch(() => []);

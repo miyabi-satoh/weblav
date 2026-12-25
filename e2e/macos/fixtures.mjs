@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import { cancelDialog, CONTAINER, createAdmin, waitFor, weblavPids } from '../lib/macos.mjs';
+import { cancelDialog, CONTAINER, jxa, waitFor, weblavPids } from '../lib/macos.mjs';
 
 const execFileAsync = promisify(execFile);
 // ホストで作って VM に送ったもの (../lib/macos-vm.mjs)
@@ -14,6 +14,25 @@ export const windowCount = (running) =>
 		(windows) => windows.filter((window) => window.subrole === 'AXStandardWindow').length
 	);
 
+/** ウィンドウの題 */
+export function windowTitles(pid) {
+	return jxa(
+		`ObjC.import('ApplicationServices');
+		const app = $.AXUIElementCreateApplication(args.pid);
+		const ref = Ref();
+		if ($.AXUIElementCopyAttributeValue(app, $('AXWindows'), ref) !== 0) return [];
+		const windows = ObjC.castRefToObject(ref[0]);
+		const titles = [];
+		for (let i = 0; windows && i < windows.count; i++) {
+			const title = Ref();
+			if ($.AXUIElementCopyAttributeValue(windows.objectAtIndex(i), $('AXTitle'), title) === 0)
+				titles.push(ObjC.unwrap(ObjC.castRefToObject(title[0])));
+		}
+		return titles;`,
+		{ pid }
+	);
+}
+
 async function withAdminWindow(ctx) {
 	const running = ctx.running;
 	await waitFor(
@@ -21,7 +40,7 @@ async function withAdminWindow(ctx) {
 		(count) => count > 0,
 		{ label: 'ウィンドウが出る' }
 	);
-	await createAdmin(running);
+	await running.api.createAdmin();
 	return running;
 }
 

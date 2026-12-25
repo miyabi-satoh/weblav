@@ -6,9 +6,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { openShare, windowCount } from '../macos/fixtures.mjs';
 import { callWithLimit } from '../lib/macos-call.mjs';
+import { WINDOW_LIST } from '../lib/macos-jxa.mjs';
 import {
 	cancelDialog,
-	createAdmin,
 	jxa,
 	pickAndAddRoot,
 	platform,
@@ -53,17 +53,11 @@ const DATA = {
 	}
 };
 
-const WINDOW_LIST = `
-	ObjC.import('CoreGraphics');
-	ObjC.bindFunction('CFBridgingRelease', ['id', ['void *']]);
-	const list = () => ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0))).filter((w) => w.kCGWindowOwnerPID === args.pid);
-`;
-
 /** 画面に出ている、いちばん手前のウィンドウ。`dialog` なら OS の窓 (ふつうのウィンドウより上の層に出る) */
 function frontWindow(pid, dialog) {
 	return jxa(
 		`${WINDOW_LIST}
-	const w = list().find((w) => w.kCGWindowLayer > 0 === args.dialog && w.kCGWindowBounds.Width > 300);
+	const w = windowList().find((w) => w.kCGWindowOwnerPID === args.pid && w.kCGWindowLayer > 0 === args.dialog && w.kCGWindowBounds.Width > 300);
 	return w ? { id: w.kCGWindowNumber, width: w.kCGWindowBounds.Width, height: w.kCGWindowBounds.Height } : null;`,
 		{ pid, dialog }
 	);
@@ -163,7 +157,7 @@ async function capture(lang, scenes) {
 			(count) => count > 0,
 			{ label: 'ウィンドウが出る' }
 		);
-		await createAdmin(running);
+		await running.api.createAdmin();
 		for (const name of [data.photos, data.recipes])
 			await pickAndAddRoot(running, path.join(base, name));
 		await placeFrontWindow(running.pid, {

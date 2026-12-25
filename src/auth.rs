@@ -615,9 +615,14 @@ impl AuthUser {
         self.role == Role::Admin
     }
 
+    /// このコンピューターのユーザーが、アプリのウィンドウから使っているか。
+    pub fn is_owner_window(&self) -> bool {
+        self.is_owner && self.window_session
+    }
+
     /// 確かめ直しが要る操作の前に呼ぶ (→ `require_password_confirmation`)。
     pub async fn require_confirmation(&self) -> Result<(), AppError> {
-        if self.is_owner && self.window_session {
+        if self.is_owner_window() {
             return Ok(());
         }
         let s = self.user_session()?;

@@ -229,7 +229,7 @@
 							{/if}
 						</Table.Head>
 						<Table.Head class={[columnFromSmClass, fitColumnClass]}>
-							{m.contents_table_type()}
+							{m.contents_type_label()}
 						</Table.Head>
 						<Table.Head class={columnFromMdClass}>{m.contents_table_parent()}</Table.Head>
 						<Table.Head class={columnFromLgClass}>{m.contents_table_url_or_path()}</Table.Head>

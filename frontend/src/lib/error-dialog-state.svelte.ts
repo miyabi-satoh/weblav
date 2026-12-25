@@ -30,22 +30,23 @@ export class ErrorDialogState {
 	 * 要求を送る。エラー応答と例外は理由をダイアログに出して `null` を返し、
 	 * 成功したら応答をそのまま返す。
 	 * `onSuccess` は成功したときの後処理 (画面の更新など)。ここで投げた例外も、
-	 * 要求の失敗と同じく汎用のエラーとして出す。
+	 * 要求の失敗と同じく汎用のエラーとして出す。`title` は、画面固有の文言があるときだけ渡す。
 	 */
 	async attempt<R extends ApiResult>(
 		request: () => Promise<R>,
-		onSuccess?: (result: R) => void | Promise<void>
+		onSuccess?: (result: R) => void | Promise<void>,
+		title?: string
 	): Promise<R | null> {
 		try {
 			const result = await request();
 			if (!result.response.ok) {
-				this.showError(result.error);
+				this.showError(result.error, title);
 				return null;
 			}
 			await onSuccess?.(result);
 			return result;
 		} catch {
-			this.show(GENERIC_ERROR_MESSAGE());
+			this.show(GENERIC_ERROR_MESSAGE(), title);
 			return null;
 		}
 	}
