@@ -17,7 +17,11 @@ When you open a folder listed on Home (→ [Register content](06-register-conten
 
 ### When a folder contains symbolic links
 
-A symbolic link to another place (or a junction on Windows) appears as a row marked “Symbolic link” with its destination. Select it to go to the share that contains the destination.
+A symbolic link to another place appears as a row marked “Symbolic link” with its destination. Select it to go to the share that contains the destination.
+
+<!-- os: windows -->
+Junctions appear the same way.
+<!-- /os -->
 
 “Can't be opened” appears when:
 
