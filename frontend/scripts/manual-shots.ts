@@ -938,7 +938,7 @@ async function shootAdmin() {
 			await dialog(page).getByRole('button', { name: data().school }).click();
 			await dialog(page).getByRole('button', { name: data().teaching }).click();
 			await dialog(page)
-				.getByText(`${data().school} / ${data().teaching}`, { exact: true })
+				.getByText(`${data().school}/${data().teaching}`, { exact: true })
 				.last()
 				.waitFor();
 			if (want('add-folder-picker')) await shotElement(page, 'add-folder-picker', dialog(page));

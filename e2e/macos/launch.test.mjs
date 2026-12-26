@@ -26,7 +26,8 @@ import { windowTitles } from './fixtures.mjs';
 // ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (window.test.mjs の「開く・終わる経路」)
 
 const ALREADY_RUNNING = 'another instance is already running';
-const OPENED = 'opened the running instance in the browser';
+// 既定のブラウザーで開くときは、必ずこれを記録する (src/tray/app_window/mod.rs の open_in_browser)
+const OPENED = 'opening in the default browser';
 const count = (text, needle) => text.split(needle).length - 1;
 
 const { scenario } = defineScenarios(platform);
@@ -167,10 +168,9 @@ scenario(
 			{ label: '2つ目が終わる' }
 		);
 		assert.ok((await weblavPids()).includes(running.pid), '動いているほうは止まらない');
-		assert.equal(count(await readLog(), OPENED), openedBefore, 'ブラウザーは開かない');
-		// 終わったあとにアイコンが残らないことも見る
-		// 終了後にアイコンが遅れて残らないことを一定時間見る。
+		// ブラウザーを開いた記録やアイコンが、終了後に遅れて出ないことを一定時間見る。
 		await sleep(1000);
+		assert.equal(count(await readLog(), OPENED), openedBefore, 'ブラウザーは開かない');
 		assert.equal(await menuBarIconCount(running.pid), 1);
 	}
 );

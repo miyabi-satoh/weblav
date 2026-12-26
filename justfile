@@ -278,7 +278,7 @@ check: ensure-frontend-build
 [group('検査')]
 test: ensure-frontend-build
     cargo test
-    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs
+    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # e2e は build の後に置き、その時点のフロントで流す。
