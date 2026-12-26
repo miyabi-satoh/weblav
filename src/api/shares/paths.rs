@@ -3,6 +3,7 @@
 //! 共有の外・表示しないもの (→ `api::hidden`) は、どれも存在を伏せて 404 にする。
 //! コンテンツの配信 (`contents::resolve_path`) と同じ規則。
 
+use std::collections::HashSet;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 
@@ -85,20 +86,41 @@ pub(super) async fn resolve_existing(
     root_id: i64,
     rel: &str,
 ) -> Result<Resolved, AppError> {
-    let mut resolved = resolve_all(state, user, root_id, &[rel.to_string()]).await?;
+    let mut resolved = resolve_all(state, user, root_id, vec![rel.to_string()]).await?;
     resolved.pop().ok_or(AppError::NotFound)
 }
 
-/// `rels` をそれぞれ解決し、同じ順で返す。1つでも解決できなければ、全体をそのエラーにする。
-///
-/// 権限・共有・表示しないものは、何件でも1回だけ読む。「すべて選択」した何千件でも待たせないため。
-pub(super) async fn resolve_all(
+/// 選んだものを解決する。同じものを2回選んでいれば1つにし、順番は変えない。
+pub(super) async fn resolve_chosen(
     state: &AppState,
     user: &AuthUser,
     root_id: i64,
     rels: &[String],
 ) -> Result<Vec<Resolved>, AppError> {
-    for rel in rels {
+    // 同じ綴りは、ファイルシステムに触る前に除く。同じパスを並べた大きな要求に、件数分の手間をかけないため。
+    let mut seen = HashSet::new();
+    let rels: Vec<String> = rels
+        .iter()
+        .filter(|rel| seen.insert(rel.as_str()))
+        .cloned()
+        .collect();
+    let mut entries = resolve_all(state, user, root_id, rels).await?;
+    // 綴りが違っても、同じ場所を指すことがある (大文字・小文字など)。
+    let mut seen = HashSet::new();
+    entries.retain(|entry| seen.insert(entry.canonical.clone()));
+    Ok(entries)
+}
+
+/// `rels` をそれぞれ解決し、同じ順で返す。1つでも解決できなければ、全体をそのエラーにする。
+///
+/// 権限・共有・表示しないものは、何件でも1回だけ読む。「すべて選択」した何千件でも待たせないため。
+async fn resolve_all(
+    state: &AppState,
+    user: &AuthUser,
+    root_id: i64,
+    rels: Vec<String>,
+) -> Result<Vec<Resolved>, AppError> {
+    for rel in &rels {
         crate::api::contents::reject_traversal_components(rel)?;
     }
     let access = AccessMap::load(&state.pool, user).await?;
@@ -126,7 +148,6 @@ pub(super) async fn resolve_all(
         .find(|root| root.id == root_id)
         .cloned()
         .ok_or(AppError::NotFound)?;
-    let rels = rels.to_vec();
     let canonical_root = root.path;
     let root_path = canonical_root.clone();
     let places = crate::api::hidden::with_hidden(state, move |hidden| {

@@ -29,10 +29,10 @@ use super::browse::ListedAs;
 use super::fsops::{self, TrashPolicy};
 use super::jobs::{Job, JobOp, ShareJobResponse};
 use super::paths::{
-    Resolved, ensure_not_protected, ensure_nothing_hidden_inside, resolve_all, resolve_existing,
+    Resolved, ensure_not_protected, ensure_nothing_hidden_inside, resolve_chosen, resolve_existing,
 };
 use super::repoint::{self, Change};
-use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, dedup_places, require};
+use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, require};
 use crate::api::fs::join_rel;
 use crate::api::operations::{self, LoggedPlace, Op, OpRecord, OpResult, record_or_warn};
 
@@ -160,7 +160,7 @@ async fn prepare_transfer(
     }
     let dest = resolve_existing(state, user, to.share_id, &to.path).await?;
     require(&dest, ShareAccess::Add)?;
-    let resolved = dedup_places(resolve_all(state, user, from.share_id, &from.paths).await?);
+    let resolved = resolve_chosen(state, user, from.share_id, &from.paths).await?;
     let needed = match op {
         TransferOp::Copy => ShareAccess::Read,
         TransferOp::Move => ShareAccess::All,
@@ -458,14 +458,15 @@ async fn transfer_all(
         };
         let job_in = Arc::clone(job);
         let trash = state.share_trash.clone();
-        let (step_changes, result) = run_blocking(move || {
-            let mut changes = Vec::new();
-            let result = step.run(&job_in, &trash, &mut changes);
-            (changes, result)
+        let (outcome, result) = run_blocking(move || {
+            let mut outcome = StepOutcome::default();
+            let result = step.run(&job_in, &trash, &mut outcome);
+            (outcome, result)
         })
         .await?;
         // 置くのに失敗しても、消してしまったものは記録に残す。
-        if step_changes
+        if outcome
+            .changes
             .iter()
             .any(|change| matches!(change, Change::Overwritten(_) | Change::Deleted(_)))
         {
@@ -475,13 +476,11 @@ async fn transfer_all(
         // 登録が古い場所を指したまま残るため。
         applied
             .repointed
-            .extend(repoint::apply_to_db(state, &step_changes).await);
+            .extend(repoint::apply_to_db(state, &outcome.changes).await);
         // 置き先は完全なので、済んだものとして数え、残りも続けて移す。元に残ったことは最後に伝える。
-        let placed = match result {
-            Err(AppError::MoveSourceLeft) => {
-                source_left.push(&source.name);
-                true
-            }
+        match result {
+            Ok(()) => {}
+            Err(AppError::MoveSourceLeft) => source_left.push(&source.name),
             Err(err) => {
                 // 先に元が残ったものがあっても、ここで止まった理由を伝える。止まったものは元が残っている (写し終えるまで消さない)。
                 if !source_left.is_empty() {
@@ -489,13 +488,13 @@ async fn transfer_all(
                 }
                 return Err(err);
             }
-            Ok(placed) => placed,
-        };
-        if placed {
+        }
+        if let Some(placed) = outcome.placed {
+            // 番号を付けて置いたものも守れるよう、選んだ名前でなく、実際に置いた名前で覚える。
             placed_here
-                .entry(folded(&source.name))
+                .entry(folded(&fsops::file_name(&placed)))
                 .or_default()
-                .push(prepared.dest.canonical.join(&source.name));
+                .push(placed);
             applied.items += source.items;
             applied.bytes += source.bytes;
         }
@@ -534,6 +533,15 @@ async fn log_overwritten(state: &AppState, user: &AuthUser, dest: &Resolved, nam
     .await;
 }
 
+/// 1つ分のコピー・移動でしたこと。途中で失敗しても、それまでにした分が入る。
+#[derive(Default)]
+struct StepOutcome {
+    /// DB に映す変更。
+    changes: Vec<Change>,
+    /// 実際に置いた場所。飛ばした・同じフォルダーの中への移動・中止なら `None`。
+    placed: Option<PathBuf>,
+}
+
 /// 1つ分のコピー・移動。
 struct Step {
     src: PathBuf,
@@ -551,29 +559,27 @@ fn folded(name: &str) -> String {
 }
 
 impl Step {
-    /// ブロッキングI/Oを行うため、`spawn_blocking` の中で呼ぶこと。DB に映す変更を `changes` に足す
-    /// (途中で失敗しても、それまでにした変更は映す)。実際に置いたら真を返す
-    /// (飛ばした・同じフォルダーの中への移動・中止は偽)。
+    /// ブロッキングI/Oを行うため、`spawn_blocking` の中で呼ぶこと。
     fn run(
         self,
         job: &Job,
         trash: &TrashPolicy,
-        changes: &mut Vec<Change>,
-    ) -> Result<bool, AppError> {
+        outcome: &mut StepOutcome,
+    ) -> Result<(), AppError> {
         let mut taken = fsops::TakenName::Refuse;
         let target = self.dest_dir.join(&self.name);
         if fsops::exists(&target) {
             if fsops::same_entry(&self.src, &target) {
                 match self.op {
                     // 同じフォルダーの中への移動は、何もしない。
-                    TransferOp::Move => return Ok(false),
+                    TransferOp::Move => return Ok(()),
                     TransferOp::Copy => taken = fsops::TakenName::Number,
                 }
             } else {
                 match self.on_conflict {
                     OnConflict::Skip => {
                         job.skip();
-                        return Ok(false);
+                        return Ok(());
                     }
                     OnConflict::Rename => taken = fsops::TakenName::Number,
                     // 上書きしてよいと選んだのは、前からあるもの。一緒に選んだものどうしがぶつかったら
@@ -587,32 +593,33 @@ impl Step {
                         taken = fsops::TakenName::Number;
                     }
                     OnConflict::Overwrite => {
-                        return self.overwrite(target, job, trash, changes);
+                        return self.overwrite(target, job, trash, outcome);
                     }
                 }
             }
         }
         match self.op {
             TransferOp::Copy => {
-                let copied =
+                outcome.placed =
                     fsops::copy_tree(&self.src, &self.dest_dir, &self.name, taken, &job.progress)?;
-                Ok(copied.is_some())
+                Ok(())
             }
             TransferOp::Move => {
                 let Some(moved) =
                     fsops::move_entry(&self.src, &self.dest_dir, &self.name, taken, &job.progress)?
                 else {
-                    return Ok(false);
+                    return Ok(());
                 };
+                outcome.placed = Some(moved.to.clone());
                 // 元が残っても置き先は完全なので、コンテンツは置き先へ付け替える。
-                changes.push(Change::Moved {
+                outcome.changes.push(Change::Moved {
                     from: self.src,
                     to: moved.to,
                 });
                 if moved.source_left {
                     Err(AppError::MoveSourceLeft)
                 } else {
-                    Ok(true)
+                    Ok(())
                 }
             }
         }
@@ -625,31 +632,33 @@ impl Step {
         target: PathBuf,
         job: &Job,
         trash: &TrashPolicy,
-        changes: &mut Vec<Change>,
-    ) -> Result<bool, AppError> {
-        let mut outcome = fsops::OverwriteOutcome::default();
+        outcome: &mut StepOutcome,
+    ) -> Result<(), AppError> {
+        let mut replaced = fsops::OverwriteOutcome::default();
         let result = match self.op {
             TransferOp::Copy => {
-                fsops::copy_over(&self.src, &target, &job.progress, trash, &mut outcome)
+                fsops::copy_over(&self.src, &target, &job.progress, trash, &mut replaced)
             }
             TransferOp::Move => {
-                fsops::move_over(&self.src, &target, &job.progress, trash, &mut outcome)
+                fsops::move_over(&self.src, &target, &job.progress, trash, &mut replaced)
             }
         };
-        if outcome.placed {
-            changes.push(Change::Overwritten(target.clone()));
-        } else if outcome.target_removed {
+        if replaced.placed {
+            outcome.changes.push(Change::Overwritten(target.clone()));
+        } else if replaced.target_removed {
             // 置けなかったときは、ふつうの削除と同じ。
-            changes.push(Change::Deleted(target.clone()));
+            outcome.changes.push(Change::Deleted(target.clone()));
         }
-        if self.op == TransferOp::Move && matches!(result, Ok(true) | Err(AppError::MoveSourceLeft))
-        {
-            changes.push(Change::Moved {
+        if matches!(result, Ok(true) | Err(AppError::MoveSourceLeft)) {
+            outcome.placed = Some(target.clone());
+        }
+        if self.op == TransferOp::Move && outcome.placed.is_some() {
+            outcome.changes.push(Change::Moved {
                 from: self.src,
                 to: target,
             });
         }
-        result
+        result.map(drop)
     }
 }
 
@@ -775,7 +784,7 @@ async fn prepare_delete(
     if paths.is_empty() {
         return Err(AppError::Validation("no entry was chosen".to_string()));
     }
-    let resolved = dedup_places(resolve_all(state, user, id, paths).await?);
+    let resolved = resolve_chosen(state, user, id, paths).await?;
     for entry in &resolved {
         require(entry, ShareAccess::All)?;
     }

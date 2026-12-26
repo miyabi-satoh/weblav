@@ -33,8 +33,8 @@ use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson};
 use crate::state::AppState;
 
-use super::paths::resolve_all;
-use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, dedup_places};
+use super::paths::resolve_chosen;
+use super::{SELECTION_BODY_MAX_BYTES, ShareAccess};
 
 /// ADR: 引換券を使える長さ。落とし始めるのは受け取ってすぐだが、途中で切れたときに、ブラウザーの「再試行」で
 /// 同じ URL から取り直せるようにする。中身は落とすときに改めて権限を見て決めるので、一度きりにはしない。
@@ -127,14 +127,23 @@ struct TopEntry {
     name: String,
 }
 
+/// 選んだものを zip にする準備。
+struct Prepared {
+    /// zip の一番上に置く並び。
+    entries: Vec<TopEntry>,
+    zip_name: String,
+    /// 選んだものの、共有からの相対パス。同じものの重なりを除いてある。
+    paths: Vec<String>,
+}
+
 /// 選んだものを解決し、zip の一番上に置く並びと、zip の名前を決める。
 async fn prepare(
     state: &AppState,
     user: &AuthUser,
     id: i64,
     paths: &[String],
-) -> Result<(Vec<TopEntry>, String), AppError> {
-    let resolved = dedup_places(resolve_all(state, user, id, paths).await?);
+) -> Result<Prepared, AppError> {
+    let resolved = resolve_chosen(state, user, id, paths).await?;
     // 見られない場所は、無いものと同じに答える (→ `browse::resolve_readable`)。
     if resolved
         .iter()
@@ -160,7 +169,11 @@ async fn prepare(
             "entries with the same name cannot be put in one zip".to_string(),
         ));
     }
-    Ok((entries, zip_name))
+    Ok(Prepared {
+        entries,
+        zip_name,
+        paths: resolved.into_iter().map(|entry| entry.rel).collect(),
+    })
 }
 
 /// 共有からの相対パスの最後の名前。共有そのもの (空) なら共有の名前。
@@ -276,11 +289,11 @@ async fn issue_share_zip(
     Path(id): Path<i64>,
     AppJson(payload): AppJson<ShareZipRequest>,
 ) -> Result<Json<ShareZipTicketResponse>, AppError> {
-    prepare(&state, &user, id, &payload.paths).await?;
+    let prepared = prepare(&state, &user, id, &payload.paths).await?;
     let ticket = state.share_zips.issue(Selection {
         user_id: user.id,
         root_id: id,
-        paths: payload.paths,
+        paths: prepared.paths,
         issued_at: Instant::now(),
     })?;
     Ok(Json(ShareZipTicketResponse { ticket }))
@@ -309,7 +322,9 @@ async fn download_share_zip(
         .paths(&query.ticket, user.id, id, Instant::now())
         .ok_or(AppError::NotFound)?;
     // 預けた後に権限や中身が変わりうるので、落とすときに改めて解決する。
-    let (entries, zip_name) = prepare(&state, &user, id, &paths).await?;
+    let Prepared {
+        entries, zip_name, ..
+    } = prepare(&state, &user, id, &paths).await?;
     let rules = HiddenRules::load(&state).await?;
 
     let reader = CompletedReader::spawn_writer(

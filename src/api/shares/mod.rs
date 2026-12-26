@@ -124,16 +124,9 @@ impl AccessMap {
     }
 }
 
-/// 同じ場所を2回選んでいれば1つにする。順番は変えない。
-fn dedup_places(mut entries: Vec<paths::Resolved>) -> Vec<paths::Resolved> {
-    let mut seen = std::collections::HashSet::new();
-    entries.retain(|entry| seen.insert(entry.canonical.clone()));
-    entries
-}
-
 /// 選んだもののパスを受ける口の、要求の大きさの上限。既定の 2MB だと、件数の多いフォルダーで「すべて選択」したものが
-/// 載りきらない。長いパス (1KB) を6万件ほど選んでも通り、メモリも圧さない大きさにする。
-const SELECTION_BODY_MAX_BYTES: usize = 64 * 1024 * 1024;
+/// 載りきらない。長いパス (1KB) でも1万件を超えて選べ、読み取った後もメモリを圧さない大きさにする。
+const SELECTION_BODY_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 /// その場所で `needed` 以上のことができなければ 403。見られない場所は、解決の時点で 404 になっている。
 fn require(resolved: &paths::Resolved, needed: ShareAccess) -> Result<(), AppError> {

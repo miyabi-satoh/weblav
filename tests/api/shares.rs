@@ -1187,14 +1187,22 @@ async fn moving_between_shares_overwrites_and_clears_the_index(pool: SqlitePool)
 #[sqlx::test]
 async fn overwriting_never_replaces_what_the_same_move_placed(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-overwrite-own").await;
-    for (dir, text) in [("一", "1"), ("二", "2"), ("先", "old")] {
-        std::fs::create_dir_all(share.dir.join(dir)).expect("フォルダーを作れなかった");
-        std::fs::write(share.dir.join(dir).join("a.txt"), text).expect("書けなかった");
+    for (path, text) in [
+        ("一/a.txt", "1"),
+        ("二/a.txt", "2"),
+        // 2つめに付く番号の名前とぶつかる。
+        ("一/a (1).txt", "3"),
+        ("先/a.txt", "old"),
+    ] {
+        let path = share.dir.join(path);
+        std::fs::create_dir_all(path.parent().expect("親があるはず"))
+            .expect("フォルダーを作れなかった");
+        std::fs::write(path, text).expect("書けなかった");
     }
     let json = transfer_json(
         "move",
         share.id,
-        &["一/a.txt", "二/a.txt"],
+        &["一/a.txt", "二/a.txt", "一/a (1).txt"],
         share.id,
         "先",
         Some("overwrite"),
@@ -1204,12 +1212,15 @@ async fn overwriting_never_replaces_what_the_same_move_placed(pool: SqlitePool) 
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
     let job = wait_job(share.app.clone(), &share.admin, &body).await;
     assert_eq!(job["state"], "succeeded", "{job}");
-    for (name, text) in [("a.txt", "1"), ("a (1).txt", "2")] {
-        assert_eq!(
-            std::fs::read_to_string(share.dir.join("先").join(name)).expect("残っているはず"),
-            text
-        );
-    }
+    let mut placed: Vec<_> = std::fs::read_dir(share.dir.join("先"))
+        .expect("読めるはず")
+        .map(|entry| {
+            let path = entry.expect("読めるはず").path();
+            std::fs::read_to_string(path).expect("読めるはず")
+        })
+        .collect();
+    placed.sort();
+    assert_eq!(placed, ["1", "2", "3"]);
 }
 
 /// 上書きの前に、響くコンテンツが分かる。上書きすると、そのコンテンツの索引が消え、消したものが削除として記録に残る。

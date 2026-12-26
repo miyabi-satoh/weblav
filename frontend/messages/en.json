@@ -218,6 +218,7 @@
 	"admin_operations_empty": "No activity recorded yet.",
 	"admin_operations_empty_filtered": "No matching records.",
 	"admin_operations_more": "Load more",
+	"admin_operations_paths_more": "Show {count} more",
 	"admin_operations_op_upload": "Upload",
 	"admin_operations_op_mkdir": "New folder",
 	"admin_operations_op_rename": "Rename",
@@ -672,7 +673,6 @@
 	"archive_axes_words_hint": "Click a word to add it as a row at the end of the table.",
 	"archive_axes_words_query_label": "Find a word",
 	"archive_axes_words_more": "Show more",
-	"archive_axes_words_less": "Show fewer",
 	"archive_axes_words_fetch_failed": "Failed to load the word suggestions.",
 	"archive_axes_words_empty": "No words to suggest.",
 	"archive_axes_words_no_match": "No matching words.",
@@ -932,6 +932,7 @@
 	"archive_axes_ai_prompt_show": "Show the prompt",
 	"archive_axes_ai_back_button": "Back",
 	"action_retry": "Retry",
+	"action_show_fewer": "Show fewer",
 	"schedule_off": "Off",
 	"schedule_interval_before": "When",
 	"schedule_hours_unit": [
