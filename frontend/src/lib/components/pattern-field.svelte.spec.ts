@@ -38,7 +38,11 @@ it('保存できなければ、理由をダイアログの中に出し、書い�
 	await edit.click();
 	await userEvent.fill(textarea, 'docs/private');
 	await save.click();
-	await expect.element(dialog.getByRole('alert')).toHaveTextContent('docs/private');
+	await expect
+		.element(dialog.getByRole('alert'))
+		.toHaveTextContent(
+			'「docs/private」は使えません。名前のパターンには、/ を末尾にだけ書けます。'
+		);
 	await expect.element(textarea).toHaveValue('docs/private');
 	await expect.element(textarea).toHaveFocus();
 	await userEvent.fill(textarea, 'private/');
