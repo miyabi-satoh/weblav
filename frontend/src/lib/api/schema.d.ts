@@ -1885,6 +1885,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shares/{id}/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 預けたものを1つの zip にして返す。作りながら送る。ブラウザーが直接開く。 */
+        get: operations["download_share_zip"];
+        put?: never;
+        /** まとめて落とすものを預かり、引換券を返す。 */
+        post: operations["issue_share_zip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site-settings": {
         parameters: {
             query?: never;
@@ -3245,6 +3263,14 @@ export interface components {
         ShareUploadRequest: {
             /** @description 置くファイル。いくつでも並べられる。 */
             file: string[];
+        };
+        ShareZipRequest: {
+            /** @description まとめるものの、共有からの相対パス。 */
+            paths: string[];
+        };
+        ShareZipTicketResponse: {
+            /** @description `GET /shares/{id}/zip` の `ticket` に付ける値。 */
+            ticket: string;
         };
         ShowWindowRequest: {
             /** @description 起動したときにデスクトップから受け取った、ウィンドウを前に出してよい印 (Linux)。 */
@@ -9336,6 +9362,120 @@ export interface operations {
             };
             /** @description 置き先の空きが足りない */
             507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    download_share_zip: {
+        parameters: {
+            query: {
+                /** @description `POST /shares/{id}/zip` で受け取った引換券。無いときも、違う券と同じく 404 にする。 */
+                ticket: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 選んだものの zip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description 未ログイン */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 引換券が無い・違う・期限切れ、選んだものが無い、見られない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    issue_share_zip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareZipRequest"];
+            };
+        };
+        responses: {
+            /** @description 引換券 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareZipTicketResponse"];
+                };
+            };
+            /** @description 未ログイン */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有・選んだものが無い、見られない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 何も選んでいない、同じ名前のものがある */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

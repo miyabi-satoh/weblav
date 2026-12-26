@@ -65,6 +65,8 @@ pub struct AppState {
     pub share_dir_locks: Arc<DirLocks>,
     /// 共有の中のコピー・移動・削除の、裏で続く処理 (→ `api::shares`)。
     pub share_jobs: Arc<crate::api::ShareJobs>,
+    /// 共有の中のものを zip にまとめて落とすときの、預かっている選択 (→ `api::shares`)。
+    pub share_zips: Arc<crate::api::ShareZips>,
     /// 共有の中で消したものの行き先 (→ `api::TrashPolicy`)。
     pub share_trash: crate::api::TrashPolicy,
     /// 一覧の表示の、導出済みの全アイテム・区切って返す結果の集まり (→ docs/archive.md「大きなアーカイブの一覧」)。
@@ -350,6 +352,7 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         archive_scans: Arc::default(),
         share_dir_locks: Arc::default(),
         share_jobs: Arc::default(),
+        share_zips: Arc::default(),
         share_trash: crate::api::TrashPolicy::Folder(dir.join("trash")),
         archive_index: Arc::default(),
         users_write_lock: Arc::default(),

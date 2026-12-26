@@ -303,6 +303,84 @@ async fn a_file_in_a_share_can_be_downloaded(pool: SqlitePool) {
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
 
+/// 選んだものを預けて受け取った券で、1つの zip にして落とせる。権限は落とすときにも見る。
+#[sqlx::test]
+async fn chosen_entries_are_downloaded_as_one_zip(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-zip").await;
+    std::fs::create_dir_all(share.dir.join("教材").join("英検")).expect("フォルダーを作れなかった");
+    for name in ["英検/問題.txt", "memo.txt", "other.txt"] {
+        std::fs::write(share.dir.join("教材").join(name), name).expect("書けなかった");
+    }
+    let uri = json_uri(share.id, "zip");
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &uri,
+        &share.taro,
+        r#"{"paths":["教材/英検","教材/memo.txt"]}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let ticket = parse_json(&body)["ticket"]
+        .as_str()
+        .expect("券があるはず")
+        .to_string();
+    let zip_uri = format!("{uri}?ticket={ticket}");
+
+    let response = send_raw(
+        share.app.clone(),
+        build_request("GET", &zip_uri, Some(&share.taro), None),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/zip");
+    let disposition = response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .expect("ASCII のはず")
+        .to_string();
+    let zip_name = utf8_percent_encode("教材.zip", NON_ALPHANUMERIC).to_string();
+    assert!(disposition.starts_with("attachment"), "{disposition}");
+    assert!(disposition.ends_with(&zip_name), "{disposition}");
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("zip を読み取れなかった");
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip でなかった");
+    let mut names: Vec<String> = archive
+        .file_names()
+        .map(|name| name.expect("名前があるはず").into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["memo.txt", "英検/", "英検/問題.txt"]);
+
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &uri,
+        &share.taro,
+        r#"{"paths":["教材/英検","教材/無い.txt"]}"#,
+    )
+    .await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &uri,
+        &share.taro,
+        r#"{"paths":[]}"#,
+    )
+    .await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+
+    set_editor_access(&share, "none").await;
+    let (status, body) = send_empty(share.app, "GET", &zip_uri, &share.taro).await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+}
+
 /// フォルダーの選択には、フォルダーだけが出る。
 #[sqlx::test]
 async fn share_dirs_list_only_folders(pool: SqlitePool) {

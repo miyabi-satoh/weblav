@@ -6,6 +6,7 @@
 	 */
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
 	import type { ShareTarget } from '#lib/share-ops.ts';
@@ -16,41 +17,44 @@
 	type DeleteCheck = components['schemas']['DeleteCheckResponse'];
 
 	let {
-		target = $bindable(),
+		targets = $bindable(),
 		shareId,
+		onstarted,
 		ondone,
 		forcePermanent = false
 	}: {
 		/** 消すもの。入れると確かめてから開き、閉じると `null` に戻す。 */
-		target: ShareTarget | null;
+		targets: ShareTarget[] | null;
 		shareId: number;
+		/** 消し始めたとき。 */
+		onstarted?: () => void;
 		ondone: () => void | Promise<void>;
 		forcePermanent?: boolean;
 	} = $props();
 
-	let checked = $state<{ target: ShareTarget; result: DeleteCheck } | null>(null);
+	let checked = $state<{ targets: ShareTarget[]; result: DeleteCheck } | null>(null);
 	let busy = $state(false);
 	const errorDialog = new ErrorDialogState();
 
 	// 対象が入ったら確かめる。確かめられなければ、理由を出して閉じる。
 	$effect(() => {
-		const current = target;
+		const current = targets;
 		if (current === null) return;
 		let stale = false;
 		void (async () => {
 			const result = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/delete/check', {
 					params: { path: { id: shareId } },
-					body: { paths: [current.path] }
+					body: { paths: current.map((target) => target.path) }
 				})
 			);
 			if (stale) return;
 			if (result?.data == null) {
-				target = null;
+				targets = null;
 				return;
 			}
 			checked = {
-				target: current,
+				targets: current,
 				result: forcePermanent ? { ...result.data, trash: false } : result.data
 			};
 		})();
@@ -60,28 +64,29 @@
 	});
 
 	function close() {
-		target = null;
+		targets = null;
 		checked = null;
 	}
 
 	async function confirm() {
 		if (checked === null || busy) return;
-		const { target: doomed, result } = checked;
+		const { targets: doomed, result } = checked;
 		busy = true;
 		try {
 			const started = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/delete', {
 					params: { path: { id: shareId } },
-					body: { paths: [doomed.path], permanent: !result.trash }
+					body: { paths: doomed.map((target) => target.path), permanent: !result.trash }
 				})
 			);
 			if (started?.data == null) return;
+			onstarted?.();
 			shareJobs.track(
 				started.data.jobId,
 				'delete',
-				jobLabel('delete', doomed.name),
+				jobLabel('delete', doomed),
 				ondone,
-				result.trash ? { shareId, target: doomed, ondone } : undefined
+				result.trash ? { shareId, targets: doomed, ondone } : undefined
 			);
 		} finally {
 			close();
@@ -92,12 +97,16 @@
 
 <ConfirmDialog
 	bind:open={
-		() => checked !== null && target !== null,
+		() => checked !== null && targets !== null,
 		(open) => {
 			if (!open) close();
 		}
 	}
-	title={m.shares_delete_title({ name: checked?.target.name ?? '' })}
+	title={
+		checked !== null && checked.targets.length > 1
+			? m.shares_delete_title_many({ count: formatNumber(checked.targets.length) })
+			: m.shares_delete_title({ name: checked?.targets[0]?.name ?? '' })
+	}
 	{busy}
 	onconfirm={confirm}
 >

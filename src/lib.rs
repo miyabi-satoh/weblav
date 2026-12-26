@@ -207,6 +207,7 @@ pub async fn build_app(
         archive_scans: Arc::new(crate::state::ArchiveScans::default()),
         share_dir_locks: Arc::default(),
         share_jobs: Arc::default(),
+        share_zips: Arc::default(),
         share_trash: trash,
         archive_index: Arc::default(),
         users_write_lock,

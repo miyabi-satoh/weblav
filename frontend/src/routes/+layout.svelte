@@ -30,6 +30,7 @@
 	import ShareJobsPanel from '#lib/components/share-ops/share-jobs-panel.svelte';
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import { shareJobs } from '#lib/share-jobs.svelte.ts';
 	import { runWithLeaveConfirm } from '#lib/leave-guard.svelte.ts';
@@ -46,8 +47,6 @@
 	let searchScope = $derived(
 		page.error ? null : searchScopeOf(page.route.id, page.params, page.url)
 	);
-
-	let playerHeight = $state(0);
 
 	// ssr = false のため `hooks.server.ts` の transformPageChunk はビルド時に1回しか
 	// 走らず、`<html lang>`/`dir` はbaseLocale固定になる(JS無効時の既定値としては残す)。
@@ -199,23 +198,20 @@
 			</p>
 		</WarningBand>
 	{/if}
-	<!-- 画面下部固定のプレイヤーがコンテンツの最後を隠さないよう、表示中だけ
-	     バーの高さ分のpaddingを足す (幅や曲名で高さが変わるので測った値を使う)。 -->
+	<!-- 画面の下に固定した帯 (プレイヤー・選んだものの操作) がコンテンツの最後を隠さないよう、
+	     表示中だけ帯の高さ分のpaddingを足す (→ #lib/bottom-bars.svelte.ts)。 -->
 	<div
 		class="flex flex-1 flex-col"
-		style:padding-bottom={nowPlaying.current !== null ? `${playerHeight}px` : undefined}
+		style:padding-bottom={bottomBars.total > 0 ? `${bottomBars.total}px` : undefined}
 	>
 		{@render children()}
 	</div>
-	<AudioPlayerBar bind:height={playerHeight} />
+	<AudioPlayerBar bind:height={bottomBars.playerHeight} />
 </div>
 
 <FileViewer />
 <LinkDetailDialog />
-<ShareJobsPanel
-	loggedIn={!!page.data.user}
-	bottomOffset={nowPlaying.current !== null ? playerHeight : 0}
-/>
+<ShareJobsPanel loggedIn={!!page.data.user} bottomOffset={bottomBars.total} />
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
 <PasswordConfirmationDialog />

@@ -29,7 +29,7 @@ it('offers permanent deletion for a job rejected by the trash', async () => {
 		label: 'delete',
 		deleteRetry: {
 			shareId: 2,
-			target: { name: '英検', path: '教材/英検', isDir: true, listed: false },
+			targets: [{ name: '英検', path: '教材/英検', isDir: true, listed: false }],
 			ondone: () => {}
 		}
 	});
@@ -64,7 +64,7 @@ it('keeps the error visible when the permanent deletion fails', async () => {
 		label: 'delete',
 		deleteRetry: {
 			shareId: 2,
-			target: { name: '英検', path: '教材/英検', isDir: true, listed: false },
+			targets: [{ name: '英検', path: '教材/英検', isDir: true, listed: false }],
 			ondone: () => {}
 		}
 	});

@@ -40,12 +40,20 @@
 			<TextCursorInputIcon />{m.shares_rename_menu()}
 		</DropdownMenu.Item>
 	{:else if action === 'move'}
-		<DropdownMenu.Item onSelect={() => ops.open({ kind: 'transfer', op: 'move', target })}>
+		<DropdownMenu.Item
+			onSelect={() => ops.open({ kind: 'transfer', op: 'move', targets: [target] })}
+		>
 			<FolderInputIcon />{m.shares_move_menu()}
 		</DropdownMenu.Item>
 	{:else if action === 'copy'}
-		<DropdownMenu.Item onSelect={() => ops.open({ kind: 'transfer', op: 'copy', target })}>
+		<DropdownMenu.Item
+			onSelect={() => ops.open({ kind: 'transfer', op: 'copy', targets: [target] })}
+		>
 			<CopyIcon />{m.shares_copy_menu()}
+		</DropdownMenu.Item>
+	{:else if action === 'download' && target.isDir}
+		<DropdownMenu.Item onSelect={() => ops.download([target])}>
+			<DownloadIcon />{m.action_download()}
 		</DropdownMenu.Item>
 	{:else if action === 'download'}
 		<!-- 行を押すとビューアーで開くものも、ファイルとして手元に置けるようにする。API への直リンク (→ #lib/api/urls.ts)。 -->
@@ -66,7 +74,10 @@
 			<HouseIcon />{m.shares_list_on_home_menu()}
 		</DropdownMenu.Item>
 	{:else if action === 'delete'}
-		<DropdownMenu.Item variant="destructive" onSelect={() => ops.open({ kind: 'delete', target })}>
+		<DropdownMenu.Item
+			variant="destructive"
+			onSelect={() => ops.open({ kind: 'delete', targets: [target] })}
+		>
 			<TrashIcon />{m.action_delete()}
 		</DropdownMenu.Item>
 	{/if}

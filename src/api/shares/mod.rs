@@ -13,9 +13,11 @@ pub(super) mod repoint;
 pub(super) mod search;
 mod transfer;
 mod write;
+mod zip_download;
 
 pub use fsops::TrashPolicy;
 pub use jobs::ShareJobs;
+pub use zip_download::ShareZips;
 
 use std::collections::HashMap;
 use std::path::Path as FsPath;
@@ -237,6 +239,7 @@ pub(crate) fn router(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
         .merge(browse::router())
         .merge(write::router(max_upload_bytes))
         .merge(transfer::router())
+        .merge(zip_download::router())
 }
 
 #[cfg(test)]

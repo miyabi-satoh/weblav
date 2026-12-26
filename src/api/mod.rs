@@ -53,7 +53,7 @@ pub(crate) use operations::{
 pub(crate) use password_policy::{
     check_length as check_password_length, min_length as password_min_length,
 };
-pub use shares::{ShareJobs, TrashPolicy};
+pub use shares::{ShareJobs, ShareZips, TrashPolicy};
 pub(crate) use thumbnails::spawn_sweep as spawn_thumbnails_sweep;
 
 /// `N` バイトの乱数を16進の文字列にする。トークンや作業用の名前に使う。

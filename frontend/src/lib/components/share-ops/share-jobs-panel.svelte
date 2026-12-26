@@ -37,20 +37,20 @@
 	// 確かめ直しの窓の部品は、一度出したら置いたままにする。窓を閉じたときに外すと、
 	// 削除に失敗して部品の中で出したエラーの窓も一緒に消えるため。
 	let retry = $state<DeleteRetry | null>(null);
-	let retryTarget = $state<ShareTarget | null>(null);
+	let retryTargets = $state<ShareTarget[] | null>(null);
 
 	function showNextRetry() {
 		const next = retries.shift();
 		if (next === undefined) return;
 		retry = next;
-		retryTarget = next.target;
+		retryTargets = next.targets;
 	}
 
 	onMount(() => {
 		shareJobs.onfinish = ({ job, deleteRetry }) => {
 			if (job.state === 'failed' && job.error === 'trash_unavailable' && deleteRetry) {
 				retries.push(deleteRetry);
-				if (retryTarget === null) showNextRetry();
+				if (retryTargets === null) showNextRetry();
 				return;
 			}
 			const error = jobErrorMessage(job);
@@ -113,11 +113,11 @@
 
 {#if retry}
 	<ShareDeleteDialog
-		bind:target={
-			() => retryTarget,
-			(target) => {
-				retryTarget = target;
-				if (target === null) showNextRetry();
+		bind:targets={
+			() => retryTargets,
+			(targets) => {
+				retryTargets = targets;
+				if (targets === null) showNextRetry();
 			}
 		}
 		shareId={retry.shareId}
