@@ -32,7 +32,7 @@ use crate::state::AppState;
 
 use archive::{Manifest, WorkDir};
 
-pub(crate) use archive::remove_work_root;
+pub(crate) use archive::{keep_before_migration, remove_work_root};
 
 /// 受け取ったファイルの、作業用ディレクトリの中での名前。
 const UPLOAD_FILE_NAME: &str = "upload.zip";

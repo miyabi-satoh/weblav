@@ -98,6 +98,13 @@ If you restore on a different Mac, permission to read the shared folders is not 
 
 Settings and data are kept.
 
+When an update changes how data is stored, WebLAV first saves your data as `weblav-before-update.zip` in the data location (→ “Where settings and data are stored” below). Only the latest copy is kept. If content or settings are wrong after an update, you can go back as follows.
+
+1. Copy `weblav-before-update.zip` to another location, because a later update may replace it.
+2. In “Back up and restore” above, select “Restore from a backup...” and choose the file you copied.
+
+Changes made after the update are lost. If the problem comes back after restoring, keep the copied file and restore it again after the next update.
+
 ## Check the version
 
 The version appears under “About WebLAV” at the bottom of the “Site settings” tab in the admin pages. When contacting us, include the number in parentheses as well.

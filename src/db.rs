@@ -3,12 +3,15 @@ use std::path::Path;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
-use crate::config::create_owner_only_dir;
+use crate::config::{AppDirs, create_owner_only_dir};
+use crate::error::AppError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("failed to connect to database")]
     Connect(#[source] sqlx::Error),
+    #[error("failed to save a copy of the data before updating it")]
+    KeepCopy(#[source] Box<AppError>),
     #[error("failed to run migrations")]
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error("database operation failed")]
@@ -70,6 +73,34 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), Error> {
     Ok(())
 }
 
+/// 未適用のマイグレーションがあれば、今のデータを写してから実行する (→ docs/access.md「更新の前のコピー」)。
+/// 利用者の DB を開く入口は、`migrate` ではなくこれを使う。
+pub async fn update(pool: &SqlitePool, dirs: &AppDirs) -> Result<(), Error> {
+    crate::api::backup::keep_before_migration(
+        pool,
+        &dirs.backup_work_dir(),
+        &dirs.pre_update_backup_path(),
+    )
+    .await
+    .map_err(|err| Error::KeepCopy(Box::new(err)))?;
+    migrate(pool).await
+}
+
+/// `pool` の DB に適用済みのマイグレーションの番号。まだ一度も適用していない (できたばかりの) DB では空。
+pub(crate) async fn applied_versions(pool: &SqlitePool) -> Result<Vec<i64>, sqlx::Error> {
+    let has_table: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations')",
+    )
+    .fetch_one(pool)
+    .await?;
+    if !has_table {
+        return Ok(Vec::new());
+    }
+    sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+        .fetch_all(pool)
+        .await
+}
+
 /// この版の DB の形の版 (最後のマイグレーションの番号)。
 pub fn schema_version() -> i64 {
     MIGRATOR
@@ -101,6 +132,34 @@ mod tests {
         migrate(&pool)
             .await
             .expect("re-running migrate should be a no-op, not an error");
+    }
+
+    /// 今のデータを写せないときは、マイグレーションを当てずに失敗する。
+    #[sqlx::test(migrations = false)]
+    async fn update_does_not_migrate_when_the_copy_cannot_be_saved(pool: SqlitePool) {
+        let tmp = TempDir::new("update_does_not_migrate_without_a_copy");
+        let dirs = AppDirs {
+            config_dir: tmp.path().to_path_buf(),
+            data_dir: tmp.path().to_path_buf(),
+        };
+        let first = MIGRATOR
+            .iter()
+            .next()
+            .expect("マイグレーションがあるはず")
+            .version;
+        MIGRATOR
+            .run_to(first, &pool)
+            .await
+            .expect("最初の1つを当てられるはず");
+        // 作業用の置き場と同じ名前のファイルがあると、写しを作れない。
+        std::fs::write(dirs.backup_work_dir(), b"").expect("ファイルを書けるはず");
+
+        let err = update(&pool, &dirs).await.expect_err("失敗するはず");
+        assert!(matches!(err, Error::KeepCopy(_)), "{err}");
+        assert_eq!(
+            applied_versions(&pool).await.expect("番号を読めるはず"),
+            [first]
+        );
     }
 
     /// visibility に 'public' を持つ行がDBに入れられること(CHECK制約を置いていない確認)。
