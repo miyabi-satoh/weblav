@@ -467,6 +467,13 @@ fn spawn(
             // ここから先で起動に失敗して返るときは、必ずプールを閉じてから返る。開いたままだと、
             // Windows では DB ファイルを消せない (呼び出し元が片付けられない)。
             let setup: Result<_, Box<dyn std::error::Error + Send + Sync>> = async {
+                // 前に動いていたときに、バックアップの作成や戻しの途中で止まった残りを消す。
+                // 更新の前の写しも同じディスクに作るので、残りのせいで空きが足りなくならないよう、先に消す。
+                let work_dir = dirs.backup_work_dir();
+                tokio::task::spawn_blocking(move || {
+                    crate::api::backup::remove_work_root(&work_dir)
+                })
+                .await?;
                 db::update(&pool, &dirs).await?;
                 crate::folder_access::restore(&pool).await;
                 build_app(

@@ -116,10 +116,12 @@ fn zip_read_error(err: ZipError) -> ReadError {
     }
 }
 
-/// 中身を展開するときの I/O エラーのうち、壊れた圧縮データ (と途中で切れたファイル) によるもの。
+/// zip を読むときの I/O エラーのうち、壊れた圧縮データ・途中で切れたファイル・範囲の外を指す目次によるもの。
 fn io_read_error(err: io::Error) -> ReadError {
     match err.kind() {
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => ReadError::Invalid,
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidInput => {
+            ReadError::Invalid
+        }
         _ => ReadError::Io(err),
     }
 }
@@ -207,7 +209,7 @@ pub(crate) async fn keep_before_migration(
     }
 
     let kept = keep_path.to_path_buf();
-    if run_blocking(move || is_from_stopped_migration(&kept, current)).await? {
+    if run_blocking(move || is_from_stopped_migration(&kept, current)).await?? {
         tracing::info!(path = %keep_path.display(), "keeping the copy saved before the update that did not finish");
         return Ok(());
     }
@@ -219,7 +221,9 @@ pub(crate) async fn keep_before_migration(
         // 書き終えてから名前を付ける。途中で落ちても、前の写しを書きかけのもので潰さないため。
         let tmp = snapshot.dir.path().join(KEEP_TMP_FILE_NAME);
         write_zip(&snapshot, &manifest, create_owner_only_file(&tmp)?)?.sync_all()?;
+        // Windows では、ほかのアプリが前の写しを開いていると置き換えられない。どのファイルかを添える。
         std::fs::rename(&tmp, &target)
+            .map_err(|err| io::Error::new(err.kind(), format!("{}: {err}", target.display())))
     })
     .await??;
     tracing::info!(path = %keep_path.display(), "saved a copy of the data before updating it");
@@ -228,13 +232,19 @@ pub(crate) async fn keep_before_migration(
 
 /// 残してある写しが、途中で止まったマイグレーションの前のものか。
 /// そのときの DB は途中の形なので、写し直すと、更新の前のデータが失われる。
-fn is_from_stopped_migration(keep_path: &Path, current: i64) -> bool {
+/// ほかのアプリが開いているなどで読めないだけのときは、どちらか分からないので、上書きさせずに失敗を返す。
+fn is_from_stopped_migration(keep_path: &Path, current: i64) -> io::Result<bool> {
     match read_manifest(keep_path) {
-        Ok(manifest) => manifest.migration_stopped_at(current),
-        Err(ReadError::Io(err)) if err.kind() == io::ErrorKind::NotFound => false,
+        Ok(manifest) => Ok(manifest.migration_stopped_at(current)),
+        Err(ReadError::Io(err)) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(ReadError::Io(err)) => Err(io::Error::new(
+            err.kind(),
+            format!("{}: {err}", keep_path.display()),
+        )),
+        // 中身が壊れた写しからは戻せないので、上書きしてよい。
         Err(err) => {
-            tracing::warn!(%err, path = %keep_path.display(), "failed to read the copy saved before the last update");
-            false
+            tracing::warn!(%err, path = %keep_path.display(), "the copy saved before the last update is unusable");
+            Ok(false)
         }
     }
 }
@@ -598,6 +608,49 @@ mod tests {
         let manifest = read_manifest(&keep_path).expect("写しの目録を読めるはず");
         assert_eq!(manifest.schema_version, before);
         assert_eq!(manifest.migrating_to, Some(crate::db::schema_version()));
+    }
+
+    /// 前の写しを確かめられないときは、上書きせずに失敗する。壊れた写しなら、写し直す。
+    #[sqlx::test(migrations = false)]
+    async fn unreadable_copy_stops_the_update_but_a_broken_one_is_replaced(pool: SqlitePool) {
+        let tmp = TempDir::new("unreadable_copy_stops_the_update");
+        let work = tmp.path().join("work");
+        let keep_path = tmp.path().join("kept.zip");
+        MIGRATOR
+            .run_to(version_before_latest(1), &pool)
+            .await
+            .expect("前の版の形まで上げられるはず");
+
+        keep_before_migration(&pool, &work, &keep_path)
+            .await
+            .expect("写せるはず");
+        let kept = std::fs::read(&keep_path).expect("写しを読めるはず");
+
+        // 読めないが置き換えはできる状態にする。写しを確かめずに進むと、ここで上書きされる。
+        {
+            #[cfg(unix)]
+            let _locked = crate::test_support::Unreadable::new(keep_path.clone());
+            #[cfg(windows)]
+            let _locked = {
+                use std::os::windows::fs::OpenOptionsExt;
+                const FILE_SHARE_DELETE: u32 = 0x4;
+                File::options()
+                    .read(true)
+                    .share_mode(FILE_SHARE_DELETE)
+                    .open(&keep_path)
+                    .expect("写しを開けるはず")
+            };
+            keep_before_migration(&pool, &work, &keep_path)
+                .await
+                .expect_err("確かめられない写しは上書きしないはず");
+        }
+        assert_eq!(std::fs::read(&keep_path).expect("写しを読めるはず"), kept);
+
+        std::fs::write(&keep_path, b"broken").expect("壊れた写しを置けるはず");
+        keep_before_migration(&pool, &work, &keep_path)
+            .await
+            .expect("写し直せるはず");
+        read_manifest(&keep_path).expect("写し直したものを読めるはず");
     }
 
     #[cfg(unix)]
