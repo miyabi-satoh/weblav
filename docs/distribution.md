@@ -290,7 +290,7 @@ Smart App Control も、Store の署名がある MSIX を許可する範囲に�
   4つ目は Store が使うので 0 のまま、先頭は 0 にできない ([App package requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements))。WACK はこれを咎めない (`0.1.0` でも通った)。
 - 同じ版番号のまま内容を替えたものは、上から入れられない (0x80073CFB。`-ForceUpdateFromAnyVersion` でも同じ)。
   外すとデータ (下記) とログイン時の起動の状態も消えるので、試しのバージョンは版番号の4つ目をコミットの数にして、コミットが進むたびに上から入れられるようにしている。
-  `just install-windows` が、作成して上から入れ直す。動いていた WebLAV は止まったままにし、起動は使う人がする。
+  `just install-windows` が、作成して上から入れ直す。動いていれば、更新の後に起動し直す登録 (上の「Store の更新で閉じられたら」) が効き、ウィンドウを開かずに自動で戻る。止まっていれば起動しない。
   入っている版と4つ目が同じとき (コミット前の直しを入れ直すとき) は、その次の番号で作成する。
   作業中のブランチのバージョンを入れた後にスカッシュマージした main を入れると番号が下がるので、`-ForceUpdateFromAnyVersion` で下がる向きも上から入れる。
 

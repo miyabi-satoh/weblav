@@ -51,7 +51,7 @@ generate-icon:
 msix *args: build
     node scripts/msix.mjs {{ args }}
 
-# 試しの MSIX を作ってこの PC に上から入れ直す (データとログイン時の起動の設定は残る)。動いていた WebLAV は止まったままにし、起動は使う人がする
+# 試しの MSIX を作ってこの PC に上から入れ直す (データとログイン時の起動の設定は残る)。動いていれば、ウィンドウを開かずに自動で戻る。止まっていれば起動しない
 [group('配布')]
 [windows]
 install-windows: (msix "--install")

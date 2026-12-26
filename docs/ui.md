@@ -169,6 +169,7 @@
   非技術者が含まれるため。
   パス・件数・日時・ユーザー名も同じ書体で組み、等幅の書体はコード (マニュアルのコードと、ビューアーで開いたソース) にだけ使う。
   欧文の等幅書体は日本語主体の画面で浮くため。日本のデザインシステム (デジタル庁・SmartHR 等) も、数字や ID は本文の書体で扱い、等幅はコードに限っている。
+  Linux の Chromium で「_」が消えて名前を読み違えないよう、`layout.css` で `text-rendering: geometricPrecision` を指定する。
   BIZ UDPGothic は数字の幅をそろえる機能 (`tnum`) を持たないので、桁を縦に見比べる表示が必要なときは別に考える。
 - 日本語の折り返しは `ui-preferences` skill に従い、`layout.css` で短い文の部品に `word-break: auto-phrase`、入力欄に `word-break: normal`、全体に `line-break: strict` を指定する。
   shadcn-svelte の説明文の `text-balance`・`text-pretty` は同じファイルで `text-wrap: wrap` に戻す。

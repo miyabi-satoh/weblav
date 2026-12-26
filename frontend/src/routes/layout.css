@@ -411,6 +411,16 @@
 	html {
 		@apply font-sans;
 	}
+	/* FIX: Linux の Chromium は、OS のヒンティングの設定が medium・full だと、BIZ UDPGothic の「_」を文字の大きさによって
+	 * 描かず、IMG_1000 が「IMG 1000」に見える。geometricPrecision はヒンティングを使わずに描かせる。
+	 * ボタンや入力欄は、ブラウザーの既定のスタイルが auto に戻すので、ここで並べて指定する。 */
+	html,
+	button,
+	input,
+	select,
+	textarea {
+		text-rendering: geometricPrecision;
+	}
 }
 
 /* 部品が説明文に付ける text-balance・text-pretty を、日本語では外す。行の長さを揃えようとして、右端を空けて
