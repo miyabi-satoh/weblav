@@ -12,13 +12,7 @@
 	import { pageTitle } from '#lib/page-title.ts';
 	import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
-	import {
-		canAddTo,
-		childSharePath,
-		shareEntryHref,
-		shareRowActions,
-		type ShareDir
-	} from '#lib/share-ops.ts';
+	import { canAddTo, childSharePath, shareEntryHref, type ShareDir } from '#lib/share-ops.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
 	import BrowsePathCrumbs from '#lib/components/browse-path-crumbs.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
@@ -109,20 +103,14 @@
 			listed: listedByPath.get(row.path) != null
 		};
 	}
-
-	function hasActions(row: FolderEntryRow): boolean {
-		return shareRowActions(browse.access, targetOf(row), ops.copyDestinationExists).length > 0;
-	}
 </script>
 
 {#snippet rowMenu(row: FolderEntryRow)}
-	{#if hasActions(row)}
-		<span class={rowMenuSlotClass()}>
-			<RowActionsMenu name={row.entry.name}>
-				<ShareRowMenuItems {ops} target={targetOf(row)} />
-			</RowActionsMenu>
-		</span>
-	{/if}
+	<span class={rowMenuSlotClass()}>
+		<RowActionsMenu name={row.entry.name}>
+			<ShareRowMenuItems {ops} target={targetOf(row)} />
+		</RowActionsMenu>
+	</span>
 {/snippet}
 
 {#snippet selectionActions(rows: FolderEntryRow[], stacked: boolean)}

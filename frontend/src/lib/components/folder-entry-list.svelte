@@ -30,7 +30,7 @@
 	};
 
 	/** 行に出す名前。 */
-	export function folderEntryTitle(row: FolderEntryRow): string {
+	function folderEntryTitle(row: FolderEntryRow): string {
 		return row.listed?.title ?? row.entry.name;
 	}
 </script>
@@ -59,7 +59,7 @@
 		browseRowPressClass,
 		browseRowTextClass,
 		browseRowTitleClass,
-		tileCornerClass
+		rowCheckboxSlotClass
 	} from '#lib/list-row.ts';
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
 	import ListRowPlayButton from '#lib/components/list-row-play-button.svelte';
@@ -78,7 +78,7 @@
 	import FolderSymlinkIcon from '@lucide/svelte/icons/folder-symlink';
 
 	// フォルダーの一覧 (`/folders/[id]`)・共有の一覧 (`/shares/[id]`)・検索の結果で使う、フォルダーの中のファイル・ディレクトリの行。
-	// 押したときの動きを両方で揃えるため、種類ごとの描き分けをここに集める。
+	// 押したときの動きをどの画面でも揃えるため、種類ごとの描き分けをここに集める。
 	let {
 		rows: allRows,
 		dirHref,
@@ -103,7 +103,7 @@
 		previewKey?: (row: FolderEntryRow) => string;
 		/** 行の右端に置くもの (書き換えられる人の ⋮ メニュー)。 */
 		trailing?: Snippet<[FolderEntryRow]>;
-		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) とホームの「共有」の区画では出さない。 */
+		/** 一覧の頭に件数の行を出す。検索の結果では、区画の見出しに件数があるので出さない。 */
 		count?: boolean;
 		/** いくつか選んでまとめて操作できる一覧にする (件数の行に「選択」を出す)。`selectionActions` と一緒に渡す。 */
 		selection?: EntrySelection;
@@ -204,7 +204,7 @@
 	{@const pressable = href !== undefined && !selecting}
 	<div class={cn(browseRowClass(true), !pressable && 'hover:bg-background')}>
 		{#if selecting}
-			<span class={browseLayout.tile ? [tileCornerClass, 'flex rounded-sm bg-background'] : 'flex'}>
+			<span class={rowCheckboxSlotClass()}>
 				<Checkbox disabled aria-label={folderEntryTitle(row)} />
 			</span>
 		{/if}
@@ -221,6 +221,19 @@
 	</div>
 {/snippet}
 
+<!-- 押すとその画面を開く行 (フォルダー・リンクの一覧のファイル)。 -->
+{#snippet linkRow(row: FolderEntryRow, icon: typeof FolderIcon, href: string)}
+	<div class={browseRowClass(true)}>
+		<ListRowIcon {icon} compact />
+		<span class={browseRowTextClass()}>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
+			<a {href} class={browseRowPressClass()}>{@render entryTitle(row)}</a>
+			{@render entrySubtitle(row)}
+		</span>
+		{@render trailing?.(row)}
+	</div>
+{/snippet}
+
 {#snippet trailingSlot(row: FolderEntryRow)}{@render trailing?.(row)}{/snippet}
 
 <!-- 選んでいる間の行。どこを押しても選ぶ・外すになり、開く・再生する・⋮ は出さない (スマートフォンで押し間違えないため)。 -->
@@ -234,7 +247,7 @@
 			selected && (browseLayout.tile ? 'ring-2 ring-primary' : 'bg-muted hover:bg-muted')
 		)}
 	>
-		<span class={browseLayout.tile ? [tileCornerClass, 'flex rounded-sm bg-background'] : 'flex'}>
+		<span class={rowCheckboxSlotClass()}>
 			<Checkbox
 				bind:checked={() => selected, (checked) => selection.set(row.path, checked)}
 				aria-label={folderEntryTitle(row)}
@@ -283,25 +296,9 @@
 				{:else if selection?.active}
 					{@render selectableRow(row, selection, image)}
 				{:else if row.entry.isDir}
-					<div class={browseRowClass(true)}>
-						<ListRowIcon icon={FolderIcon} compact />
-						<span class={browseRowTextClass()}>
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-							<a href={dirHref(row)} class={browseRowPressClass()}>{@render entryTitle(row)}</a>
-							{@render entrySubtitle(row)}
-						</span>
-						{@render trailing?.(row)}
-					</div>
+					{@render linkRow(row, FolderIcon, dirHref(row))}
 				{:else if links !== undefined}
-					<div class={browseRowClass(true)}>
-						<ListRowIcon icon={LinksFileIcon} compact />
-						<span class={browseRowTextClass()}>
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-							<a href={links} class={browseRowPressClass()}>{@render entryTitle(row)}</a>
-							{@render entrySubtitle(row)}
-						</span>
-						{@render trailing?.(row)}
-					</div>
+					{@render linkRow(row, LinksFileIcon, links)}
 				{:else if isAudioFileName(row.entry.name)}
 					<ListRowPlayButton track={toTrack(row)} queue={audioQueue} compact>
 						{@render entryTitle(row)}

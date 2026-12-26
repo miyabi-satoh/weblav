@@ -3,7 +3,8 @@ import { axisSourceLabel } from '#lib/axis-labels.ts';
 import { visibilityLabel } from '#lib/content-labels.ts';
 import { formatList, formatNumber } from '#lib/format.ts';
 import { roleLabel } from '#lib/role-labels.ts';
-import { joinLocationLabels, pathSegments, rootLocationLabel } from '#lib/root-location.ts';
+import { pathSegments } from '#lib/relative-path.ts';
+import { joinLocationLabels, rootLocationLabel } from '#lib/root-location.ts';
 import { shareAccessLabel } from '#lib/share-ops.ts';
 import type { components } from '#lib/api/schema.js';
 
@@ -102,6 +103,11 @@ export function opResultLabel(operation: Operation): string | undefined {
 	return undefined;
 }
 
+/** 共有の中の、いくつかをまとめて扱った操作か。 */
+export function isBulkOperation(operation: Operation): boolean {
+	return operation.paths.length > 1;
+}
+
 /**
  * 扱ったもの。共有の中の操作は場所を、ほかは対象の名前 (消した後もそのときの名前) を `from` に出す。
  * まとめて扱ったものは、共通する所までを `from` に、1つずつの残りを `names` に分ける。何十件も同じ親を
@@ -112,10 +118,9 @@ export function opPlaces(
 	operation: Operation
 ): { from: string; to?: string; names?: string[] } | undefined {
 	if (operation.shareName != null) {
-		const places =
-			operation.paths.length > 1
-				? sharedPlace(operation.shareName, operation.paths)
-				: { from: rootLocationLabel(operation.shareName, operation.paths[0] ?? '') };
+		const places = isBulkOperation(operation)
+			? sharedPlace(operation.shareName, operation.paths)
+			: { from: rootLocationLabel(operation.shareName, operation.paths[0] ?? '') };
 		if (operation.destShareName == null) return places;
 		return {
 			...places,

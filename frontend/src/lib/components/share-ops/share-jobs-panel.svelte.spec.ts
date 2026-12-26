@@ -26,7 +26,6 @@ it('offers permanent deletion for what is left of a job rejected by the trash', 
 			totalBytes: 0,
 			skipped: 0
 		},
-		label: 'delete',
 		deleteRetry: {
 			shareId: 2,
 			targets: [
@@ -64,7 +63,6 @@ it('keeps the error visible when the permanent deletion fails', async () => {
 			totalBytes: 0,
 			skipped: 0
 		},
-		label: 'delete',
 		deleteRetry: {
 			shareId: 2,
 			targets: [{ name: '英検', path: '教材/英検', isDir: true, listed: false }],

@@ -21,12 +21,12 @@ describe('ja messages', () => {
 
 describe('browse list counts', () => {
 	it('formats totals and filtered totals in Japanese and English', () => {
-		expect(m.browse_list_count({ count: '1' }, { locale: 'en' })).toBe('1 item');
-		expect(m.browse_list_count({ count: '12' }, { locale: 'en' })).toBe('12 items');
+		expect(m.common_item_count({ count: '1' }, { locale: 'en' })).toBe('1 item');
+		expect(m.common_item_count({ count: '12' }, { locale: 'en' })).toBe('12 items');
 		expect(m.browse_list_count_filtered({ shown: '0', count: '12' }, { locale: 'en' })).toBe(
 			'0 / 12 items'
 		);
-		expect(m.browse_list_count({ count: '12' }, { locale: 'ja' })).toBe('12 件');
+		expect(m.common_item_count({ count: '12' }, { locale: 'ja' })).toBe('12 件');
 		expect(m.browse_list_count_filtered({ shown: '0', count: '12' }, { locale: 'ja' })).toBe(
 			'0 / 12 件'
 		);

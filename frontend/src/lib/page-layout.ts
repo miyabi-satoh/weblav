@@ -111,13 +111,13 @@ export const centeredPageCardClass = 'w-full max-w-sm';
 
 /**
  * 本文の脇に添える、ほかの画面への控えめなリンク。押せる範囲は上下に広げる。
- * 上のカードの下端 (ログイン・リカバリコードでの再設定) と、共有の中の画面の一覧での入り口に置く。
+ * 上のカードの下端 (ログイン・リカバリコードでの再設定) と、共有の中の画面の「ホームに掲載中」の案内に置く。
  */
 export const mutedLinkClass =
 	'relative text-sm text-muted-foreground underline underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3';
 
 /**
- * 管理画面の、区画をカードにして石垣に並べる外枠 (サイト設定・グループの編集)。`masonry` を付けて使う。
+ * 管理画面の、区画をカードにして石垣に並べる外枠 (サイト設定と、コンテンツ・共有・ユーザーの編集、アカウント)。`masonry` を付けて使う。
  * 狭い幅では1列で 576px まで、広い幅では2列・3列 (→ docs/ui.md「UI 全般」の「サイト設定の区画」)。
  */
 export const sectionGridClass = 'grid max-w-xl gap-6 lg:max-w-none lg:grid-cols-2 2xl:grid-cols-3';
@@ -131,7 +131,10 @@ export const sectionCardClass = 'flex flex-col gap-6 rounded-lg border bg-card p
  */
 export const pickedValueClass = 'min-w-0 flex-1 text-sm wrap-anywhere';
 
-/** 一覧の上の、件数と操作を並べる段。一覧の表示の絞り込みの下と、対象外のタブで同じ高さにする。 */
+/** サイト設定の短い欄の幅。数の欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。 */
+export const settingFieldWidthClass = 'w-36';
+
+/** 一覧の上の、件数と操作を並べる段。件数だけの段と、選ぶ操作を足した段・一覧の表示の絞り込みの下・対象外のタブで同じ高さにする。 */
 export const listCountRowClass = 'mt-2 flex min-h-11 items-center justify-between gap-3 text-sm';
 
 /**

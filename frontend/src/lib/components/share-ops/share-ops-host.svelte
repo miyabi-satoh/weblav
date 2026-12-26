@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * 共有の中の操作のダイアログをまとめて置く。画面は `ShareOpsState` を作ってここに渡し、
-	 * ⋮ (`share-row-menu-items.svelte`) と見出しの⋮ (`share-add-items.svelte`) から開く。
+	 * ⋮ (`share-row-menu-items.svelte`)・見出しの⋮ (`share-add-items.svelte`)・選んだものへの操作 (`share-selection-actions.svelte`) から開く。
 	 */
 	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';

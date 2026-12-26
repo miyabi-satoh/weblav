@@ -6,6 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { CopiedState } from '#lib/copied-state.svelte.ts';
+	import { startDownload } from '#lib/download.ts';
 	import { escapeHtml } from '#lib/html.ts';
 	import { formatDateTime } from '#lib/format.ts';
 
@@ -40,10 +41,7 @@
 	function save() {
 		const blob = new Blob([lines().join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
 		const href = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		link.href = href;
-		link.download = `weblav-recovery-code-${username}.txt`;
-		link.click();
+		startDownload(href, `weblav-recovery-code-${username}.txt`);
 		// すぐに無効にすると、Safari ではダウンロードが始まる前に URL が消えて保存されない。
 		setTimeout(() => URL.revokeObjectURL(href), 1000);
 		kept = true;

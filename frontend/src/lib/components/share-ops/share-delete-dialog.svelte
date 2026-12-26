@@ -13,6 +13,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
+	import ListedContents from './listed-contents.svelte';
 
 	type DeleteCheck = components['schemas']['DeleteCheckResponse'];
 
@@ -113,14 +114,7 @@
 	{checked?.result.trash ? m.shares_delete_trash() : m.shares_delete_permanent()}
 	{#snippet body()}
 		{#if checked !== null && checked.result.listed.length > 0}
-			<div class="flex flex-col gap-2 text-sm">
-				<p>{m.shares_delete_listed_note()}</p>
-				<ul class="list-disc pl-5">
-					{#each checked.result.listed as listed (listed.contentId)}
-						<li class="wrap-anywhere">{listed.title}</li>
-					{/each}
-				</ul>
-			</div>
+			<ListedContents note={m.shares_delete_listed_note()} listed={checked.result.listed} />
 		{/if}
 	{/snippet}
 </ConfirmDialog>

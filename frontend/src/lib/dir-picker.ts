@@ -3,6 +3,12 @@
  * 2つの窓で、パンくずと行の見た目と押せる大きさを揃える。
  */
 
+/** 窓の枠。中の一覧だけをスクロールさせる。 */
+export const pickerContentClass = 'flex max-h-4/5 flex-col gap-0 p-0 sm:max-w-lg';
+
+/** 窓の題の段。 */
+export const pickerHeaderClass = 'border-b p-4 text-left';
+
 /** パンくずの段。実際の高さを 44px にする (→ docs/ui.md「UI 全般」)。 */
 export const pickerNavClass =
 	'flex min-h-11 flex-wrap items-center gap-x-2 border-b border-divider bg-muted/40 px-4';

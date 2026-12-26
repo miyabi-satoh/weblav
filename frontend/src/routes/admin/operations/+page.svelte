@@ -18,6 +18,7 @@
 	import { withQuery } from '#lib/href.ts';
 	import {
 		OP_CATEGORIES,
+		isBulkOperation,
 		opCategoryLabel,
 		opFieldLines,
 		opLabel,
@@ -59,17 +60,13 @@
 		});
 	}
 
-	/** まとめて扱ったものか。件数は対象の下の行 (`OperationNames`) に出すので、ほかの所には出さない。 */
-	function isBulk(operation: Operation): boolean {
-		return operation.paths.length > 1;
-	}
-
 	/** 共有の中の操作の件数と大きさ。ほかの操作には無い。 */
 	function countParts(operation: Operation): string[] {
 		// まとめて扱ったものは、件数の行で名前を開く。終わるまで件数の分からないものは、選んだ数を出す。
-		const count = operation.itemCount ?? (isBulk(operation) ? operation.paths.length : null);
+		const count =
+			operation.itemCount ?? (isBulkOperation(operation) ? operation.paths.length : null);
 		return [
-			count == null ? '' : m.admin_operations_items({ count: formatNumber(count) }),
+			count == null ? '' : m.common_item_count({ count: formatNumber(count) }),
 			operation.byteCount == null ? '' : formatByteSize(operation.byteCount)
 		].filter((part) => part !== '');
 	}
@@ -111,6 +108,11 @@
 			nextBefore = result.data.nextBefore ?? null;
 		}
 		loadingMore = false;
+	}
+
+	/** 対象とは別に出す件数と大きさ。まとめて扱ったものは、対象の下の行 (`OperationNames`) に出すので空にする。 */
+	function separateCountParts(operation: Operation): string[] {
+		return isBulkOperation(operation) ? [] : countParts(operation);
 	}
 </script>
 
@@ -226,7 +228,7 @@
 							text={[
 								formatDateTime(operation.at),
 								...(operation.clientIp ? [operation.clientIp] : []),
-								...(isBulk(operation) ? [] : countParts(operation))
+								...separateCountParts(operation)
 							]}
 						/>
 					</span>
@@ -247,6 +249,7 @@
 				</Table.Header>
 				<Table.Body>
 					{#each items as operation (operation.id)}
+						{const counts = $derived(separateCountParts(operation))}
 						<Table.Row>
 							<Table.Cell class={[fitColumnClass, 'align-top']}>
 								<span class="block text-sm">{formatDateTime(operation.at)}</span>
@@ -262,9 +265,9 @@
 							<Table.Cell class="align-top whitespace-normal">
 								<div class="flex flex-col gap-0.5">
 									{@render targetLines(operation)}
-									{#if !isBulk(operation) && countParts(operation).length > 0}
+									{#if counts.length > 0}
 										<span class="text-xs text-muted-foreground">
-											<SeparatedText text={countParts(operation)} />
+											<SeparatedText text={counts} />
 										</span>
 									{/if}
 								</div>

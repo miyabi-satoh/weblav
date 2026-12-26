@@ -23,7 +23,6 @@
 	import {
 		canAddTo,
 		childSharePath,
-		shareRowActions,
 		type ShareAction,
 		type ShareDir,
 		type ShareTarget
@@ -104,13 +103,6 @@
 		};
 	}
 
-	function hasShareActions(target: ShareTarget | null): boolean {
-		if (target === null || shareDir === null) return false;
-		return shareRowActions(shareDir.access, target, shareOps.copyDestinationExists).some(
-			(action) => !OMITTED_SHARE_ACTIONS.includes(action)
-		);
-	}
-
 	function linksHref(row: FolderEntryRow): string {
 		return linksFileHref(contentId, { path: row.path }, sortQuery(data.sort));
 	}
@@ -118,7 +110,7 @@
 
 {#snippet rowMenu(row: FolderEntryRow)}
 	{@const target = shareTarget(row)}
-	{#if target !== null && hasShareActions(target)}
+	{#if target !== null}
 		<span class={rowMenuSlotClass()}>
 			<RowActionsMenu name={row.entry.name}>
 				<ShareRowMenuItems ops={shareOps} {target} omit={OMITTED_SHARE_ACTIONS} />

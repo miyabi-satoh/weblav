@@ -9,7 +9,12 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { sectionCardClass, sectionHeadingClass, settingRowClass } from '#lib/page-layout.ts';
+	import {
+		sectionCardClass,
+		sectionHeadingClass,
+		settingFieldWidthClass,
+		settingRowClass
+	} from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -133,7 +138,7 @@
 					>
 						<Select.Trigger
 							id="computer-menu-language"
-							class="w-36"
+							class={settingFieldWidthClass}
 							aria-label={m.common_select_value_label({
 								label: m.computer_settings_menu_language_label(),
 								value: languages[settings.menuLanguage]()

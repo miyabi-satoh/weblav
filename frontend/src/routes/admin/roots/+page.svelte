@@ -119,7 +119,7 @@
 				<Table.Body>
 					{#each data.roots as root (root.id)}
 						{@const access = shareAccessLabel(root.editorAccess)}
-						{@const contentCount = m.admin_roots_table_content_count({
+						{@const contentCount = m.common_item_count({
 							count: formatNumber(root.contentCount)
 						})}
 						<!-- 行のどこを押しても編集ページへ移る (コンテンツ管理の表と同じ)。押せる範囲は名前のリンクの
