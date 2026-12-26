@@ -48,14 +48,17 @@ pub(super) struct LinkResolver<'a> {
     /// 今見ている共有。先がこの中にもあれば、ここを優先する (パンくずの起点を変えないため)。
     share_id: i64,
     readable: Vec<&'a Root>,
+    /// 登録されているのに今つながらない共有の場所。
+    unreachable: Vec<PathBuf>,
     hidden: &'a Hidden,
 }
 
 impl<'a> LinkResolver<'a> {
-    /// `roots` は canonicalize 済みで、今つながるもの (→ `roots::load_roots`)。
+    /// `roots` は canonicalize 済みで、今つながるもの (→ `roots::load_roots`)。`registered` は登録中の全部の場所。
     pub(super) fn new(
         share_id: i64,
         roots: &'a [Root],
+        registered: &[String],
         access: &AccessMap,
         hidden: &'a Hidden,
     ) -> Self {
@@ -64,6 +67,15 @@ impl<'a> LinkResolver<'a> {
             readable: roots
                 .iter()
                 .filter(|root| effective_access(access, roots, &root.path) >= ShareAccess::Read)
+                .collect(),
+            unreachable: registered
+                .iter()
+                .map(PathBuf::from)
+                .filter(|path| {
+                    !roots.iter().any(|root| {
+                        lexically_contains(&root.path, path) && lexically_contains(path, &root.path)
+                    })
+                })
                 .collect(),
             hidden,
         }
@@ -82,13 +94,19 @@ impl<'a> LinkResolver<'a> {
             return None;
         }
         let real = std::fs::canonicalize(real).ok()?;
-        let root = self
+        let mut containing: Vec<&Root> = self
             .readable
             .iter()
+            .copied()
             .filter(|root| real.starts_with(&root.path))
-            .min_by_key(|root| (root.id != self.share_id, root.path.components().count()))?;
-        let rel = crate::api::fs::rel_of(&root.path, &real).ok()?;
-        let (real, path) = resolve_under(&root.path, &rel, self.hidden).ok()?;
+            .collect();
+        containing.sort_by_key(|root| (root.id != self.share_id, root.path.components().count()));
+        // 外側の共有では隠し属性のフォルダーの中でも、内側の共有からは開けることがある。
+        let (root, real, path) = containing.into_iter().find_map(|root| {
+            let rel = crate::api::fs::rel_of(&root.path, &real).ok()?;
+            let (real, path) = resolve_under(&root.path, &rel, self.hidden).ok()?;
+            Some((root, real, path))
+        })?;
         let metadata = std::fs::metadata(&real).ok()?;
         (metadata.is_dir() || metadata.is_file()).then(|| ShareLinkTarget {
             share_id: root.id,
@@ -101,9 +119,21 @@ impl<'a> LinkResolver<'a> {
     /// 先を辿る途中で、`path` を調べてよいか。見られる共有の中とその祖先のほかは、外れうる場所 (NAS など) を調べない。
     /// 調べると、一覧を開くたびに切れた NAS を待ち、Windows では先に書かれた PC へつなぎに行って認証の応答を渡すため。
     fn may_touch(&self, path: &FsPath) -> bool {
-        self.readable.iter().any(|root| {
-            lexically_contains(&root.path, path) || lexically_contains(path, &root.path)
-        }) || !crate::folder_reach::may_be_detached(path)
+        let on_the_way =
+            |root: &FsPath| lexically_contains(root, path) || lexically_contains(path, root);
+        // つながらない共有の中で調べるのは、その中にある別の共有がつながっているときの、その共有の中と祖先だけ。
+        let blocked = self.unreachable.iter().any(|gone| {
+            lexically_contains(gone, path)
+                && !self
+                    .readable
+                    .iter()
+                    .any(|root| lexically_contains(gone, &root.path) && on_the_way(&root.path))
+        });
+        if blocked {
+            return false;
+        }
+        self.readable.iter().any(|root| on_the_way(&root.path))
+            || !crate::folder_reach::may_be_detached(path)
     }
 }
 
@@ -174,6 +204,8 @@ mod tests {
         base: PathBuf,
         roots: Vec<Root>,
         hidden: Hidden,
+        /// 登録されているのに、つながらない共有。
+        gone: Option<String>,
     }
 
     impl Fixture {
@@ -197,6 +229,7 @@ mod tests {
             let paths: Vec<PathBuf> = roots.iter().map(|root| root.path.clone()).collect();
             Self {
                 hidden: Hidden::for_test(&[], &paths),
+                gone: None,
                 _dir: dir,
                 base,
                 roots,
@@ -214,7 +247,13 @@ mod tests {
             let _ = std::fs::remove_file(&link);
             symlink(to, &link).expect("リンクを作れなかった");
             let access = AccessMap::for_test(access);
-            LinkResolver::new(share_id, &self.roots, &access, &self.hidden)
+            let registered: Vec<String> = self
+                .roots
+                .iter()
+                .map(|root| root.path.to_string_lossy().into_owned())
+                .chain(self.gone.clone())
+                .collect();
+            LinkResolver::new(share_id, &self.roots, &registered, &access, &self.hidden)
                 .target(&link)
                 .map(|target| (target.share_id, target.path, target.is_dir))
         }
@@ -299,6 +338,51 @@ mod tests {
         f.hidden = Hidden::for_test(&[f.base.join("b/photos")], &paths);
         assert_eq!(f.open(1, READ_ALL, "../b/photos"), None);
         assert_eq!(f.open(1, READ_ALL, "../b/photos/p.jpg"), None);
+    }
+
+    /// つながらない共有の中は、調べもしない。
+    #[test]
+    fn a_target_through_an_unreachable_share_does_not_open() {
+        let mut f = Fixture::new("gone");
+        symlink("../b", f.base.join("out/to-b")).expect("リンクを作れなかった");
+        assert!(f.open(1, READ_ALL, "../out/to-b/photos").is_some());
+        f.gone = Some(f.base.join("out").to_string_lossy().into_owned());
+        assert_eq!(f.open(1, READ_ALL, "../out/to-b/photos"), None);
+        // つながらない共有の中にあっても、別の共有としてつながっていれば開ける。
+        f.gone = Some(f.base.to_string_lossy().into_owned());
+        assert!(f.open(1, READ_ALL, "../b/photos").is_some());
+        assert!(f.open(1, READ_ALL, f.base.join("b/photos")).is_some());
+        assert_eq!(f.open(1, READ_ALL, "../out/to-b/photos"), None);
+    }
+
+    /// 外側の共有では隠し属性のフォルダーの中で開けない場所も、内側の共有で開ければそちらで開く。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_target_hidden_from_the_outer_share_opens_in_the_inner_one() {
+        let mut f = Fixture::new("hidden-outer");
+        let inner = f.base.join("b/library/shared");
+        std::fs::create_dir_all(inner.join("x")).expect("フォルダーを作れなかった");
+        let status = std::process::Command::new("chflags")
+            .arg("hidden")
+            .arg(f.base.join("b/library"))
+            .status()
+            .expect("chflags を実行できなかった");
+        assert!(status.success());
+        assert_eq!(f.open(1, READ_ALL, "../b/library/shared/x"), None);
+
+        f.roots.push(Root {
+            id: 4,
+            name: "share-4".to_string(),
+            path: inner,
+        });
+        let paths: Vec<PathBuf> = f.roots.iter().map(|root| root.path.clone()).collect();
+        f.hidden = Hidden::for_test(&[], &paths);
+        let mut access = READ_ALL.to_vec();
+        access.push((4, ShareAccess::Read));
+        assert_eq!(
+            f.open(1, &access, "../b/library/shared/x"),
+            Some((4, "x".to_string(), true))
+        );
     }
 
     /// 途中のリンクも辿る。共有の外のリンクを通っても、着いた先で決める。

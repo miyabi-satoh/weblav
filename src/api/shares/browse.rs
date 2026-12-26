@@ -23,7 +23,7 @@ use crate::auth::AuthUser;
 use crate::error::AppError;
 use crate::state::AppState;
 
-use super::links::{LinkResolver, ShareLink};
+use super::links::{LinkResolver, ShareLink, ShareLinkTarget};
 use super::paths::{Resolved, resolve_existing};
 use super::{AccessMap, ShareAccess};
 
@@ -178,30 +178,67 @@ fn read_links(dir: &FsPath, hidden: &Hidden) -> std::io::Result<Vec<(String, Opt
     Ok(links)
 }
 
-/// シンボリックリンクの行。先は、`user` が見られる共有の中にあるときだけ添える (→ `links`)。
+/// 一覧で、リンクの先を辿り終わるのを待つ時間。つながらない共有を待つ `folder_reach::OTHERS_WAIT` を含むので、それより長くする。
+const LINKS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// リンクの先を同時に辿る数の上限。つながらない場所で戻らなくなった分が、ほかの処理のスレッドまで使い切らないため。
+const LINK_WALKS: usize = 4;
+static LINK_WALK_PERMITS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(LINK_WALKS);
+
+/// シンボリックリンクの行。先を辿り終わらなければ (つながらない場所を通るなど)、どれも開けないものとして出す。
 async fn link_entries(
     state: &AppState,
     user: &AuthUser,
     resolved: &Resolved,
     links: Vec<(String, Option<i64>)>,
 ) -> Result<Vec<ShareEntry>, AppError> {
+    let names = links.iter().map(|(name, _)| name.clone()).collect();
+    let walk = link_targets(state, user, resolved, names);
+    let mut targets = match tokio::time::timeout(LINKS_WAIT, walk).await {
+        Ok(targets) => targets?,
+        Err(_) => {
+            tracing::warn!("gave up following symbolic links in a share: timed out");
+            Vec::new()
+        }
+    }
+    .into_iter();
+    Ok(links
+        .into_iter()
+        .map(|(name, modified_at)| {
+            let target = targets.next().flatten();
+            let is_dir = target.as_ref().is_some_and(|target| target.is_dir);
+            ShareEntry {
+                entry: FolderEntry::link(name, is_dir, modified_at),
+                listed_as: None,
+                link: Some(ShareLink::new(target)),
+            }
+        })
+        .collect())
+}
+
+/// リンク `names` の先。`names` と同じ順。先は、`user` が見られる共有の中にあるときだけ添える (→ `links`)。
+async fn link_targets(
+    state: &AppState,
+    user: &AuthUser,
+    resolved: &Resolved,
+    names: Vec<String>,
+) -> Result<Vec<Option<ShareLinkTarget>>, AppError> {
+    // 待つのをやめても走り続けるので、許可は辿り終わるまで持たせる。
+    let permit = LINK_WALK_PERMITS
+        .acquire()
+        .await
+        .map_err(|err| AppError::Io(std::io::Error::other(err)))?;
+    let registered = crate::api::roots::active_root_paths(&state.pool).await?;
     let roots = crate::api::roots::load_roots(state).await?;
     let access = AccessMap::load(&state.pool, user).await?;
     let dir = resolved.canonical.clone();
     let share_id = resolved.root_id;
     with_hidden(state, move |hidden| {
-        let resolver = LinkResolver::new(share_id, &roots, &access, hidden);
-        Ok(links
-            .into_iter()
-            .map(|(name, modified_at)| {
-                let target = resolver.target(&dir.join(&name));
-                let is_dir = target.as_ref().is_some_and(|target| target.is_dir);
-                ShareEntry {
-                    entry: FolderEntry::link(name, is_dir, modified_at),
-                    listed_as: None,
-                    link: Some(ShareLink::new(target)),
-                }
-            })
+        let _permit = permit;
+        let resolver = LinkResolver::new(share_id, &roots, &registered, &access, hidden);
+        Ok(names
+            .iter()
+            .map(|name| resolver.target(&dir.join(name)))
             .collect())
     })
     .await
