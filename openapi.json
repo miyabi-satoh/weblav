@@ -6237,7 +6237,7 @@
             }
           },
           "422": {
-            "description": "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めないフォルダーがある (`folderUnreadable`)",
+            "description": "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めない所がある (`folderUnreadable`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6325,7 +6325,7 @@
             }
           },
           "422": {
-            "description": "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めないフォルダーがある (`folderUnreadable`)",
+            "description": "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めない所がある (`folderUnreadable`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12079,7 +12079,7 @@
           },
           {
             "type": "object",
-            "description": "フォルダーを選ぶ窓で開いたフォルダーか、コピー・移動するものの中のフォルダーを読めない (権限が無いなど)。どれが読めないかを、\n汎用の「入力内容を確認してください」では利用者が知りようがないため、名前を渡す。",
+            "description": "フォルダーを選ぶ窓で開いたフォルダーか、コピー・移動しようとしたフォルダーの中を読めない (権限が無いなど)。どれが読めないかを、\n汎用の「入力内容を確認してください」では利用者が知りようがないため、名前を渡す。",
             "required": [
               "name",
               "kind"

@@ -8841,7 +8841,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めないフォルダーがある (`folderUnreadable`) */
+            /** @description 何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めない所がある (`folderUnreadable`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8919,7 +8919,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めないフォルダーがある (`folderUnreadable`) */
+            /** @description 何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めない所がある (`folderUnreadable`) */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -92,19 +92,6 @@ pub(super) fn map_io_error(err: io::Error) -> AppError {
     }
 }
 
-/// コピー・移動する元の中を数える走査の失敗を、画面が直し方を伝えられる形にする。
-/// 権限で読めないときは、置き先に書けないとき (`ShareReadOnly`) と分け、どのフォルダーを読めないかを返す。
-fn walk_error(err: walkdir::Error) -> AppError {
-    let path = err.path().map(Path::to_path_buf);
-    let err = io::Error::from(err);
-    match path {
-        Some(path) if err.kind() == io::ErrorKind::PermissionDenied => {
-            crate::api::fs::unreadable_dir(&path)
-        }
-        _ => map_io_error(err),
-    }
-}
-
 /// `from` の名前の付け替え (`fs::rename`) の失敗を、`map_io_error` と同じ形にする。
 ///
 /// 共有の書き込み権限は呼び出し元で確認済み。Windows は、中のファイルをほかのアプリが開いているフォルダーの
@@ -396,8 +383,17 @@ pub(super) fn ensure_not_into_itself(src: &Path, dest_dir: &Path) -> Result<(), 
     Ok(())
 }
 
-/// `path` の中のファイルの大きさの合計と、ファイル・フォルダーの数 (`path` 自身を含む)。リンクは数えない。
+/// 利用者が選んだ `path` の中のファイルの大きさの合計と、ファイル・フォルダーの数 (`path` 自身を含む)。リンクは数えない。
+///
+/// 権限で読めない所があれば、置き先に書けないとき (`ShareReadOnly`) と分けて、`path` の名前を返す。
+/// 読めなかった所そのものの名前は、その利用者に表示していないもの (→ `api::hidden`) かもしれないので返さない。
 pub(super) fn tree_size(path: &Path) -> Result<(u64, u64), AppError> {
+    let walk_error = |err: walkdir::Error| match io::Error::from(err) {
+        err if err.kind() == io::ErrorKind::PermissionDenied => {
+            crate::api::fs::unreadable_dir(path)
+        }
+        err => map_io_error(err),
+    };
     let mut bytes = 0;
     let mut items = 0;
     for entry in walkdir::WalkDir::new(path).follow_links(false) {
@@ -753,13 +749,16 @@ pub(super) fn move_entry(
 fn ensure_movable_across(src: &Path, dest_dir: &Path) -> Result<(), AppError> {
     let mut bytes = 0;
     for entry in walkdir::WalkDir::new(src).follow_links(false) {
-        let entry = entry.map_err(walk_error)?;
+        let entry = entry.map_err(|err| map_io_error(io::Error::from(err)))?;
         let file_type = entry.file_type();
         if file_type.is_symlink() {
             return Err(AppError::MoveContainsLinks);
         }
         if file_type.is_file() {
-            bytes += entry.metadata().map_err(walk_error)?.len();
+            bytes += entry
+                .metadata()
+                .map_err(|err| map_io_error(io::Error::from(err)))?
+                .len();
         }
     }
     ensure_space(dest_dir, bytes)
@@ -1191,10 +1190,9 @@ mod tests {
         assert!(matches!(err, AppError::NotFound));
     }
 
-    /// 置き先に書けないときのエラーにすると、利用者が置き先の共有の権限を疑うため。
     #[cfg(unix)]
     #[test]
-    fn tree_size_names_the_folder_it_cannot_read() {
+    fn tree_size_names_the_chosen_folder_when_something_inside_cannot_be_read() {
         let root = temp_dir("tree-size-unreadable");
         let locked = root.path().join("教材/locked");
         fs::create_dir_all(&locked).expect("フォルダーを作れなかった");
@@ -1206,7 +1204,7 @@ mod tests {
             AppError::ValidationDetailed {
                 detail: ValidationDetail::FolderUnreadable { ref name },
                 ..
-            } if name == "locked"
+            } if name == "教材"
         ));
     }
 

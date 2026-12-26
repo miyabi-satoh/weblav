@@ -230,7 +230,7 @@ fn conflict_of(source: &Source, dest_dir: &FsPath) -> Option<TransferConflict> {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "元か置き先で、この操作ができない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイル・置き先が無い、見られない"),
-        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めないフォルダーがある (`folderUnreadable`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めない所がある (`folderUnreadable`)"),
         (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
@@ -281,7 +281,7 @@ async fn check_transfer(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "元か置き先で、この操作ができない (上書きには置き先で「すべて」が要る)"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイル・置き先が無い、見られない"),
-        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めないフォルダーがある (`folderUnreadable`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)・中に読めない所がある (`folderUnreadable`)"),
         (status = 507, body = crate::error::ErrorResponse, description = "置き先の空きが足りない (コピー)"),
         (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
