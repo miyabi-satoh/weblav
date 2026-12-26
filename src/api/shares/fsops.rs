@@ -388,14 +388,14 @@ pub(super) fn tree_size(path: &Path) -> io::Result<(u64, u64)> {
     let mut bytes = 0;
     let mut items = 0;
     for entry in walkdir::WalkDir::new(path).follow_links(false) {
-        let entry = entry.map_err(io::Error::other)?;
+        let entry = entry.map_err(io::Error::from)?;
         let file_type = entry.file_type();
         if file_type.is_symlink() {
             continue;
         }
         items += 1;
         if file_type.is_file() {
-            bytes += entry.metadata().map_err(io::Error::other)?.len();
+            bytes += entry.metadata().map_err(io::Error::from)?.len();
         }
     }
     Ok((bytes, items))
@@ -1171,6 +1171,15 @@ mod tests {
         assert_eq!(fs::read_dir(&dest).expect("読めなかった").count(), 1);
 
         assert!(copy_tree(&src, &dest, "src", TakenName::Refuse, &progress).is_err());
+    }
+
+    /// 数えられなかった理由を落とすと、画面は「見つかりません」「開けません」の代わりに汎用の失敗を出す。
+    #[test]
+    fn tree_size_keeps_why_it_failed() {
+        let root = temp_dir("tree-size-missing");
+        let err =
+            tree_size(&root.path().join("missing")).expect_err("無いフォルダーは失敗するはず");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

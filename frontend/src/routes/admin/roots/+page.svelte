@@ -147,7 +147,9 @@
 									{access}
 									{#if root.userAccess.length > 0}
 										<span aria-hidden="true">·</span>
-										{m.admin_roots_exceptions({ count: root.userAccess.length })}
+										{m.admin_roots_exceptions({
+											count: formatNumber(root.userAccess.length)
+										})}
 									{/if}
 									<span aria-hidden="true">·</span>
 									{contentCount}
@@ -158,7 +160,9 @@
 							<Table.Cell class={[columnFromSmClass, fitColumnClass]}>{access}</Table.Cell>
 							<Table.Cell class={[columnFromSmClass, fitColumnClass, 'text-muted-foreground']}>
 								{root.userAccess.length > 0
-									? m.admin_roots_table_exceptions_count({ count: root.userAccess.length })
+									? m.admin_roots_table_exceptions_count({
+											count: formatNumber(root.userAccess.length)
+										})
 									: m.common_none()}
 							</Table.Cell>
 							<Table.Cell class={[columnFromSmClass, fitColumnClass, 'text-muted-foreground']}>

@@ -216,6 +216,7 @@
 	"admin_operations_value_daily": "毎日 {time} を過ぎたら",
 	"admin_operations_value_days": "{days} 日",
 	"admin_operations_value_megabytes": "{size} MB",
+	"admin_operations_field_hidden_attribute": "隠しファイル",
 	"admin_operations_field_position": "並び順",
 	"admin_operations_field_optional_in_title": "値がない場合の表示",
 	"admin_settings_saved_toast": "サイト名と見出しを保存しました。",
