@@ -83,15 +83,24 @@ export function waitElement(selector, name) {
 	);
 }
 
-/** 要素の真ん中を、マウスで押す */
+/**
+ * 要素の真ん中を、マウスで押す。メニューが閉じる途中などで、その位置を押しても届かない間は待つ。
+ */
 export async function press(selector, name) {
 	const page = await waitElement(selector, name);
-	const { x, y } = await evaluate(
-		page,
-		`{ const e = (${FIND})(${JSON.stringify(selector)}, ${JSON.stringify(name)});
-		e.scrollIntoView({ block: 'center' });
-		const { x, y, width, height } = e.getBoundingClientRect();
-		({ x: x + width / 2, y: y + height / 2 }); }`
+	const { x, y } = await waitFor(
+		() =>
+			evaluate(
+				page,
+				`{ const e = (${FIND})(${JSON.stringify(selector)}, ${JSON.stringify(name)});
+				e.scrollIntoView({ block: 'center' });
+				const box = e.getBoundingClientRect();
+				const x = box.x + box.width / 2;
+				const y = box.y + box.height / 2;
+				e.contains(document.elementFromPoint(x, y)) ? { x, y } : null; }`
+			).catch(() => null),
+		Boolean,
+		{ label: `${selector}「${name}」を押せる` }
 	);
 	const at = { x, y, button: 'left', clickCount: 1 };
 	await send(

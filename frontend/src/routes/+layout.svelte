@@ -59,8 +59,6 @@
 		document.documentElement.dir = getTextDirection();
 	});
 
-	// ブラウザーが直接開いたファイルの取得に失敗すると、サーバーはここへ理由を載せて
-	// 送ってくる (→ `src/api/browser.rs`)。生の JSON をタブに出さないため。
 	// ほかの端末からポートを変えたときも、ポートをずらした知らせを消す (→ docs/architecture.md「アプリのウィンドウ」)。
 	$effect(() =>
 		on(window, 'weblav:settings-changed', () => {
@@ -68,6 +66,8 @@
 		})
 	);
 
+	// ブラウザーが直接開いたファイルの取得に失敗すると、サーバーはここへ理由を載せて
+	// 送ってくる (→ `src/api/browser.rs`)。生の JSON をタブに出さないため。
 	$effect(() => {
 		const code = page.url.searchParams.get('error');
 		if (code === null) return;
