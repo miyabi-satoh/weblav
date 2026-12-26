@@ -2,14 +2,18 @@
 
 use std::path::{Path, PathBuf};
 
+use axum::extract::{Request, State};
+use axum::middleware::Next;
+use axum::response::Response;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use tower_sessions::service::SignedCookie;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::session_store;
-use tower_sessions::{Expiry, SessionManagerLayer, SessionStore, cookie::Key};
+use tower_sessions::{Expiry, Session, SessionManagerLayer, SessionStore, cookie::Key};
 use tower_sessions_sqlx_store::SqliteStore;
 
+use crate::api::server_settings::RunningSettings;
 use crate::config::{SessionConfig, create_owner_only_dir, replace_owner_only_file};
 
 const KEY_LEN: usize = 64;
@@ -170,21 +174,72 @@ fn generate_and_persist_key(path: &Path) -> Result<Key, Error> {
 /// Cookie はブラウザーが上限 (RFC 6265bis で 400 日) に縮めるが、`with_always_save` で使うたびに延びる。
 const NO_EXPIRY_DAYS: i64 = 36500;
 
+/// 設定の日数を、最後に使ってからの期間に直す。
+fn lifetime(expiry_days: i64) -> time::Duration {
+    time::Duration::days(match expiry_days {
+        0 => NO_EXPIRY_DAYS,
+        days => days,
+    })
+}
+
+fn expiry(expiry_days: i64) -> Expiry {
+    Expiry::OnInactivity(lifetime(expiry_days))
+}
+
+/// 応答のときに保存するセッションと Cookie の期限を、今の設定の日数にする。`layer` の内側に掛ける。
+/// `SessionManagerLayer` の期限は組み立てたときに決まり、動いている間に変えられないため。
+pub async fn apply_running_expiry(
+    State(settings): State<RunningSettings>,
+    session: Session,
+    request: Request,
+    next: Next,
+) -> Response {
+    let response = next.run(request).await;
+    session.set_expiry(Some(expiry(settings.get().session_expiry_days)));
+    response
+}
+
+/// 日数を短くしたときに、今あるセッションの期限を、最後に使ってから新しい日数に縮める。
+///
+/// 期限は使うたびに延びるので、使っている人は切れない。縮めないと、もう使っていない端末のログインが、
+/// 前の日数 (期限なしなら100年) のまま残る。長くしたときは、次に使ったときに延びれば足りるので触らない
+/// (使わないままなら、ブラウザーが前の日数で Cookie を消す)。
+pub async fn shorten_expiry(
+    pool: &sqlx::SqlitePool,
+    from_days: i64,
+    to_days: i64,
+) -> sqlx::Result<()> {
+    let cut = lifetime(from_days) - lifetime(to_days);
+    if !cut.is_positive() {
+        return Ok(());
+    }
+    let sessions: Vec<(String, time::OffsetDateTime)> =
+        sqlx::query_as("SELECT id, expiry_date FROM tower_sessions")
+            .fetch_all(pool)
+            .await?;
+    for (id, expiry_date) in sessions {
+        // 読んでから書くまでの間に使われたものは、期限が延びているので上書きしない。
+        sqlx::query("UPDATE tower_sessions SET expiry_date = ? WHERE id = ? AND expiry_date = ?")
+            .bind(expiry_date - cut)
+            .bind(id)
+            .bind(expiry_date)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
+}
+
 /// axumに載せる`SessionManagerLayer`を組み立てる。
 ///
 /// `with_always_save` が無いと `/me` のような読み取りだけのアクセスではセッションが
 /// 「更新」されず、`OnInactivity` でも実質「ログインからN日」にしかならないため付与する。
 pub fn layer(store: Store, key: Key, config: &SessionConfig) -> SessionLayer {
-    let days = match config.expiry_days {
-        0 => NO_EXPIRY_DAYS,
-        days => days,
-    };
     SessionManagerLayer::new(store)
         // 既定の名前 `id` は、同じコンピューターの別のポートで動く別のアプリと取り合う。
         // ブラウザーは Cookie をポートで分けないため (RFC 6265 8.5)。
         .with_name(SESSION_COOKIE_NAME)
         .with_secure(config.secure_cookie)
-        .with_expiry(Expiry::OnInactivity(time::Duration::days(days)))
+        .with_expiry(expiry(config.expiry_days))
         .with_always_save(true)
         .with_signed(key)
 }
@@ -281,6 +336,40 @@ mod tests {
             loaded.data.get(&generation_key),
             Some(&serde_json::json!(2))
         );
+    }
+
+    /// 期限なしから短くすると、使っていない端末は切れ、使っている端末は新しい日数まで残る。長くしたときは変えない。
+    #[sqlx::test]
+    async fn shortening_expires_sessions_idle_longer_than_the_new_period(pool: sqlx::SqlitePool) {
+        let store = store(pool.clone()).await;
+        let now = time::OffsetDateTime::now_utc();
+        let mut idle = record();
+        idle.expiry_date = now - time::Duration::days(20) + lifetime(0);
+        store.create(&mut idle).await.expect("作れなかった");
+        let mut active = record();
+        active.expiry_date = now - time::Duration::days(3) + lifetime(0);
+        store.create(&mut active).await.expect("作れなかった");
+
+        shorten_expiry(&pool, 0, 14)
+            .await
+            .expect("縮められなかった");
+        shorten_expiry(&pool, 14, 0).await.expect("呼べなかった");
+
+        assert!(store.load(&idle.id).await.expect("読めなかった").is_none());
+        assert!(
+            store
+                .load(&active.id)
+                .await
+                .expect("読めなかった")
+                .is_some()
+        );
+        let saved: time::OffsetDateTime =
+            sqlx::query_scalar("SELECT expiry_date FROM tower_sessions WHERE id = ?")
+                .bind(active.id.to_string())
+                .fetch_one(&pool)
+                .await
+                .expect("期限を読めなかった");
+        assert_eq!(saved, now + time::Duration::days(11));
     }
 
     fn config_with_secret(secret: &str) -> SessionConfig {

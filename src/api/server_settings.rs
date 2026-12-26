@@ -1,10 +1,11 @@
 //! 管理画面から変える、サーバーの設定 (→ docs/access.md「ロールと操作」)。`admin` だけが読み書きできる。
 //!
-//! 値は `config.toml` に書き、次の起動から効く。ポートは動いている間に変えられず、
-//! ほかの項目も扱いを揃えるため。
+//! 値は `config.toml` に書く。アップロードの上限とログインの日数は保存したらすぐ効かせ、
+//! ポートだけは動いている間に変えられないので次の起動から効く。
 //! 書き換えは `toml_edit` で行い、手で書いたほかの項目やコメントは残す。
 
 use std::path::Path;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use axum::Json;
 use axum::extract::State;
@@ -14,8 +15,9 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::auth::{AdminUser, ConfirmedAdmin};
-use crate::config::{self, Config};
+use crate::config::{self, Config, UploadConfig};
 use crate::error::{AppError, AppJson, run_blocking};
+use crate::session;
 use crate::state::AppState;
 
 use super::error_detail::ValidationDetail;
@@ -48,22 +50,52 @@ impl ServerSettings {
     }
 }
 
+/// 今効いている設定。セッションの層と要求の処理が、要求ごとに読む。
+#[derive(Debug, Clone)]
+pub struct RunningSettings(Arc<RwLock<ServerSettings>>);
+
+impl RunningSettings {
+    /// `config` のポートは、実際に待ち受けている番号にしておくこと。
+    pub fn from_config(config: &Config) -> Self {
+        Self(Arc::new(RwLock::new(ServerSettings::from_config(config))))
+    }
+
+    pub fn get(&self) -> ServerSettings {
+        *self.0.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 1ファイルあたりの最大バイト数。上限なしなら `None`。
+    pub fn upload_max_bytes(&self) -> Option<u64> {
+        let max_size_mb = self.get().upload_max_size_mb;
+        UploadConfig { max_size_mb }.max_bytes()
+    }
+
+    /// 保存した値を効かせる。ポートは、待ち受けている番号のまま残す。
+    fn apply(&self, saved: &ServerSettings) {
+        let mut running = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        *running = ServerSettings {
+            port: running.port,
+            ..*saved
+        };
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerSettingsResponse {
-    /// `config.toml` に書かれている値 (無ければ既定値)。次の起動から効く。
+    /// `config.toml` に書かれている値 (無ければ既定値)。
     saved: ServerSettings,
-    /// 動いている値。ポートは実際に待ち受けている番号 (ずらして起動していれば、保存した値と違う)。
-    running: ServerSettings,
+    /// 実際に待ち受けているポート。保存してもまだ起動し直していないときと、ずらして起動しているときは、保存した値と違う。
+    running_port: u16,
     /// `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。
     defaults: ServerSettings,
 }
 
 impl ServerSettingsResponse {
-    fn new(saved: ServerSettings, running: ServerSettings) -> Self {
+    fn new(saved: ServerSettings, running: &RunningSettings) -> Self {
         Self {
             saved,
-            running,
+            running_port: running.get().port,
             defaults: ServerSettings::from_config(&Config::default()),
         }
     }
@@ -73,7 +105,7 @@ impl ServerSettingsResponse {
     get,
     path = "/admin/server-settings",
     responses(
-        (status = OK, body = ServerSettingsResponse, description = "保存した値・動いている値・既定の値"),
+        (status = OK, body = ServerSettingsResponse, description = "保存した値・待ち受けているポート・既定の値"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外"),
         (status = 409, body = crate::error::ErrorResponse, description = "config.toml を読めない"),
@@ -92,7 +124,7 @@ async fn get_server_settings(
     .await??;
     Ok(Json(ServerSettingsResponse::new(
         saved,
-        state.running_server_settings,
+        &state.running_settings,
     )))
 }
 
@@ -114,17 +146,36 @@ async fn update_server_settings(
     AppJson(payload): AppJson<ServerSettings>,
 ) -> Result<Json<ServerSettingsResponse>, AppError> {
     validate(&payload)?;
-    // ロックはファイル操作の中で外す。接続が切れてハンドラが捨てられても、書き終わるまで
-    // 次の保存を待たせるため (`spawn_blocking` の処理は止まらずに続く)。
+    // 別のタスクで動かす。接続が切れてハンドラが捨てられても、書いた値を効かせ終えるまで続け、
+    // その間は次の保存を待たせるため。
     let guard = state.config_write_lock.clone().lock_owned().await;
     let path = state.config_path.clone();
-    let (before, saved) = run_blocking(move || {
+    let running = state.running_settings.clone();
+    let pool = state.pool.clone();
+    let (before, saved) = tokio::spawn(async move {
         let _guard = guard;
-        let before = read_saved(&path)?;
-        write_saved(&path, &payload)?;
-        Ok::<_, AppError>((before, read_saved(&path)?))
+        let (before, saved) = run_blocking(move || {
+            let before = read_saved(&path)?;
+            write_saved(&path, &payload)?;
+            Ok::<_, AppError>((before, read_saved(&path)?))
+        })
+        .await??;
+        // 効かせる前に縮める。後にすると、新しい日数で延ばしたばかりの期限まで縮めるため。
+        // 縮められなくても、次に使ったときに新しい日数になるので、保存は成功にする。
+        if let Err(err) = session::shorten_expiry(
+            &pool,
+            running.get().session_expiry_days,
+            saved.session_expiry_days,
+        )
+        .await
+        {
+            tracing::warn!(error = %crate::error::error_chain(&err), "shortening existing sessions failed");
+        }
+        running.apply(&saved);
+        Ok::<_, AppError>((before, saved))
     })
-    .await??;
+    .await
+    .map_err(|err| AppError::Io(std::io::Error::other(err)))??;
     let fields = changed_fields(&before, &saved);
     if !fields.is_empty() {
         record_or_warn(
@@ -135,11 +186,11 @@ async fn update_server_settings(
     }
     tracing::info!(
         ?payload,
-        "server settings saved; effective from the next start"
+        "server settings saved; the port takes effect from the next start"
     );
     Ok(Json(ServerSettingsResponse::new(
         saved,
-        state.running_server_settings,
+        &state.running_settings,
     )))
 }
 

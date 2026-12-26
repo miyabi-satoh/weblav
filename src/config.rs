@@ -385,7 +385,7 @@ impl std::fmt::Debug for SessionConfig {
 pub struct UploadConfig {
     /// 1ファイルあたりの最大サイズ(MiB)。ストリーミング中に厳密にこの値でチェックする
     /// (multipartボディ全体に掛けるサーバー側の受付上限は、これに加えて区切りの分の
-    /// 余裕を持たせた値を別途使う。`AppState::max_upload_bytes`・`shares::write::router`参照)。
+    /// 余裕を持たせた値を別途使う。`shares::write` の `UploadBody` 参照)。
     /// 既定は上限なし (`None`)。書き込むのは共有の中で、ディスクの空きは置く前に確かめるため。
     /// 0 も上限なしと読む。管理画面が 0 を上限なしとして見せるので、手で書いたときも揃える。
     #[serde(deserialize_with = "deserialize_zero_as_none")]

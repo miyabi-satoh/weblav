@@ -313,9 +313,8 @@
 	"admin_settings_site_name_label": "Site name",
 	"admin_settings_home_heading_label": "Home heading",
 	"admin_settings_server_heading": "Server",
-	"admin_settings_server_description": "Changes take effect the next time WebLAV starts.",
 	"admin_settings_port_label": "Port",
-	"admin_settings_port_description": "If you change the number, bookmarks and QR codes you handed out no longer open.",
+	"admin_settings_port_description": "Changes take effect the next time WebLAV starts. Bookmarks and QR codes you handed out will no longer open.",
 	"admin_settings_upload_label": "Upload limit",
 	"admin_settings_upload_unit": "MB",
 	"admin_settings_upload_unlimited": "No limit",
@@ -333,7 +332,7 @@
 			}
 		}
 	],
-	"admin_settings_running_value": "Currently running with {value}.",
+	"admin_settings_running_port": "Currently running on port {port}.",
 	"admin_settings_password_heading": "Passwords",
 	"admin_settings_password_min_length_label": "Minimum length",
 	"admin_settings_password_min_length_unit": [
@@ -350,7 +349,7 @@
 	"admin_settings_reset_button": "Reset to default",
 	"admin_settings_reset_button_label": "Reset to default: {name}",
 	"admin_settings_server_unsaved": "You have unsaved changes.",
-	"admin_settings_server_saved_toast": "Server settings saved. They take effect the next time WebLAV starts.",
+	"admin_settings_server_saved_port_toast": "Server settings saved. The port change takes effect the next time WebLAV starts.",
 	"admin_settings_server_fetch_failed": "Failed to load server settings. Please try again later.",
 	"admin_settings_log_heading": "Logs",
 	"admin_settings_log_verbose_label": "Detailed logs",

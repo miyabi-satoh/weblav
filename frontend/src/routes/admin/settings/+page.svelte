@@ -90,18 +90,6 @@
 		uploadUnsettled: uploadInput?.isUnsettled() ?? false,
 		sessionUnsettled: sessionInput?.isUnsettled() ?? false
 	}));
-
-	function uploadCapText(value: number | null | undefined): string {
-		return value == null
-			? m.admin_settings_upload_unlimited()
-			: `${value} ${m.admin_settings_upload_unit()}`;
-	}
-
-	function sessionText(days: number): string {
-		return days === 0
-			? m.admin_settings_session_unlimited()
-			: `${days} ${m.admin_settings_session_unit({ count: days })}`;
-	}
 	serverDirty.markPristine();
 
 	// 戻すボタンは、戻すと消える。フォーカスが行き場を失わないよう、戻した入力欄へ移す。
@@ -192,7 +180,11 @@
 				server = saved;
 				uploadMaxSizeMb = saved.saved.uploadMaxSizeMb ?? 0;
 				serverDirty.markPristine();
-				toast.success(m.admin_settings_server_saved_toast());
+				toast.success(
+					saved.saved.port === saved.runningPort
+						? m.common_section_saved_toast({ section: m.admin_settings_server_heading() })
+						: m.admin_settings_server_saved_port_toast()
+				);
 			}
 		} finally {
 			savingServer = false;
@@ -281,22 +273,13 @@
 	<title>{pageTitle(m.admin_settings_nav_title())}</title>
 </svelte:head>
 
-<!-- 保存した値が動いている値と違う (次の起動から効く、またはポートをずらして起動した) ときに添える。 -->
-{#snippet runningValue(saved: number | string, running: number | string)}
-	{#if saved !== running}
-		<Field.FieldDescription>
-			{m.admin_settings_running_value({ value: running })}
-		</Field.FieldDescription>
-	{/if}
-{/snippet}
-
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
 		<h1 class={pageHeadingTextClass}>{m.admin_settings_nav_title()}</h1>
 	</div>
 
 	<!-- 区画はカードにし、広い幅では石垣に並べる (→ docs/ui.md「UI 全般」の「サイト設定の区画」)。
-	     保存は区画ごと。サーバーの区画だけが次の起動から効くため。 -->
+	     保存は区画ごと。 -->
 	<div class={sectionGridClass} {@attach masonry}>
 		{#if data.isComputer}
 			<ComputerSection initial={data.computerSettings} />
@@ -381,12 +364,9 @@
 			aria-labelledby="server-section-heading"
 			class={sectionCardClass}
 		>
-			<div class="flex flex-col gap-2">
-				<h2 id="server-section-heading" class={sectionHeadingClass}>
-					{m.admin_settings_server_heading()}
-				</h2>
-				<p class="text-sm text-muted-foreground">{m.admin_settings_server_description()}</p>
-			</div>
+			<h2 id="server-section-heading" class={sectionHeadingClass}>
+				{m.admin_settings_server_heading()}
+			</h2>
 			{#if server}
 				<Field.FieldGroup>
 					<Field.Field>
@@ -411,8 +391,13 @@
 						>
 							<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
 							<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
-							{#if page.data.user?.movedPort?.configured !== server.saved.port}
-								{@render runningValue(server.saved.port, server.running.port)}
+							{#if
+								server.saved.port !== server.runningPort &&
+								page.data.user?.movedPort?.configured !== server.saved.port
+							}
+								<Field.FieldDescription>
+									{m.admin_settings_running_port({ port: server.runningPort })}
+								</Field.FieldDescription>
 							{/if}
 						</SettingRowFooter>
 					</Field.Field>
@@ -445,10 +430,6 @@
 							<Field.FieldDescription>
 								{m.admin_settings_upload_description()}
 							</Field.FieldDescription>
-							{@render runningValue(
-								uploadCapText(server.saved.uploadMaxSizeMb),
-								uploadCapText(server.running.uploadMaxSizeMb)
-							)}
 						</SettingRowFooter>
 					</Field.Field>
 					<Field.Field>
@@ -484,10 +465,6 @@
 							<Field.FieldDescription>
 								{m.admin_settings_session_description()}
 							</Field.FieldDescription>
-							{@render runningValue(
-								sessionText(server.saved.sessionExpiryDays),
-								sessionText(server.running.sessionExpiryDays)
-							)}
 						</SettingRowFooter>
 					</Field.Field>
 				</Field.FieldGroup>

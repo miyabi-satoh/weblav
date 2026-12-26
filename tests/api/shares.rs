@@ -657,13 +657,22 @@ async fn uploading_needs_add_access_to_a_visible_folder(pool: SqlitePool) {
     assert!(!share.dir.join("a.pdf").exists());
 }
 
-/// 1つのファイルの上限を超えたら 413 にし、途中まで受け取ったものは残さない。
+/// 1つのファイルの上限を超えたら 413 にし、途中まで受け取ったものは残さない。上限は、起動し直さなくても保存したら効く。
 #[sqlx::test]
 async fn an_upload_over_the_limit_is_rejected(pool: SqlitePool) {
-    let mut config = Config::default();
-    config.upload.max_size_mb = Some(1);
-    let app = app_in(pool.clone(), &config, &next_app_dir()).await;
+    // 保存すると config.toml を書くので、置き場を作っておく。
+    let data_dir = temp_test_dir("shares-upload-limit-data");
+    let app = app_in(pool.clone(), &Config::default(), &data_dir).await;
     let admin = admin_cookie(app.clone(), &pool).await;
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        "/api/v1/admin/server-settings",
+        &admin,
+        r#"{"port":8370,"uploadMaxSizeMb":1,"sessionExpiryDays":14}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let dir = root_dir("shares-upload-limit");
     register_root(&pool, &dir).await;
     let id = root_id_of(&pool, &canonical_path_as_api_returns_it(&dir)).await;

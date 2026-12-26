@@ -163,8 +163,8 @@ pub async fn build_app(
     let recovery_rate_limiter =
         Arc::new(auth::LoginRateLimiter::new(5, 30, Duration::from_secs(60)));
 
-    let max_upload_bytes = config.upload.max_bytes();
-    let (router, _openapi) = api::routed(max_upload_bytes).split_for_parts();
+    let running_settings = api::server_settings::RunningSettings::from_config(config);
+    let (router, _openapi) = api::routed().split_for_parts();
     let app = router
         .fallback(static_files::handler)
         .layer(TraceLayer::new_for_http())
@@ -183,6 +183,10 @@ pub async fn build_app(
         // `route_layer`は登録済みルートにしか掛からず`fallback`には掛からない
         // (axum 0.8 route_layer.md)。静的ファイル配信への不要なDBアクセスを避けるため
         // `layer`ではなくこちらを使う。
+        .route_layer(axum::middleware::from_fn_with_state(
+            running_settings.clone(),
+            session::apply_running_expiry,
+        ))
         .route_layer(session_layer);
     let users_write_lock = Arc::new(tokio::sync::Mutex::new(()));
     if let Some(owner) = &owner {
@@ -200,7 +204,7 @@ pub async fn build_app(
         own_dirs: dirs.own_dirs(),
         folder_reach: Arc::default(),
         config_path: dirs.config_path(),
-        running_server_settings: api::server_settings::ServerSettings::from_config(config),
+        running_settings,
         log: logging::LogControl::current_or_detached(config, dirs),
         config_write_lock: Arc::new(tokio::sync::Mutex::new(())),
         contents_write_lock: Arc::new(tokio::sync::Mutex::new(())),
@@ -213,7 +217,6 @@ pub async fn build_app(
         owner,
         backup_work_dir,
         restore_staging: Arc::new(api::backup::RestoreStaging::default()),
-        max_upload_bytes,
         lan_port,
         folder_picker,
         root_picks: Arc::default(),

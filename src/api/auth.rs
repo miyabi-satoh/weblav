@@ -239,7 +239,7 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         .and_then(|owner| owner.moved_from_port)
         .map(|configured| MovedPort {
             configured,
-            actual: state.running_server_settings.port,
+            actual: state.running_settings.get().port,
         });
     Ok(Json(MeResponse {
         user: user.into(),

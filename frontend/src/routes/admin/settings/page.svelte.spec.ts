@@ -11,16 +11,19 @@ const { put, user } = vi.hoisted(() => ({
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/admin/settings'), data: { user } }
 }));
+const success = vi.hoisted(() => vi.fn());
+vi.mock('svelte-sonner', () => ({ toast: { success } }));
 vi.mock('#lib/api/client.ts', () => ({ client: { PUT: put } }));
 afterEach(() => {
 	put.mockReset();
+	success.mockReset();
 	delete user.movedPort;
 });
 const serverValue = { port: 8370, uploadMaxSizeMb: null, sessionExpiryDays: 30 };
 const data = {
 	settings: { siteName: '', homeHeading: '' },
 	passwordPolicy: null,
-	serverSettings: { saved: serverValue, running: serverValue, defaults: serverValue },
+	serverSettings: { saved: serverValue, runningPort: serverValue.port, defaults: serverValue },
 	hiddenSettings: { patterns: '*.tmp', defaultPatterns: '*.bak', windowsHidden: null },
 	logSettings: null
 };
@@ -84,8 +87,7 @@ it('隠し属性のスイッチは切り替えたらすぐ送り、失敗した�
 });
 
 it('ずらして起動したポートは、帯が知らせているウィンドウでは欄の下に重ねて書かない', async () => {
-	const running = { ...serverValue, port: 8371 };
-	const moved = { ...data, serverSettings: { ...data.serverSettings, running } };
+	const moved = { ...data, serverSettings: { ...data.serverSettings, runningPort: 8371 } };
 	const note = page.getByText('現在は 8371 で動作しています。');
 	const other = await render(SettingsPage, { params: {}, data: moved as never });
 	await expect.element(note).toBeVisible();
@@ -98,7 +100,29 @@ it('ずらして起動したポートは、帯が知らせているウィンド�
 
 	// 別のポートを保存した後は、次の起動から変わることを伝える。
 	const saved = { ...serverValue, port: 9000 };
-	const changed = { ...data, serverSettings: { ...data.serverSettings, saved, running } };
+	const changed = { ...data, serverSettings: { ...data.serverSettings, saved, runningPort: 8371 } };
 	await render(SettingsPage, { params: {}, data: changed as never });
 	await expect.element(note).toBeVisible();
+});
+
+it('サーバーの保存の知らせは、ポートがまだ効いていないときだけ次の起動からと伝える', async () => {
+	await render(SettingsPage, { params: {}, data: data as never });
+	const section = page.getByRole('form', { name: 'サーバー' });
+	const save = section.getByRole('button', { name: '保存', exact: true });
+	const answer = (runningPort: number) => ({
+		data: { ...data.serverSettings, runningPort },
+		response: new Response(null, { status: 200 })
+	});
+
+	put.mockResolvedValueOnce(answer(8370));
+	await save.click();
+	await vi.waitFor(() => expect(success).toHaveBeenLastCalledWith('「サーバー」を保存しました。'));
+
+	put.mockResolvedValueOnce(answer(8371));
+	await save.click();
+	await vi.waitFor(() =>
+		expect(success).toHaveBeenLastCalledWith(
+			'サーバー設定を保存しました。ポートの変更は、次回の WebLAV 起動時に有効になります。'
+		)
+	);
 });

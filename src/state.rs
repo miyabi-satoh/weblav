@@ -29,18 +29,13 @@ pub struct AppState {
     pub folder_reach: Arc<crate::folder_reach::FolderReach>,
     /// 管理画面から書き換える設定ファイル (`AppDirs::config_path()`、→ `api::server_settings`)。
     pub config_path: PathBuf,
-    /// 起動したときに読んだ、管理画面で変えられる設定。ポートは実際に待ち受けている番号。
-    /// 書き換えても次の起動まで効かないので、保存した値と並べて見せる。
-    pub running_server_settings: crate::api::server_settings::ServerSettings,
+    /// 今効いている、管理画面で変えられる設定。ポートは実際に待ち受けている番号。
+    /// アップロードの1ファイルの上限もここから読む (→ `api::shares::write` の `UploadBody`)。
+    pub running_settings: crate::api::server_settings::RunningSettings,
     /// 詳しいログの切り替えと、ログファイルの置き場 (→ `api::logs`)。
     pub log: crate::logging::LogControl,
     /// `config.toml` の読み・書き換えを直列化する。2人が同時に保存すると、片方の書き換えが消えるため。
     pub config_write_lock: Arc<Mutex<()>>,
-    /// アップロード1件あたりの最大バイト数(`config.upload.max_size_mb`から算出)。`None` なら上限なし。
-    /// multipartをストリーミングで受け取る際、この値を超えたら
-    /// `AppError::FileTooLarge` にする(サーバー全体の受付上限は`shares::write::router`側の
-    /// `DefaultBodyLimit`が別途担う。両者の役割分担はそちらのコメント参照)。
-    pub max_upload_bytes: Option<u64>,
     /// `contents`テーブルへの書き込みを直列化するための鍵。直列化が要る書き込みは次のとおり。
     /// - group階層の親付け替え(`validate_parent`の循環参照チェック→UPDATE)。
     ///   `validate_parent`は「親の祖先を辿ってselfが含まれないか」を検証するだけの
@@ -343,7 +338,7 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         own_dirs: dirs.own_dirs(),
         folder_reach: Arc::default(),
         config_path: dirs.config_path(),
-        running_server_settings: crate::api::server_settings::ServerSettings::from_config(&config),
+        running_settings: crate::api::server_settings::RunningSettings::from_config(&config),
         log: crate::logging::LogControl::current_or_detached(&config, &dirs),
         config_write_lock: Arc::default(),
         contents_write_lock: Arc::default(),
@@ -356,7 +351,6 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         owner: None,
         backup_work_dir: dirs.backup_work_dir(),
         restore_staging: Arc::default(),
-        max_upload_bytes: None,
         lan_port: None,
         folder_picker: crate::folder_picker::FolderPicker::new(|| Ok(None)),
         root_picks: Arc::default(),

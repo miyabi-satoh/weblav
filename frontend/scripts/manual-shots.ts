@@ -789,7 +789,7 @@ async function shootAdmin() {
 				const body = await res.json();
 				await route.fulfill({
 					response: res,
-					json: { ...body, saved: body.defaults, running: body.defaults }
+					json: { ...body, saved: body.defaults, runningPort: body.defaults.port }
 				});
 			});
 			// 使い捨ての backend はログを標準出力に出すので、ダウンロードのボタンが出ない。
