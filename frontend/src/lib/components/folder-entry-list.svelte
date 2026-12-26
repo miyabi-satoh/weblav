@@ -23,10 +23,10 @@
 		/** 2段目の頭に置く短い印 (共有の中の「掲載中」)。 */
 		badge?: string;
 		/**
-		 * シンボリックリンクの行 (共有の中だけ)。`href` は先を含む共有の画面で、開けなければ省く。`text` は2段目に出す行き先など。
+		 * シンボリックリンクの行 (共有の中だけ)。`href` は先を含む共有の画面で、開けなければ省く。
 		 * 開くだけの行にし、選べない (→ docs/ui.md「共有の中の画面」)。
 		 */
-		symlink?: { href?: string; text: string };
+		symlink?: { href?: string };
 	};
 
 	/** 行に出す名前。 */
@@ -44,6 +44,7 @@
 	import { sourceDownloadHref, sourceKey, sourceThumbnailHref } from '#lib/file-source.ts';
 	import type { ContentLocation } from '#lib/content-location.ts';
 	import { formatByteSize, formatDate } from '#lib/format.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import { isAudioFileName, isLinksFileName, viewerFileKind } from '#lib/file-kind.ts';
 	import { LinksFileIcon } from '#lib/links-file.ts';
 	import type { ViewerFile } from '#lib/file-viewer.svelte.ts';
@@ -175,6 +176,8 @@
 
 {#snippet entryTitle(row: FolderEntryRow)}
 	<span class={browseRowTitleClass(true)}><FilterHighlight text={folderEntryTitle(row)} /></span>
+	<!-- 見た目ではアイコンだけで区別するので、読み上げには言葉で伝える。 -->
+	{#if row.symlink}<span class="sr-only">{m.shares_symlink_label()}</span>{/if}
 {/snippet}
 
 {#snippet entrySubtitle(row: FolderEntryRow)}
@@ -183,8 +186,8 @@
 		prefix={row.badge}
 		location={row.location}
 		text={
-			row.symlink
-				? [row.symlink.text, formatDate(entry.modifiedAt)].filter((part) => part !== '')
+			row.symlink && row.symlink.href === undefined
+				? [m.shares_symlink_closed()]
 				: row.listed
 					? row.listed.subtitle
 					: row.location || entry.isDir

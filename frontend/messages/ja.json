@@ -744,7 +744,7 @@
 	"shares_browse_fetch_failed": "共有の中を読み込めませんでした。しばらくしてからもう一度お試しください。",
 	"shares_listed_badge": "掲載中",
 	"shares_listed_heading": "ホームに「{title}」として掲載中",
-	"shares_symlink_badge": "シンボリックリンク",
+	"shares_symlink_label": "シンボリックリンク",
 	"shares_symlink_closed": "開けません",
 	"shares_upload_menu": "アップロード...",
 	"shares_new_folder_menu": "新しいフォルダー...",

@@ -965,7 +965,7 @@
 	"shares_browse_fetch_failed": "Failed to load the share. Please try again later.",
 	"shares_listed_badge": "Listed",
 	"shares_listed_heading": "Listed on Home as “{title}”",
-	"shares_symlink_badge": "Symbolic link",
+	"shares_symlink_label": "Symbolic link",
 	"shares_symlink_closed": "Can't be opened",
 	"shares_upload_menu": "Upload...",
 	"shares_new_folder_menu": "New folder...",

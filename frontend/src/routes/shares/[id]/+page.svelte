@@ -6,7 +6,6 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
 	import { SORT_OPTIONS, browsePathHref, type BrowseSort } from '#lib/browse-sort.ts';
-	import { LOCATION_SEPARATOR } from '#lib/root-location.ts';
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
 	import { mutedLinkClass, pageEmptyTextClass } from '#lib/page-layout.ts';
@@ -80,18 +79,11 @@
 	/** シンボリックリンクの行に添えるもの。先を含む共有の画面を開き、ファイルなら、その中でビューアーも開く。 */
 	function symlinkOf({ isDir, link }: ShareEntry): FolderEntryRow['symlink'] {
 		if (!link) return undefined;
-		// 行き先が無いときの「シンボリックリンク」は、`badge` で出す。
-		if (!link.target) return { text: m.shares_symlink_closed() };
-		const { shareId: id, shareName, path } = link.target;
+		if (!link.target) return {};
+		const { shareId: id, path } = link.target;
 		return {
-			href: shareEntryHref(resolve('/shares/[id]', { id: String(id) }), data.sort, path, isDir),
-			text: `${m.shares_symlink_badge()} → ${[shareName, ...path.split('/')].filter((part) => part !== '').join(LOCATION_SEPARATOR)}`
+			href: shareEntryHref(resolve('/shares/[id]', { id: String(id) }), data.sort, path, isDir)
 		};
-	}
-
-	function badgeOf({ link, listedAs }: ShareEntry): string | undefined {
-		if (link) return link.target ? undefined : m.shares_symlink_badge();
-		return listedAs ? m.shares_listed_badge() : undefined;
 	}
 
 	let rows = $derived<FolderEntryRow[]>(
@@ -99,7 +91,7 @@
 			source: { kind: 'share', id: shareId },
 			path: childSharePath(browse.path, entry.name),
 			entry,
-			badge: badgeOf(entry),
+			badge: entry.listedAs ? m.shares_listed_badge() : undefined,
 			symlink: symlinkOf(entry)
 		}))
 	);

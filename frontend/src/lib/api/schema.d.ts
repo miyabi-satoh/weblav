@@ -3297,7 +3297,6 @@ export interface components {
             path: string;
             /** Format: int64 */
             shareId: number;
-            shareName: string;
         };
         SharePathResponse: {
             /** @description 作った・名前を変えた後の場所の、共有からの相対パス。 */

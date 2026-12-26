@@ -6,6 +6,7 @@
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::{Component, Path as FsPath, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -26,15 +27,14 @@ pub struct ShareLink {
 }
 
 /// リンクの先を、見ている人が見られる共有の中の場所として見たもの。
-#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareLinkTarget {
     share_id: i64,
-    share_name: String,
     /// 共有からの相対パス。実体の綴りを `/` でつなぐ。共有そのものなら空。
     path: String,
     #[serde(skip)]
-    pub(super) is_dir: bool,
+    pub(super) metadata: std::fs::Metadata,
 }
 
 impl ShareLink {
@@ -43,22 +43,78 @@ impl ShareLink {
     }
 }
 
+/// 調べに行ったまま戻ってこない場所。戻るまで、どのリンクもここを通らせない。
+/// 一覧を開くたびに同じ場所で待ち、戻らないスレッドを増やすのを防ぐため。
+static STUCK: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 1つのフォルダーのリンクを順に辿る間の状態。待つ側は、辿り終わらなくても、終わった分を受け取れる。
+#[derive(Default)]
+pub(super) struct LinkWalk(Mutex<WalkState>);
+
+#[derive(Default)]
+struct WalkState {
+    /// 今調べに行っている場所。
+    touching: Option<PathBuf>,
+    /// 待つ側が、待つのをやめたか。
+    given_up: bool,
+    targets: Vec<Option<ShareLinkTarget>>,
+}
+
+impl LinkWalk {
+    /// `path` を調べに行くことを記録する。戻ってこない場所の中か、もう待たれていなければ `false`。
+    fn touch(&self, path: &FsPath) -> bool {
+        let mut state = locked(&self.0);
+        if state.given_up || locked(&STUCK).iter().any(|stuck| path.starts_with(stuck)) {
+            return false;
+        }
+        state.touching = Some(path.to_path_buf());
+        true
+    }
+
+    /// 1つのリンクを辿り終えたことを記録する。もう待たれていなければ `false`。
+    pub(super) fn finish(&self, target: Option<ShareLinkTarget>) -> bool {
+        let mut state = locked(&self.0);
+        let touched = state.touching.take();
+        if state.given_up {
+            let mut stuck = locked(&STUCK);
+            if let Some(index) = stuck.iter().position(|path| Some(path) == touched.as_ref()) {
+                stuck.swap_remove(index);
+            }
+            return false;
+        }
+        state.targets.push(target);
+        true
+    }
+
+    /// 待つのをやめ、辿り終わった分を受け取る。まだ調べに行っている場所は、戻ってこない場所として覚える。
+    pub(super) fn give_up(&self) -> Vec<Option<ShareLinkTarget>> {
+        let mut state = locked(&self.0);
+        state.given_up = true;
+        locked(&STUCK).extend(state.touching.clone());
+        std::mem::take(&mut state.targets)
+    }
+}
+
 /// リンクの先を探すための、見ている人が見られる共有。
 pub(super) struct LinkResolver<'a> {
     /// 今見ている共有。先がこの中にもあれば、ここを優先する (パンくずの起点を変えないため)。
     share_id: i64,
     readable: Vec<&'a Root>,
-    /// 登録されているのに今つながらない共有の場所。
-    unreachable: Vec<PathBuf>,
+    /// 今つながらない共有の場所。
+    unreachable: &'a [PathBuf],
     hidden: &'a Hidden,
 }
 
 impl<'a> LinkResolver<'a> {
-    /// `roots` は canonicalize 済みで、今つながるもの (→ `roots::load_roots`)。`registered` は登録中の全部の場所。
+    /// `roots` は canonicalize 済みで、今つながるもの (→ `roots::load_roots`)。`unreachable` は、つながらない共有の場所。
     pub(super) fn new(
         share_id: i64,
         roots: &'a [Root],
-        registered: &[String],
+        unreachable: &'a [PathBuf],
         access: &AccessMap,
         hidden: &'a Hidden,
     ) -> Self {
@@ -68,15 +124,7 @@ impl<'a> LinkResolver<'a> {
                 .iter()
                 .filter(|root| effective_access(access, roots, &root.path) >= ShareAccess::Read)
                 .collect(),
-            unreachable: registered
-                .iter()
-                .map(PathBuf::from)
-                .filter(|path| {
-                    !roots.iter().any(|root| {
-                        lexically_contains(&root.path, path) && lexically_contains(path, &root.path)
-                    })
-                })
-                .collect(),
+            unreachable,
             hidden,
         }
     }
@@ -84,8 +132,8 @@ impl<'a> LinkResolver<'a> {
     /// `link` (実体のフォルダーの中のリンク) の先。開けなければ `None`。
     ///
     /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
-    pub(super) fn target(&self, link: &FsPath) -> Option<ShareLinkTarget> {
-        let real = follow(link, |path| self.may_touch(path))?;
+    pub(super) fn target(&self, link: &FsPath, walk: &LinkWalk) -> Option<ShareLinkTarget> {
+        let real = follow(link, |path| self.may_touch(path) && walk.touch(path))?;
         if !self
             .readable
             .iter()
@@ -108,11 +156,10 @@ impl<'a> LinkResolver<'a> {
             Some((root, real, path))
         })?;
         let metadata = std::fs::metadata(&real).ok()?;
-        (metadata.is_dir() || metadata.is_file()).then(|| ShareLinkTarget {
+        (metadata.is_dir() || metadata.is_file()).then_some(ShareLinkTarget {
             share_id: root.id,
-            share_name: root.name.clone(),
             path,
-            is_dir: metadata.is_dir(),
+            metadata,
         })
     }
 
@@ -204,8 +251,8 @@ mod tests {
         base: PathBuf,
         roots: Vec<Root>,
         hidden: Hidden,
-        /// 登録されているのに、つながらない共有。
-        gone: Option<String>,
+        /// つながらない共有。
+        unreachable: Vec<PathBuf>,
     }
 
     impl Fixture {
@@ -229,7 +276,7 @@ mod tests {
             let paths: Vec<PathBuf> = roots.iter().map(|root| root.path.clone()).collect();
             Self {
                 hidden: Hidden::for_test(&[], &paths),
-                gone: None,
+                unreachable: Vec::new(),
                 _dir: dir,
                 base,
                 roots,
@@ -247,15 +294,15 @@ mod tests {
             let _ = std::fs::remove_file(&link);
             symlink(to, &link).expect("リンクを作れなかった");
             let access = AccessMap::for_test(access);
-            let registered: Vec<String> = self
-                .roots
-                .iter()
-                .map(|root| root.path.to_string_lossy().into_owned())
-                .chain(self.gone.clone())
-                .collect();
-            LinkResolver::new(share_id, &self.roots, &registered, &access, &self.hidden)
-                .target(&link)
-                .map(|target| (target.share_id, target.path, target.is_dir))
+            LinkResolver::new(
+                share_id,
+                &self.roots,
+                &self.unreachable,
+                &access,
+                &self.hidden,
+            )
+            .target(&link, &LinkWalk::default())
+            .map(|target| (target.share_id, target.path, target.metadata.is_dir()))
         }
     }
 
@@ -346,10 +393,10 @@ mod tests {
         let mut f = Fixture::new("gone");
         symlink("../b", f.base.join("out/to-b")).expect("リンクを作れなかった");
         assert!(f.open(1, READ_ALL, "../out/to-b/photos").is_some());
-        f.gone = Some(f.base.join("out").to_string_lossy().into_owned());
+        f.unreachable = vec![f.base.join("out")];
         assert_eq!(f.open(1, READ_ALL, "../out/to-b/photos"), None);
         // つながらない共有の中にあっても、別の共有としてつながっていれば開ける。
-        f.gone = Some(f.base.to_string_lossy().into_owned());
+        f.unreachable = vec![f.base.clone()];
         assert!(f.open(1, READ_ALL, "../b/photos").is_some());
         assert!(f.open(1, READ_ALL, f.base.join("b/photos")).is_some());
         assert_eq!(f.open(1, READ_ALL, "../out/to-b/photos"), None);
@@ -383,6 +430,31 @@ mod tests {
             f.open(1, &access, "../b/library/shared/x"),
             Some((4, "x".to_string(), true))
         );
+    }
+
+    /// 戻ってこない場所を通るリンクだけを、戻るまで開けないものにし、辿り終わった分は渡す。
+    #[test]
+    fn only_links_through_a_stuck_place_are_refused_until_it_answers() {
+        let stuck = LinkWalk::default();
+        assert!(stuck.touch(FsPath::new("/stuck-test/ok")));
+        assert!(stuck.finish(None));
+        assert!(stuck.touch(FsPath::new("/stuck-test/nas")));
+        assert_eq!(stuck.give_up().len(), 1);
+
+        let next = LinkWalk::default();
+        assert!(!next.touch(FsPath::new("/stuck-test/nas/photos")));
+        assert!(next.touch(FsPath::new("/stuck-test/nas2")));
+
+        assert!(!stuck.finish(None), "もう待たれていない");
+        assert!(next.touch(FsPath::new("/stuck-test/nas/photos")));
+
+        let f = Fixture::new("stuck");
+        let stuck = LinkWalk::default();
+        assert!(stuck.touch(&f.base.join("b")));
+        stuck.give_up();
+        assert_eq!(f.open(1, READ_ALL, "../b/photos"), None);
+        stuck.finish(None);
+        assert!(f.open(1, READ_ALL, "../b/photos").is_some());
     }
 
     /// 途中のリンクも辿る。共有の外のリンクを通っても、着いた先で決める。

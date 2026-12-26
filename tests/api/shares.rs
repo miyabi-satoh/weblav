@@ -231,10 +231,12 @@ async fn links_in_a_share_open_only_where_the_viewer_can_see(pool: SqlitePool) {
     let other_name = canonical_path_as_api_returns_it(&other);
     let other_id = root_id_of(&pool, &other_name).await;
     std::fs::create_dir_all(other.join("photos")).expect("フォルダーを作れなかった");
+    std::fs::write(other.join("sheet.txt"), b"sheet").expect("書けなかった");
     std::fs::write(outside.join("private.txt"), b"private").expect("書けなかった");
     std::fs::write(share.dir.join("memo.txt"), b"memo").expect("書けなかった");
     for (to, name) in [
         (other.join("photos"), "album"),
+        (other.join("sheet.txt"), "sheet"),
         (outside.join("private.txt"), "outside"),
         (outside.join("missing"), "missing"),
         (other.join("photos"), ".hidden-link"),
@@ -256,21 +258,28 @@ async fn links_in_a_share_open_only_where_the_viewer_can_see(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         entry_names_of(&parse_json(&body)),
-        vec!["album", "memo.txt", "missing", "outside"]
+        vec!["album", "memo.txt", "missing", "outside", "sheet"]
     );
     let album = link_of(&body, "album");
     assert_eq!(
         album["link"]["target"],
-        serde_json::json!({"shareId": other_id, "shareName": other_name, "path": "photos"})
+        serde_json::json!({"shareId": other_id, "path": "photos"})
     );
     assert_eq!(album["isDir"], true);
+    assert_eq!(album["size"], serde_json::Value::Null);
+    let sheet = link_of(&body, "sheet");
+    assert_eq!(sheet["size"], 5, "先の大きさを出す");
+    assert!(sheet["modifiedAt"].is_i64(), "{sheet}");
     assert_eq!(link_of(&body, "memo.txt")["link"], serde_json::Value::Null);
-    for name in ["outside", "missing"] {
-        let entry = link_of(&body, name);
+    let assert_closed = |body: &str, name: &str| {
+        let entry = link_of(body, name);
         assert_eq!(entry["link"], serde_json::json!({"target": null}), "{name}");
         assert_eq!(entry["isDir"], false, "{name}");
         assert_eq!(entry["size"], serde_json::Value::Null, "{name}");
-    }
+        assert_eq!(entry["modifiedAt"], serde_json::Value::Null, "{name}");
+    };
+    assert_closed(&body, "outside");
+    assert_closed(&body, "missing");
     assert!(!body.contains("private.txt"), "先のパスは出さない: {body}");
 
     set_access(
@@ -282,9 +291,9 @@ async fn links_in_a_share_open_only_where_the_viewer_can_see(pool: SqlitePool) {
     .await;
     let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let album = link_of(&body, "album");
-    assert_eq!(album["link"], serde_json::json!({"target": null}));
-    assert_eq!(album["isDir"], false, "フォルダーかどうかも伏せる");
+    // 見られなくなったら、種類・大きさ・日時も伏せる。
+    assert_closed(&body, "album");
+    assert_closed(&body, "sheet");
     assert!(!body.contains("photos"), "{body}");
 }
 

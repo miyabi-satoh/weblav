@@ -158,8 +158,8 @@ test('共有の中のシンボリックリンクは、先を含む共有の画�
 	await page.goto(`/shares/${files.id}`);
 
 	const album = page.getByRole('listitem').filter({ hasText: 'album' });
-	await expect(album).toContainText('Symbolic link');
-	await expect(album).toContainText('Media / photos');
+	await expect(album.getByRole('link', { name: 'album Symbolic link', exact: true })).toBeVisible();
+	await expect(album).not.toContainText('Media');
 	await expect(rowActions(page, 'memo.txt')).toBeVisible();
 	await expect(rowActions(page, 'album')).toHaveCount(0);
 	const broken = page.getByRole('listitem').filter({ hasText: 'broken' });

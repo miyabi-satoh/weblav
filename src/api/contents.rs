@@ -1944,13 +1944,16 @@ pub(super) struct FolderEntry {
 }
 
 impl FolderEntry {
-    /// 共有の一覧に出すシンボリックリンクの行 (→ `api::shares` の `links`)。大きさなど、先を読んで分かるものは持たない。
-    pub(super) fn link(name: String, is_dir: bool, modified_at: Option<i64>) -> Self {
+    /// 共有の一覧に出すシンボリックリンクの行 (→ `api::shares` の `links`)。`target` は、開けるときの先。
+    /// 種類・大きさ・日時は先のものにし、開けなければどれも持たない。
+    pub(super) fn link(name: String, target: Option<&std::fs::Metadata>) -> Self {
         Self {
             name,
-            is_dir,
-            size: None,
-            modified_at,
+            is_dir: target.is_some_and(std::fs::Metadata::is_dir),
+            size: target
+                .filter(|target| target.is_file())
+                .map(std::fs::Metadata::len),
+            modified_at: target.and_then(modified_at_millis),
             image: None,
             is_text: false,
             thumbnail: false,

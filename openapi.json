@@ -10995,7 +10995,6 @@
         "description": "リンクの先を、見ている人が見られる共有の中の場所として見たもの。",
         "required": [
           "shareId",
-          "shareName",
           "path"
         ],
         "properties": {
@@ -11006,9 +11005,6 @@
           "shareId": {
             "type": "integer",
             "format": "int64"
-          },
-          "shareName": {
-            "type": "string"
           }
         }
       },

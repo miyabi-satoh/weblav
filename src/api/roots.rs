@@ -744,6 +744,13 @@ async fn delete_root(
 /// 比べるため。保存してある文字列は Windows の長いパスで `\\?\` の有無が食い違いうる
 /// (→ `fs::simplify_verbatim`)。
 pub(super) async fn load_roots(state: &AppState) -> Result<Vec<Root>, AppError> {
+    Ok(load_roots_and_unreachable(state).await?.0)
+}
+
+/// `load_roots` と、つながらずに落とした共有の、保存してあるパス。
+pub(super) async fn load_roots_and_unreachable(
+    state: &AppState,
+) -> Result<(Vec<Root>, Vec<PathBuf>), AppError> {
     let rows = sqlx::query!(
         r#"SELECT id as "id!", name, path FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
     )
@@ -751,18 +758,20 @@ pub(super) async fn load_roots(state: &AppState) -> Result<Vec<Root>, AppError> 
     .await?;
     let paths = rows.iter().map(|row| row.path.clone()).collect();
     let reaches = check_all(state, paths, OTHERS_WAIT).await;
-    Ok(rows
-        .into_iter()
-        .zip(reaches)
-        .filter_map(|(row, reach)| match reach {
-            Reach::Ready(path) => Some(Root {
+    let mut roots = Vec::new();
+    let mut unreachable = Vec::new();
+    for (row, reach) in rows.into_iter().zip(reaches) {
+        match reach {
+            Reach::Ready(path) => roots.push(Root {
                 id: row.id,
                 name: row.name,
                 path,
             }),
-            Reach::Gone | Reach::Unreachable => None,
-        })
-        .collect())
+            Reach::Unreachable => unreachable.push(PathBuf::from(row.path)),
+            Reach::Gone => {}
+        }
+    }
+    Ok((roots, unreachable))
 }
 
 /// `load_roots` のうち、`user` が中を見られるもの (→ `api::shares`)。登録先を選ぶ口
