@@ -211,7 +211,10 @@ pub fn run(
                     tracing::info!("restart requested from the window");
                     send_window(&window_proxy, WindowMessage::RestartRequested);
                 }
-                AppRequest::PortSettled => controls.port_settled(),
+                AppRequest::PortSettled => {
+                    controls.port_settled();
+                    windows.settings_changed();
+                }
                 AppRequest::Settings(change, reply) => {
                     if controls.change(change, reply) {
                         windows.settings_changed();

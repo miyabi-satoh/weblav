@@ -229,6 +229,8 @@ async fn choosing_another_port_ends_the_moved_port_notice(pool: SqlitePool) {
     })
     .await;
     let (window, _) = window_login(app.clone(), &keys, None).await;
+    let (_, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &window).await;
+    assert_eq!(parse_json(&body)["movedPort"]["configured"], 8369);
     let (status, body) = send_json(
         app.clone(),
         "PUT",

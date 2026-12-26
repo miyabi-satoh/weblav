@@ -9,7 +9,12 @@ vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
 
 async function openQr() {
 	get.mockResolvedValue({
-		data: { port: 8370, mdnsHostname: 'server.local', lanAddresses: ['192.168.1.2'] },
+		data: {
+			port: 8370,
+			previousPorts: [],
+			mdnsHostname: 'server.local',
+			lanAddresses: ['192.168.1.2']
+		},
 		response: new Response(null, { status: 200 })
 	});
 	writeText.mockResolvedValue(undefined);

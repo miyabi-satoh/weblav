@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { on } from 'svelte/events';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { goto, refreshAll } from '$app/navigation';
@@ -60,6 +61,13 @@
 
 	// ブラウザーが直接開いたファイルの取得に失敗すると、サーバーはここへ理由を載せて
 	// 送ってくる (→ `src/api/browser.rs`)。生の JSON をタブに出さないため。
+	// ほかの端末からポートを変えたときも、ポートをずらした知らせを消す (→ docs/architecture.md「アプリのウィンドウ」)。
+	$effect(() =>
+		on(window, 'weblav:settings-changed', () => {
+			if (page.data.user?.movedPort) void refreshAll();
+		})
+	);
+
 	$effect(() => {
 		const code = page.url.searchParams.get('error');
 		if (code === null) return;

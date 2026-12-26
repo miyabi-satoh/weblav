@@ -6,6 +6,7 @@ import {
 	openApp,
 	packagePids,
 	platform,
+	quit,
 	readLog,
 	readStartupTaskState,
 	sleep,
@@ -196,8 +197,9 @@ scenario('「再起動」で終わって起動し直し、同じデータで応�
 	await clickTrayMenuItem(hwnd, labels.restart);
 	// パッケージの外で動くと、データが見つからず、ログインできない
 	const next = await waitRestarted(running);
+	ctx.defer(() => quit(next));
 	await next.api.login();
-	assert.equal(await countTrayIcons(), 1, 'アイコンが出て、前のものは残らない');
+	await waitFor(countTrayIcons, (n) => n === 1, { label: 'アイコンが出て、前のものは残らない' });
 });
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {

@@ -127,10 +127,11 @@ mod tests {
 
     #[test]
     fn a_port_in_use_is_refused_and_leaves_the_current_port() {
-        let current = unused_loopback_addr();
-        let (listen, _added) = ListenPort::new(current, None);
+        // 空いた番号を先に押さえておくと、今のポートと同じ番号にならない。
         let taken = TcpListener::bind("127.0.0.1:0").expect("ふさぐためのポートを取れるはず");
         let port = taken.local_addr().expect("アドレスを読めるはず").port();
+        let current = unused_loopback_addr();
+        let (listen, _added) = ListenPort::new(current, None);
 
         assert!(listen.open(port).is_err(), "使用中のポートは開けないはず");
         assert_eq!(listen.port(), current.port());
