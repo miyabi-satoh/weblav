@@ -3,6 +3,7 @@
 // 本物のヘッダーをブラウザーが当てたときにしか分からないので、ここで見る。
 import type { Page } from '@playwright/test';
 import { createContent, createUser, expect, logInByApi, test } from './fixtures';
+import { readRecoveryCode } from './steps';
 
 /** ページと枠の中で出た CSP の違反を集める。 */
 function collectCspViolations(page: Page): string[] {
@@ -36,9 +37,7 @@ test('リカバリコードの印刷: 文面だけの枠が描かれ、CSP に�
 	await page.goto('/account');
 	const section = page.getByRole('region', { name: 'Recovery code' });
 	await section.getByRole('button', { name: 'Create' }).click();
-	const output = page.locator('output');
-	await expect(output).toHaveText(/[0-9A-Z]{5}(-[0-9A-Z]{5}){3}/);
-	const code = ((await output.textContent()) ?? '').trim();
+	const code = await readRecoveryCode(page);
 
 	await page.getByRole('button', { name: 'Print' }).click();
 	await expect

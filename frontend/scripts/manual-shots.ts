@@ -13,10 +13,8 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	readdirSync,
 	realpathSync,
 	rmSync,
-	utimesSync,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,7 +50,8 @@ import {
 } from '../e2e/helpers.ts';
 import { insertTestAdmin, startBackend, type Backend } from './backend-process.ts';
 import { withQuery } from '../src/lib/href.ts';
-import { gotoReady, waitForPageReady, waitForThumbnails } from './shots.ts';
+import { setMtimes } from './mtimes.ts';
+import { gotoReady, mockConnectionInfo, waitForPageReady, waitForThumbnails } from './shots.ts';
 import { silentWav } from './silent-wav.ts';
 import { TEST_ADMIN } from './test-account.ts';
 
@@ -259,7 +258,7 @@ const ADMIN_SHOTS = [
 	'login',
 	'viewing-viewer'
 ];
-/** 管理者がまだいない backend で撮るもの。 */
+/** backend を使わず、図の HTML を撮るもの。 */
 const DIAGRAM_SHOTS = ['how-it-works'];
 /** 別のデータで撮る、はじめにの画像 (3つの画面を並べたもの)。 */
 const INTRO_SHOTS = ['intro-overview'];
@@ -332,7 +331,7 @@ async function launchBrowser() {
 		args: [`--lang=${data().browserLang}`]
 	});
 }
-/** makeSharedDir が作った一時フォルダー。最後に消す。 */
+/** 共有のファイルを置いた一時フォルダー。最後に消す。 */
 const tempDirs: string[] = [];
 
 /** 共有にする「学校」フォルダーと、その中のフォルダー・ファイルを作り、絶対パスを返す。 */
@@ -683,6 +682,45 @@ async function shootQuickstartRoots(backend: Backend, shared: string, macos: boo
 	await narrow.context().close();
 }
 
+/** 共有の削除の確認。 */
+async function shootRootsDelete(page: Page, name: string) {
+	await gotoReady(page, '/admin/roots');
+	await page.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first().click();
+	await page.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
+	await page.getByRole('alertdialog').waitFor();
+	await shotElement(page, name, page.getByRole('alertdialog'));
+}
+
+/** `folder` を公開のフォルダーのコンテンツにし、MP3 だけを一覧の表示で並べる。保存した後のコンテンツを返す。 */
+async function createLibrary(page: Page, title: string, folder: string): Promise<{ id: number }> {
+	const created = (await send(page.request, 'post', '/contents', {
+		type: 'folder',
+		title,
+		path: folder,
+		visibility: 'public'
+	})) as { id: number };
+	// 完全上書き型の PUT なので、作成時の応答をそのまま送り直す。
+	const library = (await send(page.request, 'put', `/contents/${created.id}`, {
+		...created,
+		listView: true,
+		includePatterns: '*.mp3'
+	})) as { id: number };
+	// 階層ごとの値は、索引を作ってから出る。
+	await send(page.request, 'post', `/contents/${library.id}/rescan`);
+	return library;
+}
+
+/** 軸を追加するダイアログを開き、名前を入れて、値の取り方の選択肢を開く。ダイアログを返す。 */
+async function openAxisDialog(page: Page, contentId: number, name: string): Promise<Locator> {
+	await gotoReady(page, `/contents/${contentId}/axes`);
+	await page.getByRole('button', { name: t('archive_axes_add_button') }).click();
+	await waitForDialog(page);
+	const d = dialog(page);
+	await d.getByLabel(startsWith(t('archive_axes_dialog_name_label'))).fill(name);
+	await page.locator('#axis-source').click();
+	return d;
+}
+
 /** WebLAV の画面を撮る。コンテンツを足しながら、元の画像と同じ件数の時点で撮る。 */
 async function shootAdmin() {
 	const backend = await startWithAdmin();
@@ -965,20 +1003,11 @@ async function shootAdmin() {
 		}
 
 		// マニュアルの手順 (07-archive-setup.md) と同じく、フォルダーを作ってから一覧の表示を使う。
-		const created = (await send(page.request, 'post', '/contents', {
-			type: 'folder',
-			title: data().recordings,
-			path: path.join(shared, data().recordings),
-			visibility: 'public'
-		})) as { id: number };
-		// 完全上書き型の PUT なので、作成時の応答をそのまま送り直す。
-		const archive = (await send(page.request, 'put', `/contents/${created.id}`, {
-			...created,
-			listView: true,
-			includePatterns: '*.mp3'
-		})) as { id: number };
-		// 階層ごとの値は、索引を作ってから出る。
-		await send(page.request, 'post', `/contents/${archive.id}/rescan`);
+		const archive = await createLibrary(
+			page,
+			data().recordings,
+			path.join(shared, data().recordings)
+		);
 
 		if (want('folder-list-view')) {
 			await gotoReady(page, `/contents/${archive.id}`);
@@ -995,12 +1024,7 @@ async function shootAdmin() {
 		}
 
 		if (want('axis-add-dir')) {
-			await gotoReady(page, `/contents/${archive.id}/axes`);
-			await page.getByRole('button', { name: t('archive_axes_add_button') }).click();
-			await waitForDialog(page);
-			const d = dialog(page);
-			await d.getByLabel(startsWith(t('archive_axes_dialog_name_label'))).fill(data().year);
-			await page.locator('#axis-source').click();
+			const d = await openAxisDialog(page, archive.id, data().year);
 			await page.getByRole('option', { name: t('archive_axes_source_option_dir_level') }).click();
 			await d.getByText(t('archive_axes_dialog_dir_level_option', { level: 1 })).click();
 			await d.getByLabel(startsWith(t('archive_axes_dialog_name_label'))).focus();
@@ -1019,12 +1043,7 @@ async function shootAdmin() {
 		}
 
 		if (want('axis-add-word')) {
-			await gotoReady(page, `/contents/${archive.id}/axes`);
-			await page.getByRole('button', { name: t('archive_axes_add_button') }).click();
-			await waitForDialog(page);
-			const d = dialog(page);
-			await d.getByLabel(startsWith(t('archive_axes_dialog_name_label'))).fill(data().kind);
-			await page.locator('#axis-source').click();
+			const d = await openAxisDialog(page, archive.id, data().kind);
 			await page
 				.getByRole('option', { name: t('archive_axes_source_option_filename_word') })
 				.click();
@@ -1034,20 +1053,12 @@ async function shootAdmin() {
 
 		// 共有の中のコンテンツは、録音を足して5件。
 		if (want('roots-delete')) {
-			await gotoReady(page, '/admin/roots');
-			await page.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first().click();
-			await page.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
-			await page.getByRole('alertdialog').waitFor();
-			await shotElement(page, 'roots-delete', page.getByRole('alertdialog'));
+			await shootRootsDelete(page, 'roots-delete');
 		}
 
 		if (want('roots-delete-macos')) {
 			const mac = await newPage(backend, DESKTOP_WIDTH, shared, { macos: true });
-			await gotoReady(mac, '/admin/roots');
-			await mac.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).first().click();
-			await mac.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
-			await mac.getByRole('alertdialog').waitFor();
-			await shotElement(mac, 'roots-delete-macos', mac.getByRole('alertdialog'));
+			await shootRootsDelete(mac, 'roots-delete-macos');
 			await mac.context().close();
 		}
 
@@ -1137,19 +1148,7 @@ async function shootAdmin() {
 		}
 
 		if (want('share-qr')) {
-			// 使い捨ての backend は 127.0.0.1 で待ち受けるので、そのままだと QR コードでなく
-			// 「他の端末からはつながりません」の案内になる。他の端末から開ける設置と同じ答えを返させる。
-			await page.route('**/api/v1/connection-info', (route) =>
-				route.fulfill({
-					json: {
-						mdnsHostname: 'my-pc.local',
-						onAllInterfaces: true,
-						port: 8370,
-						previousPorts: [],
-						lanAddresses: []
-					}
-				})
-			);
+			await mockConnectionInfo(page, 'my-pc.local');
 			await gotoReady(page, '/');
 			await page.getByRole('button', { name: t('share_trigger_label') }).click();
 			await page.getByRole('menuitem', { name: t('share_qr_menu_item') }).click();
@@ -1315,19 +1314,7 @@ async function shootAdmin() {
 			for (let unit = 1; unit <= 5; unit++)
 				for (const word of ['main', 'notes'])
 					writeFileSync(path.join(english, `unit${unit}_${word}.mp3`), '');
-			const created = (await send(page.request, 'post', '/contents', {
-				type: 'folder',
-				title: data().english,
-				path: english,
-				visibility: 'public'
-			})) as { id: number };
-			// 完全上書き型の PUT なので、作成時の応答をそのまま送り直す。
-			const library = (await send(page.request, 'put', `/contents/${created.id}`, {
-				...created,
-				listView: true,
-				includePatterns: '*.mp3'
-			})) as { id: number };
-			await send(page.request, 'post', `/contents/${library.id}/rescan`);
+			const library = await createLibrary(page, data().english, english);
 			const axis = (await send(page.request, 'post', `/contents/${library.id}/axes`, {
 				name: data().kind,
 				source: 'filenameWord',
@@ -1520,15 +1507,6 @@ function toneWav(seconds: number): Buffer {
 		wav[i] = 128 + Math.round(v * 40);
 	}
 	return wav;
-}
-
-/** `dir` の中の全部の更新日を `mtime` にする。一覧に出る日付を、撮るたびに変えないため。 */
-function setMtimes(dir: string, mtime: Date) {
-	for (const entry of readdirSync(dir, { withFileTypes: true })) {
-		const entryPath = path.join(dir, entry.name);
-		if (entry.isDirectory()) setMtimes(entryPath, mtime);
-		utimesSync(entryPath, mtime, mtime);
-	}
 }
 
 /**

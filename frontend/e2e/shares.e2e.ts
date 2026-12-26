@@ -1,8 +1,16 @@
 // J9 共有の中のファイルを扱う。
 import { readFile, symlink } from 'node:fs/promises';
 import path from 'node:path';
+import type { Page } from '@playwright/test';
 import { rowActions } from './steps';
 import { expect, logInAsAdmin, test } from './fixtures';
+
+/** 一覧で、いくつか選ぶ状態にする。 */
+const startSelecting = (page: Page) =>
+	page.getByRole('button', { name: 'Select', exact: true }).click();
+
+/** 選んだ件数の表示。 */
+const selectedStatus = (page: Page) => page.getByRole('status').filter({ hasText: 'selected' });
 
 test('共有の中で、アップロード・名前の変更・移動・削除ができる', async ({ page, makeShare }) => {
 	await makeShare('Class files', {
@@ -103,8 +111,8 @@ test('共有の中で、いくつか選んでまとめてダウンロード・�
 	await logInAsAdmin(page);
 	await page.goto('/shares');
 	await page.getByRole('link', { name: 'Handouts' }).click();
-	await page.getByRole('button', { name: 'Select', exact: true }).click();
-	const status = page.getByRole('status').filter({ hasText: 'selected' });
+	await startSelecting(page);
+	const status = selectedStatus(page);
 
 	// フォルダーとファイルを1つの zip にする。名前は、入っている場所のもの。
 	await page.getByRole('checkbox', { name: 'unit1' }).click();
@@ -119,7 +127,7 @@ test('共有の中で、いくつか選んでまとめてダウンロード・�
 
 	// 操作を始めたら、選ぶのは終わる。
 	await expect(page.getByRole('checkbox')).toHaveCount(0);
-	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await startSelecting(page);
 	await page.getByRole('checkbox', { name: 'a.txt' }).click();
 	await page.getByRole('checkbox', { name: 'b.txt' }).click();
 	await page.getByRole('button', { name: 'Move...' }).click();
@@ -134,7 +142,7 @@ test('共有の中で、いくつか選んでまとめてダウンロード・�
 
 	await page.getByRole('link', { name: 'archive', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'archive' })).toBeVisible();
-	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await startSelecting(page);
 	await page.getByRole('checkbox', { name: 'Select all' }).click();
 	await expect(status).toHaveText('3 selected');
 	await page.getByRole('checkbox', { name: 'old.txt' }).click();
@@ -168,9 +176,9 @@ test('共有の中のシンボリックリンクは、先を含む共有の画�
 	await expect(broken).toContainText("Can't be opened");
 	await expect(broken.getByRole('link')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await startSelecting(page);
 	await page.getByRole('checkbox', { name: 'Select all' }).click();
-	await expect(page.getByRole('status').filter({ hasText: 'selected' })).toHaveText('1 selected');
+	await expect(selectedStatus(page)).toHaveText('1 selected');
 	await expect(page.getByRole('checkbox', { name: 'album' })).toBeDisabled();
 	await page.getByRole('button', { name: 'Done' }).click();
 

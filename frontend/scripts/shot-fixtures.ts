@@ -2,9 +2,11 @@
 // シードとフィクスチャ (共有の中のファイル・コンテンツ・アーカイブ)。
 
 import type { DatabaseSync } from 'node:sqlite';
-import { rmSync, mkdirSync, readFileSync, writeFileSync, readdirSync, utimesSync } from 'node:fs';
+import { rmSync, mkdirSync, readFileSync, writeFileSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 import { withDatabase, type Backend } from './backend-process.ts';
+import { setMtimes } from './mtimes.ts';
+import { textPdf } from './pdf.ts';
 import { encodePng } from './png.ts';
 import type { ShotFixtures } from './shots.ts';
 import { TEST_ADMIN } from './test-account.ts';
@@ -55,8 +57,6 @@ function gradientPng(width: number, height: number, from: Rgb, to: Rgb): Buffer 
 	return encodePng(width, height, pixels);
 }
 
-// フォルダー閲覧画面は更新日時を表示するため、実行時刻のままだと生成物が毎回差分を
-// 持ってしまう。固定日時にして再現性を持たせる。
 /** 中身のある PDF。ほかの PDF は空で、ビューアーでは読めない案内になる。 */
 const FIXTURE_PDFS: Record<string, string[]> = {
 	'共通テスト/2024_問題.pdf': [
@@ -71,37 +71,13 @@ function simplePdf(lines: string[]): Buffer {
 	const text = lines
 		.map((line, i) => `BT /F1 ${i === 0 ? 28 : 16} Tf 72 ${760 - i * 48} Td (${line}) Tj ET`)
 		.join('\n');
-	const objects = [
-		'<< /Type /Catalog /Pages 2 0 R >>',
-		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-		'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-		`<< /Length ${Buffer.byteLength(text)} >>\nstream\n${text}\nendstream`,
-		'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
-	];
-	let body = '%PDF-1.4\n';
-	const offsets: number[] = [];
-	objects.forEach((object, i) => {
-		offsets.push(Buffer.byteLength(body));
-		body += `${i + 1} 0 obj\n${object}\nendobj\n`;
-	});
-	const xref = Buffer.byteLength(body);
-	body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-	body += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
-	body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-	return Buffer.from(body);
+	return textPdf(595, 842, text);
 }
 
+// フォルダー閲覧画面は更新日時を表示するため、実行時刻のままだと生成物が毎回差分を
+// 持ってしまう。固定日時にして再現性を持たせる。
 const FIXTURE_MTIME = new Date('2024-04-01T00:00:00Z');
 
-/** `dir` 配下の全ファイル・ディレクトリの更新日時を固定する(再帰)。 */
-function setFixedMtimes(dir: string, mtime: Date): void {
-	for (const entry of readdirSync(dir, { withFileTypes: true })) {
-		const entryPath = path.join(dir, entry.name);
-		if (entry.isDirectory()) setFixedMtimes(entryPath, mtime);
-		utimesSync(entryPath, mtime, mtime);
-	}
-	utimesSync(dir, mtime, mtime);
-}
 /** ショットが辿る先のファイルを作る。一覧 API は実ファイルシステムを見るので、backend を起動する前に呼ぶ。 */
 export function writeFixtureFiles(): void {
 	rmSync(FIXTURE_DIR, { recursive: true, force: true });
@@ -124,7 +100,8 @@ export function writeFixtureFiles(): void {
 	for (const [file, lines] of Object.entries(FIXTURE_PDFS)) {
 		writeFileSync(path.join(FIXTURE_DIR, file), simplePdf(lines));
 	}
-	setFixedMtimes(FIXTURE_DIR, FIXTURE_MTIME);
+	setMtimes(FIXTURE_DIR, FIXTURE_MTIME);
+	utimesSync(FIXTURE_DIR, FIXTURE_MTIME, FIXTURE_MTIME);
 }
 /** SELECTを1本実行し、結果の1行目の `id` 列を返す。 */
 function selectId(db: DatabaseSync, sql: string): number {
