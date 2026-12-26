@@ -24,6 +24,7 @@ const SESSION_KEY_FILE_NAME: &str = "session.key";
 const LOG_DIR_NAME: &str = "logs";
 const THUMBNAILS_DIR_NAME: &str = "thumbnails";
 const LINK_PREVIEWS_DIR_NAME: &str = "link-previews";
+const PRE_UPDATE_BACKUP_FILE_NAME: &str = "weblav-before-update.zip";
 const BACKUP_WORK_DIR_NAME: &str = "backup-work";
 const WEBVIEW_DIR_NAME: &str = "webview";
 const LOCK_FILE_NAME: &str = "weblav.lock";
@@ -104,6 +105,12 @@ impl AppDirs {
     /// OS の一時ディレクトリではなくここに置く。起動したときに中身を消す。
     pub fn backup_work_dir(&self) -> PathBuf {
         self.data_dir.join(BACKUP_WORK_DIR_NAME)
+    }
+
+    /// マイグレーションを当てる前に写したデータ (→ `api::backup::keep_before_migration`)。利用者がファイルを選んで戻すので、
+    /// 名前はマニュアルの「運用する」にも書いている。
+    pub fn pre_update_backup_path(&self) -> PathBuf {
+        self.data_dir.join(PRE_UPDATE_BACKUP_FILE_NAME)
     }
 
     /// アプリのウィンドウの WebView が、Cookie・画面の設定・キャッシュを置くディレクトリ。macOS では OS が決める。
@@ -233,7 +240,7 @@ pub fn create_owner_only_dir(path: &Path) -> std::io::Result<()> {
 /// 所有者のみ読み書き可能(unix: 0600)なパーミッションで新規ファイルを作成する。
 /// 権限を作った時点で決めるため、既にあるファイルは開かず `create_new` で新しく作る。
 #[cfg(unix)]
-fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .write(true)
@@ -243,7 +250,7 @@ fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(not(unix))]
-fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
     std::fs::File::options()
         .write(true)
         .create_new(true)

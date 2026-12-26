@@ -16,13 +16,15 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::api::error_detail::ValidationDetail;
-use crate::config::create_owner_only_dir;
+use crate::config::{create_owner_only_dir, create_owner_only_file};
 use crate::error::{AppError, run_blocking};
 
 /// zip の形の版。入れるものや目録の項目を変えたら上げる。
 const FORMAT: u32 = 1;
 const MANIFEST_ENTRY: &str = "manifest.json";
 const DB_ENTRY: &str = "weblav.db";
+/// マイグレーションの前の写しを書き終えるまでの、作業用ディレクトリの中での名前。
+const KEEP_TMP_FILE_NAME: &str = "before-update.zip";
 /// 目録として読む上限。目録は数百バイトなので、これを超えるものは目録ではない。
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 /// tower-sessions が作るセッションの表。戻さずに中身を消す。
@@ -45,6 +47,9 @@ pub(super) struct Manifest {
     pub created_at: i64,
     /// 作った時点の DB の形の版 (→ `db::schema_version`)。今の版より新しいものは戻せない。
     pub schema_version: i64,
+    /// マイグレーションの前に写したもの (→ `keep_before_migration`) だけが持つ、当てようとした DB の形の版。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migrating_to: Option<i64>,
 }
 
 impl Manifest {
@@ -54,7 +59,24 @@ impl Manifest {
             app_version: crate::APP_VERSION.to_string(),
             created_at: crate::auth::unix_now(),
             schema_version: crate::db::schema_version(),
+            migrating_to: None,
         }
+    }
+
+    /// マイグレーションを当てる前の、形の版が `schema_version` の DB の目録。
+    fn before_migration(schema_version: i64) -> Self {
+        Self {
+            schema_version,
+            migrating_to: Some(crate::db::schema_version()),
+            ..Self::now()
+        }
+    }
+
+    /// これを写した後のマイグレーションが、途中の `current` で止まったままか。
+    /// 最初の1つも当たっていないとき (`current` が写したときと同じ) は、DB がその後も使われていることがあるので含めない。
+    fn migration_stopped_at(&self, current: i64) -> bool {
+        self.migrating_to
+            .is_some_and(|target| self.schema_version < current && current < target)
     }
 }
 
@@ -164,6 +186,57 @@ pub(super) async fn snapshot(pool: &SqlitePool, work_root: &Path) -> Result<Snap
         .ok_or_else(|| io::Error::other("the data directory path is not valid UTF-8"))?;
     sqlx::query!("VACUUM INTO ?", db_path).execute(pool).await?;
     Ok(Snapshot { dir })
+}
+
+/// 未適用のマイグレーションがあれば、今の DB を通常のバックアップと同じ形の zip にして `keep_path` に残す
+/// (→ docs/access.md「更新の前のコピー」)。残すのは最後の1つだけ。できたばかりの DB では何もしない。
+pub(crate) async fn keep_before_migration(
+    pool: &SqlitePool,
+    work_root: &Path,
+    keep_path: &Path,
+) -> Result<(), AppError> {
+    let applied = crate::db::applied_versions(pool).await?;
+    let Some(current) = applied.iter().copied().max() else {
+        return Ok(());
+    };
+    if crate::db::MIGRATOR
+        .iter()
+        .all(|migration| applied.contains(&migration.version))
+    {
+        return Ok(());
+    }
+
+    let kept = keep_path.to_path_buf();
+    if run_blocking(move || is_from_stopped_migration(&kept, current)).await? {
+        tracing::info!(path = %keep_path.display(), "keeping the copy saved before the update that did not finish");
+        return Ok(());
+    }
+
+    let snapshot = snapshot(pool, work_root).await?;
+    let manifest = Manifest::before_migration(current);
+    let target = keep_path.to_path_buf();
+    run_blocking(move || {
+        // 書き終えてから名前を付ける。途中で落ちても、前の写しを書きかけのもので潰さないため。
+        let tmp = snapshot.dir.path().join(KEEP_TMP_FILE_NAME);
+        write_zip(&snapshot, &manifest, create_owner_only_file(&tmp)?)?.sync_all()?;
+        std::fs::rename(&tmp, &target)
+    })
+    .await??;
+    tracing::info!(path = %keep_path.display(), "saved a copy of the data before updating it");
+    Ok(())
+}
+
+/// 残してある写しが、途中で止まったマイグレーションの前のものか。
+/// そのときの DB は途中の形なので、写し直すと、更新の前のデータが失われる。
+fn is_from_stopped_migration(keep_path: &Path, current: i64) -> bool {
+    match read_manifest(keep_path) {
+        Ok(manifest) => manifest.migration_stopped_at(current),
+        Err(ReadError::Io(err)) if err.kind() == io::ErrorKind::NotFound => false,
+        Err(err) => {
+            tracing::warn!(%err, path = %keep_path.display(), "failed to read the copy saved before the last update");
+            false
+        }
+    }
 }
 
 /// `snapshot` を zip にして `out` へ書く。書き終えた `out` を返す。
@@ -413,4 +486,138 @@ async fn copy_tables(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
 /// 組んだ文字列は `AssertSqlSafe` で渡してよい (値の注入にならない)。
 fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::MIGRATOR;
+    use crate::test_support::TempDir;
+
+    /// 最後から `back` 個手前のマイグレーションの番号。
+    fn version_before_latest(back: usize) -> i64 {
+        let versions: Vec<i64> = MIGRATOR.iter().map(|m| m.version).collect();
+        versions[versions.len() - 1 - back]
+    }
+
+    async fn add_link(pool: &SqlitePool, title: &str) {
+        sqlx::query(
+            "INSERT INTO contents (type, title, url) VALUES ('link', ?, 'https://example.com')",
+        )
+        .bind(title)
+        .execute(pool)
+        .await
+        .expect("リンクを入れられるはず");
+    }
+
+    /// 写しの DB にあるコンテンツの題。
+    async fn kept_titles(keep_path: &Path, dir: &Path) -> Vec<String> {
+        let db_path = dir.join("kept.db");
+        let _ = std::fs::remove_file(&db_path);
+        extract_db(keep_path, &db_path).expect("写しから DB を取り出せるはず");
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(SqliteConnectOptions::new().filename(&db_path))
+            .await
+            .expect("写しの DB を開けるはず");
+        let titles = sqlx::query_scalar("SELECT title FROM contents ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .expect("写しの DB を読めるはず");
+        pool.close().await;
+        titles
+    }
+
+    #[test]
+    fn migration_is_stopped_only_between_the_kept_version_and_its_target() {
+        let kept = Manifest {
+            schema_version: 10,
+            migrating_to: Some(30),
+            ..Manifest::now()
+        };
+        assert!(!kept.migration_stopped_at(10), "まだ何も当たっていない");
+        assert!(kept.migration_stopped_at(20), "途中で止まった");
+        assert!(!kept.migration_stopped_at(30), "最後まで当たった");
+        assert!(!Manifest::now().migration_stopped_at(20));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn new_database_is_not_copied(pool: SqlitePool) {
+        let tmp = TempDir::new("new_database_is_not_copied");
+        let keep_path = tmp.path().join("kept.zip");
+        keep_before_migration(&pool, &tmp.path().join("work"), &keep_path)
+            .await
+            .expect("何もせずに終わるはず");
+        assert!(!keep_path.exists());
+    }
+
+    #[sqlx::test]
+    async fn up_to_date_database_is_not_copied(pool: SqlitePool) {
+        let tmp = TempDir::new("up_to_date_database_is_not_copied");
+        let keep_path = tmp.path().join("kept.zip");
+        keep_before_migration(&pool, &tmp.path().join("work"), &keep_path)
+            .await
+            .expect("何もせずに終わるはず");
+        assert!(!keep_path.exists());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn copy_is_replaced_until_a_migration_is_applied_and_then_kept(pool: SqlitePool) {
+        let tmp = TempDir::new("copy_is_replaced_until_a_migration_is_applied");
+        let work = tmp.path().join("work");
+        let keep_path = tmp.path().join("kept.zip");
+        let before = version_before_latest(2);
+        MIGRATOR
+            .run_to(before, &pool)
+            .await
+            .expect("前の版の形まで上げられるはず");
+
+        add_link(&pool, "最初").await;
+        keep_before_migration(&pool, &work, &keep_path)
+            .await
+            .expect("写せるはず");
+        assert_eq!(kept_titles(&keep_path, tmp.path()).await, ["最初"]);
+
+        // 1つも当たらないまま前の版で使い続けた後は、新しいデータを写し直す。
+        add_link(&pool, "次").await;
+        keep_before_migration(&pool, &work, &keep_path)
+            .await
+            .expect("写し直せるはず");
+        assert_eq!(kept_titles(&keep_path, tmp.path()).await, ["最初", "次"]);
+
+        // 途中で止まった後に起動し直しても、更新の前の写しを途中の形で潰さない。
+        MIGRATOR
+            .run_to(version_before_latest(1), &pool)
+            .await
+            .expect("1つだけ当てられるはず");
+        add_link(&pool, "途中").await;
+        keep_before_migration(&pool, &work, &keep_path)
+            .await
+            .expect("前の写しを残して終わるはず");
+        assert_eq!(kept_titles(&keep_path, tmp.path()).await, ["最初", "次"]);
+        let manifest = read_manifest(&keep_path).expect("写しの目録を読めるはず");
+        assert_eq!(manifest.schema_version, before);
+        assert_eq!(manifest.migrating_to, Some(crate::db::schema_version()));
+    }
+
+    #[cfg(unix)]
+    #[sqlx::test(migrations = false)]
+    async fn copy_is_readable_only_by_its_owner(pool: SqlitePool) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = TempDir::new("copy_is_readable_only_by_its_owner");
+        let keep_path = tmp.path().join("kept.zip");
+        MIGRATOR
+            .run_to(version_before_latest(1), &pool)
+            .await
+            .expect("前の版の形まで上げられるはず");
+        keep_before_migration(&pool, &tmp.path().join("work"), &keep_path)
+            .await
+            .expect("写せるはず");
+        let mode = std::fs::metadata(&keep_path)
+            .expect("属性を読めるはず")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    }
 }

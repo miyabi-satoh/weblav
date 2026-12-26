@@ -467,7 +467,7 @@ fn spawn(
             // ここから先で起動に失敗して返るときは、必ずプールを閉じてから返る。開いたままだと、
             // Windows では DB ファイルを消せない (呼び出し元が片付けられない)。
             let setup: Result<_, Box<dyn std::error::Error + Send + Sync>> = async {
-                db::migrate(&pool).await?;
+                db::update(&pool, &dirs).await?;
                 crate::folder_access::restore(&pool).await;
                 build_app(
                     pool.clone(),

@@ -405,3 +405,64 @@ async fn backup_download_needs_its_ticket_and_the_ticket_works_once(pool: Sqlite
     let (status, body) = send_empty(app, "GET", &uri, &cookie).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
+
+/// 1.0.0 の DB を今の版で開くと、更新の前のデータが残り、サイト設定の「バックアップから復元」でそのファイルから戻せる。
+#[tokio::test]
+async fn copy_kept_before_an_update_can_be_restored_from_the_settings_page() {
+    /// 1.0.0 (Windows) が持つ最後のマイグレーション。
+    const V1_0_0_SCHEMA: i64 = 20261118120000;
+
+    let temp = test_support::project_temp_dir("api-test", "keep-before-update");
+    let dirs = AppDirs {
+        config_dir: temp.path().to_path_buf(),
+        data_dir: temp.path().to_path_buf(),
+    };
+    let pool = weblav::db::connect(&dirs.db_path())
+        .await
+        .expect("DBに接続できなかった");
+    weblav::db::MIGRATOR
+        .run_to(V1_0_0_SCHEMA, &pool)
+        .await
+        .expect("1.0.0 の形の DB を作れなかった");
+    insert_admin(&pool, "admin-alice", "correct-password").await;
+    insert_link_by(&pool, "資料", "public", None, None).await;
+
+    weblav::db::update(&pool, &dirs)
+        .await
+        .expect("更新できなかった");
+
+    let zip = std::fs::read(dirs.pre_update_backup_path()).expect("更新の前の写しがあるはず");
+    sqlx::query("UPDATE contents SET title = '更新で変わった題'")
+        .execute(&pool)
+        .await
+        .expect("題を変えられなかった");
+
+    let app = test_app(pool.clone()).await;
+    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = send_json(
+        app.clone(),
+        "POST",
+        BACKUP_RESTORE_URI,
+        &cookie,
+        &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(content_titles(&pool).await, ["資料"]);
+    login(app.clone(), "admin-alice", "correct-password").await;
+
+    // 次の起動ではマイグレーションが残っていないので、写しはそのまま残る。
+    weblav::db::update(&pool, &dirs)
+        .await
+        .expect("更新済みの DB を開けなかった");
+    assert_eq!(
+        std::fs::read(dirs.pre_update_backup_path()).expect("写しが残るはず"),
+        zip
+    );
+
+    drop(app);
+    // Windows では、DB を開いたままだと一時ディレクトリを消せない。
+    pool.close().await;
+}
