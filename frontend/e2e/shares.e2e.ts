@@ -71,8 +71,10 @@ test('管理者が共有をホームから外しても、共有の一覧から�
 	await page.getByRole('menuitem', { name: 'Remove from Home' }).click();
 	await expect(row).toHaveCount(0);
 
-	await section.getByRole('link', { name: 'Show all shares' }).click();
-	await expect(page).toHaveURL(/\/shares$/);
+	// 並べる共有が1つも無くなったので、見出しごと消える。
+	await expect(section).toHaveCount(0);
+
+	await page.goto('/shares');
 	await page.getByRole('link', { name: 'Rarely used', exact: true }).click();
 	await expect(rowActions(page, 'memo.txt')).toBeVisible();
 

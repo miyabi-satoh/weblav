@@ -78,7 +78,7 @@ When people log in, the shares they can use appear in the “Shares” section o
 
 You can also select “⋮” in the share's row on Home, then “Remove from Home”. To put it back, turn on “Show on Home” on the edit page.
 
-The share is taken off everyone's Home, but permissions stay the same. People can still open it from “Show all” in the “Shares” section on Home.
+The share is taken off everyone's Home, but permissions stay the same. People can still search inside it by adding the share under “Location” in search (→ [View files](08-viewing.md)). If every share a person can use is taken off Home, the “Shares” section does not appear.
 
 ## Keep part of a share out of view
 

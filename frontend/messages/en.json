@@ -957,8 +957,6 @@
 	"contents_edit_shortcut_title": "Location",
 	"shares_heading": "Shares",
 	"shares_empty": "There are no shares you can use.",
-	"shares_show_all_link": "Show all",
-	"shares_show_all_label": "Show all shares",
 	"shares_remove_from_home_menu": "Remove from Home",
 	"shares_fetch_failed": "Failed to load the shares. Please try again later.",
 	"shares_browse_fetch_failed": "Failed to load the share. Please try again later.",

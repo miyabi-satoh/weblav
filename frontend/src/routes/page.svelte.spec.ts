@@ -30,16 +30,16 @@ it('サイト設定のサイト名とホームの見出しを表示する', asyn
 });
 
 it.each([
-	{ onHome: [true, true], rows: ['A', 'B'], showAll: false },
-	{ onHome: [true, false], rows: ['A'], showAll: true },
-	{ onHome: [false, false], rows: [], showAll: true }
+	{ onHome: [true, true], rows: ['A', 'B'] },
+	{ onHome: [true, false], rows: ['A'] },
+	{ onHome: [false, false], rows: [] }
 ])(
-	'ホームに並べる共有だけを出し、並べないものがあれば一覧へつなぐ ($onHome)',
-	async ({ onHome, rows, showAll }) => {
+	'ホームに並べる共有だけを出し、1つも無ければ区画ごと出さない ($onHome)',
+	async ({ onHome, rows }) => {
 		await render(HomePage, {
 			params: {},
 			data: {
-				siteSettings: { siteName: '', homeHeading: '' },
+				siteSettings: { siteName: '学習室', homeHeading: '' },
 				contents: [],
 				shares: onHome.map((value, index) => ({
 					id: index + 1,
@@ -50,15 +50,16 @@ it.each([
 				sort: 'default'
 			} as never
 		});
-		const section = page.getByRole('region', { name: '共有' });
-		await expect.element(section).toBeVisible();
+		await expect.element(page.getByText('学習室')).toBeVisible();
+		const heading = expect.element(page.getByRole('heading', { level: 2, name: '共有' }));
+		if (rows.length > 0) await heading.toBeVisible();
+		else await heading.not.toBeInTheDocument();
 		for (const name of ['A', 'B']) {
-			const row = expect.element(section.getByRole('link', { name, exact: true }));
+			const row = expect.element(page.getByRole('link', { name, exact: true }));
 			if (rows.includes(name)) await row.toBeVisible();
 			else await row.not.toBeInTheDocument();
 		}
-		const link = section.getByRole('link', { name: '共有をすべて表示' });
-		if (showAll) await expect.element(link).toHaveAttribute('href', '/shares');
-		else await expect.element(link).not.toBeInTheDocument();
+		// 並べない共有があっても、一覧への入口は置かない。
+		expect(document.querySelector('a[href="/shares"]')).toBeNull();
 	}
 );

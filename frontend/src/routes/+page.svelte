@@ -12,7 +12,7 @@
 	import type { PageProps } from './$types';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { browseGutterClass } from '#lib/list-row.ts';
-	import { mutedLinkClass, pageEmptyTextClass } from '#lib/page-layout.ts';
+	import { pageEmptyTextClass } from '#lib/page-layout.ts';
 
 	let { data }: PageProps = $props();
 
@@ -24,6 +24,7 @@
 	// 追加の入り口は、追加できる人にだけ出す。
 	let canAddContents = $derived(page.data.user != null);
 
+	// 「ホームに表示」がオフの共有は出さず、一覧への入口も置かない (→ docs/ui.md「UI 全般」)。
 	let homeShares = $derived(data.shares.filter((share) => share.onHome));
 
 	let siteName = $derived(data.siteSettings.siteName);
@@ -72,27 +73,13 @@
 		</BrowseControls>
 		<ContentList entries={data.contents} actions count />
 	{/if}
-	{#if data.shares.length > 0}
+	{#if homeShares.length > 0}
 		<!-- 共有はコンテンツとは別の区画にして、一覧の下に置く。ホームの主役はコンテンツのため。 -->
 		<section class="mt-12" aria-labelledby="home-shares-heading">
 			<h2 id="home-shares-heading" class={['mb-2 text-base font-semibold', browseGutterClass]}>
 				{m.shares_heading()}
 			</h2>
-			{#if homeShares.length > 0}
-				<ShareList shares={homeShares} home />
-			{/if}
-			<!-- ホームに並べない共有があるときだけ、一覧への道を置く。すべて並んでいれば、開いても同じ行しか無い。 -->
-			{#if homeShares.length < data.shares.length}
-				<p class={['mt-3', browseGutterClass]}>
-					<a
-						href={resolve('/shares')}
-						class={mutedLinkClass}
-						aria-label={m.shares_show_all_label()}
-					>
-						{m.shares_show_all_link()}
-					</a>
-				</p>
-			{/if}
+			<ShareList shares={homeShares} home />
 		</section>
 	{/if}
 </div>
