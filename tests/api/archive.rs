@@ -469,11 +469,7 @@ async fn archive_rescan_reports_a_missing_folder_and_keeps_the_index(pool: Sqlit
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    let parsed = parse_json(&body);
-    assert_eq!(
-        parsed["error"]["detail"]["kind"], "archiveFolderMissing",
-        "{body}"
-    );
+    assert_eq!(detail_kind(&body), "archiveFolderMissing", "{body}");
     assert_eq!(item_count(&pool, id).await, 1);
 }
 
