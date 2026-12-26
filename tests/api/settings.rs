@@ -85,9 +85,7 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
-        format!(
-            r#"{{"saved":{defaults},"runningPort":8370,"previousPorts":[],"defaults":{defaults}}}"#
-        )
+        format!(r#"{{"saved":{defaults},"runningPort":8370,"defaults":{defaults}}}"#)
     );
 
     let saved = r#"{"port":3100,"uploadMaxSizeMb":500,"sessionExpiryDays":30}"#;
@@ -95,9 +93,7 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
-        format!(
-            r#"{{"saved":{saved},"runningPort":3100,"previousPorts":[8370],"defaults":{defaults}}}"#
-        )
+        format!(r#"{{"saved":{saved},"runningPort":3100,"defaults":{defaults}}}"#)
     );
 
     let text = std::fs::read_to_string(&config_path).expect("config.toml を読めなかった");

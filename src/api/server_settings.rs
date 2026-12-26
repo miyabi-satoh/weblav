@@ -88,8 +88,6 @@ pub struct ServerSettingsResponse {
     saved: ServerSettings,
     /// 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。
     running_port: u16,
-    /// 切り替える前のポート。今は開けるが、次に起動すると開けなくなる。
-    previous_ports: Vec<u16>,
     /// `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。
     defaults: ServerSettings,
 }
@@ -99,7 +97,6 @@ impl ServerSettingsResponse {
         Self {
             saved,
             running_port: listen.port(),
-            previous_ports: listen.previous(),
             defaults: ServerSettings::from_config(&Config::default()),
         }
     }

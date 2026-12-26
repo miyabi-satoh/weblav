@@ -333,7 +333,6 @@
 		}
 	],
 	"admin_settings_running_port": "Currently running on port {port}.",
-	"admin_settings_new_address_label": "New address:",
 	"admin_settings_password_heading": "Passwords",
 	"admin_settings_password_min_length_label": "Minimum length",
 	"admin_settings_password_min_length_unit": [

@@ -3155,8 +3155,6 @@ export interface components {
         ServerSettingsResponse: {
             /** @description `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。 */
             defaults: components["schemas"]["ServerSettings"];
-            /** @description 切り替える前のポート。今は開けるが、次に起動すると開けなくなる。 */
-            previousPorts: number[];
             /**
              * Format: int32
              * @description 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。

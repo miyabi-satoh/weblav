@@ -234,7 +234,6 @@
 	"admin_settings_session_label": "ログインを維持する期間",
 	"admin_settings_session_unit": "日",
 	"admin_settings_running_port": "現在は {port} で動作しています。",
-	"admin_settings_new_address_label": "新しいアドレス:",
 	"admin_settings_password_heading": "パスワード",
 	"admin_settings_password_min_length_label": "最小文字数",
 	"admin_settings_password_min_length_unit": "文字",

@@ -28,7 +28,6 @@ const data = {
 	serverSettings: {
 		saved: serverValue,
 		runningPort: serverValue.port,
-		previousPorts: [],
 		defaults: serverValue
 	},
 	hiddenSettings: { patterns: '*.tmp', defaultPatterns: '*.bak', windowsHidden: null },
@@ -103,34 +102,4 @@ it('ずらして起動したポートは、帯が知らせているウィンド�
 	user.movedPort = { configured: 8370, actual: 8371 };
 	await render(SettingsPage, { params: {}, data: moved as never });
 	await expect.element(note).not.toBeInTheDocument();
-});
-
-it('ポートを変えて保存すると、新しいアドレスを欄の下に出す', async () => {
-	get.mockResolvedValue({
-		data: {
-			mdnsHostname: 'teacher-pc.local',
-			port: 9000,
-			previousPorts: [8370],
-			lanAddresses: ['192.168.1.13']
-		},
-		response: new Response(null, { status: 200 })
-	});
-	const saved = { ...serverValue, port: 9000 };
-	put.mockResolvedValue({
-		data: { ...data.serverSettings, saved, runningPort: 9000, previousPorts: [8370] },
-		response: new Response(null, { status: 200 })
-	});
-	await render(SettingsPage, { params: {}, data: data as never });
-	const address = page.getByRole('link', { name: 'http://teacher-pc.local:9000' });
-	await expect.element(address).not.toBeInTheDocument();
-
-	const input = page.elementLocator(document.getElementById('server-port') as HTMLElement);
-	await userEvent.fill(input, '9000');
-	const section = page.getByRole('form', { name: 'サーバー' });
-	await section.getByRole('button', { name: '保存', exact: true }).click();
-
-	await expect
-		.element(address)
-		.toHaveAttribute('href', 'http://teacher-pc.local:9000/admin/settings');
-	expect(success).toHaveBeenLastCalledWith('「サーバー」を保存しました。');
 });

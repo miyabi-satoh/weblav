@@ -10499,22 +10499,12 @@
         "required": [
           "saved",
           "runningPort",
-          "previousPorts",
           "defaults"
         ],
         "properties": {
           "defaults": {
             "$ref": "#/components/schemas/ServerSettings",
             "description": "`config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。"
-          },
-          "previousPorts": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            },
-            "description": "切り替える前のポート。今は開けるが、次に起動すると開けなくなる。"
           },
           "runningPort": {
             "type": "integer",

@@ -7,13 +7,11 @@
 	import { page } from '$app/state';
 	import { client } from '#lib/api/client.ts';
 	import { adminBackupHref, adminLogsHref } from '#lib/api/urls.ts';
-	import { fetchOrNull } from '#lib/api/load.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
 	import { LeaveGuard } from '#lib/leave-guard.svelte.ts';
 	import { pageTitle } from '#lib/page-title.ts';
-	import { shareableUrls } from '#lib/share-url.ts';
 	import { canAddRoots } from '#lib/root-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -94,21 +92,6 @@
 		sessionUnsettled: sessionInput?.isUnsettled() ?? false
 	}));
 	serverDirty.markPristine();
-
-	// ポートを切り替えた後、次の起動までは前のアドレスでも開けるので、今のうちに新しいアドレスを案内する。
-	let newAddress = $derived(
-		server?.previousPorts.length ? findNewAddress(server.runningPort) : null
-	);
-
-	/** 今のポートで、このページを開くアドレス。HTTPS の前段越しなど、ポートを含むアドレスが分からなければ `undefined`。 */
-	async function findNewAddress(runningPort: number): Promise<URL | undefined> {
-		const connection = await fetchOrNull(client.GET('/api/v1/connection-info'));
-		const url = shareableUrls(page.url, connection ?? undefined)[0];
-		const address = url === undefined ? undefined : new URL(url);
-		return address?.protocol === 'http:' && Number(address.port || 80) === runningPort
-			? address
-			: undefined;
-	}
 
 	// 戻すボタンは、戻すと消える。フォーカスが行き場を失わないよう、戻した入力欄へ移す。
 	function resetField(input: IntegerInput | undefined, inputId: string, value: number) {
@@ -415,15 +398,6 @@
 									{m.admin_settings_running_port({ port: server.runningPort })}
 								</Field.FieldDescription>
 							{/if}
-							{#await newAddress then address}
-								{#if address}
-									<Field.FieldDescription>
-										{m.admin_settings_new_address_label()}
-										<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- ポートが違う、別のオリジン -->
-										<a class="wrap-anywhere underline" href={address.href}>{address.origin}</a>
-									</Field.FieldDescription>
-								{/if}
-							{/await}
 						</SettingRowFooter>
 					</Field.Field>
 					<Field.Field>
