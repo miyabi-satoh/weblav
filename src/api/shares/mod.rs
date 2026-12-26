@@ -138,6 +138,8 @@ pub struct ShareResponse {
     pub name: String,
     /// このユーザーが、この共有のいちばん上でできること。`none` のものは一覧に出さない。
     pub access: ShareAccess,
+    /// ホームの「共有」の区画に並べるか。並べない共有も一覧 (`/shares`) には出すので、応答からは落とさない。
+    pub on_home: bool,
 }
 
 /// 見える共有の一覧。名前の順。
@@ -157,7 +159,8 @@ async fn list_shares(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ShareResponse>>, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT id as "id!", name, path FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
+        r#"SELECT id as "id!", name, path, on_home as "on_home: bool"
+           FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
     )
     .fetch_all(&state.pool)
     .await?;
@@ -173,6 +176,7 @@ async fn list_shares(
                 id: row.id,
                 name: row.name.clone(),
                 access,
+                on_home: row.on_home,
             })
         })
         .collect();

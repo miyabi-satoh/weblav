@@ -53,3 +53,34 @@ test('共有の中で、アップロード・名前の変更・移動・削除�
 	await expect(rowActions(page, 'homework-1.txt')).toHaveCount(0);
 	await expect(rowActions(page, 'answer.pdf')).toBeVisible();
 });
+
+test('管理者が共有をホームから外しても、共有の一覧から開け、編集ページで戻せる', async ({
+	page,
+	makeShare
+}) => {
+	await makeShare('Rarely used', { 'memo.txt': 'memo' });
+	await logInAsAdmin(page);
+	await page.goto('/');
+	const section = page.getByRole('region', { name: 'Shares' });
+	const row = section.getByRole('link', { name: 'Rarely used', exact: true });
+
+	await expect(row).toBeVisible();
+	await rowActions(page, 'Rarely used').click();
+	await page.getByRole('menuitem', { name: 'Remove from Home' }).click();
+	await expect(row).toHaveCount(0);
+
+	await section.getByRole('link', { name: 'Show all shares' }).click();
+	await expect(page).toHaveURL(/\/shares$/);
+	await page.getByRole('link', { name: 'Rarely used', exact: true }).click();
+	await expect(rowActions(page, 'memo.txt')).toBeVisible();
+
+	await rowActions(page, 'Rarely used').click();
+	await page.getByRole('menuitem', { name: 'Edit Rarely used', exact: true }).click();
+	const toggle = page.getByRole('switch', { name: 'Show on Home' });
+	await expect(toggle).not.toBeChecked();
+	await toggle.click();
+	await expect(toggle).toBeChecked();
+	await expect(toggle).toBeEnabled();
+	await page.goto('/');
+	await expect(row).toBeVisible();
+});

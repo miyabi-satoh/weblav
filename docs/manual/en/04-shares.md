@@ -69,6 +69,17 @@ A share set to “No access” does not appear for that person when they choose 
 
 When a share is inside another share, the stronger of the outer and inner permissions applies. People who can see the outer share can also reach the inner one through it.
 
+## Choose which shares appear on Home
+
+When people log in, the shares they can use appear in the “Shares” section on Home. You can take shares that are rarely opened off Home.
+
+1. Select the share row to open its edit page.
+2. Turn off “Show on Home”.
+
+You can also select “⋮” in the share's row on Home, then “Remove from Home”. To put it back, turn on “Show on Home” on the edit page.
+
+The share is taken off everyone's Home, but permissions stay the same. People can still open it from “Show all” in the “Shares” section on Home.
+
 ## Keep part of a share out of view
 
 To keep part of a share out of view, write patterns in the share's “Hidden items”. Matching files and folders don't appear on anyone's screen, including admins, and can't be opened.

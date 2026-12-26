@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT name, path, editor_access as \"editor_access: ShareAccess\", exclude_patterns\n           FROM roots WHERE id = ? AND deleted_at IS NULL",
+  "query": "SELECT name, path, editor_access as \"editor_access: ShareAccess\", exclude_patterns,\n                  on_home as \"on_home: bool\"\n           FROM roots WHERE id = ? AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "exclude_patterns"
           }
         }
+      },
+      {
+        "name": "on_home: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "roots",
+            "name": "on_home"
+          }
+        }
       }
     ],
     "parameters": {
@@ -55,8 +66,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "4a7c8e25f58bac25a28846fc866bf6dab3a8ead2761a14006b885a43ef6bb181"
+  "hash": "056707d9815d984b9be1387f28f701aea8239b56ea4d95081c47a691c1407374"
 }

@@ -111,7 +111,7 @@ export const centeredPageCardClass = 'w-full max-w-sm';
 
 /**
  * 本文の脇に添える、ほかの画面への控えめなリンク。押せる範囲は上下に広げる。
- * 上のカードの下端 (ログイン・リカバリコードでの再設定) と、共有の中の画面の一覧での入り口に置く。
+ * 上のカードの下端 (ログイン・リカバリコードでの再設定) と、共有の中の画面の一覧での入り口、ホームの「共有」の区画の下に置く。
  */
 export const mutedLinkClass =
 	'relative text-sm text-muted-foreground underline underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3';

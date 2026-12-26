@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", name, path, editor_access as \"editor_access: ShareAccess\", exclude_patterns\n           FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE",
+  "query": "INSERT INTO roots (name, path) VALUES (?, ?)\n           ON CONFLICT (path) DO UPDATE SET name = excluded.name, deleted_at = NULL\n           RETURNING id as \"id!\", name, path, editor_access as \"editor_access: ShareAccess\",\n                     exclude_patterns as \"exclude_patterns?\", on_home as \"on_home: bool\"",
   "describe": {
     "columns": [
       {
@@ -48,7 +48,7 @@
         }
       },
       {
-        "name": "exclude_patterns",
+        "name": "exclude_patterns?",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
@@ -57,18 +57,30 @@
             "name": "exclude_patterns"
           }
         }
+      },
+      {
+        "name": "on_home: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "roots",
+            "name": "on_home"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 2
     },
     "nullable": [
       false,
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "1825d312f3c0d190ad320f182d56a96cc4db1b697fe4524f4ffb18b0a8334778"
+  "hash": "fb11dcb749b313ea5e119b0521663880aafe709a9e17afa565eaaf538a4d9513"
 }
