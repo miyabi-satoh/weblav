@@ -2,14 +2,18 @@
 // (`link`・`button`・`heading`・`entry` など。メニューを開くボタンは `combo box`)。
 // 名前は初めが合えばよい (リンクの名前には、題の後に行き先なども入る)
 import { execFile, spawn } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { waitFor } from './common.mjs';
-import { KEY, pressKeys } from './linux.mjs';
+import { KEY, activeWindow, appWindows, pressKeys } from './linux.mjs';
 
 const execFileAsync = promisify(execFile);
 const ATSPI = path.join(import.meta.dirname, 'atspi.py');
 const APP_NAME = 'weblav';
+
+/** ユーザーメニューのボタン */
+export const USER_MENU = { role: 'combo box', name: os.userInfo().username };
 
 const matches = (query) => (element) =>
 	element.role === query.role && element.name.startsWith(query.name);
@@ -27,6 +31,16 @@ function holdConnection() {
 	holder.unref();
 	process.once('exit', () => holder.kill());
 }
+
+/** アプリのウィンドウが `count` つになるまで待つ */
+export const waitWindows = (count) =>
+	waitFor(appWindows, (windows) => windows.length === count, {
+		label: `ウィンドウが${count}つになる`
+	});
+
+/** アプリのウィンドウが前面に出るまで待つ */
+export const waitFront = () =>
+	waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
 
 /** ウィンドウの中の、名前のある見えている要素 (`{ role, name }`) */
 export async function elements() {

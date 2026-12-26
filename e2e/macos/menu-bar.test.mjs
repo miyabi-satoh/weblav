@@ -13,7 +13,7 @@ import {
 	readSubmenu,
 	waitFor
 } from '../lib/macos.mjs';
-import { waitApi } from '../lib/common.mjs';
+import { changePortWhileRunning } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { LANGUAGE_NAMES, TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 
@@ -63,10 +63,7 @@ scenario(
 			{ label: 'ポートの知らせも選んだ言語で出る' }
 		);
 		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
-		await running.api.createAdmin();
-		await running.api.changePort(configured + 2);
-		await waitApi(configured + 2);
-		assert.equal(await running.api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+		await changePortWhileRunning(running.api, configured + 2);
 		await waitFor(
 			() => readMenu(running.pid),
 			(menu) => menu[0].title === TRAY_LABELS[other].appOpen,

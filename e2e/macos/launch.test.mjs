@@ -13,17 +13,18 @@ import {
 	quit,
 	readLog,
 	sleep,
+	waitExit,
 	waitFor,
 	weblavPids
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
-import { windowTitles } from './fixtures.mjs';
+import { CLOSE_WINDOW, waitWindow, windowTitles } from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
 // 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー」)。
-// ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (window.test.mjs の「開く・終わる経路」)
+// ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (下の「動いている間に Finder などから開き直すと、ウィンドウが開く」)
 
 const ALREADY_RUNNING = 'another instance is already running';
 // 既定のブラウザーで開くときは、必ずこれを記録する (src/tray/app_window/mod.rs の open_in_browser)
@@ -32,30 +33,28 @@ const count = (text, needle) => text.split(needle).length - 1;
 
 const { scenario } = defineScenarios(platform);
 
+const serverStopped = async () => (await readLog()).match(/: server stopped$/gm)?.length ?? 0;
+
+/** 終了の要求を送ると、サーバーを止めてから終わることを見る */
+async function terminatesOnRequest({ pid }) {
+	const before = await serverStopped();
+	await requestTerminate(pid);
+	await waitExit(pid, { label: '終わる', timeout: 25_000 });
+	assert.ok((await serverStopped()) > before);
+}
+
 scenario('初めて開くと (設定ファイルが無く、前面に出す起動)、ウィンドウが開く', async (ctx) => {
 	const running = await ctx.launch({ firstRun: true });
-	await waitFor(
-		() => windowTitles(running.pid),
-		(titles) => titles.length > 0,
-		{ label: 'ウィンドウが出る' }
-	);
+	await waitWindow(running.pid);
 });
 
 scenario('起動の理由が付いた起動でも、ウィンドウが開き、終了できる', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());
 	const running = await ctx.launch({ openWindowOnLaunch: true, reason: 'svit' });
 	const { pid } = running;
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length > 0,
-		{ label: 'ウィンドウが出る' }
-	);
+	await waitWindow(pid);
 	await pressMenuItem(pid, tray.quit);
-	await waitFor(
-		() => weblavPids(),
-		(pids) => !pids.includes(pid),
-		{ label: '終了' }
-	);
+	await waitExit(pid);
 });
 
 scenario('ログイン項目からの起動ではウィンドウを開かず、メニューバーから開ける', async (ctx) => {
@@ -66,11 +65,7 @@ scenario('ログイン項目からの起動ではウィンドウを開かず、�
 	await sleep(3000);
 	assert.equal(await onScreenWindowCount(pid), 0);
 	await pressMenuItem(pid, tray.appOpen);
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length > 0,
-		{ label: 'ウィンドウが出る' }
-	);
+	await waitWindow(pid);
 });
 
 scenario('既存のデータがある起動でもウィンドウが開く', async (ctx) => {
@@ -78,54 +73,24 @@ scenario('既存のデータがある起動でもウィンドウが開く', asyn
 	running = await ctx.launch({ openWindowOnLaunch: true });
 	await quit(running);
 	running = await ctx.launch({ fresh: false });
-	await waitFor(
-		() => windowTitles(running.pid),
-		(titles) => titles.length > 0,
-		{ label: 'ウィンドウが出る' }
-	);
+	await waitWindow(running.pid);
 });
 
 scenario(
 	'ウィンドウを開いているときに、終了の要求 (Dock の「終了」・ログアウト・更新) に応じて終わる',
 	async (ctx) => {
-		const serverStopped = async () => (await readLog()).match(/: server stopped$/gm)?.length ?? 0;
-		const terminates = async () => {
-			const before = await serverStopped();
-			const pid = running.pid;
-			await requestTerminate(pid);
-			await waitFor(weblavPids, (pids) => !pids.includes(pid), {
-				label: '終わる',
-				timeout: 25_000
-			});
-			assert.ok((await serverStopped()) > before);
-		};
 		const running = await ctx.launch({ openWindowOnLaunch: true });
-		await waitFor(
-			() => windowTitles(running.pid),
-			(titles) => titles.length > 0,
-			{ label: 'ウィンドウが出る' }
-		);
-		await terminates();
+		await waitWindow(running.pid);
+		await terminatesOnRequest(running);
 	}
 );
 
 scenario(
 	'メニューバーにだけいるときに、終了の要求 (ログアウト・更新) に応じて終わる',
 	async (ctx) => {
-		const serverStopped = async () => (await readLog()).match(/: server stopped$/gm)?.length ?? 0;
-		const terminates = async () => {
-			const before = await serverStopped();
-			const pid = running.pid;
-			await requestTerminate(pid);
-			await waitFor(weblavPids, (pids) => !pids.includes(pid), {
-				label: '終わる',
-				timeout: 25_000
-			});
-			assert.ok((await serverStopped()) > before);
-		};
 		const running = await ctx.launch({});
 		assert.equal(await onScreenWindowCount(running.pid), 0);
-		await terminates();
+		await terminatesOnRequest(running);
 	}
 );
 
@@ -139,11 +104,7 @@ scenario('動いている間に Finder などから開き直すと、ウィン�
 		if (opened && !before.includes(opened)) await quit({ pid: opened });
 		assert.fail(`動いているほう (${running.pid}) でなく、${opened} が開いた`);
 	}
-	await waitFor(
-		() => windowTitles(running.pid),
-		(titles) => titles.length > 0,
-		{ label: 'ウィンドウが出る' }
-	);
+	await waitWindow(running.pid);
 });
 
 scenario(
@@ -186,12 +147,8 @@ scenario(
 		await waitFor(titles, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
 		// ウィンドウが出た直後は、アプリのメニューを読めないことがある
 		await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
-		const ja = labels === TRAY_LABELS.ja;
-		await pressAppMenuItem(
-			running.pid,
-			ja ? 'ウインドウ' : 'Window',
-			ja ? 'ウインドウを閉じる' : 'Close Window'
-		);
+		const menu = labels === TRAY_LABELS.ja ? CLOSE_WINDOW.ja : CLOSE_WINDOW.en;
+		await pressAppMenuItem(running.pid, menu.window, menu.close);
 		await waitFor(titles, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
 		const next = await restartWith(running, () => pressMenuItem(running.pid, labels.restart));
 		ctx.defer(() => quit(next));
@@ -206,9 +163,5 @@ scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const running = await ctx.launch();
 	const { pid } = running;
 	await pressMenuItem(pid, labels.quit);
-	await waitFor(
-		() => weblavPids(),
-		(pids) => !pids.includes(pid),
-		{ label: '終了' }
-	);
+	await waitExit(pid);
 });

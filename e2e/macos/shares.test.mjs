@@ -18,20 +18,31 @@ import {
 	waitDialog,
 	waitFor
 } from '../lib/macos.mjs';
+import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { closeDialogOnCleanup, windowCount } from './fixtures.mjs';
+import { closeDialogOnCleanup, withAdminWindow } from './fixtures.mjs';
 
 // 共有のフォルダーと OS のつながり: フォルダー選択の窓 (src/folder_picker.rs)、サンドボックスの外のフォルダーを
 // 次の起動でも読むためのブックマーク (src/folder_access.rs)、OS のごみ箱と、別のボリュームへの移動 (src/api/shares/fsops.rs)
 
 const { scenario } = defineScenarios(platform);
 
-scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
-	const running = await ctx.launch();
-	await running.api.createAdmin();
+/**
+ * 起動して管理者を作り、窓で選ぶフォルダー (中に `hello.txt`) を作る。後片付けで、開いたままのフォルダー選択の窓を閉じる。
+ * `window` なら、アプリのウィンドウを開いて起動する
+ */
+async function launchWithFolder(ctx, { window = false } = {}) {
+	const running = await ctx.launch({ openWindowOnLaunch: window });
+	if (window) await withAdminWindow(ctx);
+	else await running.api.createAdmin();
 	const folder = await ctx.work('folders');
 	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
 	closeDialogOnCleanup(ctx);
+	return { running, folder };
+}
+
+scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
+	const { running } = await launchWithFolder(ctx);
 
 	const picked = running.api.pick();
 	await waitDialog(running);
@@ -42,11 +53,7 @@ scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
 scenario(
 	'共有の追加で、OS の窓がほかのアプリより前に出て、選んだフォルダーが共有になり中を見られる',
 	async (ctx) => {
-		const running = await ctx.launch();
-		await running.api.createAdmin();
-		const folder = await ctx.work('folders');
-		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-		closeDialogOnCleanup(ctx);
+		const { running, folder } = await launchWithFolder(ctx);
 
 		// 管理画面を開いているブラウザーの代わりに、Finder を前面にしておく
 		await activateFinder();
@@ -64,27 +71,19 @@ scenario(
 );
 
 scenario('起動し直しても、選んだフォルダーを読める', async (ctx) => {
-	let running = await ctx.launch();
-	await running.api.createAdmin();
-	const folder = await ctx.work('folders');
-	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	closeDialogOnCleanup(ctx);
+	const { running, folder } = await launchWithFolder(ctx);
 
 	const share = await pickAndAddRoot(running, folder);
 	await quit(running);
-	running = await ctx.launch({ fresh: false });
-	await running.api.login();
-	assert.deepEqual(names(await running.api.browse(share.id)), ['hello.txt']);
+	const next = await ctx.launch({ fresh: false });
+	await next.api.login();
+	assert.deepEqual(names(await next.api.browse(share.id)), ['hello.txt']);
 });
 
 scenario(
 	'バックアップから戻すと、選んだフォルダーの共有が戻り、起動し直しても読める',
 	async (ctx) => {
-		let running = await ctx.launch();
-		await running.api.createAdmin();
-		const folder = await ctx.work('folders');
-		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-		closeDialogOnCleanup(ctx);
+		const { running, folder } = await launchWithFolder(ctx);
 
 		const share = await pickAndAddRoot(running, folder);
 		const { api } = running;
@@ -109,71 +108,35 @@ scenario(
 		// 戻すと全員のセッションが消える。動いている間は選んだときの読む許しがプロセスに残っているので、
 		// 戻したブックマークから読めるかは、起動し直して見る
 		await quit(running);
-		running = await ctx.launch({ fresh: false });
-		await running.api.login();
-		assert.deepEqual(names(await running.api.browse(share.id)), ['hello.txt']);
+		const next = await ctx.launch({ fresh: false });
+		await next.api.login();
+		assert.deepEqual(names(await next.api.browse(share.id)), ['hello.txt']);
 	}
 );
 
 scenario('共有の中で消すと、OS のごみ箱に入る', async (ctx) => {
 	// フォルダー選択の窓は、アプリのウィンドウを開いたまま出すのがふつうの使い方なので、ここではその形で選ぶ
-	const running = await ctx.launch({ openWindowOnLaunch: true });
-	await waitFor(
-		() => windowCount(running),
-		(count) => count > 0,
-		{ label: 'ウィンドウが出る' }
-	);
-	await running.api.createAdmin();
-	const folder = await ctx.work('folders');
-	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	closeDialogOnCleanup(ctx);
+	const { running, folder } = await launchWithFolder(ctx, { window: true });
 
 	const share = await pickAndAddRoot(running, folder);
 	const name = `weblav-e2e-${Date.now()}.txt`;
-	await fs.writeFile(path.join(folder, name), 'trash me');
-	const { jobId } = await running.api.json('POST', `/shares/${share.id}/delete`, {
-		json: { paths: [name], permanent: false }
-	});
-	const job = await running.api.waitJob(jobId);
-	assert.equal(job.state, 'succeeded', JSON.stringify(job));
-	await assertMissing(path.join(folder, name), '消したファイルが残っている');
+	await deleteInShare(running.api, share.id, folder, name);
 	assert.ok((await trashNames()).includes(name), 'ごみ箱に入っている');
 });
 
 scenario('共有の中で上書きすると、今あったものが OS のごみ箱に入る', async (ctx) => {
-	const running = await ctx.launch();
-	await running.api.createAdmin();
-	const folder = await ctx.work('folders');
-	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-	closeDialogOnCleanup(ctx);
+	const { running, folder } = await launchWithFolder(ctx);
 
 	const share = await pickAndAddRoot(running, folder);
 	const name = `weblav-e2e-overwritten-${Date.now()}.txt`;
-	await fs.writeFile(path.join(folder, name), 'new');
-	await fs.mkdir(path.join(folder, 'overwrite'), { recursive: true });
-	await fs.writeFile(path.join(folder, 'overwrite', name), 'old');
-	const { jobId } = await running.api.json('POST', '/shares/transfer', {
-		json: {
-			op: 'copy',
-			from: { shareId: share.id, paths: [name] },
-			to: { shareId: share.id, path: 'overwrite' },
-			onConflict: 'overwrite'
-		}
-	});
-	const job = await running.api.waitJob(jobId);
-	assert.equal(job.state, 'succeeded', JSON.stringify(job));
-	assert.equal(await fs.readFile(path.join(folder, 'overwrite', name), 'utf8'), 'new');
+	await overwriteInShare(running.api, share.id, folder, name);
 	assert.ok((await trashNames()).includes(name), '上書きで消えたものがごみ箱に入っている');
 });
 
 scenario(
 	'別のボリュームの共有へフォルダーを上書きで移動すると、置き先が新しいものに替わり、元が消える',
 	async (ctx) => {
-		const running = await ctx.launch();
-		await running.api.createAdmin();
-		const folder = await ctx.work('folders');
-		await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
-		closeDialogOnCleanup(ctx);
+		const { running, folder } = await launchWithFolder(ctx);
 
 		const share = await pickAndAddRoot(running, folder);
 		const ramDisk = await attachRamDisk('WeblavE2E');

@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { NEW_REVISION, OLD_REVISION, msixPath } from './lib/windows.mjs';
+import { NEW_REVISION, OLD_REVISION, buildTestPackages, msixPath } from './lib/windows.mjs';
 import { VM_TESTS, testName } from './lib/msix-places.mjs';
 import { runInherited, runInVm, runOutDir, windowsRunner } from './lib/vm-runner.mjs';
 import { TEST_PUBLISHER } from '../scripts/msix.mjs';
@@ -49,10 +49,7 @@ const msixFiles = [OLD_REVISION, NEW_REVISION].map((revision) =>
 if (build) {
 	// 配る形の MSIX (dist/) は WACK だけが使うので、ここでは作らない
 	if ((await runInherited('just', ['build'])) !== 0) fail('ビルドに失敗しました');
-	for (const revision of [OLD_REVISION, NEW_REVISION]) {
-		if ((await runInherited('node', ['scripts/msix.mjs', '--e2e', `--revision=${revision}`])) !== 0)
-			fail('確かめ用の MSIX を作れませんでした');
-	}
+	if ((await buildTestPackages()) !== 0) fail('確かめ用の MSIX を作れませんでした');
 }
 for (const file of msixFiles) {
 	await fs

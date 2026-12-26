@@ -29,6 +29,7 @@ import {
 	quit,
 	requestTerminate,
 	weblavPids,
+	waitExit,
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -47,6 +48,47 @@ const { scenario } = defineScenarios(platform);
  */
 const BIG_SIZE = 6 * 1024 ** 3;
 
+/** `folder` に `BIG_SIZE` のファイル `big.bin` を作り、そのパスを返す */
+async function makeBigFile(folder) {
+	const big = path.join(folder, 'big.bin');
+	const handle = await fs.open(big, 'w');
+	await handle.truncate(BIG_SIZE);
+	await handle.close();
+	return big;
+}
+
+/** 親の無い確かめ・知らせの窓を出す、システムの UserNotificationCenter (rfd の CFUserNotification) の番号。窓は AX で見て押す */
+async function notifierPid() {
+	const { stdout } = await execFileAsync('pgrep', ['-x', 'UserNotificationCenter']).catch(() => ({
+		stdout: '0'
+	}));
+	return Number(stdout.trim().split('\n')[0]);
+}
+
+/** 親の無い確かめ・知らせの窓が出ていて、`query` に合う要素があるか */
+async function alertHas(query) {
+	const pid = await notifierPid();
+	return pid > 0 && (await hasElement(pid, query));
+}
+
+/** Finder を前面にして、WebLAV を後ろに回す */
+async function moveBehindFinder(pid) {
+	await activateFinder();
+	await waitFor(
+		() => frontState(pid),
+		(state) => state.frontPid !== pid,
+		{ label: 'WebLAV が後ろに回る' }
+	);
+}
+
+/** 確認を出した WebLAV が前面に出るまで待つ */
+const waitConfirmFront = (pid) =>
+	waitFor(
+		() => frontState(pid),
+		(state) => state.frontPid === pid,
+		{ label: '確認を出すときに前に出る' }
+	);
+
 scenario(
 	'保存していない変更があると、再読み込み・閉じる・終了の前に確かめ、取り消せる',
 	async (ctx) => {
@@ -54,7 +96,6 @@ scenario(
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront } = windowActions(running, shareName);
 		const sheetShown = () => panelShown(running.pid);
-		const sheetGone = () => sheetShown().then((shown) => !shown);
 		// 確認はシートだけで出す。macOS 26 のシートの確認にはアイコンが無く、同じ確認を runModal でも出すと、
 		// 出た後にアイコン付きの配置へ組み直される (AX の上では、見つけた時点でもう組み直されている)
 		const confirmShown = async (label) => {
@@ -65,6 +106,10 @@ scenario(
 					0,
 					label + ': アイコン付きの配置に組み直されない'
 				);
+		};
+		const cancelConfirm = async () => {
+			await pressKey(running.pid, 'escape');
+			await waitFor(sheetShown, (shown) => !shown, { label: '取り消すと確認が閉じる' });
 		};
 		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
 		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
@@ -92,8 +137,7 @@ scenario(
 			await pressAppMenuItem(running.pid, menu, item);
 			await confirmShown(title);
 			await waitElement(running.pid, { role: 'AXStaticText', name: title });
-			await pressKey(running.pid, 'escape');
-			await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+			await cancelConfirm();
 		}
 		if (await sheetShown()) await pressKey(running.pid, 'escape');
 		// 英語に切り替わらずに落ちたときは、戻すものが無い。英語の項目を探して落ちると、元の失敗が隠れる
@@ -110,37 +154,24 @@ scenario(
 
 		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 		await confirmShown('再読み込みの確認が出る');
-		await pressKey(running.pid, 'escape');
-		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		await cancelConfirm();
 
 		await closeFront();
 		await confirmShown('閉じる確認が出る');
-		await pressKey(running.pid, 'escape');
-		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		await cancelConfirm();
 		assert.equal(await windowCount(), windows, '取り消すとウィンドウは残る');
 
 		await pressAppMenuItem(running.pid, APP_NAME, 'WebLAV を終了');
 		await confirmShown('終了の確認が出る');
-		await pressKey(running.pid, 'escape');
-		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		await cancelConfirm();
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		// 後ろにいるときに Dock から終了しても、前に出て確認が見える
-		await activateFinder();
-		await waitFor(
-			() => frontState(running.pid),
-			(state) => state.frontPid !== running.pid,
-			{ label: 'WebLAV が後ろに回る' }
-		);
+		await moveBehindFinder(running.pid);
 		await requestTerminate(running.pid);
 		await confirmShown('Dock からの終了でも確認が出る');
-		await waitFor(
-			() => frontState(running.pid),
-			(state) => state.frontPid === running.pid,
-			{ label: '確認を出すときに前に出る' }
-		);
-		await pressKey(running.pid, 'escape');
-		await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+		await waitConfirmFront(running.pid);
+		await cancelConfirm();
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		// 確認はウィンドウに付くので、しまったウィンドウは戻してから出す (しまったままだと見えずに待ち続ける)。
@@ -155,14 +186,7 @@ scenario(
 				(n) => n === 0,
 				{ label: 'ウィンドウをしまう' }
 			);
-			if (behind) {
-				await activateFinder();
-				await waitFor(
-					() => frontState(running.pid),
-					(state) => state.frontPid !== running.pid,
-					{ label: 'WebLAV が後ろに回る' }
-				);
-			}
+			if (behind) await moveBehindFinder(running.pid);
 			await requestTerminate(running.pid);
 			await confirmShown(label);
 			await waitFor(
@@ -170,13 +194,8 @@ scenario(
 				(n) => n > 0,
 				{ label: '確認を出す前にウィンドウが戻る' }
 			);
-			await waitFor(
-				() => frontState(running.pid),
-				(state) => state.frontPid === running.pid,
-				{ label: '確認を出すときに前に出る' }
-			);
-			await pressKey(running.pid, 'escape');
-			await waitFor(sheetGone, Boolean, { label: '取り消すと確認が閉じる' });
+			await waitConfirmFront(running.pid);
+			await cancelConfirm();
 			assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 		}
 
@@ -207,31 +226,14 @@ scenario(
 		const { folder, shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
 		const tray = labelsFor(await preferredLanguage());
-		const big = path.join(folder, 'big.bin');
-		const handle = await fs.open(big, 'w');
-		await handle.truncate(BIG_SIZE);
-		await handle.close();
+		const big = await makeBigFile(folder);
 		const downloadDir = await ctx.work('ops-big');
-		// 親の無い確かめの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)。その窓を AX で見て押す
-		const notifier = async () =>
-			Number(
-				(
-					await execFileAsync('pgrep', ['-x', 'UserNotificationCenter']).catch(() => ({
-						stdout: '0'
-					}))
-				).stdout
-					.trim()
-					.split('\n')[0]
-			);
 		const quitButton = { role: 'AXButton', name: '終了' };
-		const alertShown = async () => {
-			const pid = await notifier();
-			return pid > 0 && (await hasElement(pid, quitButton));
-		};
+		const alertShown = () => alertHas(quitButton);
 		ctx.defer(async () => {
 			// 落ちたときに確かめの窓を残すと、システムの窓が前面を取り続ける (WebLAV を止めても消えない)
 			if (await alertShown().catch(() => false))
-				await press(await notifier(), { role: 'AXButton', name: 'キャンセル' }).catch(() => {});
+				await press(await notifierPid(), { role: 'AXButton', name: 'キャンセル' }).catch(() => {});
 			// 終了の要求を送ると、続けているダウンロードの確かめの窓がまた出るので、合図で止める
 			await quit(running, { request: false });
 			await fs.rm(downloadDir, { recursive: true, force: true });
@@ -254,57 +256,37 @@ scenario(
 		await pressMenuItem(running.pid, tray.quit);
 		await waitFor(alertShown, Boolean, { label: '終了の確認が出る' });
 		assert.ok(
-			await hasElement(await notifier(), {
+			await hasElement(await notifierPid(), {
 				role: 'AXStaticText',
 				name: 'ダウンロード',
 				contains: true
 			}),
 			'途中のダウンロードも失われると出る'
 		);
-		await press(await notifier(), { role: 'AXButton', name: 'キャンセル' });
+		await press(await notifierPid(), { role: 'AXButton', name: 'キャンセル' });
 		await waitFor(alertShown, (shown) => !shown, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		await pressMenuItem(running.pid, tray.quit);
 		await waitFor(alertShown, Boolean, { label: '終了の確認がまた出る' });
-		await press(await notifier(), quitButton);
+		await press(await notifierPid(), quitButton);
 		// 送っている途中のダウンロードは、サーバーが止まるときに SHUTDOWN_GRACE (10秒) 待ってから打ち切られる (src/server.rs)
-		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
-			label: '終了を選ぶと終わる',
-			timeout: 30_000
-		});
+		await waitExit(running.pid, { label: '終了を選ぶと終わる', timeout: 30_000 });
 	}
 );
 
 scenario('閉じた後も続けているダウンロードが失敗すると、知らせる', async (ctx) => {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { folder, shareName } = await withShareWindow(ctx);
-	const { windowCount, openShare } = windowActions(running, shareName);
+	const { windowCount, closeFront, openShare } = windowActions(running, shareName);
 	const tray = labelsFor(await preferredLanguage());
 	const ja = tray === labelsFor('ja');
 	// src/tray/window_set.rs の download_finished の文言
 	const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
-	const big = path.join(folder, 'big.bin');
-	const handle = await fs.open(big, 'w');
-	await handle.truncate(BIG_SIZE);
-	await handle.close();
+	const big = await makeBigFile(folder);
 	const downloadDir = await ctx.work('edges-big');
-	// 親の無い知らせの窓は、システムの UserNotificationCenter が出す (rfd の CFUserNotification)
-	const notifier = async () =>
-		Number(
-			(
-				await execFileAsync('pgrep', ['-x', 'UserNotificationCenter']).catch(() => ({
-					stdout: '0'
-				}))
-			).stdout
-				.trim()
-				.split('\n')[0]
-		);
 	const failedText = { role: 'AXStaticText', name: failed };
-	const alertShown = async () => {
-		const pid = await notifier();
-		return pid > 0 && (await hasElement(pid, failedText));
-	};
+	const alertShown = () => alertHas(failedText);
 	let finished = false;
 	ctx.defer(async () => {
 		// 途中で落ちたときは、まだ送っていることがある。消すだけだと、終了するまで消したファイルに書き続けるので、先に縮めて終わらせる。
@@ -316,7 +298,7 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 					() => false
 				)
 			)
-				await press(await notifier(), { role: 'AXButton', name: 'OK' }).catch(() => {});
+				await press(await notifierPid(), { role: 'AXButton', name: 'OK' }).catch(() => {});
 		}
 		await fs.rm(downloadDir, { recursive: true, force: true });
 		await fs.rm(big, { force: true });
@@ -330,7 +312,7 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 		(names) => names.length > 0,
 		{ label: 'ダウンロードが始まる' }
 	);
-	await pressAppMenuItem(running.pid, 'ウインドウ', 'ウインドウを閉じる');
+	await closeFront();
 	await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
 	// 共有フォルダーの中のファイルが、送っている途中で縮む (NAS が切れたときなど)
@@ -341,14 +323,14 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	await fs.truncate(big, 1024 * 1024);
 	await waitFor(alertShown, Boolean, { label: '失敗の知らせが出る', timeout: 30_000 });
 	assert.ok(
-		await hasElement(await notifier(), { role: 'AXStaticText', name: 'big.bin' }),
+		await hasElement(await notifierPid(), { role: 'AXStaticText', name: 'big.bin' }),
 		'ファイルの名前を添える'
 	);
 	// 窓が出た直後に押しても効かないことがあるので、閉じるまで押す
 	await waitFor(
 		async () => {
 			if (!(await alertShown())) return true;
-			await press(await notifier(), { role: 'AXButton', name: 'OK' }, { timeout: 1000 }).catch(
+			await press(await notifierPid(), { role: 'AXButton', name: 'OK' }, { timeout: 1000 }).catch(
 				() => {}
 			);
 			return false;
@@ -359,9 +341,6 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 
 	// 続けているダウンロードが残っていれば、終了の前に確かめの窓が出て終わらない
 	await pressMenuItem(running.pid, tray.quit);
-	await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
-		label: '確かめずに終わる',
-		timeout: 30_000
-	});
+	await waitExit(running.pid, { label: '確かめずに終わる', timeout: 30_000 });
 	finished = true;
 });

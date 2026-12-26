@@ -25,27 +25,32 @@ if (!SMB) throw new Error('WEBLAV_E2E_SMB がありません。just macos-check-
 
 const { scenario } = defineScenarios(platform);
 
+/** NAS の共有を載せ、その直下に、共有にするフォルダー (中に `hello.txt`) を作る。後片付けで、フォルダーを消し、載せた共有を外す */
+async function nasFolder(ctx) {
+	const wasMounted = (await smbMountPoint(SMB)) !== null;
+	// アプリが共有を開いているので、止めてから外す
+	ctx.deferAfterStop(async () => {
+		const mount = !wasMounted && (await smbMountPoint(SMB));
+		if (mount) await unmount(mount);
+	});
+	const mount = await mountSmb(SMB);
+	const folder = await fs.mkdtemp(path.join(mount, 'weblav-e2e-'));
+	ctx.deferAfterStop(async () => {
+		const current = await mountSmb(SMB);
+		await fs.rm(path.join(current, path.basename(folder)), { recursive: true, force: true });
+	});
+	closeDialogOnCleanup(ctx);
+	await fs.writeFile(path.join(folder, 'hello.txt'), 'hello');
+	return folder;
+}
+
 scenario(
 	'NAS の中のフォルダーを窓で選ぶと共有になり、中を見られる。ごみ箱は使えないと伝える',
 	async (ctx) => {
 		const running = await ctx.launch();
 		await running.api.createAdmin();
-		const wasMounted = (await smbMountPoint(SMB)) !== null;
-		// アプリが共有を開いているので、止めてから外す
-		ctx.deferAfterStop(async () => {
-			const mount = !wasMounted && (await smbMountPoint(SMB));
-			if (mount) await unmount(mount);
-		});
-		const mount = await mountSmb(SMB);
-		const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-		ctx.deferAfterStop(async () => {
-			const current = await mountSmb(SMB);
-			await fs.rm(path.join(current, folderName), { recursive: true, force: true });
-		});
-		closeDialogOnCleanup(ctx);
-		await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
-
-		const share = await pickAndAddRoot(running, path.join(await smbMountPoint(SMB), folderName));
+		const folder = await nasFolder(ctx);
+		const share = await pickAndAddRoot(running, folder);
 		assert.deepEqual(names(await running.api.browse(share.id)), ['hello.txt']);
 		const check = await running.api.json('POST', `/shares/${share.id}/delete/check`, {
 			json: { paths: ['hello.txt'] }
@@ -57,25 +62,8 @@ scenario(
 scenario('共有を取り出しても、開くとつなぎ直して見られる', async (ctx) => {
 	const running = await ctx.launch();
 	await running.api.createAdmin();
-	const wasMounted = (await smbMountPoint(SMB)) !== null;
-	// アプリが共有を開いているので、止めてから外す
-	ctx.deferAfterStop(async () => {
-		const mount = !wasMounted && (await smbMountPoint(SMB));
-		if (mount) await unmount(mount);
-	});
-	const mount = await mountSmb(SMB);
-	const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-	ctx.deferAfterStop(async () => {
-		const current = await mountSmb(SMB);
-		await fs.rm(path.join(current, folderName), {
-			recursive: true,
-			force: true
-		});
-	});
-	closeDialogOnCleanup(ctx);
-	await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
-
-	const share = await pickAndAddRoot(running, path.join(mount, folderName));
+	const folder = await nasFolder(ctx);
+	const share = await pickAndAddRoot(running, folder);
 	await unmount(await smbMountPoint(SMB));
 	assert.equal(await smbMountPoint(SMB), null, '取り出されている');
 	// つなぎ直しは開いたときに頼む。載るまでの間は、つながっていないと返ることがある
@@ -91,25 +79,8 @@ scenario('共有を取り出しても、開くとつなぎ直して見られる'
 scenario('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async (ctx) => {
 	let running = await ctx.launch();
 	await running.api.createAdmin();
-	const wasMounted = (await smbMountPoint(SMB)) !== null;
-	// アプリが共有を開いているので、止めてから外す
-	ctx.deferAfterStop(async () => {
-		const mount = !wasMounted && (await smbMountPoint(SMB));
-		if (mount) await unmount(mount);
-	});
-	const mount = await mountSmb(SMB);
-	const folderName = path.basename(await fs.mkdtemp(path.join(mount, 'weblav-e2e-')));
-	ctx.deferAfterStop(async () => {
-		const current = await mountSmb(SMB);
-		await fs.rm(path.join(current, folderName), {
-			recursive: true,
-			force: true
-		});
-	});
-	closeDialogOnCleanup(ctx);
-	await fs.writeFile(path.join(mount, folderName, 'hello.txt'), 'hello');
-
-	const share = await pickAndAddRoot(running, path.join(mount, folderName));
+	const folder = await nasFolder(ctx);
+	const share = await pickAndAddRoot(running, folder);
 	await quit(running);
 	running = null;
 	await unmount(await smbMountPoint(SMB));

@@ -65,7 +65,7 @@ scenario('行の操作の「ダウンロード」は、保存の窓で選んだ�
 		{ label: '保存を取り消す' }
 	);
 	// 取り消した後に遅れて書き出すことも見るため、少し待ってから読む
-	await new Promise((resolve) => setTimeout(resolve, 1_000));
+	await sleep(1000);
 	assert.deepEqual((await fs.readdir(saveDir)).sort(), before);
 	assert.equal(await windowCount(), windows);
 	await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });

@@ -2,35 +2,30 @@
 // Ubuntu の GNOME に入っている AppIndicator の拡張を切って確かめる。Hyprland の VM では飛ばす
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import {
 	AUTOSTART_FILE,
 	KEY,
-	activeWindow,
-	appWindows,
 	disableTray,
 	fileExists,
 	platform,
 	pressKeys,
 	saveAutostart,
 	startSecond,
+	waitExit,
 	waitFor,
 	weblavPids
 } from '../lib/linux.mjs';
-import { press, waitElement, waitSwitch } from '../lib/linux-web.mjs';
+import {
+	USER_MENU,
+	press,
+	waitElement,
+	waitFront,
+	waitSwitch,
+	waitWindows
+} from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
-const USER_MENU = { role: 'combo box', name: os.userInfo().username };
-
 const { scenario } = defineScenarios(platform);
-
-const waitWindows = (count) =>
-	waitFor(appWindows, (windows) => windows.length === count, {
-		label: `ウィンドウが${count}つになる`
-	});
-
-const waitFront = () =>
-	waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
 
 scenario(
 	'トレイが無くても、ウィンドウだけで、ログイン時に起動を切り替え、閉じて開き直し、終了できる',
@@ -61,6 +56,6 @@ scenario(
 		await waitFront();
 		await press(USER_MENU);
 		await press({ role: 'menu item', name: 'Quit WebLAV' });
-		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), { label: '終了' });
+		await waitExit(running.pid);
 	}
 );

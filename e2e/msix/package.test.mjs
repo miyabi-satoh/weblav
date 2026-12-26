@@ -11,6 +11,7 @@ import {
 	appWindows,
 	entryNames,
 	executable,
+	fileExists,
 	firewallRules,
 	msixPath,
 	packageDataDir,
@@ -30,12 +31,6 @@ import { defineScenarios } from '../lib/scenario.mjs';
 
 // パッケージとしての出し入れ (docs/distribution.md「MSIX (Windows)」): 更新でデータとログイン時の起動の状態が残ること、
 // データの置き場がパッケージごとの場所に回されること、マニフェストのファイアウォールの規則、アンインストールで消えること
-
-const exists = (file) =>
-	fs.access(file).then(
-		() => true,
-		() => false
-	);
 
 const { scenario } = defineScenarios(platform);
 
@@ -112,11 +107,11 @@ scenario('データはパッケージごとの場所に回され、止めて起�
 	await running.api.createAdmin();
 	const share = await running.api.addRoot(folder);
 	assert.ok(
-		await exists(path.join(appDirs(running.pkg).data, 'weblav.db')),
+		await fileExists(path.join(appDirs(running.pkg).data, 'weblav.db')),
 		'DB が回された先にある'
 	);
 	for (const dir of UNREDIRECTED_DIRS)
-		assert.equal(await exists(dir), false, `${dir} には何もできない`);
+		assert.equal(await fileExists(dir), false, `${dir} には何もできない`);
 	await quit(running);
 	running = await relaunch(ctx);
 	assert.deepEqual(entryNames(await running.api.browse(share.id)), ['hello']);
@@ -156,8 +151,8 @@ scenario('アンインストールで、設定とデータ (パッケージご�
 	const running = await ctx.launch();
 	await quit(running);
 	const dir = packageDataDir(running.pkg);
-	assert.ok(await exists(dir), `外す前に ${dir} がある`);
+	assert.ok(await fileExists(dir), `外す前に ${dir} がある`);
 	await removePackage();
 	assert.equal(await readPackage(), null);
-	assert.equal(await exists(dir), false, `${dir} が消えている`);
+	assert.equal(await fileExists(dir), false, `${dir} が消えている`);
 });

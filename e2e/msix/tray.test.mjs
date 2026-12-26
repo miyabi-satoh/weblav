@@ -17,7 +17,7 @@ import {
 	waitRestarted,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
-import { waitApi } from '../lib/common.mjs';
+import { changePortWhileRunning } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
 	clearTrayGhosts,
@@ -121,10 +121,7 @@ scenario(
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].separator, true, '知らせの下に区切りがある');
 		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
-		await running.api.createAdmin();
-		await running.api.changePort(configured + 2);
-		await waitApi(configured + 2);
-		assert.equal(await running.api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+		await changePortWhileRunning(running.api, configured + 2);
 		await menuUntil(
 			running.pid,
 			(menu) => menu[0].text === labels.appOpen,

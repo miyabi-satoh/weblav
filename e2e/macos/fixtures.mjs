@@ -14,6 +14,12 @@ export const windowCount = (running) =>
 		(windows) => windows.filter((window) => window.subrole === 'AXStandardWindow').length
 	);
 
+/** ウィンドウを閉じる項目の、アプリのメニュー (メニューバー) での名前 */
+export const CLOSE_WINDOW = {
+	ja: { window: 'ウインドウ', close: 'ウインドウを閉じる' },
+	en: { window: 'Window', close: 'Close Window' }
+};
+
 /** ウィンドウの題 */
 export function windowTitles(pid) {
 	return jxa(
@@ -33,7 +39,16 @@ export function windowTitles(pid) {
 	);
 }
 
-async function withAdminWindow(ctx) {
+/** ウィンドウが出るまで待つ */
+export const waitWindow = (pid) =>
+	waitFor(
+		() => windowTitles(pid),
+		(titles) => titles.length > 0,
+		{ label: 'ウィンドウが出る' }
+	);
+
+/** 起動したアプリのウィンドウが出るのを待ってから、管理者を作る */
+export async function withAdminWindow(ctx) {
 	const running = ctx.running;
 	await waitFor(
 		() => windowCount(running),
@@ -90,7 +105,7 @@ export async function openShare(running, shareName) {
 export function windowActions(running, shareName) {
 	return {
 		windowCount: () => windowCount(running),
-		closeFront: () => pressAppMenuItem(running.pid, 'ウインドウ', 'ウインドウを閉じる'),
+		closeFront: () => pressAppMenuItem(running.pid, CLOSE_WINDOW.ja.window, CLOSE_WINDOW.ja.close),
 		openShare: () => openShare(running, shareName)
 	};
 }

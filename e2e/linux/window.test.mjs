@@ -20,12 +20,20 @@ import {
 	waitRestarted,
 	weblavPids
 } from '../lib/linux.mjs';
-import { elements, focus, hasElement, press, waitElement } from '../lib/linux-web.mjs';
+import {
+	USER_MENU,
+	elements,
+	focus,
+	hasElement,
+	press,
+	waitElement,
+	waitFront,
+	waitWindows
+} from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 
 const tray = TRAY_LABELS.ja;
-const USER_MENU = { role: 'combo box', name: os.userInfo().username };
 // ページは英語で出る (WebKitGTK は setlocale で決まる言語を使い、VM に日本語のロケールが無い)。窓とメニューは `LANG` で日本語になる
 const SITE_NAME = { role: 'entry', name: 'Site name' };
 
@@ -43,16 +51,11 @@ async function findInHome(name) {
 	return null;
 }
 
-const waitWindows = (count) =>
-	waitFor(appWindows, (windows) => windows.length === count, {
-		label: `ウィンドウが${count}つになる`
-	});
-
 async function launchWindow(ctx) {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await waitElement(USER_MENU);
 	// キーを打つ前に、前面に出るまで待つ
-	await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+	await waitFront();
 	return running;
 }
 
@@ -91,7 +94,7 @@ scenario(
 		const running = await ctx.launch();
 		await pressMenuItem(running.pid, tray.appOpen);
 		await waitElement(USER_MENU);
-		await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+		await waitFront();
 		await press(USER_MENU);
 		await press({ role: 'menu item', name: 'Restart WebLAV' });
 		const next = await waitRestarted(running);
