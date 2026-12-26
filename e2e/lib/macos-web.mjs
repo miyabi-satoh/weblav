@@ -31,6 +31,16 @@ ${BRING_FRONT}
 		}
 		return null;
 	};
+	// 操作する要素。全画面に切り替わる間などは、一度出た要素がしばらく見つからないことがあるので、少し待って探し直す
+	const need = (q) => {
+		const until = Date.now() + 5000;
+		do {
+			const el = find(q);
+			if (el) return el;
+			delay(0.1);
+		} while (Date.now() < until);
+		throw new Error('要素が無い: ' + JSON.stringify(q));
+	};
 	const count = (q, root = front()) => {
 		const stack = root ? [root] : [];
 		let found = 0;
@@ -116,8 +126,7 @@ export async function press(pid, query, options = {}) {
 	await waitElement(pid, query, options);
 	return jxa(
 		`${WEB}
-	const el = find(args.query);
-	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const el = need(args.query);
 	if ($.AXUIElementPerformAction(el, $('AXPress')) !== 0) throw new Error('押せない: ' + JSON.stringify(args.query));`,
 		{ pid, query }
 	);
@@ -131,8 +140,7 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 	await waitElement(pid, query, options);
 	return jxa(
 		`${WEB}
-	const el = find(args.query);
-	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const el = need(args.query);
 	bringFront();
 	if (!isFront()) throw new Error('WebLAV が前面でないので押さない');
 	// FIX: JXA から AXValueGetValue を呼ぶと osascript が落ちる。AXValue の説明の文字列 ({value = x:10 y:20 ...}) から読む
@@ -234,8 +242,7 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	await click(pid, query);
 	await jxa(
 		`${WEB}
-	const el = find(args.query);
-	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const el = need(args.query);
 	bringFront();
 	$.AXUIElementSetAttributeValue(el, $('AXFocused'), $.kCFBooleanTrue);
 	delay(0.3);
@@ -405,8 +412,7 @@ export function placeFrontWindow(pid, { x, y, width, height }) {
 export function elementCenter(pid, query) {
 	return jxa(
 		`${WEB}
-	const el = find(args.query);
-	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const el = need(args.query);
 	const value = (name, a, b) => {
 		const match = get(el, name).description.js.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
 		if (!match) throw new Error(name + ' を読めない');
@@ -423,8 +429,7 @@ export function elementCenter(pid, query) {
 export function elementFrame(pid, query) {
 	return jxa(
 		`${WEB}
-	const el = find(args.query);
-	if (!el) throw new Error('要素が無い: ' + JSON.stringify(args.query));
+	const el = need(args.query);
 	const match = get(el, 'AXSize').description.js.match(/w:(-?[0-9.]+) h:(-?[0-9.]+)/);
 	if (!match) throw new Error('AXSize を読めない');
 	return { width: Number(match[1]), height: Number(match[2]) };`,
