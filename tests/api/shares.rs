@@ -376,6 +376,14 @@ async fn chosen_entries_are_downloaded_as_one_zip(pool: SqlitePool) {
         "invalid_request_body",
     );
 
+    // 件数の多いフォルダーで「すべて選択」しても、既定の上限 (2MB) で断らない。
+    // 無いものを指して、読めたうえで中身を見ていることを確かめる。
+    let missing = "無い".repeat(100);
+    let many = serde_json::json!({ "paths": vec![missing; 5_000] }).to_string();
+    assert!(many.len() > 2 * 1024 * 1024);
+    let (status, body) = send_json(share.app.clone(), "POST", &uri, &share.taro, &many).await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+
     set_editor_access(&share, "none").await;
     let (status, body) = send_empty(share.app, "GET", &zip_uri, &share.taro).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
@@ -1173,6 +1181,35 @@ async fn moving_between_shares_overwrites_and_clears_the_index(pool: SqlitePool)
         .await
         .expect("索引を読めなかった");
     assert!(rels.is_empty(), "{rels:?}");
+}
+
+/// 上書きは前からあるものにだけ効く。一緒に選んだものどうしが同じ名前になったら、番号を付けて両方残す。
+#[sqlx::test]
+async fn overwriting_never_replaces_what_the_same_move_placed(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-overwrite-own").await;
+    for (dir, text) in [("一", "1"), ("二", "2"), ("先", "old")] {
+        std::fs::create_dir_all(share.dir.join(dir)).expect("フォルダーを作れなかった");
+        std::fs::write(share.dir.join(dir).join("a.txt"), text).expect("書けなかった");
+    }
+    let json = transfer_json(
+        "move",
+        share.id,
+        &["一/a.txt", "二/a.txt"],
+        share.id,
+        "先",
+        Some("overwrite"),
+    );
+    let (status, body) =
+        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let job = wait_job(share.app.clone(), &share.admin, &body).await;
+    assert_eq!(job["state"], "succeeded", "{job}");
+    for (name, text) in [("a.txt", "1"), ("a (1).txt", "2")] {
+        assert_eq!(
+            std::fs::read_to_string(share.dir.join("先").join(name)).expect("残っているはず"),
+            text
+        );
+    }
 }
 
 /// 上書きの前に、響くコンテンツが分かる。上書きすると、そのコンテンツの索引が消え、消したものが削除として記録に残る。

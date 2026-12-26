@@ -27,7 +27,7 @@
 	}: {
 		/** ログインしている間だけ、読み込み直す前から走っている処理を拾う。 */
 		loggedIn: boolean;
-		/** 画面の下に固定したプレイヤーの高さ。欄をその上に出す。 */
+		/** 画面の下に固定した帯の高さ。欄をその上に出す。 */
 		bottomOffset: number;
 	} = $props();
 
@@ -49,7 +49,8 @@
 	onMount(() => {
 		shareJobs.onfinish = ({ job, deleteRetry }) => {
 			if (job.state === 'failed' && job.error === 'trash_unavailable' && deleteRetry) {
-				retries.push(deleteRetry);
+				// 選んだ順に消し、失敗した所で止まるので、もう消えたものを除いた残りを確かめ直す。
+				retries.push({ ...deleteRetry, targets: deleteRetry.targets.slice(job.doneItems) });
 				if (retryTargets === null) showNextRetry();
 				return;
 			}

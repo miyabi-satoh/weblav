@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use chrono::{Datelike, Local, Timelike};
@@ -33,8 +33,8 @@ use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson};
 use crate::state::AppState;
 
-use super::browse::resolve_readable;
-use super::paths::Resolved;
+use super::paths::resolve_all;
+use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, dedup_places};
 
 /// ADR: 引換券を使える長さ。落とし始めるのは受け取ってすぐだが、途中で切れたときに、ブラウザーの「再試行」で
 /// 同じ URL から取り直せるようにする。中身は落とすときに改めて権限を見て決めるので、一度きりにはしない。
@@ -134,16 +134,13 @@ async fn prepare(
     id: i64,
     paths: &[String],
 ) -> Result<(Vec<TopEntry>, String), AppError> {
-    let mut resolved: Vec<Resolved> = Vec::new();
-    for rel in paths {
-        let entry = resolve_readable(state, user, id, rel).await?;
-        // 同じものを2回選んでいれば1つにする。
-        if !resolved
-            .iter()
-            .any(|other| other.canonical == entry.canonical)
-        {
-            resolved.push(entry);
-        }
+    let resolved = dedup_places(resolve_all(state, user, id, paths).await?);
+    // 見られない場所は、無いものと同じに答える (→ `browse::resolve_readable`)。
+    if resolved
+        .iter()
+        .any(|entry| entry.access < ShareAccess::Read)
+    {
+        return Err(AppError::NotFound);
     }
     let Some(first) = resolved.first() else {
         return Err(AppError::Validation("no entry was chosen".to_string()));
@@ -351,6 +348,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
         ));
     OpenApiRouter::new()
         .routes(routes!(issue_share_zip))
+        .layer(DefaultBodyLimit::max(SELECTION_BODY_MAX_BYTES))
         .merge(download_routes)
 }
 

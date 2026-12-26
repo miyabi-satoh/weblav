@@ -4,6 +4,7 @@
 //! コンテンツの配信 (`contents::resolve_path`) と同じ規則。
 
 use std::path::{Path as FsPath, PathBuf};
+use std::sync::Arc;
 
 use crate::api::error_detail::ValidationDetail;
 use crate::api::hidden::{Hidden, HiddenRules};
@@ -84,7 +85,22 @@ pub(super) async fn resolve_existing(
     root_id: i64,
     rel: &str,
 ) -> Result<Resolved, AppError> {
-    crate::api::contents::reject_traversal_components(rel)?;
+    let mut resolved = resolve_all(state, user, root_id, &[rel.to_string()]).await?;
+    resolved.pop().ok_or(AppError::NotFound)
+}
+
+/// `rels` をそれぞれ解決し、同じ順で返す。1つでも解決できなければ、全体をそのエラーにする。
+///
+/// 権限・共有・表示しないものは、何件でも1回だけ読む。「すべて選択」した何千件でも待たせないため。
+pub(super) async fn resolve_all(
+    state: &AppState,
+    user: &AuthUser,
+    root_id: i64,
+    rels: &[String],
+) -> Result<Vec<Resolved>, AppError> {
+    for rel in rels {
+        crate::api::contents::reject_traversal_components(rel)?;
+    }
     let access = AccessMap::load(&state.pool, user).await?;
     let registered =
         sqlx::query!(r#"SELECT id as "id!", path FROM roots WHERE deleted_at IS NULL"#)
@@ -110,21 +126,26 @@ pub(super) async fn resolve_existing(
         .find(|root| root.id == root_id)
         .cloned()
         .ok_or(AppError::NotFound)?;
-    let rel = rel.to_string();
+    let rels = rels.to_vec();
     let canonical_root = root.path;
     let root_path = canonical_root.clone();
-    let (canonical, rel) = crate::api::hidden::with_hidden(state, move |hidden| {
-        resolve_under(&canonical_root, &rel, hidden)
+    let places = crate::api::hidden::with_hidden(state, move |hidden| {
+        rels.iter()
+            .map(|rel| resolve_under(&canonical_root, rel, hidden))
+            .collect::<Result<Vec<_>, _>>()
     })
     .await?;
-    Ok(Resolved {
-        root_path,
-        access: effective_access(&access, &all_roots, &canonical),
-        root_id,
-        root_name: root.name,
-        canonical,
-        rel,
-    })
+    Ok(places
+        .into_iter()
+        .map(|(canonical, rel)| Resolved {
+            root_path: root_path.clone(),
+            access: effective_access(&access, &all_roots, &canonical),
+            root_id,
+            root_name: root.name.clone(),
+            canonical,
+            rel,
+        })
+        .collect())
 }
 
 /// `resolve_existing` のうち、ファイルシステムに触る部分。`canonical_root` は canonicalize 済みの共有。
@@ -182,26 +203,27 @@ pub(super) async fn resolve_parent_for_new(
 
 /// 名前の変更・移動・削除・上書きをしてよい場所か。共有そのもの、中に別の共有か WebLAV のデータを
 /// 含むものは 422 (`entryProtected`)。動かすと、共有の登録や WebLAV 自身がその場所を見失うため。
-/// 中に共有の除外で隠したものを含むものも 422 (`entryContainsHidden`)。
+/// 中に共有の除外で隠したものを含むものも 422 (`entryContainsHidden`)。1つでも当たれば、全体をそのエラーにする。
 pub(super) async fn ensure_not_protected(
     state: &AppState,
-    resolved: &Resolved,
+    entries: &[Resolved],
 ) -> Result<(), AppError> {
-    let protected = protected_error;
-    if resolved.rel.is_empty() {
-        return Err(protected());
+    if entries.iter().any(|entry| entry.rel.is_empty()) {
+        return Err(protected_error());
     }
     // 共有は登録したときの実体のパスで照らす。つながらない NAS の共有も見落とさないよう、
     // ファイルシステムには聞かない。
-    let stored = crate::api::fs::stored_path(&resolved.canonical)?;
     let roots = crate::api::roots::active_root_paths(&state.pool).await?;
-    if roots
-        .iter()
-        .any(|root| FsPath::new(root).starts_with(&stored))
-    {
-        return Err(protected());
+    for entry in entries {
+        let stored = crate::api::fs::stored_path(&entry.canonical)?;
+        if roots
+            .iter()
+            .any(|root| FsPath::new(root).starts_with(&stored))
+        {
+            return Err(protected_error());
+        }
     }
-    ensure_nothing_hidden_inside(state, &resolved.canonical).await
+    ensure_nothing_hidden_inside(state, entries).await
 }
 
 /// フォルダー `dir` (実体のパス) に `name` を作る・置くとき、表示しないもの (→ `api::hidden`) にならないか。
@@ -247,22 +269,32 @@ fn contains_hidden_error() -> AppError {
     }
 }
 
-/// `canonical` の中に、動かす・写すと困るものが無いか。
+/// `entries` のどれかの中に、動かす・写すと困るものが無いか。
 /// - WebLAV のデータがあれば 422 (`entryProtected`)。コピーで、データ (DB・セッション鍵) を共有の中へ写し出さないため。
 /// - 共有の除外で隠したものがあれば 422 (`entryContainsHidden`。→ `Hidden::has_share_hidden_inside`)。
 pub(super) async fn ensure_nothing_hidden_inside(
     state: &AppState,
-    canonical: &FsPath,
+    entries: &[Resolved],
 ) -> Result<(), AppError> {
+    let paths: Arc<[PathBuf]> = entries
+        .iter()
+        .map(|entry| entry.canonical.clone())
+        .collect();
     // WebLAV のデータは、共有の様子を確かめる前に見る。共有の除外を読むと、つながらない NAS の共有を待つため。
     let own_dirs = state.own_dirs.clone();
-    let path = canonical.to_path_buf();
-    if run_blocking(move || OwnDirs::resolve(&own_dirs).any_within(&path)).await? {
+    let checked = Arc::clone(&paths);
+    let holds_own_data = run_blocking(move || {
+        let own_dirs = OwnDirs::resolve(&own_dirs);
+        checked.iter().any(|path| own_dirs.any_within(path))
+    })
+    .await?;
+    if holds_own_data {
         return Err(protected_error());
     }
-    let canonical = canonical.to_path_buf();
     let inside = crate::api::hidden::with_hidden(state, move |hidden| {
-        Ok(hidden.has_share_hidden_inside(&canonical))
+        Ok(paths
+            .iter()
+            .any(|path| hidden.has_share_hidden_inside(path)))
     })
     .await?;
     if inside {

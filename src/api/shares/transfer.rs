@@ -6,13 +6,13 @@
 //! できることは、コピーが元で「見る」以上、移動・削除が元で「すべて」、置き先で「追加できる」以上。
 //! 置き先の同じ名前を上書きするには、置き先でも「すべて」が要る (「追加できる」は、今あるものを消せないため)。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -29,10 +29,10 @@ use super::browse::ListedAs;
 use super::fsops::{self, TrashPolicy};
 use super::jobs::{Job, JobOp, ShareJobResponse};
 use super::paths::{
-    Resolved, ensure_not_protected, ensure_nothing_hidden_inside, resolve_existing,
+    Resolved, ensure_not_protected, ensure_nothing_hidden_inside, resolve_all, resolve_existing,
 };
 use super::repoint::{self, Change};
-use super::{ShareAccess, require};
+use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, dedup_places, require};
 use crate::api::fs::join_rel;
 use crate::api::operations::{self, LoggedPlace, Op, OpRecord, OpResult, record_or_warn};
 
@@ -160,26 +160,17 @@ async fn prepare_transfer(
     }
     let dest = resolve_existing(state, user, to.share_id, &to.path).await?;
     require(&dest, ShareAccess::Add)?;
-    let mut resolved = Vec::new();
-    for rel in &from.paths {
-        let source = resolve_existing(state, user, from.share_id, rel).await?;
-        match op {
-            TransferOp::Copy => {
-                require(&source, ShareAccess::Read)?;
-                ensure_nothing_hidden_inside(state, &source.canonical).await?;
-            }
-            TransferOp::Move => {
-                require(&source, ShareAccess::All)?;
-                ensure_not_protected(state, &source).await?;
-            }
-        }
-        // 同じものを2回選んでいれば1つにする。
-        if !resolved
-            .iter()
-            .any(|other: &Resolved| other.canonical == source.canonical)
-        {
-            resolved.push(source);
-        }
+    let resolved = dedup_places(resolve_all(state, user, from.share_id, &from.paths).await?);
+    let needed = match op {
+        TransferOp::Copy => ShareAccess::Read,
+        TransferOp::Move => ShareAccess::All,
+    };
+    for source in &resolved {
+        require(source, needed)?;
+    }
+    match op {
+        TransferOp::Copy => ensure_nothing_hidden_inside(state, &resolved).await?,
+        TransferOp::Move => ensure_not_protected(state, &resolved).await?,
     }
     let dest_dir = dest.canonical.clone();
     let sources = run_blocking(move || {
@@ -377,7 +368,7 @@ async fn ensure_overwritable(
             &join_rel(&prepared.dest.rel, &source.name),
         )
         .await?;
-        ensure_not_protected(state, &target).await?;
+        ensure_not_protected(state, std::slice::from_ref(&target)).await?;
         if source.resolved.canonical.starts_with(&target.canonical) {
             return Err(AppError::ValidationDetailed {
                 message: "cannot overwrite a folder that holds what is being moved or copied"
@@ -448,6 +439,8 @@ async fn transfer_all(
     let mut progress_bytes = 0;
     // 元が残ったもの。後で止まったときに、ログから辿れるようにする。
     let mut source_left: Vec<&str> = Vec::new();
+    // この処理で置いたもの。大文字・小文字だけが違う名前は、置き先によって同じものになるので、まとめて引く。
+    let mut placed_here: HashMap<String, Vec<PathBuf>> = HashMap::new();
     for source in &prepared.sources {
         if job.progress.is_cancelled() {
             break;
@@ -458,6 +451,10 @@ async fn transfer_all(
             name: source.name.clone(),
             op,
             on_conflict,
+            placed_here: placed_here
+                .get(&folded(&source.name))
+                .cloned()
+                .unwrap_or_default(),
         };
         let job_in = Arc::clone(job);
         let trash = state.share_trash.clone();
@@ -495,6 +492,10 @@ async fn transfer_all(
             Ok(placed) => placed,
         };
         if placed {
+            placed_here
+                .entry(folded(&source.name))
+                .or_default()
+                .push(prepared.dest.canonical.join(&source.name));
             applied.items += source.items;
             applied.bytes += source.bytes;
         }
@@ -540,6 +541,13 @@ struct Step {
     name: String,
     op: TransferOp,
     on_conflict: OnConflict,
+    /// 同じ処理で先に置いたもののうち、置き先によっては `name` と同じものになる名前のもの。
+    placed_here: Vec<PathBuf>,
+}
+
+/// 大文字・小文字と、濁点の付け方の違いを除いた名前。
+fn folded(name: &str) -> String {
+    crate::api::file_filter::nfc(name).to_lowercase()
 }
 
 impl Step {
@@ -568,6 +576,16 @@ impl Step {
                         return Ok(false);
                     }
                     OnConflict::Rename => taken = fsops::TakenName::Number,
+                    // 上書きしてよいと選んだのは、前からあるもの。一緒に選んだものどうしがぶつかったら
+                    // (大文字・小文字を区別しない置き先など)、先に置いたものを消さずに番号を付ける。
+                    OnConflict::Overwrite
+                        if self
+                            .placed_here
+                            .iter()
+                            .any(|placed| fsops::same_entry(placed, &target)) =>
+                    {
+                        taken = fsops::TakenName::Number;
+                    }
                     OnConflict::Overwrite => {
                         return self.overwrite(target, job, trash, changes);
                     }
@@ -757,18 +775,11 @@ async fn prepare_delete(
     if paths.is_empty() {
         return Err(AppError::Validation("no entry was chosen".to_string()));
     }
-    let mut resolved: Vec<Resolved> = Vec::new();
-    for rel in paths {
-        let entry = resolve_existing(state, user, id, rel).await?;
-        require(&entry, ShareAccess::All)?;
-        ensure_not_protected(state, &entry).await?;
-        if !resolved
-            .iter()
-            .any(|other| other.canonical == entry.canonical)
-        {
-            resolved.push(entry);
-        }
+    let resolved = dedup_places(resolve_all(state, user, id, paths).await?);
+    for entry in &resolved {
+        require(entry, ShareAccess::All)?;
     }
+    ensure_not_protected(state, &resolved).await?;
     Ok(resolved)
 }
 
@@ -967,6 +978,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(start_transfer))
         .routes(routes!(check_delete))
         .routes(routes!(start_delete))
+        .layer(DefaultBodyLimit::max(SELECTION_BODY_MAX_BYTES))
         .routes(routes!(list_jobs))
         .routes(routes!(get_job, cancel_job))
 }
