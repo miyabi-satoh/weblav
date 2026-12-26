@@ -62,6 +62,8 @@ pub struct RootResponse {
     pub user_access: Vec<RootUserAccess>,
     /// 除外のパターン (1行に1つ。共有の一番上から見る。→ `api::hidden`)。無ければ空文字列。
     pub exclude_patterns: String,
+    /// ホームの「共有」の区画に並べるか (→ docs/shares.md「ホームに並べる共有」)。
+    pub on_home: bool,
 }
 
 /// 共有の、ユーザーごとの例外の1件。
@@ -108,7 +110,8 @@ async fn list_roots(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<RootResponse>>, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT id as "id!", name, path, editor_access as "editor_access: ShareAccess", exclude_patterns
+        r#"SELECT id as "id!", name, path, editor_access as "editor_access: ShareAccess", exclude_patterns,
+                  on_home as "on_home: bool"
            FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
     )
     .fetch_all(&state.pool)
@@ -131,6 +134,7 @@ async fn list_roots(
             editor_access: row.editor_access,
             user_access: user_access.remove(&row.id).unwrap_or_default(),
             exclude_patterns: row.exclude_patterns.unwrap_or_default(),
+            on_home: row.on_home,
         })
         .collect();
     Ok(Json(roots))
@@ -186,7 +190,7 @@ async fn create_root(
         r#"INSERT INTO roots (name, path) VALUES (?, ?)
            ON CONFLICT (path) DO UPDATE SET name = excluded.name, deleted_at = NULL
            RETURNING id as "id!", name, path, editor_access as "editor_access: ShareAccess",
-                     exclude_patterns as "exclude_patterns?""#,
+                     exclude_patterns as "exclude_patterns?", on_home as "on_home: bool""#,
         name,
         path
     )
@@ -201,7 +205,7 @@ async fn create_root(
     // 0件とは限らない。削除したフォルダーを登録し直すと、その中のコンテンツが戻る
     // (コンテンツの登録は削除時に消していない)。
     let counts = ContentCounts::load(&state.pool).await?;
-    // 登録し直した共有では、前の権限と除外の設定が残っている。
+    // 登録し直した共有では、前の権限・除外・ホームに並べるかの設定が残っている。
     let user_access = load_user_access(&state.pool)
         .await?
         .remove(&row.id)
@@ -219,6 +223,7 @@ async fn create_root(
             editor_access: row.editor_access,
             user_access,
             exclude_patterns: row.exclude_patterns.unwrap_or_default(),
+            on_home: row.on_home,
         }),
     ))
 }
@@ -376,7 +381,8 @@ async fn rename_root(
 /// 1件ぶんの応答を、DB の今の値から組み立てる。名前や権限を変えた後に返す。
 async fn root_response(state: &AppState, id: i64) -> Result<RootResponse, AppError> {
     let row = sqlx::query!(
-        r#"SELECT name, path, editor_access as "editor_access: ShareAccess", exclude_patterns
+        r#"SELECT name, path, editor_access as "editor_access: ShareAccess", exclude_patterns,
+                  on_home as "on_home: bool"
            FROM roots WHERE id = ? AND deleted_at IS NULL"#,
         id
     )
@@ -403,6 +409,7 @@ async fn root_response(state: &AppState, id: i64) -> Result<RootResponse, AppErr
         editor_access: row.editor_access,
         user_access,
         exclude_patterns: row.exclude_patterns.unwrap_or_default(),
+        on_home: row.on_home,
     })
 }
 
@@ -628,6 +635,64 @@ async fn update_root_exclude(
         )
         .await;
         super::hidden::apply_to_indexes(&state, Some(&before.path)).await;
+    }
+    root_response(&state, id).await.map(Json)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct UpdateRootHomeRequest {
+    on_home: bool,
+}
+
+/// 共有をホームの「共有」の区画に並べるかを変える。見せ方だけの設定で、できること (`editor_access`) には
+/// 関わらない (→ docs/shares.md「ホームに並べる共有」)。
+#[utoipa::path(
+    put,
+    path = "/admin/roots/{id}/home",
+    params(("id" = i64, Path)),
+    request_body = UpdateRootHomeRequest,
+    responses(
+        (status = OK, body = RootResponse, description = "ホームに並べるかを変えた共有"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
+        (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
+        (status = 404, body = crate::error::ErrorResponse, description = "存在しない"),
+    )
+)]
+async fn update_root_home(
+    admin: ConfirmedAdmin,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    AppJson(payload): AppJson<UpdateRootHomeRequest>,
+) -> Result<Json<RootResponse>, AppError> {
+    let mut tx = crate::db::begin_write(&state.pool).await?;
+    let before = sqlx::query!(
+        r#"SELECT name, on_home as "on_home: bool" FROM roots WHERE id = ? AND deleted_at IS NULL"#,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    sqlx::query!(
+        "UPDATE roots SET on_home = ? WHERE id = ?",
+        payload.on_home,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if before.on_home != payload.on_home {
+        record_or_warn(
+            &state.pool,
+            &OpRecord::new(Op::ChangeShareHome, &admin)
+                .target(id, &before.name)
+                .fields(vec![FieldChange::changed(
+                    "onHome",
+                    before.on_home,
+                    payload.on_home,
+                )]),
+        )
+        .await;
     }
     root_response(&state, id).await.map(Json)
 }
@@ -1459,6 +1524,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(rename_root, delete_root))
         .routes(routes!(update_root_access))
         .routes(routes!(update_root_exclude))
+        .routes(routes!(update_root_home))
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ it('共有の名前を変更して離れるときは確認する', async () => {
 		editorAccess: 'read',
 		userAccess: [],
 		excludePatterns: '',
+		onHome: true,
 		status: 'available',
 		contentCount: 0
 	};
@@ -45,6 +46,7 @@ it('閲覧画面へのリンクは共有を開く', async () => {
 		editorAccess: 'read',
 		userAccess: [],
 		excludePatterns: '',
+		onHome: true,
 		status: 'available',
 		contentCount: 0
 	};
@@ -62,6 +64,7 @@ it('表示しないもののパターンはダイアログの保存で送り、�
 		editorAccess: 'read',
 		userAccess: [],
 		excludePatterns: '',
+		onHome: true,
 		status: 'available',
 		contentCount: 0
 	};
@@ -80,4 +83,40 @@ it('表示しないもののパターンはダイアログの保存で送り、�
 		params: { path: { id: 1 } },
 		body: { excludePatterns: 'private/ ' }
 	});
+});
+
+it('「ホームに表示」は切り替えるとすぐ保存し、失敗したら元の向きに戻す', async () => {
+	const root = {
+		id: 1,
+		name: '教材',
+		path: '/srv',
+		editorAccess: 'read',
+		userAccess: [],
+		excludePatterns: '',
+		onHome: true,
+		status: 'available',
+		contentCount: 0
+	};
+	await render(RootPage, { params: { id: '1' }, data: { root, users: [] } as never });
+	const toggle = page.getByRole('switch', { name: 'ホームに表示' });
+	await expect.element(toggle).toBeChecked();
+
+	put.mockResolvedValueOnce({
+		data: { ...root, onHome: false },
+		response: new Response(null, { status: 200 })
+	});
+	await toggle.click();
+	await expect.element(toggle).not.toBeChecked();
+	expect(put).toHaveBeenCalledExactlyOnceWith('/api/v1/admin/roots/{id}/home', {
+		params: { path: { id: 1 } },
+		body: { onHome: false }
+	});
+
+	put.mockResolvedValueOnce({
+		error: { error: { code: 'internal_error' } },
+		response: new Response(null, { status: 500 })
+	});
+	await toggle.click();
+	await expect.element(page.getByRole('alertdialog')).toBeVisible();
+	await expect.element(toggle).not.toBeChecked();
 });

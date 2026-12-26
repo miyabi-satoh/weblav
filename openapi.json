@@ -1120,6 +1120,75 @@
         }
       }
     },
+    "/api/v1/admin/roots/{id}/home": {
+      "put": {
+        "summary": "共有をホームの「共有」の区画に並べるかを変える。見せ方だけの設定で、できること (`editor_access`) には\n関わらない (→ docs/shares.md「ホームに並べる共有」)。",
+        "operationId": "update_root_home",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRootHomeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ホームに並べるかを変えた共有",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未ログイン",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "admin以外・パスワードの確かめ直しが要る",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "存在しない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/roots/{id}/path": {
       "put": {
         "summary": "共有の場所を、窓で選び直したフォルダーに付け替える (→ docs/shares.md「共有の場所の選び直し」)。",
@@ -9736,6 +9805,7 @@
           "rename_share",
           "change_share_access",
           "change_share_exclude",
+          "change_share_home",
           "move_share",
           "delete_share",
           "update_site_settings",
@@ -10289,7 +10359,8 @@
           "status",
           "editorAccess",
           "userAccess",
-          "excludePatterns"
+          "excludePatterns",
+          "onHome"
         ],
         "properties": {
           "contentCount": {
@@ -10312,6 +10383,10 @@
           "name": {
             "type": "string",
             "description": "登録側の画面でフルパスの代わりに出す名前。同じ名前は無い (大文字小文字も区別しない)。"
+          },
+          "onHome": {
+            "type": "boolean",
+            "description": "ホームの「共有」の区画に並べるか (→ docs/shares.md「ホームに並べる共有」)。"
           },
           "path": {
             "type": "string",
@@ -10922,7 +10997,8 @@
         "required": [
           "id",
           "name",
-          "access"
+          "access",
+          "onHome"
         ],
         "properties": {
           "access": {
@@ -10935,6 +11011,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "onHome": {
+            "type": "boolean",
+            "description": "ホームの「共有」の区画に並べるか。並べない共有も一覧 (`/shares`) には出すので、応答からは落とさない。"
           }
         }
       },
@@ -11361,6 +11441,17 @@
           "excludePatterns": {
             "type": "string",
             "description": "1行に1つ。空なら何も外さない。"
+          }
+        }
+      },
+      "UpdateRootHomeRequest": {
+        "type": "object",
+        "required": [
+          "onHome"
+        ],
+        "properties": {
+          "onHome": {
+            "type": "boolean"
           }
         }
       },

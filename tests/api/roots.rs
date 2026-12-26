@@ -910,6 +910,50 @@ async fn a_root_access_can_be_set_and_listed(pool: SqlitePool) {
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
 
+/// 既定はホームに並べる。外しても、共有の一覧の応答には印付きで残る (画面が一覧に出すため)。
+#[sqlx::test]
+async fn a_root_can_be_taken_off_home_and_put_back(pool: SqlitePool) {
+    let (app, cookie) = admin_app(&pool).await;
+    let id = content_root_id(&pool).await;
+    let uri = format!("{ROOTS_URI}/{id}/home");
+    let on_home = async |app: Router| {
+        let (status, body) = send_empty(app, "GET", "/api/v1/shares", &cookie).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        parse_json(&body)
+            .as_array()
+            .expect("配列が返るはず")
+            .iter()
+            .find(|share| share["id"] == id)
+            .expect("外した共有も一覧に残るはず")["onHome"]
+            .clone()
+    };
+    assert_eq!(on_home(app.clone()).await, true);
+
+    for value in [false, true] {
+        let (status, body) = send_json(
+            app.clone(),
+            "PUT",
+            &uri,
+            &cookie,
+            &format!(r#"{{"onHome":{value}}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(parse_json(&body)["onHome"], value, "{body}");
+        assert_eq!(on_home(app.clone()).await, value);
+    }
+
+    let (status, body) = send_json(
+        app,
+        "PUT",
+        &format!("{ROOTS_URI}/9999/home"),
+        &cookie,
+        r#"{"onHome":false}"#,
+    )
+    .await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+}
+
 /// フォルダーを選ぶ窓で読めないフォルダーを開くと、そのフォルダーの名前を添えて断る。
 /// 汎用の 422 では、どのフォルダーがなぜ開けないのか利用者に分からないため。
 /// 権限で読めなくするので Unix だけ。

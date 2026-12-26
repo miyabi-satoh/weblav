@@ -36,6 +36,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
@@ -78,6 +79,9 @@
 	accessForm.markPristine();
 
 	let excludePatterns = $state(untrack(() => data.root.excludePatterns));
+
+	let onHome = $state(untrack(() => data.root.onHome));
+	let switchingHome = $state(false);
 
 	let picking = $state(false);
 	let deletingRoot = $state<Root | null>(null);
@@ -152,6 +156,23 @@
 		// サーバーが空の行と前後の空白を落とすので、保存された値で入れ直す。
 		if (result.data) excludePatterns = result.data.excludePatterns;
 		return result;
+	}
+
+	// 保存ボタンを置かず、切り替えたらすぐ送る。失敗したら元の向きのまま残る。
+	async function setOnHome(value: boolean) {
+		if (switchingHome) return;
+		switchingHome = true;
+		try {
+			const result = await errorDialog.attempt(() =>
+				client.PUT('/api/v1/admin/roots/{id}/home', {
+					params: { path: { id: root.id } },
+					body: { onHome: value }
+				})
+			);
+			if (result?.data) onHome = result.data.onHome;
+		} finally {
+			switchingHome = false;
+		}
 	}
 
 	// 追加と同じ OS の窓で選び直す。違うフォルダーなら、中のコンテンツも移るので確かめてから変える。
@@ -277,6 +298,22 @@
 				</LoadingButton>
 			</div>
 		</form>
+
+		<section aria-labelledby="on-home-section-heading" class={sectionCardClass}>
+			<Field.Field orientation="horizontal" data-disabled={switchingHome}>
+				<!-- 区画の欄はスイッチだけなので、見出しを欄のラベルにして同じ語を2度出さない。 -->
+				<h2 id="on-home-section-heading" class="flex-1">
+					<Field.FieldLabel for="root-on-home" class={sectionHeadingClass}>
+						{m.admin_roots_on_home_label()}
+					</Field.FieldLabel>
+				</h2>
+				<Switch
+					id="root-on-home"
+					bind:checked={() => onHome, (value) => setOnHome(value)}
+					disabled={switchingHome}
+				/>
+			</Field.Field>
+		</section>
 
 		<!-- 管理者はどの共有でもすべての操作ができるので、選べるのは一般ユーザーの権限だけ (→ docs/shares.md「できること」)。 -->
 		<form

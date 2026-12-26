@@ -5,7 +5,7 @@ What you can do depends on your permission for each share (→ [Add shares](04-s
 
 ## Open a share
 
-1. Log in, then select a share in the “Shares” section below the list on Home.
+1. Log in, then select a share in the “Shares” section below the list on Home. Shares not listed there open from “Show all”.
 
    For read-only and add-only shares, the right end of the row shows what you can do in that share (“Read only” or “Add only”; only the icon on a phone).
 

@@ -280,6 +280,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/roots/{id}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 共有をホームの「共有」の区画に並べるかを変える。見せ方だけの設定で、できること (`editor_access`) には
+         *     関わらない (→ docs/shares.md「ホームに並べる共有」)。
+         */
+        put: operations["update_root_home"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/roots/{id}/path": {
         parameters: {
             query?: never;
@@ -2830,7 +2850,7 @@ export interface components {
          * @description 操作の種類。
          * @enum {string}
          */
-        Op: "login" | "logout" | "change_password" | "change_username" | "create_recovery_code" | "recover" | "create_content" | "update_content" | "change_creator" | "delete_content" | "create_axis" | "update_axis" | "delete_axis" | "replace_axis_values" | "replace_axes" | "rescan" | "create_user" | "change_role" | "reset_password" | "rename_user" | "delete_user" | "upload" | "mkdir" | "rename" | "move" | "copy" | "delete" | "list_on_home" | "create_share" | "rename_share" | "change_share_access" | "change_share_exclude" | "move_share" | "delete_share" | "update_site_settings" | "update_server_settings" | "update_log_settings" | "download_backup" | "restore_backup";
+        Op: "login" | "logout" | "change_password" | "change_username" | "create_recovery_code" | "recover" | "create_content" | "update_content" | "change_creator" | "delete_content" | "create_axis" | "update_axis" | "delete_axis" | "replace_axis_values" | "replace_axes" | "rescan" | "create_user" | "change_role" | "reset_password" | "rename_user" | "delete_user" | "upload" | "mkdir" | "rename" | "move" | "copy" | "delete" | "list_on_home" | "create_share" | "rename_share" | "change_share_access" | "change_share_exclude" | "change_share_home" | "move_share" | "delete_share" | "update_site_settings" | "update_server_settings" | "update_log_settings" | "download_backup" | "restore_backup";
         /**
          * @description 操作の分類。画面の絞り込みに使う。
          * @enum {string}
@@ -3040,6 +3060,8 @@ export interface components {
             id: number;
             /** @description 登録側の画面でフルパスの代わりに出す名前。同じ名前は無い (大文字小文字も区別しない)。 */
             name: string;
+            /** @description ホームの「共有」の区画に並べるか (→ docs/shares.md「ホームに並べる共有」)。 */
+            onHome: boolean;
             /** @description canonicalize 済みの絶対パス。 */
             path: string;
             /**
@@ -3281,6 +3303,8 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+            /** @description ホームの「共有」の区画に並べるか。並べない共有も一覧 (`/shares`) には出すので、応答からは落とさない。 */
+            onHome: boolean;
         };
         /** @description OpenAPI のための形。実際は `Multipart` で受け取る。 */
         ShareUploadRequest: {
@@ -3433,6 +3457,9 @@ export interface components {
         UpdateRootExcludeRequest: {
             /** @description 1行に1つ。空なら何も外さない。 */
             excludePatterns: string;
+        };
+        UpdateRootHomeRequest: {
+            onHome: boolean;
         };
         UpdateSiteSettingsRequest: {
             homeHeading: string;
@@ -4581,6 +4608,59 @@ export interface operations {
             };
             /** @description パターンが正しくない */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_root_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRootHomeRequest"];
+            };
+        };
+        responses: {
+            /** @description ホームに並べるかを変えた共有 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootResponse"];
+                };
+            };
+            /** @description 未ログイン */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description admin以外・パスワードの確かめ直しが要る */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 存在しない */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

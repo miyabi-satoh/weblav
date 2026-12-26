@@ -145,6 +145,8 @@ pub enum Op {
     ChangeShareAccess,
     /// 共有の除外のパターンを変えた。
     ChangeShareExclude,
+    /// 共有をホームに並べるかを変えた。
+    ChangeShareHome,
     /// 共有の場所を選び直した。
     MoveShare,
     DeleteShare,
@@ -168,9 +170,8 @@ impl Op {
             }
             CreateUser | ChangeRole | ResetPassword | RenameUser | DeleteUser => OpCategory::Users,
             Upload | Mkdir | Rename | Move | Copy | Delete | ListOnHome | CreateShare
-            | RenameShare | ChangeShareAccess | ChangeShareExclude | MoveShare | DeleteShare => {
-                OpCategory::Shares
-            }
+            | RenameShare | ChangeShareAccess | ChangeShareExclude | ChangeShareHome
+            | MoveShare | DeleteShare => OpCategory::Shares,
             UpdateSiteSettings | UpdateServerSettings | UpdateLogSettings | DownloadBackup
             | RestoreBackup => OpCategory::Settings,
         }
