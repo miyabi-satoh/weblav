@@ -92,6 +92,19 @@ pub(super) fn map_io_error(err: io::Error) -> AppError {
     }
 }
 
+/// コピー・移動する元の中を数える走査の失敗を、画面が直し方を伝えられる形にする。
+/// 権限で読めないときは、置き先に書けないとき (`ShareReadOnly`) と分け、どのフォルダーを読めないかを返す。
+fn walk_error(err: walkdir::Error) -> AppError {
+    let path = err.path().map(Path::to_path_buf);
+    let err = io::Error::from(err);
+    match path {
+        Some(path) if err.kind() == io::ErrorKind::PermissionDenied => {
+            crate::api::fs::unreadable_dir(&path)
+        }
+        _ => map_io_error(err),
+    }
+}
+
 /// `from` の名前の付け替え (`fs::rename`) の失敗を、`map_io_error` と同じ形にする。
 ///
 /// 共有の書き込み権限は呼び出し元で確認済み。Windows は、中のファイルをほかのアプリが開いているフォルダーの
@@ -384,18 +397,18 @@ pub(super) fn ensure_not_into_itself(src: &Path, dest_dir: &Path) -> Result<(), 
 }
 
 /// `path` の中のファイルの大きさの合計と、ファイル・フォルダーの数 (`path` 自身を含む)。リンクは数えない。
-pub(super) fn tree_size(path: &Path) -> io::Result<(u64, u64)> {
+pub(super) fn tree_size(path: &Path) -> Result<(u64, u64), AppError> {
     let mut bytes = 0;
     let mut items = 0;
     for entry in walkdir::WalkDir::new(path).follow_links(false) {
-        let entry = entry.map_err(io::Error::from)?;
+        let entry = entry.map_err(walk_error)?;
         let file_type = entry.file_type();
         if file_type.is_symlink() {
             continue;
         }
         items += 1;
         if file_type.is_file() {
-            bytes += entry.metadata().map_err(io::Error::from)?.len();
+            bytes += entry.metadata().map_err(walk_error)?.len();
         }
     }
     Ok((bytes, items))
@@ -740,16 +753,13 @@ pub(super) fn move_entry(
 fn ensure_movable_across(src: &Path, dest_dir: &Path) -> Result<(), AppError> {
     let mut bytes = 0;
     for entry in walkdir::WalkDir::new(src).follow_links(false) {
-        let entry = entry.map_err(|err| map_io_error(io::Error::from(err)))?;
+        let entry = entry.map_err(walk_error)?;
         let file_type = entry.file_type();
         if file_type.is_symlink() {
             return Err(AppError::MoveContainsLinks);
         }
         if file_type.is_file() {
-            bytes += entry
-                .metadata()
-                .map_err(|err| map_io_error(io::Error::from(err)))?
-                .len();
+            bytes += entry.metadata().map_err(walk_error)?.len();
         }
     }
     ensure_space(dest_dir, bytes)
@@ -879,7 +889,7 @@ fn trash_error(err: trash::Error) -> AppError {
     }
 }
 
-/// Windows の trash は、シェルのファイル操作 (`IFileOperation`) の HRESULT を返す。Win32 のエラー番号ではないので、
+/// Windows の trash は、シェルのファイル操作の HRESULT を返す。Win32 のエラー番号ではないので、
 /// そのまま読むと、ほかのアプリが開いているファイルを上書きしたときに「使用中」と見分けられない。
 #[cfg(windows)]
 fn trash_os_error(code: i32) -> AppError {
@@ -1173,13 +1183,31 @@ mod tests {
         assert!(copy_tree(&src, &dest, "src", TakenName::Refuse, &progress).is_err());
     }
 
-    /// 数えられなかった理由を落とすと、画面は「見つかりません」「開けません」の代わりに汎用の失敗を出す。
     #[test]
-    fn tree_size_keeps_why_it_failed() {
+    fn tree_size_of_a_missing_entry_is_not_found() {
         let root = temp_dir("tree-size-missing");
         let err =
             tree_size(&root.path().join("missing")).expect_err("無いフォルダーは失敗するはず");
-        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert!(matches!(err, AppError::NotFound));
+    }
+
+    /// 置き先に書けないときのエラーにすると、利用者が置き先の共有の権限を疑うため。
+    #[cfg(unix)]
+    #[test]
+    fn tree_size_names_the_folder_it_cannot_read() {
+        let root = temp_dir("tree-size-unreadable");
+        let locked = root.path().join("教材/locked");
+        fs::create_dir_all(&locked).expect("フォルダーを作れなかった");
+        let _locked = crate::test_support::Unreadable::new(locked);
+        let err =
+            tree_size(&root.path().join("教材")).expect_err("読めないフォルダーは失敗するはず");
+        assert!(matches!(
+            err,
+            AppError::ValidationDetailed {
+                detail: ValidationDetail::FolderUnreadable { ref name },
+                ..
+            } if name == "locked"
+        ));
     }
 
     #[test]
