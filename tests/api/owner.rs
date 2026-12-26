@@ -198,18 +198,52 @@ async fn a_second_launch_asks_the_tray_to_show_the_window(pool: SqlitePool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// ユーザーメニューの終了を、トレイのイベントループに伝える。
+/// ユーザーメニューの再起動と終了を、トレイのイベントループに伝える。
 #[sqlx::test]
-async fn the_window_can_quit(pool: SqlitePool) {
+async fn the_window_can_restart_and_quit(pool: SqlitePool) {
     let (asked, requests) = std::sync::mpsc::channel();
     let (app, keys) = owner_app_asking(pool, "owner", None, move |request| {
-        matches!(request, AppRequest::Quit) && asked.send(()).is_ok()
+        let name = match request {
+            AppRequest::Restart => "restart",
+            AppRequest::Quit => "quit",
+            _ => return false,
+        };
+        asked.send(name).is_ok()
     })
     .await;
     let (window, _) = window_login(app.clone(), &keys, None).await;
-    let (status, body) = send_empty(app, "POST", "/api/v1/app/quit", &window).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    requests.try_recv().expect("終了が伝わるはず");
+    for name in ["restart", "quit"] {
+        let uri = format!("/api/v1/app/{name}");
+        let (status, body) = send_empty(app.clone(), "POST", &uri, &window).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        assert_eq!(requests.try_recv().expect("トレイに伝わるはず"), name);
+    }
+}
+
+/// ずらして起動した後にポートを変えると、ずれた知らせが、画面からもトレイからも消える。
+#[sqlx::test]
+async fn choosing_another_port_ends_the_moved_port_notice(pool: SqlitePool) {
+    let (settled, requests) = std::sync::mpsc::channel();
+    let (app, keys) = owner_app_asking(pool, "owner", Some(8369), move |request| {
+        matches!(request, AppRequest::PortSettled) && settled.send(()).is_ok()
+    })
+    .await;
+    let (window, _) = window_login(app.clone(), &keys, None).await;
+    let (_, body) = send_empty(app.clone(), "GET", "/api/v1/auth/me", &window).await;
+    assert_eq!(parse_json(&body)["movedPort"]["configured"], 8369);
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        "/api/v1/admin/server-settings",
+        &window,
+        r#"{"port":3100,"uploadMaxSizeMb":null,"sessionExpiryDays":14}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    requests.try_recv().expect("トレイに伝わるはず");
+    let (status, body) = send_empty(app, "GET", "/api/v1/auth/me", &window).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["movedPort"], serde_json::Value::Null);
 }
 
 /// このコンピューターの設定は、渡した項目だけを変え、変えた後の状態を返す。
@@ -288,6 +322,7 @@ async fn only_the_window_controls_the_app(pool: SqlitePool) {
     let browser = login(app.clone(), "owner", "new-password").await;
     for (method, uri, body) in [
         ("POST", "/api/v1/app/quit", None),
+        ("POST", "/api/v1/app/restart", None),
         ("GET", "/api/v1/app/settings", None),
         ("PATCH", "/api/v1/app/settings", Some("{}")),
     ] {

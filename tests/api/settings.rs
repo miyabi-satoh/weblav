@@ -71,7 +71,7 @@ async fn app_with_temp_dir(pool: SqlitePool, name: &str) -> (Router, test_suppor
     (app, data_dir)
 }
 
-/// 保存すると config.toml に書き、手で書いたほかの項目は残す。動いている値は変わらない (次の起動から効く)。
+/// 保存すると config.toml に書き、手で書いたほかの項目は残す。待ち受けも、すぐ新しいポートになる。
 #[sqlx::test]
 async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     let (app, dir) = app_with_temp_dir(pool.clone(), "server-settings-save").await;
@@ -85,15 +85,28 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
-        format!(r#"{{"saved":{defaults},"running":{defaults},"defaults":{defaults}}}"#)
+        format!(r#"{{"saved":{defaults},"runningPort":8370,"defaults":{defaults}}}"#)
     );
 
     let saved = r#"{"port":3100,"uploadMaxSizeMb":500,"sessionExpiryDays":30}"#;
-    let (status, body) = send_json(app, "PUT", ADMIN_SERVER_SETTINGS_URI, &cookie, saved).await;
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        ADMIN_SERVER_SETTINGS_URI,
+        &cookie,
+        saved,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
-        format!(r#"{{"saved":{saved},"running":{defaults},"defaults":{defaults}}}"#)
+        format!(r#"{{"saved":{saved},"runningPort":3100,"defaults":{defaults}}}"#)
+    );
+    // 全インターフェースで待ち受けていなくても、共有の画面が古いポートのアドレスを渡さないよう、ポートは返す。
+    let (_, body) = send_anon(app, "GET", "/api/v1/connection-info").await;
+    assert_eq!(
+        body,
+        r#"{"mdnsHostname":null,"onAllInterfaces":false,"port":3100,"previousPorts":[8370],"lanAddresses":[]}"#
     );
 
     let text = std::fs::read_to_string(&config_path).expect("config.toml を読めなかった");
@@ -103,6 +116,41 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     assert_eq!(config.server.port, 3100);
     assert_eq!(config.upload.max_size_mb, Some(500));
     assert_eq!(config.session.expiry_days, 30);
+}
+
+/// ログインの日数は、起動し直さなくても、保存した応答の Cookie から変わる。使っていないほかのログインの期限も縮める。
+#[sqlx::test]
+async fn session_expiry_takes_effect_without_a_restart(pool: SqlitePool) {
+    let (app, _dir) = app_with_temp_dir(pool.clone(), "server-settings-expiry").await;
+    let cookie = admin_cookie(app.clone(), &pool).await;
+    login(app.clone(), "admin-alice", "correct-password").await;
+
+    let request = build_request(
+        "PUT",
+        ADMIN_SERVER_SETTINGS_URI,
+        Some(&cookie),
+        Some(r#"{"port":8370,"uploadMaxSizeMb":null,"sessionExpiryDays":3}"#),
+    );
+    let response = send_raw(app, request).await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .expect("Cookie が返るはず");
+    let max_age = 3 * 24 * 60 * 60;
+    assert!(
+        set_cookie.contains(&format!("Max-Age={max_age}")),
+        "{set_cookie}"
+    );
+    let shortened: Vec<bool> = sqlx::query_scalar(
+        "SELECT datetime(expiry_date) < datetime('now', '+4 days') FROM tower_sessions",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("期限を読めなかった");
+    assert_eq!(shortened, [true, true]);
 }
 
 /// config.toml がシンボリックリンクなら、リンクを残してリンク先を書き換える。手で絞った権限も戻さない。
@@ -228,6 +276,47 @@ async fn server_settings_reject_a_port_browsers_refuse(pool: SqlitePool) {
         "{body}"
     );
     assert!(!config_path.exists());
+}
+
+/// 使用中のポートは、画面が番号を出せる内訳付きの 422。今のポートのまま、config.toml は書き換えない。
+#[sqlx::test]
+async fn server_settings_reject_a_port_in_use(pool: SqlitePool) {
+    let dir = next_app_dir();
+    std::fs::create_dir_all(&dir).expect("置き場を作れるはず");
+    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
+    let app = build_app(
+        pool.clone(),
+        Key::generate(),
+        &Config::default(),
+        &AppDirs {
+            config_dir: dir.clone(),
+            data_dir: dir.clone(),
+        },
+        listen.clone(),
+        FolderPicker::new(|| Ok(None)),
+        TrashPolicy::Unavailable,
+        None,
+    )
+    .await
+    .expect("アプリを組み立てられるはず");
+    let cookie = admin_cookie(app.clone(), &pool).await;
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("ふさぐポートを取れるはず");
+    let port = taken.local_addr().expect("アドレスを読めるはず").port();
+
+    let settings = format!(r#"{{"port":{port},"uploadMaxSizeMb":100,"sessionExpiryDays":30}}"#);
+    let (status, body) = send_json(app, "PUT", ADMIN_SERVER_SETTINGS_URI, &cookie, &settings).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+    assert!(
+        body.contains(&format!(r#""kind":"portUnavailable","port":{port}"#)),
+        "{body}"
+    );
+    assert_eq!(listen.port(), 8370);
+    assert!(!dir.join("config.toml").exists());
 }
 
 /// 読めない config.toml は上書きせず 409 で知らせる。手で書いた内容を消さないため。

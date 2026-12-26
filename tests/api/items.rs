@@ -622,7 +622,7 @@ async fn a_root_may_contain_own_dirs_but_not_be_inside_them(pool: SqlitePool) {
             config_dir: config_dir.clone(),
             data_dir: data_dir.clone(),
         },
-        None,
+        listen_port(None),
         FolderPicker::new(|| Ok(None)),
         weblav::api::TrashPolicy::Unavailable,
         None,

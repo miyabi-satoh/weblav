@@ -6,6 +6,7 @@
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import MonitorSmartphoneIcon from '@lucide/svelte/icons/monitor-smartphone';
 	import PowerIcon from '@lucide/svelte/icons/power';
+	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
@@ -21,6 +22,7 @@
 		windowSession,
 		isOwner,
 		onlogout,
+		onrestart,
 		onquit
 	}: {
 		username: string;
@@ -32,6 +34,8 @@
 		/** 非表示のコンテンツの一覧に並ぶ件数。0 なら項目を出さない。 */
 		hiddenCount: number;
 		onlogout: () => void;
+		/** WebLAV を再起動する。出す相手は `onquit` と同じ。 */
+		onrestart: () => void;
 		/** WebLAV を終了する。出すのはこのコンピューターのウィンドウだけ (→ docs/access.md「このコンピューターのユーザー」)。 */
 		onquit: () => void;
 	} = $props();
@@ -91,6 +95,9 @@
 				<DropdownMenu.Item onSelect={onlogout}><LogOutIcon />{m.logout_button()}</DropdownMenu.Item>
 			{:else if isOwnerWindow({ windowSession, isOwner })}
 				<DropdownMenu.Separator />
+				<DropdownMenu.Item onSelect={onrestart}>
+					<RotateCwIcon />{m.computer_restart_button()}
+				</DropdownMenu.Item>
 				<DropdownMenu.Item onSelect={onquit}>
 					<PowerIcon />{m.computer_quit_button()}
 				</DropdownMenu.Item>

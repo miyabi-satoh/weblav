@@ -90,9 +90,12 @@ pub enum ValidationDetail {
     /// 共有の登録や WebLAV 自身が、その場所を指したまま見失うため。
     EntryProtected,
     /// ブラウザーが開かないポート (→ `api::server_settings::BROWSER_BLOCKED_PORTS`)。
-    /// 保存して起動し直すと、どのブラウザーからも WebLAV を開けなくなるため。
+    /// 保存すると、どのブラウザーからも WebLAV を開けなくなるため。
     #[serde(rename_all = "camelCase")]
     PortBlockedByBrowsers { port: u16 },
+    /// ほかのソフトが使用しているか、OS が使わせないポート。
+    #[serde(rename_all = "camelCase")]
+    PortUnavailable { port: u16 },
     /// 新しいパスワードが下限より短い (→ `api::password_policy`)。
     #[serde(rename_all = "camelCase")]
     PasswordTooShort { min_length: u32 },

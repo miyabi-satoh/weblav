@@ -25,6 +25,7 @@ use super::{ENGLISH_LABEL, JAPANESE_LABEL, TrayLocale, login_item, resolve_local
 pub enum Pressed {
     Open,
     Manual,
+    Restart,
     Quit,
     /// 設定が変わった。開いているウィンドウに知らせる。
     SettingsChanged,
@@ -45,8 +46,7 @@ pub struct Controls {
     login: Option<LoginItem>,
     saver: Option<LanguageSaver>,
     proxy: EventLoopProxy<UserEvent>,
-    /// 「表示言語」を差し替えるために持っておく (`replace_submenu`)。
-    #[cfg(target_os = "linux")]
+    /// 出した後に項目を差し替える・外すために持っておく (`replace_submenu`・`port_settled`)。
     menu: Option<Menu>,
     /// ウィンドウが前にあるときのアプリのメニュー。
     #[cfg(target_os = "macos")]
@@ -57,6 +57,7 @@ pub struct Controls {
 /// ほかの端末のブックマークが開けない理由に、気づけるように。
 struct PortMoved {
     item: MenuItem,
+    separator: PredefinedMenuItem,
     configured: u16,
     actual: u16,
 }
@@ -82,6 +83,7 @@ impl Controls {
         let items = LabeledItems {
             open: MenuItem::new("", true, None),
             manual: MenuItem::new("", true, None),
+            restart: MenuItem::new("", true, None),
             quit: MenuItem::new("", true, None),
             language: Submenu::new("", true),
             system_language: CheckMenuItem::new("", true, false, None),
@@ -95,6 +97,7 @@ impl Controls {
             .expect("failed to append tray menu item");
         let port_moved = (configured != actual).then(|| PortMoved {
             item: MenuItem::new(locale.port_moved_label(configured, actual), false, None),
+            separator: PredefinedMenuItem::separator(),
             configured,
             actual,
         });
@@ -118,7 +121,6 @@ impl Controls {
             login,
             saver: Some(LanguageSaver::spawn(server.config_path.clone())),
             proxy,
-            #[cfg(target_os = "linux")]
             menu: None,
             #[cfg(target_os = "macos")]
             app_menu: None,
@@ -141,7 +143,7 @@ impl Controls {
         };
         if let Some(moved) = &self.port_moved {
             append(&moved.item);
-            append(&PredefinedMenuItem::separator());
+            append(&moved.separator);
         }
         append(&self.items.open);
         append(&self.items.manual);
@@ -151,15 +153,13 @@ impl Controls {
             append(&login.item);
         }
         append(&PredefinedMenuItem::separator());
+        append(&self.items.restart);
         append(&self.items.quit);
         #[cfg(target_os = "macos")]
         {
             self.app_menu = Some(super::app_window::install_menu(self.locale()));
         }
-        #[cfg(target_os = "linux")]
-        {
-            self.menu = Some(root.clone());
-        }
+        self.menu = Some(root.clone());
         root
     }
 
@@ -167,6 +167,9 @@ impl Controls {
     pub fn press(&mut self, id: &MenuId) -> Pressed {
         if id == self.items.quit.id() {
             return Pressed::Quit;
+        }
+        if id == self.items.restart.id() {
+            return Pressed::Restart;
         }
         if id == self.items.open.id() {
             return Pressed::Open;
@@ -233,6 +236,18 @@ impl Controls {
             }
         }
         changed
+    }
+
+    /// 管理画面でポートを切り替えて、ずらして動いている状態が終わった。知らせの項目を外す。
+    pub fn port_settled(&mut self) {
+        let (Some(moved), Some(menu)) = (self.port_moved.take(), &self.menu) else {
+            return;
+        };
+        for item in [&moved.item as &dyn IsMenuItem, &moved.separator] {
+            if let Err(error) = menu.remove(item) {
+                tracing::warn!(%error, "failed to remove the port notice from the tray menu");
+            }
+        }
     }
 
     /// OS の設定で変えられていることがあるので、メニューを開く前などに読み直す。
@@ -390,6 +405,7 @@ impl LoginItem {
 struct LabeledItems {
     open: MenuItem,
     manual: MenuItem,
+    restart: MenuItem,
     quit: MenuItem,
     language: Submenu,
     system_language: CheckMenuItem,
@@ -399,6 +415,7 @@ impl LabeledItems {
     fn show(&self, locale: TrayLocale) {
         self.open.set_text(locale.open_label());
         self.manual.set_text(locale.manual_label());
+        self.restart.set_text(locale.restart_label());
         self.quit.set_text(locale.quit_label());
         self.language.set_text(locale.language_label());
         self.system_language

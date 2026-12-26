@@ -437,6 +437,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** WebLAV を再起動する。確かめは終了と同じ。 */
+        post: operations["restart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app/settings": {
         parameters: {
             query?: never;
@@ -2196,14 +2213,17 @@ export interface components {
              *     いないときや、OS から名前を読めなかったときは`None`。
              */
             mdnsHostname?: string | null;
+            /** @description 全インターフェースで待ち受けているか。`false`なら、ほかの端末から開けないか、決まったアドレスでしか開けない。 */
+            onAllInterfaces: boolean;
             /**
              * Format: int32
              * @description サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。
              *     フロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、
              *     `pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。
-             *     全インターフェースで待ち受けていない (他の端末から開けない) ときは0。
              */
             port: number;
+            /** @description 切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。 */
+            previousPorts: number[];
         };
         /**
          * @description 一般の閲覧者(匿名を含む)向けのレスポンス。`path`(サーバー上の絶対パス)は
@@ -3154,9 +3174,12 @@ export interface components {
         ServerSettingsResponse: {
             /** @description `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。 */
             defaults: components["schemas"]["ServerSettings"];
-            /** @description 動いている値。ポートは実際に待ち受けている番号 (ずらして起動していれば、保存した値と違う)。 */
-            running: components["schemas"]["ServerSettings"];
-            /** @description `config.toml` に書かれている値 (無ければ既定値)。次の起動から効く。 */
+            /**
+             * Format: int32
+             * @description 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。
+             */
+            runningPort: number;
+            /** @description `config.toml` に書かれている値 (無ければ既定値)。 */
             saved: components["schemas"]["ServerSettings"];
         };
         SetCreatorRequest: {
@@ -3390,7 +3413,7 @@ export interface components {
             visibility?: components["schemas"]["Visibility"] | null;
         };
         UpdateHiddenSettingsRequest: {
-            /** @description 1行に1つ。`null` か、既定と同じ内容なら既定のままにする。 */
+            /** @description 1行に1つ。既定と同じ内容なら既定のままにする。省略したら今のまま。 */
             patterns?: string | null;
             /** @description Windows と macOS の隠し属性の付いたものを表示しないか。省略したら今のまま。 */
             windowsHidden?: boolean | null;
@@ -3562,6 +3585,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "portBlockedByBrowsers";
+            /** Format: int32 */
+            port: number;
+        } | {
+            /** @enum {string} */
+            kind: "portUnavailable";
             /** Format: int32 */
             port: number;
         } | {
@@ -4642,7 +4670,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 保存した値・動いている値・既定の値 */
+            /** @description 保存した値・待ち受けているポート・既定の値 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4729,7 +4757,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 範囲の外の値 */
+            /** @description 範囲の外の値・使えないポート */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5166,6 +5194,51 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description 終了するよう伝えた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description アプリが終わりかけている */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 再起動するよう伝えた */
             204: {
                 headers: {
                     [name: string]: unknown;

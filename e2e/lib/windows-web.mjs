@@ -13,8 +13,11 @@ async function pages() {
 	return targets.filter((target) => target.type === 'page');
 }
 
-/** プロトコルの命令を順に送り、最後の答えを返す */
-async function send(page, ...commands) {
+/**
+ * プロトコルの命令を順に送り、最後の答えを返す。`mayClose` なら、最後の命令を送った後に接続が切れたときも成功にする。
+ * 「終了」や「再起動」を押すと、答えが届く前にページが無くなることがあるため。
+ */
+async function send(page, commands, { mayClose = false } = {}) {
 	const socket = new WebSocket(page.webSocketDebuggerUrl);
 	try {
 		return await new Promise((resolve, reject) => {
@@ -30,7 +33,11 @@ async function send(page, ...commands) {
 				next += 1;
 				socket.send(JSON.stringify({ id: next, method, params }));
 			};
-			socket.onerror = () => fail('ページにつなげない');
+			socket.onerror = socket.onclose = () => {
+				if (!mayClose || next < commands.length) return fail('ページとの接続が切れた');
+				clearTimeout(timer);
+				resolve();
+			};
 			socket.onopen = sendNext;
 			socket.onmessage = ({ data }) => {
 				const { id, result, error } = JSON.parse(data);
@@ -53,8 +60,7 @@ async function send(page, ...commands) {
 /** ページの中で式を評価し、結果を返す */
 async function evaluate(page, expression) {
 	const { result } = await send(page, [
-		'Runtime.evaluate',
-		{ expression, awaitPromise: true, returnByValue: true }
+		['Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }]
 	]);
 	return result.value;
 }
@@ -77,22 +83,34 @@ export function waitElement(selector, name) {
 	);
 }
 
-/** 要素の真ん中を、マウスで押す */
+/**
+ * 要素の真ん中を、マウスで押す。メニューが閉じる途中などで、その位置を押しても届かない間は待つ。
+ */
 export async function press(selector, name) {
 	const page = await waitElement(selector, name);
-	const { x, y } = await evaluate(
-		page,
-		`{ const e = (${FIND})(${JSON.stringify(selector)}, ${JSON.stringify(name)});
-		e.scrollIntoView({ block: 'center' });
-		const { x, y, width, height } = e.getBoundingClientRect();
-		({ x: x + width / 2, y: y + height / 2 }); }`
+	const { x, y } = await waitFor(
+		() =>
+			evaluate(
+				page,
+				`{ const e = (${FIND})(${JSON.stringify(selector)}, ${JSON.stringify(name)});
+				e.scrollIntoView({ block: 'center' });
+				const box = e.getBoundingClientRect();
+				const x = box.x + box.width / 2;
+				const y = box.y + box.height / 2;
+				e.contains(document.elementFromPoint(x, y)) ? { x, y } : null; }`
+			).catch(() => null),
+		Boolean,
+		{ label: `${selector}「${name}」を押せる` }
 	);
 	const at = { x, y, button: 'left', clickCount: 1 };
 	await send(
 		page,
-		['Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }],
-		['Input.dispatchMouseEvent', { type: 'mousePressed', ...at }],
-		['Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }]
+		[
+			['Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }],
+			['Input.dispatchMouseEvent', { type: 'mousePressed', ...at }],
+			['Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }]
+		],
+		{ mayClose: true }
 	);
 }
 

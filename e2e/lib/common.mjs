@@ -244,6 +244,12 @@ class Api {
 		return this.json('GET', `/shares/${shareId}/browse?path=${encodeURIComponent(relative)}`);
 	}
 
+	/** サイト設定でポートを変える */
+	async changePort(port) {
+		const { saved } = await this.json('GET', '/admin/server-settings');
+		return this.json('PUT', '/admin/server-settings', { json: { ...saved, port } });
+	}
+
 	/** 処理 (削除・移動など) が終わるまで待ち、終わったときの進み具合を返す */
 	waitJob(jobId) {
 		return waitFor(

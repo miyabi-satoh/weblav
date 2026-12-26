@@ -1215,7 +1215,7 @@
         "operationId": "get_server_settings",
         "responses": {
           "200": {
-            "description": "保存した値・動いている値・既定の値",
+            "description": "保存した値・待ち受けているポート・既定の値",
             "content": {
               "application/json": {
                 "schema": {
@@ -1310,7 +1310,7 @@
             }
           },
           "422": {
-            "description": "範囲の外の値",
+            "description": "範囲の外の値・使えないポート",
             "content": {
               "application/json": {
                 "schema": {
@@ -1810,6 +1810,47 @@
         "responses": {
           "204": {
             "description": "終了するよう伝えた"
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "アプリが終わりかけている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/restart": {
+      "post": {
+        "summary": "WebLAV を再起動する。確かめは終了と同じ。",
+        "operationId": "restart",
+        "responses": {
+          "204": {
+            "description": "再起動するよう伝えた"
           },
           "401": {
             "description": "ログインが切れている",
@@ -7900,7 +7941,9 @@
       "ConnectionInfoResponse": {
         "type": "object",
         "required": [
+          "onAllInterfaces",
           "port",
+          "previousPorts",
           "lanAddresses"
         ],
         "properties": {
@@ -7918,11 +7961,24 @@
             ],
             "description": "mDNS のホスト名(`my-pc.local`等、ポートを除く)。全インターフェースで待ち受けて\nいないときや、OS から名前を読めなかったときは`None`。"
           },
+          "onAllInterfaces": {
+            "type": "boolean",
+            "description": "全インターフェースで待ち受けているか。`false`なら、ほかの端末から開けないか、決まったアドレスでしか開けない。"
+          },
           "port": {
             "type": "integer",
             "format": "int32",
-            "description": "サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。\nフロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、\n`pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。\n全インターフェースで待ち受けていない (他の端末から開けない) ときは0。",
+            "description": "サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。\nフロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、\n`pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。",
             "minimum": 0
+          },
+          "previousPorts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。"
           }
         }
       },
@@ -10588,7 +10644,7 @@
         "type": "object",
         "required": [
           "saved",
-          "running",
+          "runningPort",
           "defaults"
         ],
         "properties": {
@@ -10596,13 +10652,15 @@
             "$ref": "#/components/schemas/ServerSettings",
             "description": "`config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。"
           },
-          "running": {
-            "$ref": "#/components/schemas/ServerSettings",
-            "description": "動いている値。ポートは実際に待ち受けている番号 (ずらして起動していれば、保存した値と違う)。"
+          "runningPort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。",
+            "minimum": 0
           },
           "saved": {
             "$ref": "#/components/schemas/ServerSettings",
-            "description": "`config.toml` に書かれている値 (無ければ既定値)。次の起動から効く。"
+            "description": "`config.toml` に書かれている値 (無ければ既定値)。"
           }
         }
       },
@@ -11241,7 +11299,7 @@
               "string",
               "null"
             ],
-            "description": "1行に1つ。`null` か、既定と同じ内容なら既定のままにする。"
+            "description": "1行に1つ。既定と同じ内容なら既定のままにする。省略したら今のまま。"
           },
           "windowsHidden": {
             "type": [
@@ -11906,7 +11964,7 @@
           },
           {
             "type": "object",
-            "description": "ブラウザーが開かないポート (→ `api::server_settings::BROWSER_BLOCKED_PORTS`)。\n保存して起動し直すと、どのブラウザーからも WebLAV を開けなくなるため。",
+            "description": "ブラウザーが開かないポート (→ `api::server_settings::BROWSER_BLOCKED_PORTS`)。\n保存すると、どのブラウザーからも WebLAV を開けなくなるため。",
             "required": [
               "port",
               "kind"
@@ -11916,6 +11974,27 @@
                 "type": "string",
                 "enum": [
                   "portBlockedByBrowsers"
+                ]
+              },
+              "port": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "ほかのソフトが使用しているか、OS が使わせないポート。",
+            "required": [
+              "port",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "portUnavailable"
                 ]
               },
               "port": {

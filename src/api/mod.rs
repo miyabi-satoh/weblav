@@ -97,10 +97,7 @@ struct ApiDoc;
 /// `fallback` をここで設定しておくのが重要: axumの`nest`はネストするルーター自身が
 /// fallbackを持つ場合はそれを引き継ぐため、`/api/v1/*` 配下の未知のパスが
 /// SPAの`index.html`にフォールバックしてしまうのを防げる。
-///
-/// `max_upload_bytes` は共有へのアップロードの`DefaultBodyLimit`用 (`shares::router`参照)。
-/// `None` なら上限なし。
-fn routes(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
+fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(health::router())
         .merge(auth::router())
@@ -119,7 +116,7 @@ fn routes(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
         .merge(link_preview::router())
         .merge(roots::router())
         .merge(search::router())
-        .merge(shares::router(max_upload_bytes))
+        .merge(shares::router())
         .merge(logs::router())
         .merge(operations::router())
         .merge(backup::router())
@@ -137,17 +134,13 @@ fn routes(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
 /// `Router<AppState>` はまだ`AppState`の実体(DB接続プール)を必要とせず組み立てられる
 /// (実体が要るのは`.with_state()`する時、あるいは実際にリクエストを捌く時)ため、
 /// `--openapi` のようにDBに触れずOpenAPIドキュメントだけ欲しい場合はここで止めてよい。
-pub(crate) fn routed(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(<ApiDoc as utoipa::OpenApi>::openapi())
-        .nest("/api/v1", routes(max_upload_bytes))
+pub(crate) fn routed() -> OpenApiRouter<AppState> {
+    OpenApiRouter::with_openapi(<ApiDoc as utoipa::OpenApi>::openapi()).nest("/api/v1", routes())
 }
 
 /// OpenAPIドキュメントを組み立てる。DBには一切触れない。
-/// `DefaultBodyLimit`の具体的な値はOpenAPIスキーマに影響しないため、
-/// `config::UploadConfig::default()`の値で組み立てて構わない。
 pub fn openapi() -> OpenApi {
-    let (_router, mut openapi) =
-        routed(crate::config::UploadConfig::default().max_bytes()).split_for_parts();
+    let (_router, mut openapi) = routed().split_for_parts();
     openapi.info.version = crate::APP_VERSION.to_string();
     // Cargo.toml に description/license を書いていないため、derive が生成した空文字列を
     // 空欄のまま出すよりは省いておく。

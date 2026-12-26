@@ -236,12 +236,11 @@ pub(super) async fn folder_share(
     }))
 }
 
-/// `max_upload_bytes` はアップロードの1つのファイルの上限 (→ `write::router`)。`None` なら上限なし。
-pub(crate) fn router(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
+pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_shares))
         .merge(browse::router())
-        .merge(write::router(max_upload_bytes))
+        .merge(write::router())
         .merge(transfer::router())
         .merge(zip_download::router())
 }

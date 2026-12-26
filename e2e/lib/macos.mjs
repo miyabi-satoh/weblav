@@ -493,6 +493,27 @@ async function waitReady() {
 	return { pid, port: actualPort, api };
 }
 
+/**
+ * `press` で再起動を選び、起動し直した WebLAV が、同じデータの置き場で応答するまで待つ。
+ *
+ * サンドボックスの中の WebLAV が起動したアプリには、環境変数が渡らない。確かめ用の置き場で動くよう、
+ * 起動し直す間だけ launchd に持たせる (ほかのアプリにも渡るので、必ず消す)。
+ */
+export async function restartWith(running, press) {
+	const env = Object.entries(appEnv());
+	try {
+		for (const [name, value] of env) await execFileAsync('launchctl', ['setenv', name, value]);
+		await press();
+		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
+			label: '前のプロセスが終わる',
+			timeout: 30_000
+		});
+		return await waitReady();
+	} finally {
+		await Promise.all(env.map(([name]) => execFileAsync('launchctl', ['unsetenv', name])));
+	}
+}
+
 /** 確かめ用のデータの置き場を使っている WebLAV (二重起動の鍵を持つもの) を止める */
 async function stopLeftover() {
 	let pids = [];

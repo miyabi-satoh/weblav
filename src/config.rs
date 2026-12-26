@@ -28,6 +28,7 @@ const BACKUP_WORK_DIR_NAME: &str = "backup-work";
 const WEBVIEW_DIR_NAME: &str = "webview";
 const LOCK_FILE_NAME: &str = "weblav.lock";
 const ADDR_FILE_NAME: &str = "weblav.addr";
+const RESTART_FILE_NAME: &str = "weblav.restart";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -126,6 +127,11 @@ impl AppDirs {
     /// 動いているサーバーの実際の待ち受けのアドレスを書くファイル (→ `server::AlreadyRunning`)。
     pub fn addr_path(&self) -> PathBuf {
         self.data_dir.join(ADDR_FILE_NAME)
+    }
+
+    /// 再起動するとき、次の WebLAV にウィンドウを開くかを渡すファイル (→ docs/distribution.md「システムトレイ (`weblav`)」)。
+    pub fn restart_path(&self) -> PathBuf {
+        self.data_dir.join(RESTART_FILE_NAME)
     }
 
     /// weblav 自身の保存先 (設定とデータ) として、共有から外すパス (→ docs/folders.md「WebLAV 自身の保存先」)。
@@ -385,7 +391,7 @@ impl std::fmt::Debug for SessionConfig {
 pub struct UploadConfig {
     /// 1ファイルあたりの最大サイズ(MiB)。ストリーミング中に厳密にこの値でチェックする
     /// (multipartボディ全体に掛けるサーバー側の受付上限は、これに加えて区切りの分の
-    /// 余裕を持たせた値を別途使う。`AppState::max_upload_bytes`・`shares::write::router`参照)。
+    /// 余裕を持たせた値を別途使う。`shares::write` の `UploadBody` 参照)。
     /// 既定は上限なし (`None`)。書き込むのは共有の中で、ディスクの空きは置く前に確かめるため。
     /// 0 も上限なしと読む。管理画面が 0 を上限なしとして見せるので、手で書いたときも揃える。
     #[serde(deserialize_with = "deserialize_zero_as_none")]

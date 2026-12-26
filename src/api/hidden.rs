@@ -491,7 +491,7 @@ async fn get_hidden_settings(
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct UpdateHiddenSettingsRequest {
-    /// 1行に1つ。`null` か、既定と同じ内容なら既定のままにする。
+    /// 1行に1つ。既定と同じ内容なら既定のままにする。省略したら今のまま。
     patterns: Option<String>,
     /// Windows と macOS の隠し属性の付いたものを表示しないか。省略したら今のまま。
     windows_hidden: Option<bool>,
@@ -517,11 +517,16 @@ async fn update_hidden_settings(
     State(state): State<AppState>,
     AppJson(payload): AppJson<UpdateHiddenSettingsRequest>,
 ) -> Result<Json<HiddenSettingsResponse>, AppError> {
-    let patterns = stored_patterns(payload.patterns.as_deref());
-    site_filter(Some(patterns.as_deref().unwrap_or(DEFAULT_SITE_PATTERNS)))?;
+    if let Some(patterns) = &payload.patterns {
+        site_filter(Some(patterns))?;
+    }
     let mut tx = crate::db::begin_write(&state.pool).await?;
     let before = load_settings(&mut *tx).await?;
-    // 送られなかった切り替えは今のまま残す。対応 OS の外では画面に出さないため送られない。
+    // パターンと切り替えは画面で別々に保存するので、送られなかった方は今のまま残す。
+    let patterns = match payload.patterns.as_deref() {
+        Some(raw) => stored_patterns(raw),
+        None => load_site_row(&mut *tx).await?.hidden_patterns,
+    };
     sqlx::query!(
         "UPDATE site_settings SET hidden_patterns = ?,
                 hide_windows_hidden = COALESCE(?, hide_windows_hidden) WHERE id = 1",
@@ -557,8 +562,7 @@ async fn update_hidden_settings(
 
 /// 保存する形。前後の空白と空の行を落とし、既定と同じなら `None` (既定のまま)。
 /// 既定のままにしておくと、版を上げて既定を足したときに届くため。空は空のまま残す (何も隠さない)。
-fn stored_patterns(raw: Option<&str>) -> Option<String> {
-    let raw = raw?;
+fn stored_patterns(raw: &str) -> Option<String> {
     let normalized = normalize_patterns(Some(raw)).unwrap_or_default();
     (normalize_patterns(Some(DEFAULT_SITE_PATTERNS)).as_deref() != Some(normalized.as_str()))
         .then_some(normalized)
@@ -840,16 +844,12 @@ mod tests {
 
     #[test]
     fn saving_the_default_patterns_keeps_the_default() {
-        assert_eq!(stored_patterns(None), None);
         assert_eq!(
-            stored_patterns(Some(&format!(" {DEFAULT_SITE_PATTERNS}\n\n"))),
+            stored_patterns(&format!(" {DEFAULT_SITE_PATTERNS}\n\n")),
             None
         );
-        assert_eq!(stored_patterns(Some("")), Some(String::new()));
-        assert_eq!(
-            stored_patterns(Some(" *.bak \n")),
-            Some("*.bak".to_string())
-        );
+        assert_eq!(stored_patterns(""), Some(String::new()));
+        assert_eq!(stored_patterns(" *.bak \n"), Some("*.bak".to_string()));
     }
 
     #[test]

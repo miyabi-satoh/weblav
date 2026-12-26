@@ -308,6 +308,19 @@ export async function launch(
 	return { pkg, pid, port: actualPort, api };
 }
 
+/** `running` が終わり、起動し直した WebLAV が、同じパッケージの中で応答するまで待つ */
+export async function waitRestarted({ pkg, pid: before }) {
+	const [pid] = await waitFor(
+		() => packagePids(pkg),
+		(pids) => pids.length === 1 && pids[0] !== before,
+		{ label: '前のプロセスが終わり、新しいプロセスが動く', timeout: 30_000 }
+	);
+	const { data } = appDirs(pkg);
+	const port = await waitAddr(() => readAddrFile(data));
+	const api = await waitApi(port, { database: path.join(data, 'weblav.db') });
+	return { pkg, pid, port, api };
+}
+
 /** 確かめ用の weblav.exe を全部止め、終わるまで待つ */
 export async function stopAll(name = PACKAGE_NAME) {
 	const pkg = await readPackage(name);
