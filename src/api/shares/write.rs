@@ -16,12 +16,16 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::contents::{AdminContentResponse, Visibility};
+use crate::api::hidden::HiddenRules;
 use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson, multipart_error_to_app_error, run_blocking};
 use crate::state::AppState;
 
 use super::fsops;
-use super::paths::{Resolved, ensure_not_protected, resolve_existing, resolve_parent_for_new};
+use super::paths::{
+    Resolved, ensure_not_protected, ensure_placed_shown, resolve_existing, resolve_parent_for_new,
+    validate_name,
+};
 use super::repoint;
 use super::{ShareAccess, require};
 use crate::api::fs::{join_rel, parent_rel};
@@ -116,8 +120,9 @@ pub struct UploadResponse {
         (status = 404, body = crate::error::ErrorResponse, description = "共有・フォルダーが無い、見られない"),
         (status = 409, body = crate::error::ErrorResponse, description = "共有に書き込めない (`share_read_only`)"),
         (status = 413, body = crate::error::ErrorResponse, description = "1つのファイルが上限を超えた"),
-        (status = 422, body = crate::error::ErrorResponse, description = "ファイルが無い、名前が使えない (`entryNameInvalid`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "ファイルが無い、名前が使えない (`entryNameInvalid`)・表示しない名前 (`entryNameHidden`)"),
         (status = 507, body = crate::error::ErrorResponse, description = "置き先の空きが足りない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn upload_to_share(
@@ -141,15 +146,13 @@ async fn upload_to_share(
         .unwrap_or(0);
     let path = dir.canonical.clone();
     run_blocking(move || {
-        if !path.is_dir() {
-            return Err(AppError::NotFound);
-        }
+        fsops::ensure_dir(&path)?;
         fsops::remove_stale_temps(&path);
         fsops::ensure_space(&path, declared)
     })
     .await??;
 
-    let rules = crate::api::hidden::HiddenRules::load(&state).await?;
+    let rules = HiddenRules::load(&state).await?;
     let mut files = Vec::new();
     while let Some(mut field) = multipart
         .next_field()
@@ -162,8 +165,8 @@ async fn upload_to_share(
         // 古いブラウザーは、送るファイルの場所まで名前に入れてくることがある。
         let sent = field.file_name().unwrap_or_default();
         let sent = sent.rsplit(['/', '\\']).next().unwrap_or_default();
-        let name = super::paths::validate_name(sent)?;
-        super::paths::ensure_placed_shown(&rules, &dir.canonical, &name, false, None).await?;
+        let name = validate_name(sent)?;
+        ensure_placed_shown(&rules, &dir.canonical, &name, false, None).await?;
         let received = receive_file(&mut field, &dir.canonical, max_file_bytes).await?;
         let file = place_upload(&state, &dir, &name, received).await?;
         record_or_warn(
@@ -184,12 +187,7 @@ async fn upload_to_share(
         return Err(AppError::Validation("no file was sent".to_string()));
     }
     // 置いたものが、一覧の表示を使うフォルダーの一覧に次の再スキャンを待たずに出るようにする。
-    match repoint::list_views_containing(&state.pool, &dir.canonical).await {
-        Ok(ids) => repoint::refresh_after_change(&state, ids),
-        Err(err) => {
-            tracing::warn!(error = %crate::error::error_chain(&err), "finding folders to refresh after an upload failed");
-        }
-    }
+    repoint::refresh_list_views(&state, &dir.canonical, "an upload").await;
     Ok((StatusCode::CREATED, Json(UploadResponse { files })))
 }
 
@@ -319,7 +317,8 @@ pub struct SharePathResponse {
         (status = 403, body = crate::error::ErrorResponse, description = "この場所に足せない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・フォルダーが無い、見られない"),
         (status = 409, body = crate::error::ErrorResponse, description = "共有に書き込めない (`share_read_only`)"),
-        (status = 422, body = crate::error::ErrorResponse, description = "名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)・表示しない名前 (`entryNameHidden`)"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn create_share_folder(
@@ -369,7 +368,8 @@ pub struct RenameShareEntryRequest {
         (status = 403, body = crate::error::ErrorResponse, description = "この場所で名前を変えられない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイルが無い、見られない"),
         (status = 409, body = crate::error::ErrorResponse, description = "共有に書き込めない・ほかのアプリが開いている"),
-        (status = 422, body = crate::error::ErrorResponse, description = "名前が使えない・同じ名前がある・共有そのもの (`entryProtected`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)・表示しない名前 (`entryNameHidden`)・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn rename_share_entry(
@@ -381,7 +381,7 @@ async fn rename_share_entry(
     let entry = resolve_existing(&state, &user, id, &payload.path).await?;
     require(&entry, ShareAccess::All)?;
     ensure_not_protected(&state, std::slice::from_ref(&entry)).await?;
-    let name = super::paths::validate_name(&payload.name)?;
+    let name = validate_name(&payload.name)?;
     let parent_dir = entry
         .canonical
         .parent()
@@ -389,9 +389,8 @@ async fn rename_share_entry(
         .to_path_buf();
     let entry_path = entry.canonical.clone();
     let is_dir = run_blocking(move || entry_path.is_dir()).await?;
-    let rules = crate::api::hidden::HiddenRules::load(&state).await?;
-    super::paths::ensure_placed_shown(&rules, &parent_dir, &name, is_dir, Some(&entry.canonical))
-        .await?;
+    let rules = HiddenRules::load(&state).await?;
+    ensure_placed_shown(&rules, &parent_dir, &name, is_dir, Some(&entry.canonical)).await?;
     let from = entry.canonical.clone();
     let to = run_blocking(move || fsops::rename_entry(&from, &name)).await??;
     let parent = parent_rel(&entry.rel);
@@ -452,6 +451,7 @@ pub struct ListOnHomeRequest {
         (status = 403, body = crate::error::ErrorResponse, description = "admin が他人の非表示のものを戻すときのパスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・フォルダー・ファイルが無い、見られない"),
         (status = 422, body = crate::error::ErrorResponse, description = "公開範囲が合わない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn list_on_home(

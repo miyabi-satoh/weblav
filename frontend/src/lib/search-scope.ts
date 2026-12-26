@@ -1,6 +1,8 @@
 import type { ReadonlyURL } from '$app/state';
 import { resolve } from '$app/paths';
 import { withQuery } from '#lib/href.ts';
+import { parentPath } from '#lib/relative-path.ts';
+import { LEVEL_SEPARATOR } from '#lib/row-location.ts';
 
 /**
  * 検索の範囲の場所 (→ docs/search.md「範囲」)。`content` はグループ・フォルダー・アーカイブ・リンクの一覧の id、
@@ -43,7 +45,7 @@ export function searchScopeOf(
 			// ホームなどに置いたショートカットの一覧は、その一覧自身を範囲にする。
 			const path = url.searchParams.get('path');
 			if (path === null) return { kind: 'content', id: params.id, path: '' };
-			return withPath(params.id, path.split('/').slice(0, -1).join('/'));
+			return withPath(params.id, parentPath(path));
 		}
 		default:
 			return null;
@@ -60,8 +62,8 @@ export function searchScopeLevels(path: string | undefined): { upper: string; la
 	const parts = path.split('/');
 	const upper = parts.length > 2 ? ['…', parts[parts.length - 2]] : parts.slice(0, -1);
 	return {
-		upper: upper.map((part) => ` / ${part}`).join(''),
-		last: ` / ${parts[parts.length - 1]}`
+		upper: upper.map((part) => `${LEVEL_SEPARATOR}${part}`).join(''),
+		last: `${LEVEL_SEPARATOR}${parts[parts.length - 1]}`
 	};
 }
 

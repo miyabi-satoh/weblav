@@ -6,6 +6,7 @@
  */
 import type { components } from '#lib/api/schema.js';
 import { isLoopbackHost } from '#lib/loopback.ts';
+import { pathSegments } from '#lib/relative-path.ts';
 import { isWindowSession } from '#lib/window-session.ts';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -16,11 +17,6 @@ type Content = components['schemas']['AdminContentResponse'];
  * (`LEVEL_SEPARATOR`) とは分ける (→ docs/ui.md「UI 全般」)。
  */
 const PATH_SEPARATOR = '/';
-
-/** 共有からの相対パスの階層。共有そのもの (空) なら空。 */
-export function pathSegments(path: string): string[] {
-	return path.split('/').filter((segment) => segment !== '');
-}
 
 /** 名前と、そこから先の階層 (`/` 区切り、フォルダーそのものなら空) をつなぐ。 */
 export function rootLocationLabel(rootName: string, pathInRoot: string): string {

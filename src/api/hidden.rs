@@ -244,6 +244,27 @@ impl Hidden {
         self.attribute_hidden && super::fs::is_hidden_by_attribute(metadata)
     }
 
+    /// 一覧や走査のエントリを、隠し属性で隠すか。属性が無い OS では、属性を読まない。
+    /// 属性が読めないエントリは隠しでないものとして扱う。名前と種別で通った以上、
+    /// 一覧から消すより出して開けない方が分かりやすい。
+    #[cfg_attr(
+        not(any(windows, target_os = "macos")),
+        allow(unused_variables, clippy::unused_self)
+    )]
+    fn hides_entry_by_attribute(
+        &self,
+        metadata: impl FnOnce() -> Option<std::fs::Metadata>,
+    ) -> bool {
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            metadata().is_some_and(|metadata| self.hides_by_attribute(&metadata))
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            false
+        }
+    }
+
     /// `canonical` (実体のパス) の、それを含む共有 `root` (呼び出し側はいちばん内側の共有を渡す) から下のどこかの階層を、Windows と macOS の隠し属性で隠すか。
     /// 一覧は共有から1段ずつ辿って隠すので、パスを指定された口と、登録済みのコンテンツを開く口で使う。
     /// 調べられない階層は隠すものとして扱う (`hides_below` と同じ)。
@@ -282,13 +303,7 @@ impl Hidden {
         if file_type.is_symlink() || self.hides_name(&entry.path(), &name, file_type.is_dir()) {
             return None;
         }
-        // 属性が読めないエントリは隠しでないものとして扱う。名前と種別で通った以上、
-        // 一覧から消すより出して開けない方が分かりやすい。
-        #[cfg(any(windows, target_os = "macos"))]
-        if entry
-            .metadata()
-            .is_ok_and(|metadata| self.hides_by_attribute(&metadata))
-        {
+        if self.hides_entry_by_attribute(|| entry.metadata().ok()) {
             return None;
         }
         Some((name, file_type))
@@ -305,11 +320,7 @@ impl Hidden {
         if self.hides_name(&path, &name, true) || self.hides_name(&path, &name, false) {
             return None;
         }
-        #[cfg(any(windows, target_os = "macos"))]
-        if entry
-            .metadata()
-            .is_ok_and(|metadata| self.hides_by_attribute(&metadata))
-        {
+        if self.hides_entry_by_attribute(|| entry.metadata().ok()) {
             return None;
         }
         Some(name)
@@ -322,21 +333,9 @@ impl Hidden {
         }
         let name = entry.file_name().to_string_lossy();
         let file_type = entry.file_type();
-        let hidden_by_attribute = {
-            #[cfg(any(windows, target_os = "macos"))]
-            {
-                entry
-                    .metadata()
-                    .is_ok_and(|metadata| self.hides_by_attribute(&metadata))
-            }
-            #[cfg(not(any(windows, target_os = "macos")))]
-            {
-                false
-            }
-        };
         !(file_type.is_symlink()
             || self.hides_name(entry.path(), &name, file_type.is_dir())
-            || hidden_by_attribute)
+            || self.hides_entry_by_attribute(|| entry.metadata().ok()))
     }
 
     /// 起点 `root` (canonicalize 済み) から、要求の相対パス `rel` を辿った先 (実体は `canonical`) を隠すか。
@@ -477,20 +476,20 @@ async fn load_share_filters(
         .collect()
 }
 
-async fn load_settings(
-    executor: impl sqlx::SqliteExecutor<'_>,
-) -> Result<HiddenSettingsResponse, AppError> {
-    let row = load_site_row(executor).await?;
-    Ok(HiddenSettingsResponse {
-        is_default: row.hidden_patterns.is_none(),
-        patterns: row
-            .hidden_patterns
-            .unwrap_or_else(|| DEFAULT_SITE_PATTERNS.to_string()),
-        default_patterns: DEFAULT_SITE_PATTERNS.to_string(),
-        windows_hidden: cfg!(any(windows, target_os = "macos")).then_some(row.hide_windows_hidden),
-        hidden_attribute_os: cfg!(any(windows, target_os = "macos"))
-            .then(|| super::help::current_os().to_owned()),
-    })
+impl From<SiteRow> for HiddenSettingsResponse {
+    fn from(row: SiteRow) -> Self {
+        Self {
+            is_default: row.hidden_patterns.is_none(),
+            patterns: row
+                .hidden_patterns
+                .unwrap_or_else(|| DEFAULT_SITE_PATTERNS.to_string()),
+            default_patterns: DEFAULT_SITE_PATTERNS.to_string(),
+            windows_hidden: cfg!(any(windows, target_os = "macos"))
+                .then_some(row.hide_windows_hidden),
+            hidden_attribute_os: cfg!(any(windows, target_os = "macos"))
+                .then(|| super::help::current_os().to_owned()),
+        }
+    }
 }
 
 /// 表示しないものの今の設定。LAN の端末の管理者も見られる (変えられるのはサーバーの PC の前だけ)。
@@ -507,7 +506,7 @@ async fn get_hidden_settings(
     _admin: AdminUser,
     State(state): State<AppState>,
 ) -> Result<Json<HiddenSettingsResponse>, AppError> {
-    Ok(Json(load_settings(&state.pool).await?))
+    Ok(Json(load_site_row(&state.pool).await?.into()))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -543,12 +542,13 @@ async fn update_hidden_settings(
         site_filter(Some(patterns))?;
     }
     let mut tx = crate::db::begin_write(&state.pool).await?;
-    let before = load_settings(&mut *tx).await?;
+    let current = load_site_row(&mut *tx).await?;
     // パターンと切り替えは画面で別々に保存するので、送られなかった方は今のまま残す。
     let patterns = match payload.patterns.as_deref() {
         Some(raw) => stored_patterns(raw),
-        None => load_site_row(&mut *tx).await?.hidden_patterns,
+        None => current.hidden_patterns.clone(),
     };
+    let before = HiddenSettingsResponse::from(current);
     sqlx::query!(
         "UPDATE site_settings SET hidden_patterns = ?,
                 hide_windows_hidden = COALESCE(?, hide_windows_hidden) WHERE id = 1",
@@ -557,7 +557,7 @@ async fn update_hidden_settings(
     )
     .execute(&mut *tx)
     .await?;
-    let after = load_settings(&mut *tx).await?;
+    let after = HiddenSettingsResponse::from(load_site_row(&mut *tx).await?);
     tx.commit().await?;
 
     let mut fields = Vec::new();

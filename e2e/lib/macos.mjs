@@ -32,13 +32,21 @@ import {
 	killAndWait,
 	stoppableWeblav,
 	fileExists,
-	PASSWORD,
 	sleep,
+	waitExit,
 	waitFor,
 	evidenceWriter
 } from './common.mjs';
 
-export { assertMissing, entryNames, occupyPort, sleep, waitFor, weblavPids } from './common.mjs';
+export {
+	assertMissing,
+	entryNames,
+	occupyPort,
+	sleep,
+	waitExit,
+	waitFor,
+	weblavPids
+} from './common.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -48,7 +56,6 @@ export const APP_NAME = CAPTURE_APP ? 'WebLAV' : 'WebLAV Check';
 export const APP =
 	CAPTURE_APP ??
 	fileURLToPath(new URL('../../target/release/bundle-check/WebLAV%20Check.app', import.meta.url));
-const EXECUTABLE = path.join(APP, 'Contents', 'MacOS', 'weblav');
 // サンドボックスのコンテナは識別子で分かれるので、常用の WebLAV のデータには触れない
 export const CONTAINER = path.join(
 	os.homedir(),
@@ -370,6 +377,13 @@ export function readLog() {
 	return readLogs(path.join(HOME, 'logs'));
 }
 
+/** ログのうち、`texts` を全部含む行 */
+export const logLines = async (...texts) =>
+	(await readLog()).split('\n').filter((line) => texts.every((text) => line.includes(text)));
+
+/** ログのうち、`texts` を全部含む行の数 */
+export const logCount = async (...texts) => (await logLines(...texts)).length;
+
 /** 確かめ用の WebLAV の DB に SQL を流す */
 export const runSql = (statement) => runSqlOn(DATABASE, statement);
 
@@ -504,10 +518,7 @@ export async function restartWith(running, press) {
 	try {
 		for (const [name, value] of env) await execFileAsync('launchctl', ['setenv', name, value]);
 		await press();
-		await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
-			label: '前のプロセスが終わる',
-			timeout: 30_000
-		});
+		await waitExit(running.pid, { label: '前のプロセスが終わる', timeout: 30_000 });
 		return await waitReady();
 	} finally {
 		await Promise.all(env.map(([name]) => execFileAsync('launchctl', ['unsetenv', name])));
@@ -525,19 +536,6 @@ async function stopLeftover() {
 	}
 	const weblav = await weblavPids();
 	for (const pid of pids.filter((pid) => weblav.includes(pid))) await quit({ pid });
-}
-
-/** 確かめ用の WebLAV を止めて、データを残したまま起動し直し、ログインした状態にする */
-export async function relaunch(running) {
-	await quit(running);
-	const next = await launch({ fresh: false });
-	try {
-		await next.api.login();
-	} catch (error) {
-		await quit(next);
-		throw error;
-	}
-	return next;
 }
 
 /**

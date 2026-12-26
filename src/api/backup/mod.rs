@@ -24,7 +24,7 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::completed_reader::CompletedReader;
+use super::completed_reader::{CompletedReader, ZIP_BUFFER_BYTES};
 use super::operations::{Op, OpRecord, record_or_warn};
 use crate::auth::{self, AdminUser, ConfirmedAdmin};
 use crate::error::{AppError, AppJson, multipart_error_to_app_error, run_blocking};
@@ -48,9 +48,6 @@ const DOWNLOAD_TICKET_TTL: Duration = Duration::from_secs(60);
 
 /// 引換券を覚えておくセッションのキー。
 const SESSION_DOWNLOAD_TICKET_KEY: &str = "backup_download_ticket";
-
-/// zip を作る側と送る側の間に置くバッファの大きさ。
-const DOWNLOAD_BUFFER_BYTES: usize = 256 * 1024;
 
 /// 受け取って、戻すのを待っているバックアップ。同時に置くのは最後に受け取った1つだけ。
 ///
@@ -236,7 +233,7 @@ async fn download_backup(
     record_or_warn(&state.pool, &OpRecord::new(Op::DownloadBackup, &admin)).await;
 
     let reader = CompletedReader::spawn_writer(
-        DOWNLOAD_BUFFER_BYTES,
+        ZIP_BUFFER_BYTES,
         "the backup was not completed",
         move |writer| archive::write_zip(&snapshot, &manifest, writer),
         // 受け取る側が途中で切った場合もここに来る。

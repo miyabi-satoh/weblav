@@ -8,7 +8,7 @@ use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 
 use crate::api::error_detail::ValidationDetail;
-use crate::api::hidden::{Hidden, HiddenRules};
+use crate::api::hidden::{Hidden, HiddenRules, with_hidden};
 use crate::api::roots::{self, OwnDirs, Root};
 use crate::auth::AuthUser;
 use crate::error::{AppError, run_blocking};
@@ -150,7 +150,7 @@ async fn resolve_all(
         .ok_or(AppError::NotFound)?;
     let canonical_root = root.path;
     let root_path = canonical_root.clone();
-    let places = crate::api::hidden::with_hidden(state, move |hidden| {
+    let places = with_hidden(state, move |hidden| {
         rels.iter()
             .map(|rel| resolve_under(&canonical_root, rel, hidden))
             .collect::<Result<Vec<_>, _>>()
@@ -186,6 +186,20 @@ pub(super) fn resolve_under(
     Ok((canonical, rel))
 }
 
+/// `entries` の実体のパス。
+pub(super) fn canonical_paths(entries: &[Resolved]) -> Vec<PathBuf> {
+    entries
+        .iter()
+        .map(|entry| entry.canonical.clone())
+        .collect()
+}
+
+/// `dir` がフォルダーでなければ 404。
+pub(super) async fn ensure_dir_exists(dir: &Resolved) -> Result<(), AppError> {
+    let path = dir.canonical.clone();
+    run_blocking(move || super::fsops::ensure_dir(&path)).await?
+}
+
 /// 新しく作るものの置き場所。`dir` は既にあるフォルダー、`target` はその中の `name` (まだ無いとは限らない)。
 #[derive(Debug)]
 pub(super) struct NewEntry {
@@ -206,10 +220,7 @@ pub(super) async fn resolve_parent_for_new(
 ) -> Result<NewEntry, AppError> {
     let dir = resolve_existing(state, user, root_id, dir_rel).await?;
     let name = validate_name(name)?;
-    let path = dir.canonical.clone();
-    if !run_blocking(move || path.is_dir()).await? {
-        return Err(AppError::NotFound);
-    }
+    ensure_dir_exists(&dir).await?;
     ensure_placed_shown(
         &HiddenRules::load(state).await?,
         &dir.canonical,
@@ -297,10 +308,7 @@ pub(super) async fn ensure_nothing_hidden_inside(
     state: &AppState,
     entries: &[Resolved],
 ) -> Result<(), AppError> {
-    let paths: Arc<[PathBuf]> = entries
-        .iter()
-        .map(|entry| entry.canonical.clone())
-        .collect();
+    let paths: Arc<[PathBuf]> = canonical_paths(entries).into();
     // WebLAV のデータは、共有の様子を確かめる前に見る。共有の除外を読むと、つながらない NAS の共有を待つため。
     let own_dirs = state.own_dirs.clone();
     let checked = Arc::clone(&paths);
@@ -312,7 +320,7 @@ pub(super) async fn ensure_nothing_hidden_inside(
     if holds_own_data {
         return Err(protected_error());
     }
-    let inside = crate::api::hidden::with_hidden(state, move |hidden| {
+    let inside = with_hidden(state, move |hidden| {
         Ok(paths
             .iter()
             .any(|path| hidden.has_share_hidden_inside(path)))
@@ -329,6 +337,16 @@ fn protected_error() -> AppError {
         message: "the entry is a shared folder or contains one".to_string(),
         detail: ValidationDetail::EntryProtected,
     }
+}
+
+/// `access` で見られる共有。
+pub(super) fn readable_roots<'a>(
+    access: &AccessMap,
+    roots: &'a [Root],
+) -> impl Iterator<Item = &'a Root> {
+    roots
+        .iter()
+        .filter(|root| effective_access(access, roots, &root.path) >= ShareAccess::Read)
 }
 
 /// 実体のパス `canonical` で `user` ができること。それを含む共有のうち一番強いもの

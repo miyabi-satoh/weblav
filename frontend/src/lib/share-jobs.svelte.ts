@@ -23,7 +23,7 @@ export type DeleteRetry = {
 	ondone: () => void | Promise<void>;
 };
 
-export type TrackedJob = {
+type TrackedJob = {
 	job: ShareJob;
 	/** 欄に出す文言 (「「a」をコピーしています」)。 */
 	label: string;
@@ -34,7 +34,7 @@ export type TrackedJob = {
 };
 
 /** 終わった処理の知らせ。欄を出す部品が、失敗はダイアログで、飛ばした件数はトーストで伝える。 */
-export type FinishedJob = { job: ShareJob; label: string; deleteRetry?: DeleteRetry };
+type FinishedJob = { job: ShareJob; deleteRetry?: DeleteRetry };
 
 /** 処理の文言。1つなら名前、いくつもなら件数で言う。`targets` が無いのは、読み込み直して拾ったもの。 */
 export function jobLabel(op: JobOp, targets: Pick<ShareTarget, 'name'>[] = []): string {
@@ -218,7 +218,6 @@ export class ShareJobsState {
 		if (tracked && job)
 			this.onfinish?.({
 				job,
-				label: tracked.label,
 				...(tracked.deleteRetry && { deleteRetry: tracked.deleteRetry })
 			});
 		void ondone?.();

@@ -403,7 +403,7 @@ async fn axis_rename_rewrites_title_template(pool: SqlitePool) {
     assert_eq!(title_template.as_deref(), Some("{教科}（過去問）"));
 }
 
-/// テンプレートで参照中の軸は削除できない (→ docs/archive.md「表示タイトル」の「保存時に全プレースホルダーが実在すること」を維持するため)。
+/// テンプレートで参照中の軸は削除できない。消すと、テンプレートに実在しない軸名が残り、次の保存が検証で失敗するため (→ docs/archive.md「表示タイトル」)。
 #[sqlx::test]
 async fn axis_delete_is_rejected_while_referenced_by_title_template(pool: SqlitePool) {
     let dir = temp_test_dir("axis-delete-referenced");

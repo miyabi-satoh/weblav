@@ -1,14 +1,19 @@
 // 複数の筋で使う画面の操作。文言は画面の英語 (messages/en.json) そのまま。
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/** `scope` の中に見せているリカバリコードが出るのを待って読む。 */
+export async function readRecoveryCode(scope: Page | Locator): Promise<string> {
+	const output = scope.locator('output');
+	await expect(output).toHaveText(/^\s*[0-9A-Z]{5}(-[0-9A-Z]{5}){3}\s*$/);
+	return ((await output.textContent()) ?? '').trim();
+}
 
 /**
  * 見せているリカバリコードをファイルに保存してから「I've kept it」を押し、コードを返す。
  * コピーはヘッドレスのブラウザーではクリップボードの許可が要るので、保存で済ませる。
  */
 export async function keepRecoveryCode(page: Page): Promise<string> {
-	const output = page.locator('output');
-	await expect(output).toHaveText(/^\s*[0-9A-Z]{5}(-[0-9A-Z]{5}){3}\s*$/);
-	const code = ((await output.textContent()) ?? '').trim();
+	const code = await readRecoveryCode(page);
 	const kept = page.getByRole('button', { name: "I've kept it" });
 	// コピー・保存・印刷のどれかをするまで押せない。
 	await expect(kept).toBeDisabled();

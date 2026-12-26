@@ -6237,7 +6237,17 @@
             }
           },
           "422": {
-            "description": "フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)",
+            "description": "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6315,7 +6325,17 @@
             }
           },
           "422": {
-            "description": "フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのもの (`entryProtected`)",
+            "description": "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6484,7 +6504,17 @@
             }
           },
           "422": {
-            "description": "共有そのものや共有を含むもの (`entryProtected`)",
+            "description": "何も選んでいない・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6563,7 +6593,17 @@
             }
           },
           "422": {
-            "description": "共有そのものや共有を含むもの (`entryProtected`)",
+            "description": "何も選んでいない・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6629,6 +6669,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -6673,6 +6723,16 @@
           },
           "404": {
             "description": "共有・ファイルが無い、見られない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6761,7 +6821,17 @@
             }
           },
           "422": {
-            "description": "名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)",
+            "description": "名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)・表示しない名前 (`entryNameHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6841,6 +6911,16 @@
           },
           "422": {
             "description": "公開範囲が合わない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6929,7 +7009,17 @@
             }
           },
           "422": {
-            "description": "名前が使えない・同じ名前がある・共有そのもの (`entryProtected`)",
+            "description": "名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)・表示しない名前 (`entryNameHidden`)・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -6984,6 +7074,16 @@
           },
           "404": {
             "description": "見られない・存在しない、またはプレビューしない画像",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -7092,7 +7192,17 @@
             }
           },
           "422": {
-            "description": "ファイルが無い、名前が使えない (`entryNameInvalid`)",
+            "description": "ファイルが無い、名前が使えない (`entryNameInvalid`)・表示しない名前 (`entryNameHidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {

@@ -51,6 +51,13 @@ async function registration(ctx) {
 	return { running, labels, original, settled };
 }
 
+/** オフなら押してオンにする */
+async function turnOn({ running, labels, original, settled }) {
+	if (original.checked) return;
+	await pressMenuItem(running.pid, labels.loginItem);
+	await settled((m) => m.checked);
+}
+
 /**
  * 一覧から外した後もオンのままだったとき、間を置いてアイコンを押し直した状態をメモに残す。押すたびに OS から読んだ状態か、
  * 読み終わるのが間に合わなかったことがアプリのログに出るので、時刻で突き合わせると、どちらが前の状態のままだったかが分かる
@@ -86,11 +93,8 @@ scenario(
 		await ctx.launch();
 		const state = await registration(ctx);
 		if (!state) return;
-		const { running, labels, original, settled } = state;
-		if (!original.checked) {
-			await pressMenuItem(running.pid, labels.loginItem);
-			await settled((m) => m.checked);
-		}
+		const { running, labels, settled } = state;
+		await turnOn(state);
 		await removeFromLoginItems(path.basename(APP));
 		await pressIcon(running.pid);
 		const off = await settled();
@@ -113,11 +117,8 @@ scenario('OS の答えが遅れて前の状態で開いても、閉じた後に�
 	await ctx.launch();
 	const state = await registration(ctx);
 	if (!state) return;
-	const { running, labels, original, settled } = state;
-	if (!original.checked) {
-		await pressMenuItem(running.pid, labels.loginItem);
-		await settled((m) => m.checked);
-	}
+	const { running, labels, settled } = state;
+	await turnOn(state);
 	await removeFromLoginItems(path.basename(APP));
 	ctx.defer(() => signalLoginItemDaemon('CONT'));
 	await signalLoginItemDaemon('STOP');

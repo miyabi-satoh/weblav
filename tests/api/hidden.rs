@@ -27,10 +27,6 @@ async fn set_exclude(share: &ShareFixture, patterns: &str) {
     assert_eq!(parse_json(&body)["excludePatterns"], patterns);
 }
 
-fn detail_kind(body: &str) -> serde_json::Value {
-    parse_json(body)["error"]["detail"]["kind"].clone()
-}
-
 /// 既定のままなら既定のパターンを返し、空にするとドット始まりも見えるようになる。
 /// パターンを送らなければ今のまま残り、既定と同じ内容を送ると既定に戻る。
 #[sqlx::test]

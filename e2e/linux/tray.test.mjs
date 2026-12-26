@@ -1,13 +1,11 @@
 // トレイのアイコンのメニュー (src/tray/)。文言は、ロケールの環境変数 (LANG) で出る (src/tray/mod.rs の tray_locale)
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import {
 	HOME,
 	KEY,
 	PORT,
-	activeWindow,
 	appWindows,
 	occupyPort,
 	pressKeys,
@@ -17,13 +15,14 @@ import {
 	readMenu,
 	readSubmenu,
 	sleep,
+	waitExit,
 	waitFor,
 	waitRestarted,
 	weblavPids,
 	platform
 } from '../lib/linux.mjs';
-import { waitApi } from '../lib/common.mjs';
-import { waitElement } from '../lib/linux-web.mjs';
+import { changePortWhileRunning } from '../lib/common.mjs';
+import { USER_MENU, waitElement, waitFront } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
 
@@ -65,10 +64,7 @@ scenario(
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].title, '', '知らせの下に区切りがある');
 		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
-		await running.api.createAdmin();
-		await running.api.changePort(configured + 2);
-		await waitApi(configured + 2);
-		assert.equal(await running.api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+		await changePortWhileRunning(running.api, configured + 2);
 		await waitFor(
 			() => readMenu(running.pid),
 			(menu) => menu[0].title === TRAY_LABELS.ja.appOpen,
@@ -125,8 +121,8 @@ scenario(
 		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await running.api.createAdmin();
-		await waitElement({ role: 'combo box', name: os.userInfo().username });
-		await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+		await waitElement(USER_MENU);
+		await waitFront();
 		await pressKeys(KEY.ctrl, KEY.w);
 		await waitFor(appWindows, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
 		await pressMenuItem(running.pid, TRAY_LABELS.ja.restart);
@@ -143,9 +139,5 @@ scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const running = await ctx.launch();
 	const { pid } = running;
 	await pressMenuItem(pid, TRAY_LABELS.ja.quit);
-	await waitFor(
-		() => weblavPids(),
-		(pids) => !pids.includes(pid),
-		{ label: '終了' }
-	);
+	await waitExit(pid);
 });

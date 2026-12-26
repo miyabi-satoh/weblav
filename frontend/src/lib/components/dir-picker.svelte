@@ -1,6 +1,8 @@
 <script lang="ts">
 	import {
+		pickerContentClass,
 		pickerCrumbButtonClass,
+		pickerHeaderClass,
 		pickerNavClass,
 		pickerRowClass,
 		pickerErrorClass,
@@ -137,8 +139,6 @@
 		onselect(selectedFile?.path ?? listing.path, selectedLabel, selectedFile !== null);
 		open = false;
 	}
-
-	/** ディレクトリの行 (親へ戻る・子へ入る)。 */
 </script>
 
 {#snippet entryRow(entry: DirEntryItem)}
@@ -180,13 +180,13 @@
 	<!-- 既定では最初のフォーカス可能な要素 (ヘッダーのヘルプへのリンク) に当たってしまう。
 	     開いた直後は一覧に合わせ、そのままキーで送れるようにする。 -->
 	<Dialog.Content
-		class="flex max-h-4/5 flex-col gap-0 p-0 sm:max-w-lg"
+		class={pickerContentClass}
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
 			listElement?.focus();
 		}}
 	>
-		<Dialog.Header class="border-b p-4 text-left">
+		<Dialog.Header class={pickerHeaderClass}>
 			<Dialog.Title>
 				{mode === 'any'
 					? m.dir_picker_title_any()

@@ -614,21 +614,15 @@ async fn a_root_may_contain_own_dirs_but_not_be_inside_them(pool: SqlitePool) {
     std::fs::create_dir_all(data_dir.join("logs")).expect("データ置き場を作れなかった");
     let config_dir = base.join("config");
     std::fs::create_dir_all(&config_dir).expect("設定の置き場を作れなかった");
-    let app = build_app(
-        pool.clone(),
-        Key::generate(),
-        &Config::default(),
-        &AppDirs {
+    let app = AppParts {
+        dirs: AppDirs {
             config_dir: config_dir.clone(),
             data_dir: data_dir.clone(),
         },
-        listen_port(None),
-        FolderPicker::new(|| Ok(None)),
-        weblav::api::TrashPolicy::Unavailable,
-        None,
-    )
-    .await
-    .expect("failed to build app");
+        ..AppParts::in_dir(&data_dir)
+    }
+    .build(pool.clone())
+    .await;
     let cookie = admin_cookie(app.clone(), &pool).await;
     let register = |dir: std::path::PathBuf| {
         let app = app.clone();

@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { client } from '#lib/api/client.ts';
 	import { adminBackupHref, adminLogsHref } from '#lib/api/urls.ts';
+	import { startDownload } from '#lib/download.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
@@ -22,10 +23,9 @@
 	import BackupRestore from '#lib/components/backup-restore.svelte';
 	import AboutSection from '#lib/components/about-section.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
-	import IntegerInput from '#lib/components/integer-input.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
-	import SettingRowFooter from '#lib/components/setting-row-footer.svelte';
+	import SettingIntegerRow from '#lib/components/setting-integer-row.svelte';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
@@ -35,8 +35,7 @@
 		adminPageHeaderClass,
 		pageHeadingTextClass,
 		sectionCardClass,
-		sectionGridClass,
-		settingRowClass
+		sectionGridClass
 	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
 
@@ -50,8 +49,6 @@
 	const MAX_SESSION_EXPIRY_DAYS = 3650;
 	// サーバーの上限 (`src/api/password_policy.rs` の `MAX_PASSWORD_MIN_LENGTH`) と揃える。
 	const MAX_PASSWORD_MIN_LENGTH = 64;
-	// 数の欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。
-	const serverNumberWidthClass = 'w-36';
 
 	// 保存後は応答の値で入れ直すので、読み込みは初回だけでよい。
 	let siteName = $state(untrack(() => data.settings.siteName));
@@ -62,10 +59,10 @@
 	// 取れなかったとき (null) は、区画に理由だけを出す。下の 0 は使われない。
 	const passwordPolicy = untrack(() => data.passwordPolicy);
 	let passwordMinLength = $state(untrack(() => passwordPolicy?.passwordMinLength ?? 0));
-	let passwordMinLengthInput = $state<IntegerInput>();
+	let passwordMinLengthRow = $state<SettingIntegerRow>();
 	const passwordDirty = new FormDirtyState(() => ({
 		passwordMinLength,
-		unsettled: passwordMinLengthInput?.isUnsettled() ?? false
+		unsettled: passwordMinLengthRow?.isUnsettled() ?? false
 	}));
 	passwordDirty.markPristine();
 
@@ -80,24 +77,18 @@
 
 	// 既定の値に戻しただけでは保存されないので、保存していない変更があることを保存ボタンの横に出す。
 	// 欄を空にしただけでは値が変わらないので、欄の文字が値と違うことも変更に数える。
-	let portInput = $state<IntegerInput>();
-	let uploadInput = $state<IntegerInput>();
-	let sessionInput = $state<IntegerInput>();
+	let portRow = $state<SettingIntegerRow>();
+	let uploadRow = $state<SettingIntegerRow>();
+	let sessionRow = $state<SettingIntegerRow>();
 	const serverDirty = new FormDirtyState(() => ({
 		port,
 		uploadCap,
 		sessionExpiryDays,
-		portUnsettled: portInput?.isUnsettled() ?? false,
-		uploadUnsettled: uploadInput?.isUnsettled() ?? false,
-		sessionUnsettled: sessionInput?.isUnsettled() ?? false
+		portUnsettled: portRow?.isUnsettled() ?? false,
+		uploadUnsettled: uploadRow?.isUnsettled() ?? false,
+		sessionUnsettled: sessionRow?.isUnsettled() ?? false
 	}));
 	serverDirty.markPristine();
-
-	// 戻すボタンは、戻すと消える。フォーカスが行き場を失わないよう、戻した入力欄へ移す。
-	function resetField(input: IntegerInput | undefined, inputId: string, value: number) {
-		input?.setValue(value);
-		document.getElementById(inputId)?.focus();
-	}
 
 	// 表示しないもの。取れなかったとき (null) は、区画に理由だけを出す。
 	let hidden = $state(untrack(() => data.hiddenSettings));
@@ -214,7 +205,7 @@
 		}
 	}
 
-	// 保存ボタンを置かず、切り替えたらすぐ送る。起動し直さずに効く設定なので。
+	// 保存ボタンを置かず、切り替えたらすぐ送る。入力の途中が無く、1回の操作で値が決まるため。
 	async function setVerbose(verbose: boolean) {
 		if (!logSettings || switchingLog) return;
 		switchingLog = true;
@@ -241,10 +232,7 @@
 		const now = new Date();
 		const pad = (n: number) => String(n).padStart(2, '0');
 		const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-		const link = document.createElement('a');
-		link.href = adminBackupHref(issued.data.ticket);
-		link.download = `weblav-backup-${stamp}.zip`;
-		link.click();
+		startDownload(adminBackupHref(issued.data.ticket), `weblav-backup-${stamp}.zip`);
 	}
 
 	function stageBackup(body: FormData) {
@@ -318,37 +306,16 @@
 			</h2>
 			{#if passwordPolicy}
 				<Field.FieldGroup>
-					<Field.Field>
-						<div class={settingRowClass}>
-							<Field.FieldLabel for="password-min-length" required>
-								{m.admin_settings_password_min_length_label()}
-							</Field.FieldLabel>
-							<IntegerInput
-								id="password-min-length"
-								class={serverNumberWidthClass}
-								min={1}
-								max={MAX_PASSWORD_MIN_LENGTH}
-								unit={m.admin_settings_password_min_length_unit({ count: passwordMinLength })}
-								bind:value={passwordMinLength}
-								bind:this={passwordMinLengthInput}
-								required
-							/>
-						</div>
-						<SettingRowFooter
-							name={m.admin_settings_password_min_length_label()}
-							changed={
-								passwordMinLength !== passwordPolicy.defaultPasswordMinLength ||
-								(passwordMinLengthInput?.isUnsettled() ?? false)
-							}
-							onreset={() =>
-								resetField(
-									passwordMinLengthInput,
-									'password-min-length',
-									passwordPolicy?.defaultPasswordMinLength ?? passwordMinLength
-								)
-							}
-						/>
-					</Field.Field>
+					<SettingIntegerRow
+						id="password-min-length"
+						label={m.admin_settings_password_min_length_label()}
+						min={1}
+						max={MAX_PASSWORD_MIN_LENGTH}
+						unit={m.admin_settings_password_min_length_unit({ count: passwordMinLength })}
+						defaultValue={passwordPolicy.defaultPasswordMinLength}
+						bind:value={passwordMinLength}
+						bind:this={passwordMinLengthRow}
+					/>
 				</Field.FieldGroup>
 				<div>
 					<LoadingButton type="submit" loading={savingPassword}>{m.action_save()}</LoadingButton>
@@ -368,104 +335,54 @@
 			</h2>
 			{#if server}
 				<Field.FieldGroup>
-					<Field.Field>
-						<div class={settingRowClass}>
-							<Field.FieldLabel for="server-port" required>
-								{m.admin_settings_port_label()}
-							</Field.FieldLabel>
-							<IntegerInput
-								id="server-port"
-								class={serverNumberWidthClass}
-								min={1}
-								max={MAX_PORT}
-								bind:value={port}
-								bind:this={portInput}
-								required
-							/>
-						</div>
-						<SettingRowFooter
-							name={m.admin_settings_port_label()}
-							changed={port !== server.defaults.port || (portInput?.isUnsettled() ?? false)}
-							onreset={() => resetField(portInput, 'server-port', server?.defaults.port ?? port)}
-						>
-							<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
-							<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
-							{#if
-								server.saved.port !== server.runningPort &&
-								page.data.user?.movedPort?.configured !== server.saved.port
-							}
-								<Field.FieldDescription>
-									{m.admin_settings_running_port({ port: server.runningPort })}
-								</Field.FieldDescription>
-							{/if}
-						</SettingRowFooter>
-					</Field.Field>
-					<Field.Field>
-						<div class={settingRowClass}>
-							<Field.FieldLabel for="server-upload" required>
-								{m.admin_settings_upload_label()}
-							</Field.FieldLabel>
-							<IntegerInput
-								id="server-upload"
-								class={serverNumberWidthClass}
-								min={0}
-								max={MAX_UPLOAD_MAX_SIZE_MB}
-								unit={m.admin_settings_upload_unit()}
-								bind:value={uploadMaxSizeMb}
-								bind:this={uploadInput}
-								required
-							/>
-						</div>
-						<SettingRowFooter
-							name={m.admin_settings_upload_label()}
-							changed={
-								uploadCap !== (server.defaults.uploadMaxSizeMb ?? null) ||
-								(uploadInput?.isUnsettled() ?? false)
-							}
-							onreset={() =>
-								resetField(uploadInput, 'server-upload', server?.defaults.uploadMaxSizeMb ?? 0)
-							}
-						>
+					<SettingIntegerRow
+						id="server-port"
+						label={m.admin_settings_port_label()}
+						min={1}
+						max={MAX_PORT}
+						defaultValue={server.defaults.port}
+						bind:value={port}
+						bind:this={portRow}
+					>
+						<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
+						<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
+						{#if
+							server.saved.port !== server.runningPort &&
+							page.data.user?.movedPort?.configured !== server.saved.port
+						}
 							<Field.FieldDescription>
-								{m.admin_settings_upload_description()}
+								{m.admin_settings_running_port({ port: server.runningPort })}
 							</Field.FieldDescription>
-						</SettingRowFooter>
-					</Field.Field>
-					<Field.Field>
-						<div class={settingRowClass}>
-							<Field.FieldLabel for="server-session" required>
-								{m.admin_settings_session_label()}
-							</Field.FieldLabel>
-							<IntegerInput
-								id="server-session"
-								class={serverNumberWidthClass}
-								min={0}
-								max={MAX_SESSION_EXPIRY_DAYS}
-								unit={m.admin_settings_session_unit({ count: sessionExpiryDays })}
-								bind:value={sessionExpiryDays}
-								bind:this={sessionInput}
-								required
-							/>
-						</div>
-						<SettingRowFooter
-							name={m.admin_settings_session_label()}
-							changed={
-								sessionExpiryDays !== server.defaults.sessionExpiryDays ||
-								(sessionInput?.isUnsettled() ?? false)
-							}
-							onreset={() =>
-								resetField(
-									sessionInput,
-									'server-session',
-									server?.defaults.sessionExpiryDays ?? sessionExpiryDays
-								)
-							}
-						>
-							<Field.FieldDescription>
-								{m.admin_settings_session_description()}
-							</Field.FieldDescription>
-						</SettingRowFooter>
-					</Field.Field>
+						{/if}
+					</SettingIntegerRow>
+					<SettingIntegerRow
+						id="server-upload"
+						label={m.admin_settings_upload_label()}
+						min={0}
+						max={MAX_UPLOAD_MAX_SIZE_MB}
+						unit={m.admin_settings_upload_unit()}
+						defaultValue={server.defaults.uploadMaxSizeMb ?? 0}
+						bind:value={uploadMaxSizeMb}
+						bind:this={uploadRow}
+					>
+						<Field.FieldDescription>
+							{m.admin_settings_upload_description()}
+						</Field.FieldDescription>
+					</SettingIntegerRow>
+					<SettingIntegerRow
+						id="server-session"
+						label={m.admin_settings_session_label()}
+						min={0}
+						max={MAX_SESSION_EXPIRY_DAYS}
+						unit={m.admin_settings_session_unit({ count: sessionExpiryDays })}
+						defaultValue={server.defaults.sessionExpiryDays}
+						bind:value={sessionExpiryDays}
+						bind:this={sessionRow}
+					>
+						<Field.FieldDescription>
+							{m.admin_settings_session_description()}
+						</Field.FieldDescription>
+					</SettingIntegerRow>
 				</Field.FieldGroup>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 					<LoadingButton type="submit" loading={savingServer}>{m.action_save()}</LoadingButton>

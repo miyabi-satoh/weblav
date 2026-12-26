@@ -6,6 +6,7 @@
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { smUp } from '#lib/breakpoints.ts';
 	import { adminNavTabListClass, navTabClass } from '#lib/nav-tabs.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
@@ -15,12 +16,8 @@
 	import RecoveryCodeDialog from '#lib/components/recovery-code-dialog.svelte';
 	import WarningBand from '#lib/components/warning-band.svelte';
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 
 	let { children } = $props();
-
-	// Tailwind の sm (40rem)。選んでいないタブにも名前を出す幅。
-	const smUp = new MediaQuery('min-width: 40rem');
 
 	// リカバリコードをまだ作っていない管理者には、作るよう促す (→ docs/access.md「リカバリコード」)。
 	// `/admin` の下は admin にしか開けないので (→ `+layout.ts`)、ここでは role を見ない。

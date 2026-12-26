@@ -1,4 +1,5 @@
 import { MediaQuery } from 'svelte/reactivity';
+import { mdUp, smUp } from '#lib/breakpoints.ts';
 import { browseLayout } from '#lib/browse-layout.svelte.ts';
 
 /**
@@ -49,8 +50,8 @@ const tileColumnQueries: [MediaQuery, number][] = [
 	[new MediaQuery('min-width: 96rem'), 8],
 	[new MediaQuery('min-width: 80rem'), 6],
 	[new MediaQuery('min-width: 64rem'), 5],
-	[new MediaQuery('min-width: 48rem'), 4],
-	[new MediaQuery('min-width: 40rem'), 3]
+	[mdUp, 4],
+	[smUp, 3]
 ];
 
 /** 見えている所だけを描く一覧で、1つの段に並べる行の数。リストは1行ずつ、タイルは1段の枚数。 */
@@ -82,6 +83,11 @@ export function browseVirtualLineStyle(perLine: number): string | undefined {
  * 枠いっぱいに広げたタイトルのリンクの上に重なるので、押したときはリンクに届かせる。
  */
 export const tileCornerClass = 'pointer-events-none absolute top-2 left-2';
+
+/** 選んでいる間の、行のチェックボックスの入れ物。タイルでは左上の隅に置く。 */
+export function rowCheckboxSlotClass(): string {
+	return browseLayout.tile ? `${tileCornerClass} flex rounded-sm bg-background` : 'flex';
+}
 
 /**
  * タイル1枚。上に 16:9 の帯 (リンクは画像、ほかはアイコンか縮小画像)、下に左寄せの文字を置くカード (→ docs/ui.md「UI 全般」)。

@@ -20,6 +20,7 @@ import {
 	withTimeout
 } from './common.mjs';
 import { killPowerShell, powerShellArgs, runPowerShell } from './powershell.mjs';
+import { runInherited } from './vm-runner.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
 export {
@@ -34,6 +35,8 @@ export {
 } from './common.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
+/** 共有にするフォルダーと、管理者の PowerShell とやり取りするファイルの置き場 */
+const WORK_ROOT = path.join(repoRoot, 'target', 'e2e-msix');
 
 /** scripts/msix.mjs の E2E_NAME と揃える */
 const PACKAGE_NAME = 'amiiby.WebLAV.E2E';
@@ -51,6 +54,19 @@ export function msixPath(revision) {
 }
 export const OLD_REVISION = 1;
 export const NEW_REVISION = 2;
+
+/** 確かめ用のパッケージを、古い版と新しい版の2つ作る。落ちたらそこで止め、その終了コードを返す */
+export async function buildTestPackages() {
+	for (const revision of [OLD_REVISION, NEW_REVISION]) {
+		const code = await runInherited('node', [
+			'scripts/msix.mjs',
+			'--e2e',
+			`--revision=${revision}`
+		]);
+		if (code !== 0) return code;
+	}
+	return 0;
+}
 
 /**
  * 入っているパッケージ。入っていなければ null
@@ -304,8 +320,13 @@ export async function launch(
 		(pids) => pids.length === 1,
 		{ label: '確かめ用の weblav.exe が1つ動く' }
 	);
-	const api = await waitApi(actualPort, { database: path.join(dirs.data, 'weblav.db') });
-	return { pkg, pid, port: actualPort, api };
+	return waitReady(pkg, pid, actualPort);
+}
+
+/** 待ち受けている `port` で API が応えるまで待ち、動いているものを返す */
+async function waitReady(pkg, pid, port) {
+	const api = await waitApi(port, { database: path.join(appDirs(pkg).data, 'weblav.db') });
+	return { pkg, pid, port, api };
 }
 
 /** `running` が終わり、起動し直した WebLAV が、同じパッケージの中で応答するまで待つ */
@@ -315,10 +336,8 @@ export async function waitRestarted({ pkg, pid: before }) {
 		(pids) => pids.length === 1 && pids[0] !== before,
 		{ label: '前のプロセスが終わり、新しいプロセスが動く', timeout: 30_000 }
 	);
-	const { data } = appDirs(pkg);
-	const port = await waitAddr(() => readAddrFile(data));
-	const api = await waitApi(port, { database: path.join(data, 'weblav.db') });
-	return { pkg, pid, port, api };
+	const port = await waitAddr(() => readAddrFile(appDirs(pkg).data));
+	return waitReady(pkg, pid, port);
 }
 
 /** 確かめ用の weblav.exe を全部止め、終わるまで待つ */
@@ -628,9 +647,8 @@ export async function holdFileOpen(file) {
  * 書いたものはパッケージごとの場所に回され、外から見えないため
  */
 export async function workDir(name) {
-	const base = path.join(repoRoot, 'target', 'e2e-msix');
-	await fs.mkdir(base, { recursive: true });
-	return fs.mkdtemp(path.join(base, `${name}-`));
+	await fs.mkdir(WORK_ROOT, { recursive: true });
+	return fs.mkdtemp(path.join(WORK_ROOT, `${name}-`));
 }
 
 /**
@@ -663,8 +681,6 @@ export async function connectSmb(root) {
 	await runPowerShell('net use $args[0] /persistent:no | Out-Null', [root]);
 }
 
-const recordDir = path.join(repoRoot, 'target', 'e2e-msix');
-
 /** SMB を止める規則を、外し忘れても外すまでの分。確かめ (NAS が戻るのを待つまで1分半ほど) が終わるより長くする */
 const SMB_BLOCK_MINUTES = 3;
 
@@ -680,11 +696,11 @@ export async function blockSmb(root) {
 	const addresses = (await lookup(root.split('\\').filter(Boolean)[0], { all: true }))
 		.map((entry) => entry.address)
 		.join("','");
-	await fs.mkdir(recordDir, { recursive: true });
+	await fs.mkdir(WORK_ROOT, { recursive: true });
 	// 前の回の UAC の窓が遅れて押されても、この回の規則・印・記録に混ざらないよう、回ごとに名前を変える
 	const run = `${Date.now()}-${process.pid}`;
-	const releaseFlag = path.join(recordDir, `smb-block-${run}.release`);
-	const log = path.join(recordDir, `smb-block-${run}.log`);
+	const releaseFlag = path.join(WORK_ROOT, `smb-block-${run}.release`);
+	const log = path.join(WORK_ROOT, `smb-block-${run}.log`);
 	const script = `
 $ErrorActionPreference = 'Stop'
 $name = 'WebLAV-E2E-SMB-block-${run}'

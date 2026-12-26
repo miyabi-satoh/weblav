@@ -96,6 +96,38 @@ impl From<&Reach> for RootStatus {
     }
 }
 
+/// `roots` の1行。
+struct RootRow {
+    id: i64,
+    name: String,
+    path: String,
+    editor_access: ShareAccess,
+    exclude_patterns: Option<String>,
+    on_home: bool,
+}
+
+impl RootRow {
+    fn into_response(
+        self,
+        counts: &ContentCounts,
+        user_access: &mut HashMap<i64, Vec<RootUserAccess>>,
+        status: RootStatus,
+    ) -> RootResponse {
+        RootResponse {
+            content_count: counts.under(&self.path),
+            removed_content_count: counts.removed_with(&self.path),
+            status,
+            id: self.id,
+            name: self.name,
+            path: self.path,
+            editor_access: self.editor_access,
+            user_access: user_access.remove(&self.id).unwrap_or_default(),
+            exclude_patterns: self.exclude_patterns.unwrap_or_default(),
+            on_home: self.on_home,
+        }
+    }
+}
+
 #[utoipa::path(
     get,
     path = "/admin/roots",
@@ -109,7 +141,8 @@ async fn list_roots(
     _admin: AdminUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<RootResponse>>, AppError> {
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as!(
+        RootRow,
         r#"SELECT id as "id!", name, path, editor_access as "editor_access: ShareAccess", exclude_patterns,
                   on_home as "on_home: bool"
            FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
@@ -124,18 +157,7 @@ async fn list_roots(
     let roots = rows
         .into_iter()
         .zip(reaches)
-        .map(|(row, reach)| RootResponse {
-            content_count: counts.under(&row.path),
-            removed_content_count: counts.removed_with(&row.path),
-            status: RootStatus::from(&reach),
-            id: row.id,
-            name: row.name,
-            path: row.path,
-            editor_access: row.editor_access,
-            user_access: user_access.remove(&row.id).unwrap_or_default(),
-            exclude_patterns: row.exclude_patterns.unwrap_or_default(),
-            on_home: row.on_home,
-        })
+        .map(|(row, reach)| row.into_response(&counts, &mut user_access, RootStatus::from(&reach)))
         .collect();
     Ok(Json(roots))
 }
@@ -186,7 +208,8 @@ async fn create_root(
     };
 
     // 削除済みの同じパスがあれば、その行を戻す (`path` は UNIQUE)。
-    let row = sqlx::query!(
+    let row = sqlx::query_as!(
+        RootRow,
         r#"INSERT INTO roots (name, path) VALUES (?, ?)
            ON CONFLICT (path) DO UPDATE SET name = excluded.name, deleted_at = NULL
            RETURNING id as "id!", name, path, editor_access as "editor_access: ShareAccess",
@@ -206,26 +229,10 @@ async fn create_root(
     // (コンテンツの登録は削除時に消していない)。
     let counts = ContentCounts::load(&state.pool).await?;
     // 登録し直した共有では、前の権限・除外・ホームに並べるかの設定が残っている。
-    let user_access = load_user_access(&state.pool)
-        .await?
-        .remove(&row.id)
-        .unwrap_or_default();
-    Ok((
-        StatusCode::CREATED,
-        Json(RootResponse {
-            id: row.id,
-            name: row.name,
-            content_count: counts.under(&row.path),
-            removed_content_count: counts.removed_with(&row.path),
-            // 今 canonicalize できたフォルダー。
-            status: RootStatus::Ready,
-            path: row.path,
-            editor_access: row.editor_access,
-            user_access,
-            exclude_patterns: row.exclude_patterns.unwrap_or_default(),
-            on_home: row.on_home,
-        }),
-    ))
+    let mut user_access = load_user_access(&state.pool).await?;
+    // 今 canonicalize できたフォルダーなので、つながるかは確かめない。
+    let root = row.into_response(&counts, &mut user_access, RootStatus::Ready);
+    Ok((StatusCode::CREATED, Json(root)))
 }
 
 /// 窓で選ばれたパスを、共有として持てる実体のパスにする。登録と場所の選び直しで同じ検証を掛ける
@@ -380,8 +387,9 @@ async fn rename_root(
 
 /// 1件ぶんの応答を、DB の今の値から組み立てる。名前や権限を変えた後に返す。
 async fn root_response(state: &AppState, id: i64) -> Result<RootResponse, AppError> {
-    let row = sqlx::query!(
-        r#"SELECT name, path, editor_access as "editor_access: ShareAccess", exclude_patterns,
+    let row = sqlx::query_as!(
+        RootRow,
+        r#"SELECT id as "id!", name, path, editor_access as "editor_access: ShareAccess", exclude_patterns,
                   on_home as "on_home: bool"
            FROM roots WHERE id = ? AND deleted_at IS NULL"#,
         id
@@ -390,27 +398,13 @@ async fn root_response(state: &AppState, id: i64) -> Result<RootResponse, AppErr
     .await?
     .ok_or(AppError::NotFound)?;
     let counts = ContentCounts::load(&state.pool).await?;
-    let user_access = load_user_access(&state.pool)
-        .await?
-        .remove(&id)
-        .unwrap_or_default();
+    let mut user_access = load_user_access(&state.pool).await?;
     // 画面は変えたあと一覧を読み直すので、ここでは待たない。
     let reach = state
         .folder_reach
         .check(&state.pool, &row.path, OTHERS_WAIT)
         .await;
-    Ok(RootResponse {
-        id,
-        name: row.name,
-        content_count: counts.under(&row.path),
-        removed_content_count: counts.removed_with(&row.path),
-        status: RootStatus::from(&reach),
-        path: row.path,
-        editor_access: row.editor_access,
-        user_access,
-        exclude_patterns: row.exclude_patterns.unwrap_or_default(),
-        on_home: row.on_home,
-    })
+    Ok(row.into_response(&counts, &mut user_access, RootStatus::from(&reach)))
 }
 
 /// 共有ごとの、ユーザーごとの例外。ユーザー名の順。
@@ -674,7 +668,7 @@ async fn update_root_home(
     .await?
     .ok_or(AppError::NotFound)?;
     sqlx::query!(
-        "UPDATE roots SET on_home = ? WHERE id = ?",
+        "UPDATE roots SET on_home = ? WHERE id = ? AND deleted_at IS NULL",
         payload.on_home,
         id
     )
@@ -1222,10 +1216,7 @@ impl RootPicks {
         &self,
         state: &AppState,
     ) -> Option<(u64, tokio::sync::watch::Receiver<Option<PickOutcome>>)> {
-        let mut last = self
-            .last
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut last = crate::sync::locked(&self.last);
         let session = state.folder_picker.begin()?;
         let id = self
             .next_id
@@ -1251,10 +1242,7 @@ impl RootPicks {
 
     /// 番号 `id` の窓の結果を待つ受け口。次の窓を開いた後や、起動し直した後は `None`。
     fn find(&self, id: u64) -> Option<tokio::sync::watch::Receiver<Option<PickOutcome>>> {
-        let last = self
-            .last
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let last = crate::sync::locked(&self.last);
         last.as_ref()
             .filter(|pick| pick.id == id)
             .map(|pick| pick.outcome.clone())

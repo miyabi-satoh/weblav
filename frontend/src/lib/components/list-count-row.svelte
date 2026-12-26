@@ -22,7 +22,7 @@
 <div class={[listCountRowClass, browseGutterClass]}>
 	<p class="text-muted-foreground">
 		{shown === undefined
-			? m.browse_list_count({ count: formatNumber(total) })
+			? m.common_item_count({ count: formatNumber(total) })
 			: m.browse_list_count_filtered({ shown: formatNumber(shown), count: formatNumber(total) })}
 	</p>
 	{@render children?.()}

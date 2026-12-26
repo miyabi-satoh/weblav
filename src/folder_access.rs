@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 use sqlx::SqlitePool;
 
@@ -66,23 +66,17 @@ static STARTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 #[cfg(target_os = "macos")]
 pub fn is_started(path: &str) -> bool {
-    STARTED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains(path)
+    crate::sync::locked(&STARTED).contains(path)
 }
 
 #[cfg(target_os = "macos")]
 pub fn mark_started(path: &str) {
-    STARTED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(path.to_string());
+    crate::sync::locked(&STARTED).insert(path.to_string());
 }
 
 #[cfg(target_os = "macos")]
 pub fn start_if_needed(path: &str, bookmark: &[u8]) {
-    let mut started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut started = crate::sync::locked(&STARTED);
     if !started.contains(path) {
         match platform::restore(bookmark) {
             Ok(_) => {
@@ -115,7 +109,7 @@ pub async fn restore(pool: &SqlitePool) {
         }
     };
     let rows: Vec<_> = {
-        let started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
+        let started = crate::sync::locked(&STARTED);
         rows.into_iter()
             .filter(|row| !started.contains(&row.path))
             .map(|row| (row.path, row.bookmark))
@@ -145,10 +139,7 @@ pub async fn restore(pool: &SqlitePool) {
                 continue;
             }
         };
-        STARTED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(path.clone());
+        crate::sync::locked(&STARTED).insert(path.clone());
         // 古くなったブックマーク (フォルダーが動いた等) は、戻せても作り直しを求められる。
         if let Some(renewed) = renewed
             && let Err(err) = renew(pool, &path, &renewed).await

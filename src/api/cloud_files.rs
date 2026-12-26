@@ -47,7 +47,7 @@ pub(super) mod placeholders {
     use std::ffi::c_void;
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+    use std::sync::{Arc, Mutex, MutexGuard};
 
     use windows::Win32::Foundation::NTSTATUS;
     use windows::Win32::Storage::CloudFilters::{
@@ -114,7 +114,7 @@ pub(super) mod placeholders {
     impl SyncRoot {
         /// `files` (名前と中身) を、中身が手元に無いファイルとして置いた同期のフォルダーを作る。
         pub(in crate::api) fn new(name: &str, files: &[(&str, &[u8])]) -> Self {
-            let registration_lock = REGISTRATION.lock().unwrap_or_else(PoisonError::into_inner);
+            let registration_lock = crate::sync::locked(&REGISTRATION);
             // 開発用のドライブ (Dev Drive) には Cloud Files の仕組みが付かないので、`target/` でなく OS の一時フォルダーに作る。
             let dir = TempDir::at(std::env::temp_dir().join(format!(
                 "weblav-{name}-{}-{:?}",

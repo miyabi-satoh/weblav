@@ -29,7 +29,7 @@ pub struct AppState {
     pub folder_reach: Arc<crate::folder_reach::FolderReach>,
     /// 管理画面から書き換える設定ファイル (`AppDirs::config_path()`、→ `api::server_settings`)。
     pub config_path: PathBuf,
-    /// 今効いている、管理画面で変えられる設定。ポートは実際に待ち受けている番号。
+    /// 今効いている、管理画面で変えられる設定のうち、ポート以外 (ポートは `listen` が持つ)。
     /// アップロードの1ファイルの上限もここから読む (→ `api::shares::write` の `UploadBody`)。
     pub running_settings: crate::api::server_settings::RunningSettings,
     /// 詳しいログの切り替えと、ログファイルの置き場 (→ `api::logs`)。

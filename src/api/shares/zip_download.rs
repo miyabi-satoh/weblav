@@ -25,23 +25,21 @@ use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::api::completed_reader::CompletedReader;
+use crate::api::completed_reader::{CompletedReader, ZIP_BUFFER_BYTES};
 use crate::api::contents::content_disposition_header;
-use crate::api::fs::{join_rel, parent_rel};
+use crate::api::fs::{join_rel, parent_rel, rel_file_name};
 use crate::api::hidden::{Hidden, HiddenRules};
 use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson};
 use crate::state::AppState;
 
 use super::paths::resolve_chosen;
-use super::{SELECTION_BODY_MAX_BYTES, ShareAccess};
+use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, nothing_chosen_error};
 
 /// ADR: 引換券を使える長さ。落とし始めるのは受け取ってすぐだが、途中で切れたときに、ブラウザーの「再試行」で
 /// 同じ URL から取り直せるようにする。中身は落とすときに改めて権限を見て決めるので、一度きりにはしない。
 const TICKET_TTL: Duration = Duration::from_secs(10 * 60);
 
-/// zip を作る側と送る側の間に置くバッファの大きさ。
-const DOWNLOAD_BUFFER_BYTES: usize = 256 * 1024;
 /// ファイルを読む・zip を書くときの、まとめる大きさ。
 const IO_BUFFER_BYTES: usize = 128 * 1024;
 
@@ -86,9 +84,7 @@ impl ShareZips {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Selection>> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        crate::sync::locked(&self.0)
     }
 }
 
@@ -152,7 +148,7 @@ async fn prepare(
         return Err(AppError::NotFound);
     }
     let Some(first) = resolved.first() else {
-        return Err(AppError::Validation("no entry was chosen".to_string()));
+        return Err(nothing_chosen_error());
     };
     let zip_name = zip_name(&first.root_name, &first.rel, resolved.len());
     let entries: Vec<TopEntry> = resolved
@@ -178,9 +174,9 @@ async fn prepare(
 
 /// 共有からの相対パスの最後の名前。共有そのもの (空) なら共有の名前。
 fn entry_name(root_name: &str, rel: &str) -> String {
-    match rel.rsplit('/').next() {
-        Some(name) if !name.is_empty() => name.to_string(),
-        _ => root_name.to_string(),
+    match rel_file_name(rel) {
+        "" => root_name.to_string(),
+        name => name.to_string(),
     }
 }
 
@@ -328,7 +324,7 @@ async fn download_share_zip(
     let rules = HiddenRules::load(&state).await?;
 
     let reader = CompletedReader::spawn_writer(
-        DOWNLOAD_BUFFER_BYTES,
+        ZIP_BUFFER_BYTES,
         "the zip was not completed",
         move |writer| write_zip(&entries, &rules.resolve(), writer),
         // 受け取る側が途中で切った場合もここに来る。
@@ -356,11 +352,9 @@ async fn download_share_zip(
 
 pub(super) fn router() -> OpenApiRouter<AppState> {
     // ブラウザーが直接開くルートだけ、エラーを画面へのリダイレクトに変える (→ `api::browser`)。
-    let download_routes = OpenApiRouter::new()
-        .routes(routes!(download_share_zip))
-        .layer(axum::middleware::from_fn(
-            crate::api::browser::redirect_errors_for_browsers,
-        ));
+    let download_routes = crate::api::browser::redirecting_errors(
+        OpenApiRouter::new().routes(routes!(download_share_zip)),
+    );
     OpenApiRouter::new()
         .routes(routes!(issue_share_zip))
         .layer(DefaultBodyLimit::max(SELECTION_BODY_MAX_BYTES))

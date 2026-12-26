@@ -1,7 +1,7 @@
 //! 待ち受けのポート。プロセスを終えずに、別のポートへ切り替えられる (→ docs/architecture.md「ポートの切り替え」)。
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
@@ -59,7 +59,7 @@ impl ListenPort {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        crate::sync::locked(&self.0)
     }
 
     pub fn port(&self) -> u16 {

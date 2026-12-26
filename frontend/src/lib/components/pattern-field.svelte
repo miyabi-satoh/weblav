@@ -9,6 +9,8 @@
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import ResetButton from '#lib/components/reset-button.svelte';
+	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { patternLines } from '#lib/pattern-candidate.ts';
 
 	type Props = {
@@ -44,6 +46,7 @@
 
 	let open = $state(false);
 	let draft = $state('');
+	const form = new FormDirtyState(() => ({ draft }));
 	let saving = $state(false);
 	/** 保存できなかった理由。書いた内容を残したまま直せるように、窓の中に出す。 */
 	let error = $state<string | null>(null);
@@ -58,10 +61,11 @@
 			patternLines(draft).join('\n') !== patternLines(defaultPatterns).join('\n')
 	);
 
-	let closeBehavior = $derived<'ignore' | 'close'>(saving || draft !== value ? 'ignore' : 'close');
+	let closeBehavior = $derived<'ignore' | 'close'>(saving || form.dirty ? 'ignore' : 'close');
 
 	function startEditing() {
 		draft = value;
+		form.markPristine();
 		error = null;
 		open = true;
 	}
@@ -81,7 +85,7 @@
 			open = false;
 			return;
 		}
-		if (draft === value) {
+		if (!form.dirty) {
 			open = false;
 			return;
 		}
@@ -124,7 +128,7 @@
 				type="button"
 				variant="outline"
 				size="sm"
-				aria-label={`${m.action_edit()} ${label}`}
+				aria-label={m.pattern_field_edit_label({ name: label })}
 				onclick={startEditing}
 			>
 				{m.action_edit()}
@@ -170,16 +174,7 @@
 					</Field.Field>
 					{#if resettable}
 						<div>
-							<Button
-								type="button"
-								variant="outline"
-								size="xs"
-								aria-label={m.admin_settings_reset_button_label({ name: label })}
-								disabled={saving}
-								onclick={resetToDefault}
-							>
-								{m.admin_settings_reset_button()}
-							</Button>
+							<ResetButton name={label} disabled={saving} onclick={resetToDefault} />
 						</div>
 					{/if}
 				</div>

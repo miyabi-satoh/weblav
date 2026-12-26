@@ -1,4 +1,4 @@
-// J12 検索して、その場で開く (→ weblav の docs/search.md)。一致の決まりと見える範囲はサーバーのテストで見る。
+// J12 検索して、その場で開く (→ docs/search.md)。一致の決まりと見える範囲はサーバーのテストで見る。
 import { send } from './api-helpers';
 import { silentWav } from './files';
 import { createContent, expect, test } from './fixtures';

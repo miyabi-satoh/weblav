@@ -284,21 +284,12 @@ async fn server_settings_reject_a_port_in_use(pool: SqlitePool) {
     let dir = next_app_dir();
     std::fs::create_dir_all(&dir).expect("置き場を作れるはず");
     let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
-    let app = build_app(
-        pool.clone(),
-        Key::generate(),
-        &Config::default(),
-        &AppDirs {
-            config_dir: dir.clone(),
-            data_dir: dir.clone(),
-        },
-        listen.clone(),
-        FolderPicker::new(|| Ok(None)),
-        TrashPolicy::Unavailable,
-        None,
-    )
-    .await
-    .expect("アプリを組み立てられるはず");
+    let app = AppParts {
+        listen: listen.clone(),
+        ..AppParts::in_dir(&dir)
+    }
+    .build(pool.clone())
+    .await;
     let cookie = admin_cookie(app.clone(), &pool).await;
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("ふさぐポートを取れるはず");
     let port = taken.local_addr().expect("アドレスを読めるはず").port();
@@ -380,11 +371,7 @@ async fn admin_can_switch_verbose_logs(pool: SqlitePool) {
 #[sqlx::test]
 async fn admin_can_download_logs_oldest_first(pool: SqlitePool) {
     let (app, dir) = app_with_temp_dir(pool.clone(), "logs-download").await;
-    let log_dir = AppDirs {
-        config_dir: dir.to_path_buf(),
-        data_dir: dir.to_path_buf(),
-    }
-    .log_dir();
+    let log_dir = app_dirs(&dir).log_dir();
     std::fs::create_dir_all(&log_dir).expect("ログの置き場を作れなかった");
     // 改行で終わらない (書きかけの) ファイルも、次の見出しは行の頭から始まる。
     std::fs::write(log_dir.join("weblav.log.2026-09-25"), "newer").expect("ログを作れなかった");

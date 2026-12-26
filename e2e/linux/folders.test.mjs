@@ -5,7 +5,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	activeWindow,
-	assertMissing,
 	cancelDialog,
 	chooseInDialog,
 	entryNames as names,
@@ -16,6 +15,7 @@ import {
 	waitDialog,
 	platform
 } from '../lib/linux.mjs';
+import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 const { scenario } = defineScenarios(platform);
@@ -64,13 +64,7 @@ scenario('共有の中で消すと、OS のごみ箱に入る', async (ctx) => {
 	const folder = await ctx.work('folders');
 	const share = await running.api.addRoot(folder);
 	const name = `weblav-e2e-${Date.now()}.txt`;
-	await fs.writeFile(path.join(folder, name), 'trash me');
-	const { jobId } = await running.api.json('POST', `/shares/${share.id}/delete`, {
-		json: { paths: [name], permanent: false }
-	});
-	const job = await running.api.waitJob(jobId);
-	assert.equal(job.state, 'succeeded', JSON.stringify(job));
-	await assertMissing(path.join(folder, name), '消したファイルが残っている');
+	await deleteInShare(running.api, share.id, folder, name);
 	assert.ok((await trashedPaths()).includes(path.join(folder, name)), 'ごみ箱に入っている');
 });
 
@@ -80,20 +74,7 @@ scenario('共有の中で上書きすると、今あったものが OS のごみ
 	const folder = await ctx.work('folders');
 	const share = await running.api.addRoot(folder);
 	const name = `weblav-e2e-overwritten-${Date.now()}.txt`;
-	await fs.writeFile(path.join(folder, name), 'new');
-	await fs.mkdir(path.join(folder, 'overwrite'), { recursive: true });
-	await fs.writeFile(path.join(folder, 'overwrite', name), 'old');
-	const { jobId } = await running.api.json('POST', '/shares/transfer', {
-		json: {
-			op: 'copy',
-			from: { shareId: share.id, paths: [name] },
-			to: { shareId: share.id, path: 'overwrite' },
-			onConflict: 'overwrite'
-		}
-	});
-	const job = await running.api.waitJob(jobId);
-	assert.equal(job.state, 'succeeded', JSON.stringify(job));
-	assert.equal(await fs.readFile(path.join(folder, 'overwrite', name), 'utf8'), 'new');
+	await overwriteInShare(running.api, share.id, folder, name);
 	assert.ok(
 		(await trashedPaths()).includes(path.join(folder, 'overwrite', name)),
 		'上書きで消えたものがごみ箱に入っている'

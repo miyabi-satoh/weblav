@@ -31,7 +31,7 @@
 	import { pathCrumbs } from '#lib/breadcrumb.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { accessAtLeast } from '#lib/share-ops.ts';
+	import { canAddTo } from '#lib/share-ops.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 
 	type ShareResponse = components['schemas']['ShareResponse'];
@@ -58,7 +58,7 @@
 	let loadError = $state('');
 	const requests = new LatestRequest();
 
-	let addable = $derived(shares.filter((share) => accessAtLeast(share.access, 'add')));
+	let addable = $derived(shares.filter((share) => canAddTo(share.access)));
 	let crumbs = $derived(listing === null ? [] : pathCrumbs(listing.path));
 
 	async function load(shareId: number, path: string) {

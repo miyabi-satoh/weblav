@@ -8,7 +8,7 @@ import {
 	preferredLanguage,
 	pressMenuItem,
 	sleep,
-	weblavPids,
+	waitExit,
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -76,9 +76,6 @@ scenario('動画の再生中も終了は5秒以内に終わる', async (ctx) => 
 	await waitElement(running.pid, { role: 'AXStaticText', name: '0:01' }, { label: '再生が進む' });
 	const started = Date.now();
 	await pressMenuItem(running.pid, tray.quit);
-	await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
-		label: '5秒以内に終了する',
-		timeout: 5000
-	});
+	await waitExit(running.pid, { label: '5秒以内に終了する', timeout: 5000 });
 	assert.ok(Date.now() - started < 5000);
 });

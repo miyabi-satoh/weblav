@@ -385,7 +385,7 @@
 		<span class="text-sm text-muted-foreground">
 			{truncated
 				? m.search_section_count_truncated({ count: formatNumber(count) })
-				: m.search_section_count({ count: formatNumber(count) })}
+				: m.common_item_count({ count: formatNumber(count) })}
 		</span>
 	</h2>
 {/snippet}
