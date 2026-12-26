@@ -52,23 +52,17 @@
 		if (result?.data) deletingRoot = result.data.find((root) => root.id === id) ?? null;
 	}
 
-	let takingOff = $state(false);
 	// 行が消えて結果が見え、編集ページで戻せるので、確認もトーストも出さない。
+	// 同じ行を2度外しても結果は同じなので、送っている間も止めない (止めると、続けてほかの行を外す操作が黙って消える)。
 	async function takeOffHome(id: number) {
-		if (takingOff) return;
-		takingOff = true;
-		try {
-			await errorDialog.attempt(
-				() =>
-					client.PUT('/api/v1/admin/roots/{id}/home', {
-						params: { path: { id } },
-						body: { onHome: false }
-					}),
-				() => refreshAll()
-			);
-		} finally {
-			takingOff = false;
-		}
+		await errorDialog.attempt(
+			() =>
+				client.PUT('/api/v1/admin/roots/{id}/home', {
+					params: { path: { id } },
+					body: { onHome: false }
+				}),
+			() => refreshAll()
+		);
 	}
 </script>
 
