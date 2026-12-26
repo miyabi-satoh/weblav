@@ -20,12 +20,10 @@ if (process.platform !== 'win32') {
 }
 
 const e2eDir = import.meta.dirname;
-const repoRoot = path.resolve(e2eDir, '..');
 const {
 	DAILY_PACKAGE_NAME,
-	NEW_REVISION,
-	OLD_REVISION,
 	assertUnlocked,
+	buildTestPackages,
 	packagePids,
 	readPackage,
 	removePackage,
@@ -92,10 +90,7 @@ try {
 	await assertUnlocked();
 	if (build) {
 		code = await runInherited('just', ['msix']);
-		for (const revision of [OLD_REVISION, NEW_REVISION]) {
-			if (code === 0)
-				code = await runInherited('node', ['scripts/msix.mjs', '--e2e', `--revision=${revision}`]);
-		}
+		if (code === 0) code = await buildTestPackages();
 		if (code !== 0) throw new Error('MSIX を作れませんでした');
 	}
 	const daily = await readPackage(DAILY_PACKAGE_NAME);

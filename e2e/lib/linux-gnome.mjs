@@ -80,9 +80,7 @@ export async function launchOtherWindow() {
 	});
 	return {
 		app: OTHER_APP,
-		async close() {
-			await execFileAsync('pkill', ['-x', 'gnome-text-edit']).catch(() => {});
-		}
+		close: closeOtherWindow
 	};
 }
 

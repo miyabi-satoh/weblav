@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-	assertMissing,
 	cancelDialog,
 	chooseInDialog,
 	entryNames,
@@ -16,6 +15,7 @@ import {
 	waitFor,
 	workDir
 } from '../lib/windows.mjs';
+import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
@@ -86,33 +86,14 @@ scenario(
 scenario('共有の中で消すと、ごみ箱に入る', async (ctx) => {
 	const { running, folder, share } = await launchWithFolder(ctx, { share: true });
 	const name = `weblav-e2e-${Date.now()}`;
-	await fs.writeFile(path.join(folder, name), 'trash me');
-	const { jobId } = await running.api.json('POST', `/shares/${share.id}/delete`, {
-		json: { paths: [name], permanent: false }
-	});
-	const job = await running.api.waitJob(jobId);
-	assert.equal(job.state, 'succeeded', JSON.stringify(job));
-	await assertMissing(path.join(folder, name), '消したファイルが残っている');
+	await deleteInShare(running.api, share.id, folder, name);
 	assert.ok((await recycleBinNames()).includes(name), 'ごみ箱に入っている');
 });
 
 scenario('共有の中で上書きすると、今あったものがごみ箱に入る', async (ctx) => {
 	const { running, folder, share } = await launchWithFolder(ctx, { share: true });
 	const name = `weblav-e2e-overwritten-${Date.now()}`;
-	await fs.writeFile(path.join(folder, name), 'new');
-	await fs.mkdir(path.join(folder, 'overwrite'), { recursive: true });
-	await fs.writeFile(path.join(folder, 'overwrite', name), 'old');
-	const { jobId } = await running.api.json('POST', '/shares/transfer', {
-		json: {
-			op: 'copy',
-			from: { shareId: share.id, paths: [name] },
-			to: { shareId: share.id, path: 'overwrite' },
-			onConflict: 'overwrite'
-		}
-	});
-	const job = await running.api.waitJob(jobId);
-	assert.equal(job.state, 'succeeded', JSON.stringify(job));
-	assert.equal(await fs.readFile(path.join(folder, 'overwrite', name), 'utf8'), 'new');
+	await overwriteInShare(running.api, share.id, folder, name);
 	assert.ok((await recycleBinNames()).includes(name), '上書きで消えたものがごみ箱に入っている');
 });
 

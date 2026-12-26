@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
-import { guest, GUEST_HOME, runOnHost, VMS } from './lib/macos-vm.mjs';
+import { guest, GUEST_HOME, runEntry, runOnHost, VMS } from './lib/macos-vm.mjs';
 import { runOutDir } from './lib/vm-runner.mjs';
 
 const APP = 'target/release/bundle-check/WebLAV Check.app';
@@ -80,13 +80,4 @@ async function onHost(args) {
 	return code;
 }
 
-const [first, ...others] = process.argv.slice(2);
-try {
-	process.exitCode =
-		first === '--in-vm'
-			? await inVm(others[0], others.slice(1))
-			: await onHost(process.argv.slice(2));
-} catch (error) {
-	console.error(`[macos-check-vm] ${error.message}`);
-	process.exitCode = 1;
-}
+await runEntry('macos-check-vm', { inVm, onHost });

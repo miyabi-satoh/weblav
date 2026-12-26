@@ -57,7 +57,7 @@ import { withQuery } from '../src/lib/href.ts';
 
 export type Role = 'anonymous' | 'user' | 'admin';
 
-export interface StepContext {
+interface StepContext {
 	fixtures: ShotFixtures;
 	role: Role;
 	viewport: ViewportName;
@@ -65,7 +65,7 @@ export interface StepContext {
 	account: { username: string; password: string } | null;
 }
 
-export interface Step {
+interface Step {
 	/** 動画の帯に出す、この操作の説明。 */
 	caption: string;
 	run: (page: Page, ctx: StepContext) => Promise<void>;

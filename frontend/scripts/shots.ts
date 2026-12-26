@@ -8,7 +8,7 @@
 // generate-spec.ts 側で横並び比較表として展開する。レスポンシブで見た目が
 // 変わらないと分かったショットは `viewports: ['desktop']` のように絞って1枚に縮小できる。
 
-import type { Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import {
 	AUDIO_PLAYER_REGION_NAME,
 	BROWSE_LAYOUT_LIST_BUTTON_NAME,
@@ -44,13 +44,13 @@ export interface ShotFixtures {
 	sharedFolderName: string;
 }
 
-export interface ShotContext {
+interface ShotContext {
 	baseURL: string;
 	outFile: string;
 	fixtures: ShotFixtures;
 }
 
-export type ShotFn = (page: Page, ctx: ShotContext) => Promise<void>;
+type ShotFn = (page: Page, ctx: ShotContext) => Promise<void>;
 
 export type ViewportName = 'desktop' | 'tablet' | 'mobile';
 
@@ -62,10 +62,31 @@ export const VIEWPORTS: Record<ViewportName, { width: number; height: number }> 
 
 export const DEFAULT_VIEWPORTS: ViewportName[] = ['desktop', 'tablet', 'mobile'];
 
-export interface ShotEntry {
+interface ShotEntry {
 	run: ShotFn;
 	/** 省略時は DEFAULT_VIEWPORTS (レスポンシブ比較表になる)。 */
 	viewports?: ViewportName[];
+}
+
+/**
+ * 「他の端末からはつながりません」の案内でなく QR コードを出させる。使い捨ての backend は 127.0.0.1 で待ち受けるので、
+ * 他の端末から開ける設置と同じ答えを返させる。`mdnsHostname` は画面に出る、この PC の名前。
+ */
+export async function mockConnectionInfo(
+	target: Page | BrowserContext,
+	mdnsHostname: string
+): Promise<void> {
+	await target.route('**/api/v1/connection-info', (route) =>
+		route.fulfill({
+			json: {
+				mdnsHostname,
+				onAllInterfaces: true,
+				port: 8370,
+				previousPorts: [],
+				lanAddresses: []
+			}
+		})
+	);
 }
 
 async function login(page: Page, username: string, password: string) {

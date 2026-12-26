@@ -3,6 +3,7 @@
 // e2e は 127.0.0.1 に当てていてセキュアコンテキストになるので、`navigator.clipboard` を隠して
 // execCommand の道を通す。写った中身は、隠す前に取っておいた本物で読む。
 import { createUser, expect, logInByApi, test } from './fixtures';
+import { readRecoveryCode } from './steps';
 
 type WindowWithClipboard = Window & { __realClipboard?: Clipboard };
 
@@ -39,9 +40,7 @@ test('セキュアコンテキストでない画面でも、作ったリカバ�
 		.getByRole('button', { name: 'Create' })
 		.click();
 	const dialog = page.getByRole('dialog');
-	const output = dialog.locator('output');
-	await expect(output).toHaveText(/[0-9A-Z]{5}(-[0-9A-Z]{5}){3}/);
-	const code = ((await output.textContent()) ?? '').trim();
+	const code = await readRecoveryCode(dialog);
 
 	// execCommand のために一時的に textarea へ移したフォーカスが、押したボタンに戻ることも見る。
 	// WebKit ではボタンを押してもフォーカスが移らないので、押す前にボタンへフォーカスを当てない。

@@ -51,6 +51,15 @@ ${BRING_FRONT}
 		}
 		return found;
 	};
+	// FIX: JXA から AXValueGetValue を呼ぶと osascript が落ちる。AXValue の説明の文字列 ({value = x:10 y:20 ...}) から読む
+	const pair = (el, name, a, b) => {
+		const text = get(el, name).description.js;
+		const match = text.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
+		if (!match) throw new Error(name + ' を読めない: ' + text);
+		return [Number(match[1]), Number(match[2])];
+	};
+	const position = (el) => pair(el, 'AXPosition', 'x', 'y');
+	const size = (el) => pair(el, 'AXSize', 'w', 'h');
 	const describe = (root = front(), depth = 0, out = []) => {
 		if (!root || depth > 40 || out.length > 600) return out;
 		const role = str(root, 'AXRole');
@@ -143,15 +152,8 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 	const el = need(args.query);
 	bringFront();
 	if (!isFront()) throw new Error('WebLAV が前面でないので押さない');
-	// FIX: JXA から AXValueGetValue を呼ぶと osascript が落ちる。AXValue の説明の文字列 ({value = x:10 y:20 ...}) から読む
-	const value = (name, a, b) => {
-		const text = get(el, name).description.js;
-		const match = text.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
-		if (!match) throw new Error(name + ' を読めない: ' + text);
-		return [Number(match[1]), Number(match[2])];
-	};
-	const [x, y] = value('AXPosition', 'x', 'y');
-	const [w, h] = value('AXSize', 'w', 'h');
+	const [x, y] = position(el);
+	const [w, h] = size(el);
 	const point = $.CGPointMake(x + w / 2, y + h / 2);
 	const kind = { left: ['LeftMouseDown', 'LeftMouseUp', 'Left'], right: ['RightMouseDown', 'RightMouseUp', 'Right'], middle: ['OtherMouseDown', 'OtherMouseUp', 'Center'] }[args.button];
 	const down = $['kCGEvent' + kind[0]];
@@ -413,26 +415,20 @@ export function elementCenter(pid, query) {
 	return jxa(
 		`${WEB}
 	const el = need(args.query);
-	const value = (name, a, b) => {
-		const match = get(el, name).description.js.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
-		if (!match) throw new Error(name + ' を読めない');
-		return [Number(match[1]), Number(match[2])];
-	};
-	const [x, y] = value('AXPosition', 'x', 'y');
-	const [w, h] = value('AXSize', 'w', 'h');
+	const [x, y] = position(el);
+	const [w, h] = size(el);
 	return { x: x + w / 2, y: y + h / 2 };`,
 		{ pid, query }
 	);
 }
 
-/** `query` に合う要素の大きさ。AXValueGetValue は JXA から呼べないので説明から読む */
+/** `query` に合う要素の大きさ */
 export function elementFrame(pid, query) {
 	return jxa(
 		`${WEB}
 	const el = need(args.query);
-	const match = get(el, 'AXSize').description.js.match(/w:(-?[0-9.]+) h:(-?[0-9.]+)/);
-	if (!match) throw new Error('AXSize を読めない');
-	return { width: Number(match[1]), height: Number(match[2]) };`,
+	const [width, height] = size(el);
+	return { width, height };`,
 		{ pid, query }
 	);
 }
