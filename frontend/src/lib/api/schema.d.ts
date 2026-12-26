@@ -2195,12 +2195,13 @@ export interface components {
              *     いないときや、OS から名前を読めなかったときは`None`。
              */
             mdnsHostname?: string | null;
+            /** @description 全インターフェースで待ち受けているか。`false`なら、ほかの端末から開けないか、決まったアドレスでしか開けない。 */
+            onAllInterfaces: boolean;
             /**
              * Format: int32
              * @description サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。
              *     フロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、
              *     `pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。
-             *     全インターフェースで待ち受けていない (他の端末から開けない) ときは0。
              */
             port: number;
             /** @description 切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。 */

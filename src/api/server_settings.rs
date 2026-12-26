@@ -168,16 +168,16 @@ async fn update_server_settings(
             Ok::<_, AppError>((before, read_saved(&path)?, opened))
         })
         .await??;
-        // 効かせる前に縮める。後にすると、新しい日数で延ばしたばかりの期限まで縮めるため。
-        // 縮められなくても、次に使ったときに新しい日数になるので、保存は成功にする。
-        if let Err(err) = session::shorten_expiry(
+        // 効かせる前に直す。後にすると、新しい日数で延ばしたばかりの期限まで直すため。
+        // 直せなくても、使っている端末は次に使ったときに新しい日数になるので、保存は成功にする。
+        if let Err(err) = session::change_expiry(
             &pool,
             running.session_expiry_days(),
             saved.session_expiry_days,
         )
         .await
         {
-            tracing::warn!(error = %crate::error::error_chain(&err), "shortening existing sessions failed");
+            tracing::warn!(error = %crate::error::error_chain(&err), "updating the expiry of existing sessions failed");
         }
         running.apply(saved);
         if let Some(opened) = opened

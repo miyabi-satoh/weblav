@@ -63,7 +63,7 @@ fn run_in_foreground() -> ExitCode {
             Wake::ServerExited => break false,
         }
     };
-    server.stop();
+    drop(server.stop());
     if stopped_by_signal {
         ExitCode::SUCCESS
     } else {

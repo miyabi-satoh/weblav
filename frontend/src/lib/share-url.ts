@@ -39,7 +39,7 @@ export function shareableUrls(current: ReadonlyURL, connection: Connection | und
 		connection?.previousPorts.includes(Number(current.port || DEFAULT_HTTP_PORT));
 	const origin = retiring ? `http://${current.hostname}:${connection?.port}` : current.origin;
 	const urls = loopback ? [] : [`${origin}${path}`];
-	if (!connection || connection.port === 0 || (!loopback && current.protocol !== 'http:')) {
+	if (!connection || (!loopback && current.protocol !== 'http:')) {
 		return urls;
 	}
 	const hosts = [connection.mdnsHostname, ...connection.lanAddresses];
@@ -52,8 +52,9 @@ export function shareableUrls(current: ReadonlyURL, connection: Connection | und
 }
 
 /**
- * 候補のうち、前に選んだホストのもの。無くなっていれば既定 (先頭)。候補が無ければ `undefined`。
+ * 候補のうち、前に選んだホストのもの。ポートは変えられるので比べない (以前に覚えたものには付いている)。無くなっていれば既定 (先頭)。候補が無ければ `undefined`。
  */
 export function pickShareUrl(urls: string[], storedHost: string | null): string | undefined {
-	return urls.find((url) => new URL(url).host === storedHost) ?? urls[0];
+	const stored = storedHost?.replace(/:\d+$/, '');
+	return urls.find((url) => new URL(url).hostname === stored) ?? urls[0];
 }

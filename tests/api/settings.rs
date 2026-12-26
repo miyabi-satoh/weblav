@@ -71,7 +71,7 @@ async fn app_with_temp_dir(pool: SqlitePool, name: &str) -> (Router, test_suppor
     (app, data_dir)
 }
 
-/// 保存すると config.toml に書き、手で書いたほかの項目は残す。ポートだけは次の起動から効くので、待ち受けている番号は変わらない。
+/// 保存すると config.toml に書き、手で書いたほかの項目は残す。待ち受けも、すぐ新しいポートになる。
 #[sqlx::test]
 async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     let (app, dir) = app_with_temp_dir(pool.clone(), "server-settings-save").await;
@@ -89,11 +89,24 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     );
 
     let saved = r#"{"port":3100,"uploadMaxSizeMb":500,"sessionExpiryDays":30}"#;
-    let (status, body) = send_json(app, "PUT", ADMIN_SERVER_SETTINGS_URI, &cookie, saved).await;
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        ADMIN_SERVER_SETTINGS_URI,
+        &cookie,
+        saved,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
         format!(r#"{{"saved":{saved},"runningPort":3100,"defaults":{defaults}}}"#)
+    );
+    // 全インターフェースで待ち受けていなくても、共有の画面が古いポートのアドレスを渡さないよう、ポートは返す。
+    let (_, body) = send_anon(app, "GET", "/api/v1/connection-info").await;
+    assert_eq!(
+        body,
+        r#"{"mdnsHostname":null,"onAllInterfaces":false,"port":3100,"previousPorts":[8370],"lanAddresses":[]}"#
     );
 
     let text = std::fs::read_to_string(&config_path).expect("config.toml を読めなかった");

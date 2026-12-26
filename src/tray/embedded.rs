@@ -3,6 +3,7 @@
 use std::sync::{Arc, mpsc};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tracing_appender::non_blocking::WorkerGuard;
 use tray_icon::TrayIconEvent;
 
 use tray_icon::menu::MenuEvent;
@@ -194,12 +195,13 @@ pub fn run(
                 if flow != Flow::Continue {
                     // `tao`は`ControlFlow::Exit`をセットすると事実上即座にプロセスを終了させる
                     // ため、先にサーバーを止めきっておかないと graceful shutdown が完走しない。
-                    shut_down(&mut controls, &mut server);
+                    let log_guard = shut_down(&mut controls, &mut server);
                     if let Flow::Restart { window_open } = flow {
                         // Windows は、同じ GUID のアイコンを1つしか出せない (→ `TRAY_ICON_GUID`)。
                         _tray_icon = None;
                         restart::launch(controls.locale(), window_open, &restart_path);
                     }
+                    drop(log_guard);
                     *control_flow = ControlFlow::Exit;
                 }
             }
@@ -363,11 +365,10 @@ fn is_login_item_launch(event: Option<&objc2_foundation::NSAppleEventDescriptor>
 }
 
 /// 終わる前に、選んだ設定を書き終え、サーバーを止めきる。
-fn shut_down(controls: &mut Controls, server: &mut Option<Running>) {
+/// 返したものを drop すると、ログを書き出す (→ `Running::stop`)。
+fn shut_down(controls: &mut Controls, server: &mut Option<Running>) -> Option<WorkerGuard> {
     controls.finish();
-    if let Some(server) = server.take() {
-        server.stop();
-    }
+    server.take().map(Running::stop)
 }
 
 /// ウィンドウを閉じてから `shut_down` する。
@@ -377,7 +378,7 @@ fn close_and_shut_down(
     server: &mut Option<Running>,
 ) {
     windows.clear();
-    shut_down(controls, server);
+    drop(shut_down(controls, server));
 }
 
 /// SIGTERM か SIGHUP が届くまで待つ。受けられなければ (登録に失敗したら) 戻らない。

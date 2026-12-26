@@ -23,10 +23,11 @@ struct ConnectionInfoResponse {
     /// mDNS のホスト名(`my-pc.local`等、ポートを除く)。全インターフェースで待ち受けて
     /// いないときや、OS から名前を読めなかったときは`None`。
     mdns_hostname: Option<String>,
+    /// 全インターフェースで待ち受けているか。`false`なら、ほかの端末から開けないか、決まったアドレスでしか開けない。
+    on_all_interfaces: bool,
     /// サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。
     /// フロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、
     /// `pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。
-    /// 全インターフェースで待ち受けていない (他の端末から開けない) ときは0。
     port: u16,
     /// 切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。
     previous_ports: Vec<u16>,
@@ -44,19 +45,16 @@ struct ConnectionInfoResponse {
 async fn connection_info(
     State(state): State<AppState>,
 ) -> Result<Json<ConnectionInfoResponse>, AppError> {
-    let Some(port) = state.listen.lan_port() else {
-        return Ok(Json(ConnectionInfoResponse {
-            mdns_hostname: None,
-            port: 0,
-            previous_ports: Vec::new(),
-            lan_addresses: Vec::new(),
-        }));
+    let on_all_interfaces = state.listen.on_all_interfaces();
+    let (mdns_hostname, lan_addresses) = if on_all_interfaces {
+        run_blocking(|| (crate::mdns::os_hostname(), lan_ipv4_addresses())).await?
+    } else {
+        (None, Vec::new())
     };
-    let (mdns_hostname, lan_addresses) =
-        run_blocking(|| (crate::mdns::os_hostname(), lan_ipv4_addresses())).await?;
     Ok(Json(ConnectionInfoResponse {
         mdns_hostname,
-        port,
+        on_all_interfaces,
+        port: state.listen.port(),
         previous_ports: state.listen.previous(),
         lan_addresses,
     }))

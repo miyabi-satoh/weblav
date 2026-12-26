@@ -75,16 +75,15 @@ impl ListenPort {
         self.state().previous.clone()
     }
 
-    /// ほかの端末に、mDNS の名前 (→ `crate::mdns`) や LAN のアドレスとあわせて案内するポート
-    /// (→ docs/architecture.md「LAN からの到達性」)。
+    /// 全インターフェースで待ち受けているか。ほかの端末に、mDNS の名前 (→ `crate::mdns`) や LAN のアドレスを
+    /// 案内してよいかを決める (→ docs/architecture.md「LAN からの到達性」)。
     ///
     /// OS の mDNS はホストの全インターフェースのアドレスで応えるので、全インターフェースで待ち受けている
     /// (`bind = "0.0.0.0"`) ときだけ案内する。それ以外の bind では、名前が指すアドレスの一部でしか
     /// 待ち受けておらず、開けない URL を案内しうる。`is_unspecified()` は IPv6 の `::` でも true になるが、
     /// IPv6 の bind は対応していない (config.example.toml) ので、`0.0.0.0` と厳密に比べる。
-    pub fn lan_port(&self) -> Option<u16> {
-        let state = self.state();
-        (state.ip == IpAddr::V4(Ipv4Addr::UNSPECIFIED)).then_some(state.port)
+    pub fn on_all_interfaces(&self) -> bool {
+        self.state().ip == IpAddr::V4(Ipv4Addr::UNSPECIFIED)
     }
 
     /// `port` を開く。`switch_to` に渡すまでは、案内するポートも応答するポートも変わらない。
@@ -162,13 +161,13 @@ mod tests {
     #[test]
     fn only_a_server_on_every_interface_is_offered_to_other_devices() {
         for (addr, expected) in [
-            ("0.0.0.0:8370", Some(8370)),
-            ("127.0.0.1:8370", None),
-            ("192.168.1.2:8370", None),
+            ("0.0.0.0:8370", true),
+            ("127.0.0.1:8370", false),
+            ("192.168.1.2:8370", false),
         ] {
             let addr = addr.parse().expect("アドレスの書き方が正しいはず");
             let listen = ListenPort::detached(addr, None);
-            assert_eq!(listen.lan_port(), expected, "{addr}");
+            assert_eq!(listen.on_all_interfaces(), expected, "{addr}");
         }
     }
 }

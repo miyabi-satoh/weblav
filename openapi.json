@@ -7800,6 +7800,7 @@
       "ConnectionInfoResponse": {
         "type": "object",
         "required": [
+          "onAllInterfaces",
           "port",
           "previousPorts",
           "lanAddresses"
@@ -7819,10 +7820,14 @@
             ],
             "description": "mDNS のホスト名(`my-pc.local`等、ポートを除く)。全インターフェースで待ち受けて\nいないときや、OS から名前を読めなかったときは`None`。"
           },
+          "onAllInterfaces": {
+            "type": "boolean",
+            "description": "全インターフェースで待ち受けているか。`false`なら、ほかの端末から開けないか、決まったアドレスでしか開けない。"
+          },
           "port": {
             "type": "integer",
             "format": "int32",
-            "description": "サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。\nフロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、\n`pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。\n全インターフェースで待ち受けていない (他の端末から開けない) ときは0。",
+            "description": "サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。\nフロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、\n`pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。",
             "minimum": 0
           },
           "previousPorts": {

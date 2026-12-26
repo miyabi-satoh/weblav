@@ -114,16 +114,17 @@ pub struct Running {
 }
 
 impl Running {
-    /// サーバーに停止を伝え、DB を閉じるまで待ってから、バッファ中のログを書き出す。
+    /// サーバーに停止を伝え、DB を閉じるまで待つ。
+    /// バッファ中のログは、返したものを drop すると書き出す。止めた後のこともログに残すなら、それまで持っておく。
     /// サーバーが既に自分で終わっていても安全に呼べる (停止の通知は無視され、join は即戻る)。
-    pub fn stop(self) {
+    pub fn stop(self) -> WorkerGuard {
         tracing::info!("stopping server");
         // 止まる途中に重ねて起動されたとき、止まりかけのほうの画面を開かず、止まるのを待って起動し直すための合図
         // (→ `acquire_instance_lock`)。
         remove_addr_file(&self.addr_path);
         let _ = self.shutdown_tx.send(());
         let _ = self.handle.join();
-        drop(self.log_guard);
+        self.log_guard
     }
 }
 
@@ -221,7 +222,7 @@ pub fn start_with_owner(
         Err(err) => return Err(fail(error_chain(&err), log_guard)),
     };
 
-    // DB の準備より先に待ち受けを決める。ずらしたポートを他の端末に案内するため (→ `ListenPort::lan_port`)。
+    // DB の準備より先に待ち受けを決める。ずらしたポートを他の端末に案内するため (→ `listen::ListenPort`)。
     // 準備が済むまでに届いた接続は、OS の待ち行列で待つ。
     let listener = match bind(addr, on_port_unavailable) {
         Ok(listener) => listener,

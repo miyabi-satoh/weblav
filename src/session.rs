@@ -199,34 +199,38 @@ pub async fn apply_running_expiry(
     response
 }
 
-/// 日数を短くしたときに、今あるセッションの期限を、最後に使ってから新しい日数に縮める。
+/// 設定の日数を変えたときに、今あるセッションの期限を、最後に使ってから新しい日数に直す。
 ///
-/// 期限は使うたびに延びるので、使っている人は切れない。縮めないと、もう使っていない端末のログインが、
-/// 前の日数 (期限なしなら100年) のまま残る。長くしたときは、次に使ったときに延びれば足りるので触らない
-/// (使わないままなら、ブラウザーが前の日数で Cookie を消す)。
-pub async fn shorten_expiry(
+/// 短くしたときに直さないと、もう使っていない端末のログインが、前の日数 (期限なしなら100年) のまま残る。
+/// 最後に使った日時は残していないので、期限から前の日数を引いて求める。長くしたときも直すのは、直さない行があると、
+/// 次に短くしたときに引きすぎて、使っている端末まで切れるため。
+/// もう切れているものは、長くしても生き返らせない。
+pub async fn change_expiry(
     pool: &sqlx::SqlitePool,
     from_days: i64,
     to_days: i64,
 ) -> sqlx::Result<()> {
-    let cut = lifetime(from_days) - lifetime(to_days);
-    if !cut.is_positive() {
+    if from_days == to_days {
         return Ok(());
     }
+    let now = time::OffsetDateTime::now_utc();
+    // 途中で失敗したときに、一部の行だけ新しい日数にしない。
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let sessions: Vec<(String, time::OffsetDateTime)> =
         sqlx::query_as("SELECT id, expiry_date FROM tower_sessions")
-            .fetch_all(pool)
+            .fetch_all(&mut *tx)
             .await?;
     for (id, expiry_date) in sessions {
-        // 読んでから書くまでの間に使われたものは、期限が延びているので上書きしない。
-        sqlx::query("UPDATE tower_sessions SET expiry_date = ? WHERE id = ? AND expiry_date = ?")
-            .bind(expiry_date - cut)
+        if expiry_date <= now {
+            continue;
+        }
+        sqlx::query("UPDATE tower_sessions SET expiry_date = ? WHERE id = ?")
+            .bind(expiry_date - lifetime(from_days) + lifetime(to_days))
             .bind(id)
-            .bind(expiry_date)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
     }
-    Ok(())
+    tx.commit().await
 }
 
 /// axumに載せる`SessionManagerLayer`を組み立てる。
@@ -338,31 +342,30 @@ mod tests {
         );
     }
 
-    /// 期限なしから短くすると、使っていない端末は切れ、使っている端末は新しい日数まで残る。長くしたときは変えない。
+    /// 日数を何度変えても、期限は最後に使ってから今の日数になる。長くしてから使わないまま短くしても、引きすぎない。
     #[sqlx::test]
-    async fn shortening_expires_sessions_idle_longer_than_the_new_period(pool: sqlx::SqlitePool) {
+    async fn expiry_follows_the_last_use_through_changes(pool: sqlx::SqlitePool) {
         let store = store(pool.clone()).await;
         let now = time::OffsetDateTime::now_utc();
         let mut idle = record();
-        idle.expiry_date = now - time::Duration::days(20) + lifetime(0);
+        idle.expiry_date = now - time::Duration::days(20) + lifetime(30);
         store.create(&mut idle).await.expect("作れなかった");
         let mut active = record();
-        active.expiry_date = now - time::Duration::days(3) + lifetime(0);
+        active.expiry_date = now - time::Duration::days(3) + lifetime(30);
         store.create(&mut active).await.expect("作れなかった");
 
-        shorten_expiry(&pool, 0, 14)
-            .await
-            .expect("縮められなかった");
-        shorten_expiry(&pool, 14, 0).await.expect("呼べなかった");
-
-        assert!(store.load(&idle.id).await.expect("読めなかった").is_none());
-        assert!(
-            store
-                .load(&active.id)
+        for (from, to) in [(30, 0), (0, 14), (14, 30), (30, 14)] {
+            change_expiry(&pool, from, to)
                 .await
-                .expect("読めなかった")
-                .is_some()
-        );
+                .expect("期限を直せなかった");
+            let alive = store.load(&idle.id).await.expect("読めなかった").is_some();
+            assert_eq!(
+                alive,
+                (from, to) == (30, 0),
+                "{from} から {to}: 14日にしたときに切れ、長くしても戻らないはず"
+            );
+        }
+
         let saved: time::OffsetDateTime =
             sqlx::query_scalar("SELECT expiry_date FROM tower_sessions WHERE id = ?")
                 .bind(active.id.to_string())
