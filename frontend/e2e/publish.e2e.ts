@@ -34,12 +34,12 @@ test('管理者が共有の中のフォルダーを選び、件数と見える�
 	// 一覧は押すたびに読み直すので、選んでいる場所が移り終わるのを待ってから次を押す。
 	await expect(picker.getByText('Materials', { exact: true }).last()).toBeVisible();
 	await picker.getByRole('button', { name: 'unit-1', exact: true }).click();
-	await expect(picker.getByText('Materials / unit-1', { exact: true }).last()).toBeVisible();
+	await expect(picker.getByText('Materials/unit-1', { exact: true }).last()).toBeVisible();
 	await useThisFolder.click();
 	await expect(picker).toHaveCount(0);
 
-	// 選んだ場所は、フルパスではなく「共有の名前 / その先」で出る。
-	await expect(form.getByText('Materials / unit-1', { exact: true })).toBeVisible();
+	// 選んだ場所は、フルパスではなく「共有の名前/その先」で出る。
+	await expect(form.getByText('Materials/unit-1', { exact: true })).toBeVisible();
 	await form.getByRole('button', { name: 'Add', exact: true }).click();
 
 	const confirm = page.getByRole('dialog', { name: 'Register with these settings?' });

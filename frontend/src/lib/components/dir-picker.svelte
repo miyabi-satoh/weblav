@@ -34,7 +34,7 @@
 		mode?: 'dir' | 'file' | 'any';
 		/**
 		 * 「このフォルダーを使用」などで選ばれた絶対パスと、画面に出す場所、ファイルか。
-		 * 場所は、共有の中なら「名前 / その先」。
+		 * 場所は、共有の中なら「名前/その先」。
 		 */
 		onselect: (path: string, label: string, isFile: boolean) => void;
 	};

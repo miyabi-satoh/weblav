@@ -28,12 +28,12 @@
 	import { fitColumnClass } from '#lib/table-columns.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import BrowseSelectTrigger from '#lib/components/browse-select-trigger.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import OperationNames from '#lib/components/operation-names.svelte';
 	import SeparatedText from '#lib/components/separated-text.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
@@ -59,19 +59,22 @@
 		});
 	}
 
+	/** まとめて扱ったものか。件数は対象の下の行 (`OperationNames`) に出すので、ほかの所には出さない。 */
+	function isBulk(operation: Operation): boolean {
+		return operation.paths.length > 1;
+	}
+
 	/** 共有の中の操作の件数と大きさ。ほかの操作には無い。 */
 	function countParts(operation: Operation): string[] {
+		// まとめて扱ったものは、件数の行で名前を開く。終わるまで件数の分からないものは、選んだ数を出す。
+		const count = operation.itemCount ?? (isBulk(operation) ? operation.paths.length : null);
 		return [
-			operation.itemCount == null
-				? ''
-				: m.admin_operations_items({ count: formatNumber(operation.itemCount) }),
+			count == null ? '' : m.admin_operations_items({ count: formatNumber(count) }),
 			operation.byteCount == null ? '' : formatByteSize(operation.byteCount)
 		].filter((part) => part !== '');
 	}
 
-	/** 1件に並べる名前の数。まとめて操作した何千件もの名前で、ほかの記録が埋もれないようにする。 */
-	const SHOWN_PATHS = 10;
-	/** 名前を全部並べる記録の id。 */
+	/** 扱ったものの名前を開いている記録の id。 */
 	const expanded = new SvelteSet<number>();
 
 	let more = $state<Operation[]>([]);
@@ -121,28 +124,21 @@
 {/snippet}
 
 {#snippet targetLines(operation: Operation)}
-	{@const open = expanded.has(operation.id)}
-	{@const places = opPlaces(operation, open ? undefined : SHOWN_PATHS)}
+	{@const places = opPlaces(operation)}
 	{#if places}
-		<span class="text-xs wrap-anywhere md:text-sm">
-			{places.to === undefined ? places.from : `${places.from} → ${places.to}`}
-		</span>
-	{/if}
-	{#if operation.paths.length > SHOWN_PATHS}
-		<!-- 開いた後も残す。消すと、キーボードで押した人のフォーカスが失われる。 -->
-		<Button
-			type="button"
-			variant="link"
-			size="sm"
-			class="w-fit px-0"
-			onclick={() => (open ? expanded.delete(operation.id) : expanded.add(operation.id))}
-		>
-			{open
-				? m.action_show_fewer()
-				: m.admin_operations_paths_more({
-						count: formatNumber(operation.paths.length - SHOWN_PATHS)
-					})}
-		</Button>
+		{@const place = places.to === undefined ? places.from : `${places.from} → ${places.to}`}
+		<span class="text-xs wrap-anywhere md:text-sm">{place}</span>
+		{#if places.names}
+			<OperationNames
+				{place}
+				names={places.names}
+				counts={countParts(operation)}
+				bind:open={
+					() => expanded.has(operation.id),
+					(open) => (open ? expanded.add(operation.id) : expanded.delete(operation.id))
+				}
+			/>
+		{/if}
 	{/if}
 	{#each opFieldLines(operation.fields ?? []) as line, index (index)}
 		<span class="text-xs wrap-anywhere text-muted-foreground">{line}</span>
@@ -230,7 +226,7 @@
 							text={[
 								formatDateTime(operation.at),
 								...(operation.clientIp ? [operation.clientIp] : []),
-								...countParts(operation)
+								...(isBulk(operation) ? [] : countParts(operation))
 							]}
 						/>
 					</span>
@@ -266,7 +262,7 @@
 							<Table.Cell class="align-top whitespace-normal">
 								<div class="flex flex-col gap-0.5">
 									{@render targetLines(operation)}
-									{#if countParts(operation).length > 0}
+									{#if !isBulk(operation) && countParts(operation).length > 0}
 										<span class="text-xs text-muted-foreground">
 											<SeparatedText text={countParts(operation)} />
 										</span>

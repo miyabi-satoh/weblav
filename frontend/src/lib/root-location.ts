@@ -1,6 +1,6 @@
 /**
  * コンテンツの登録側の画面に出す場所。起点のフルパスの代わりに「共有」の
- * 名前を出し、そこから先だけを続ける (例:「教材 / 英検 / 2024」→ docs/folders.md「共有」)。
+ * 名前を出し、そこから先だけを続ける (例:「教材/英検/2024」→ docs/folders.md「共有」)。
  *
  * 画面に出すだけの文字列で、パスとしては使わない。API に渡すのは絶対パスのまま。
  */
@@ -11,19 +11,25 @@ import * as m from '#lib/paraglide/messages.js';
 
 type Content = components['schemas']['AdminContentResponse'];
 
-/** 階層の名前の区切り。コンテンツの親グループを並べるときも同じ見た目にする。 */
-export const LOCATION_SEPARATOR = ' / ';
+/**
+ * ADR: ファイルの場所はパスとして読むので、区切りの前後に空白を入れない。グループの名前も混ざる階層の並び
+ * (`LEVEL_SEPARATOR`) とは分ける (→ docs/ui.md「UI 全般」)。
+ */
+const PATH_SEPARATOR = '/';
+
+/** 共有からの相対パスの階層。共有そのもの (空) なら空。 */
+export function pathSegments(path: string): string[] {
+	return path.split('/').filter((segment) => segment !== '');
+}
 
 /** 名前と、そこから先の階層 (`/` 区切り、フォルダーそのものなら空) をつなぐ。 */
 export function rootLocationLabel(rootName: string, pathInRoot: string): string {
-	return [rootName, ...pathInRoot.split('/').filter((segment) => segment !== '')].join(
-		LOCATION_SEPARATOR
-	);
+	return joinLocationLabels([rootName, ...pathSegments(pathInRoot)]);
 }
 
 /** 階層の名前を並べる。ピッカーのパンくずのように、階層ごとの名前が手元にあるとき用。 */
 export function joinLocationLabels(labels: string[]): string {
-	return labels.join(LOCATION_SEPARATOR);
+	return labels.join(PATH_SEPARATOR);
 }
 
 /**
@@ -41,9 +47,9 @@ export function canAddRoots(
 /**
  * コンテンツの場所 (`path`) の出し方。
  *
- * - 登録中の共有の中: 「名前 / その先」
+ * - 登録中の共有の中: 「名前/その先」
  * - 共有の登録を削除した後: 管理者にはフルパス、
- *   それ以外には「(見つからない共有) / その先」。起点のパスは見せない
+ *   それ以外には「(見つからない共有)/その先」。起点のパスは見せない
  * - どの共有の記録にも含まれない: 管理者にはフルパス、
  *   それ以外には「(見つからない共有)」だけ (どこまでが起点か分からないため)
  */
