@@ -40,7 +40,7 @@
 	let url = $derived(pickShareUrl(urls, storedHost));
 
 	function selectUrl(next: string) {
-		storedHost = new URL(next).hostname;
+		storedHost = new URL(next).host;
 		writeStored(HOST_STORAGE_KEY, storedHost);
 	}
 

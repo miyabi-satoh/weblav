@@ -7,17 +7,17 @@ import {
 	pressMenuItem,
 	reopenApp,
 	requestTerminate,
+	restartWith,
 	menuBarIconCount,
 	openApp,
 	quit,
 	readLog,
 	sleep,
 	waitFor,
-	waitRestarted,
 	weblavPids
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { pressAppMenuItem } from '../lib/macos-web.mjs';
+import { pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 import { windowTitles } from './fixtures.mjs';
 
@@ -184,6 +184,8 @@ scenario(
 		await running.api.createAdmin();
 		const titles = () => windowTitles(running.pid);
 		await waitFor(titles, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
+		// ウィンドウが出た直後は、アプリのメニューを読めないことがある
+		await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
 		const ja = labels === TRAY_LABELS.ja;
 		await pressAppMenuItem(
 			running.pid,
@@ -191,8 +193,7 @@ scenario(
 			ja ? 'ウインドウを閉じる' : 'Close Window'
 		);
 		await waitFor(titles, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
-		await pressMenuItem(running.pid, labels.restart);
-		const next = await waitRestarted(running);
+		const next = await restartWith(running, () => pressMenuItem(running.pid, labels.restart));
 		ctx.defer(() => quit(next));
 		await next.api.login();
 		await sleep(1000);

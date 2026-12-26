@@ -1,6 +1,7 @@
 // トレイのアイコンのメニュー (src/tray/)。文言は、ロケールの環境変数 (LANG) で出る (src/tray/mod.rs の tray_locale)
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {
 	HOME,
@@ -22,6 +23,7 @@ import {
 	platform
 } from '../lib/linux.mjs';
 import { waitApi } from '../lib/common.mjs';
+import { waitElement } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
 
@@ -123,6 +125,7 @@ scenario(
 		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await running.api.createAdmin();
+		await waitElement({ role: 'combo box', name: os.userInfo().username });
 		await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
 		await pressKeys(KEY.ctrl, KEY.w);
 		await waitFor(appWindows, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });

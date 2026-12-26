@@ -1140,7 +1140,15 @@ async function shootAdmin() {
 			// 使い捨ての backend は 127.0.0.1 で待ち受けるので、そのままだと QR コードでなく
 			// 「他の端末からはつながりません」の案内になる。他の端末から開ける設置と同じ答えを返させる。
 			await page.route('**/api/v1/connection-info', (route) =>
-				route.fulfill({ json: { mdnsHostname: 'my-pc.local', port: 8370, lanAddresses: [] } })
+				route.fulfill({
+					json: {
+						mdnsHostname: 'my-pc.local',
+						onAllInterfaces: true,
+						port: 8370,
+						previousPorts: [],
+						lanAddresses: []
+					}
+				})
 			);
 			await gotoReady(page, '/');
 			await page.getByRole('button', { name: t('share_trigger_label') }).click();

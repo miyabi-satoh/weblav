@@ -23,7 +23,7 @@ import {
 	readLog,
 	weblavPids,
 	waitFor,
-	waitRestarted
+	restartWith
 } from '../lib/macos.mjs';
 import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -230,8 +230,9 @@ scenario(
 		const running = await ctx.launch();
 		await pressMenuItem(running.pid, tray.appOpen);
 		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
-		await press(running.pid, { role: 'AXMenuItem', name: 'WebLAV を再起動' });
-		const next = await waitRestarted(running);
+		const next = await restartWith(running, () =>
+			press(running.pid, { role: 'AXMenuItem', name: 'WebLAV を再起動' })
+		);
 		ctx.defer(() => quit(next));
 		await waitFor(
 			() => windowTitles(next.pid),

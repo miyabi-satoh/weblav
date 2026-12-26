@@ -212,7 +212,9 @@ scenario(
 		ctx.defer(() => quit(next));
 		await next.api.login();
 		await waitFor(countTrayIcons, (n) => n === 1, { label: 'アイコンが出て、前のものは残らない' });
-		await sleep(1000);
+		await menuOnce(next.pid);
+		// ウィンドウを作り始めると、表示より先に書かれる。前のプロセスの1回だけのはず
+		assert.equal(count(await readLog(next.pkg), 'app window placed'), 1);
 		assert.deepEqual(await appWindows(next.pid), [], '閉じていたウィンドウは開かない');
 	}
 );

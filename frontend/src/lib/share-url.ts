@@ -52,9 +52,13 @@ export function shareableUrls(current: ReadonlyURL, connection: Connection | und
 }
 
 /**
- * 候補のうち、前に選んだホストのもの。ポートは変えられるので比べない (以前に覚えたものには付いている)。無くなっていれば既定 (先頭)。候補が無ければ `undefined`。
+ * 候補のうち、前に選んだホストのもの。ポートが変わっていれば、同じホストの今のポートのもの。無くなっていれば既定 (先頭)。候補が無ければ `undefined`。
  */
 export function pickShareUrl(urls: string[], storedHost: string | null): string | undefined {
-	const stored = storedHost?.replace(/:\d+$/, '');
-	return urls.find((url) => new URL(url).hostname === stored) ?? urls[0];
+	const hostname = storedHost?.replace(/:\d+$/, '');
+	return (
+		urls.find((url) => new URL(url).host === storedHost) ??
+		urls.find((url) => new URL(url).hostname === hostname) ??
+		urls[0]
+	);
 }

@@ -76,9 +76,14 @@ describe('pickShareUrl', () => {
 	const urls = ['http://teacher-pc.local:8080/', 'http://192.168.1.13:8080/'];
 
 	it('前に選んだホストのアドレスを、ポートが変わっていても選ぶ', () => {
-		for (const stored of ['192.168.1.13', '192.168.1.13:8370']) {
+		for (const stored of ['192.168.1.13:8080', '192.168.1.13:8370', '192.168.1.13']) {
 			expect(pickShareUrl(urls, stored), stored).toBe('http://192.168.1.13:8080/');
 		}
+	});
+
+	it('ホストが同じでポートだけ違うアドレスも、選んだほうにする', () => {
+		const proxied = ['http://192.168.1.13/', 'http://192.168.1.13:8080/'];
+		expect(pickShareUrl(proxied, '192.168.1.13:8080')).toBe('http://192.168.1.13:8080/');
 	});
 
 	it('前に選んだホストが無くなっていれば、先頭を選ぶ', () => {

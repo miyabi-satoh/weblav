@@ -108,6 +108,7 @@ mod platform {
 
     /// ADR: 実行ファイルを直に起動しない。サンドボックスの中から起動した子は親のサンドボックスを継いで、
     /// アプリとして動けないため。`open` は LaunchServices に頼むので、Finder から開いたのと同じになる。
+    /// `WEBLAV_HOME` は渡らない。サンドボックスの中からは、`open` の `--env` も効かないため (実測)。
     /// `-n` は、終わりかけの自分が前に出されるだけで終わらないように付ける。
     pub fn launch() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|err| err.to_string())?;
@@ -115,12 +116,6 @@ mod platform {
             Some(bundle) => {
                 let mut command = Command::new("/usr/bin/open");
                 command.arg("-n");
-                // `open` は環境変数を渡さない。置き場を変えて動かしているとき (開発・e2e) に、別のデータで動き出さないように。
-                if let Some(home) = std::env::var_os("WEBLAV_HOME") {
-                    let mut value = std::ffi::OsString::from("WEBLAV_HOME=");
-                    value.push(home);
-                    command.arg("--env").arg(value);
-                }
                 command.arg(bundle);
                 command
             }
