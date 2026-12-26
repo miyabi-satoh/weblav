@@ -736,8 +736,6 @@
 	"contents_edit_shortcut_title": "場所",
 	"shares_heading": "共有",
 	"shares_empty": "使える共有はありません。",
-	"shares_show_all_link": "すべて表示",
-	"shares_show_all_label": "共有をすべて表示",
 	"shares_remove_from_home_menu": "ホームから外す",
 	"shares_fetch_failed": "共有の一覧を読み込めませんでした。しばらくしてからもう一度お試しください。",
 	"shares_browse_fetch_failed": "共有の中を読み込めませんでした。しばらくしてからもう一度お試しください。",
