@@ -24,6 +24,7 @@
 	import IntegerInput from '#lib/components/integer-input.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
+	import SettingRowFooter from '#lib/components/setting-row-footer.svelte';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
@@ -33,7 +34,8 @@
 		adminPageHeaderClass,
 		pageHeadingTextClass,
 		sectionCardClass,
-		sectionGridClass
+		sectionGridClass,
+		settingRowClass
 	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
 
@@ -49,8 +51,6 @@
 	const MAX_PASSWORD_MIN_LENGTH = 64;
 	// 数の欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。
 	const serverNumberWidthClass = 'w-36';
-	// 「既定値に戻す」を入力欄の右に並べる。狭い幅で収まらなければ下へ回す。
-	const serverInputRowClass = 'flex flex-wrap items-center gap-2';
 
 	// 保存後は応答の値で入れ直すので、読み込みは初回だけでよい。
 	let siteName = $state(untrack(() => data.settings.siteName));
@@ -290,22 +290,6 @@
 	{/if}
 {/snippet}
 
-<!-- 既定の値へ戻すボタン。変えてある項目 (欄を空にしたときも含む) にだけ、入力欄の右か下に出す。印や既定の値の文を足さず、ボタンが出ていることで変えてあると分かる形にする。
-     戻すのは入力欄の値だけで、保存は区画の保存ボタンで行う。 -->
-{#snippet defaultValue(name: string, changed: boolean, reset: () => void)}
-	{#if changed}
-		<Button
-			type="button"
-			variant="outline"
-			size="xs"
-			aria-label={m.admin_settings_reset_button_label({ name })}
-			onclick={reset}
-		>
-			{m.admin_settings_reset_button()}
-		</Button>
-	{/if}
-{/snippet}
-
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
 		<h1 class={pageHeadingTextClass}>{m.admin_settings_nav_title()}</h1>
@@ -353,10 +337,10 @@
 			{#if passwordPolicy}
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="password-min-length" required>
-							{m.admin_settings_password_min_length_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="password-min-length" required>
+								{m.admin_settings_password_min_length_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="password-min-length"
 								class={serverNumberWidthClass}
@@ -367,18 +351,21 @@
 								bind:this={passwordMinLengthInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_password_min_length_label(),
-								passwordMinLength !== passwordPolicy.defaultPasswordMinLength ||
-									(passwordMinLengthInput?.isUnsettled() ?? false),
-								() =>
-									resetField(
-										passwordMinLengthInput,
-										'password-min-length',
-										passwordPolicy?.defaultPasswordMinLength ?? passwordMinLength
-									)
-							)}
 						</div>
+						<SettingRowFooter
+							name={m.admin_settings_password_min_length_label()}
+							changed={
+								passwordMinLength !== passwordPolicy.defaultPasswordMinLength ||
+								(passwordMinLengthInput?.isUnsettled() ?? false)
+							}
+							onreset={() =>
+								resetField(
+									passwordMinLengthInput,
+									'password-min-length',
+									passwordPolicy?.defaultPasswordMinLength ?? passwordMinLength
+								)
+							}
+						/>
 					</Field.Field>
 				</Field.FieldGroup>
 				<div>
@@ -403,10 +390,10 @@
 			{#if server}
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="server-port" required>
-							{m.admin_settings_port_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="server-port" required>
+								{m.admin_settings_port_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="server-port"
 								class={serverNumberWidthClass}
@@ -416,23 +403,24 @@
 								bind:this={portInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_port_label(),
-								port !== server.defaults.port || (portInput?.isUnsettled() ?? false),
-								() => resetField(portInput, 'server-port', server?.defaults.port ?? port)
-							)}
 						</div>
-						<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
-						<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
-						{#if page.data.user?.movedPort?.configured !== server.saved.port}
-							{@render runningValue(server.saved.port, server.running.port)}
-						{/if}
+						<SettingRowFooter
+							name={m.admin_settings_port_label()}
+							changed={port !== server.defaults.port || (portInput?.isUnsettled() ?? false)}
+							onreset={() => resetField(portInput, 'server-port', server?.defaults.port ?? port)}
+						>
+							<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
+							<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
+							{#if page.data.user?.movedPort?.configured !== server.saved.port}
+								{@render runningValue(server.saved.port, server.running.port)}
+							{/if}
+						</SettingRowFooter>
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="server-upload" required>
-							{m.admin_settings_upload_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="server-upload" required>
+								{m.admin_settings_upload_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="server-upload"
 								class={serverNumberWidthClass}
@@ -443,25 +431,31 @@
 								bind:this={uploadInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_upload_label(),
-								uploadCap !== (server.defaults.uploadMaxSizeMb ?? null) ||
-									(uploadInput?.isUnsettled() ?? false),
-								() =>
-									resetField(uploadInput, 'server-upload', server?.defaults.uploadMaxSizeMb ?? 0)
-							)}
 						</div>
-						<Field.FieldDescription>{m.admin_settings_upload_description()}</Field.FieldDescription>
-						{@render runningValue(
-							uploadCapText(server.saved.uploadMaxSizeMb),
-							uploadCapText(server.running.uploadMaxSizeMb)
-						)}
+						<SettingRowFooter
+							name={m.admin_settings_upload_label()}
+							changed={
+								uploadCap !== (server.defaults.uploadMaxSizeMb ?? null) ||
+								(uploadInput?.isUnsettled() ?? false)
+							}
+							onreset={() =>
+								resetField(uploadInput, 'server-upload', server?.defaults.uploadMaxSizeMb ?? 0)
+							}
+						>
+							<Field.FieldDescription>
+								{m.admin_settings_upload_description()}
+							</Field.FieldDescription>
+							{@render runningValue(
+								uploadCapText(server.saved.uploadMaxSizeMb),
+								uploadCapText(server.running.uploadMaxSizeMb)
+							)}
+						</SettingRowFooter>
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="server-session" required>
-							{m.admin_settings_session_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="server-session" required>
+								{m.admin_settings_session_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="server-session"
 								class={serverNumberWidthClass}
@@ -472,25 +466,29 @@
 								bind:this={sessionInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_session_label(),
-								sessionExpiryDays !== server.defaults.sessionExpiryDays ||
-									(sessionInput?.isUnsettled() ?? false),
-								() =>
-									resetField(
-										sessionInput,
-										'server-session',
-										server?.defaults.sessionExpiryDays ?? sessionExpiryDays
-									)
-							)}
 						</div>
-						<Field.FieldDescription>
-							{m.admin_settings_session_description()}
-						</Field.FieldDescription>
-						{@render runningValue(
-							sessionText(server.saved.sessionExpiryDays),
-							sessionText(server.running.sessionExpiryDays)
-						)}
+						<SettingRowFooter
+							name={m.admin_settings_session_label()}
+							changed={
+								sessionExpiryDays !== server.defaults.sessionExpiryDays ||
+								(sessionInput?.isUnsettled() ?? false)
+							}
+							onreset={() =>
+								resetField(
+									sessionInput,
+									'server-session',
+									server?.defaults.sessionExpiryDays ?? sessionExpiryDays
+								)
+							}
+						>
+							<Field.FieldDescription>
+								{m.admin_settings_session_description()}
+							</Field.FieldDescription>
+							{@render runningValue(
+								sessionText(server.saved.sessionExpiryDays),
+								sessionText(server.running.sessionExpiryDays)
+							)}
+						</SettingRowFooter>
 					</Field.Field>
 				</Field.FieldGroup>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
