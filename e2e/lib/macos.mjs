@@ -493,6 +493,15 @@ async function waitReady() {
 	return { pid, port: actualPort, api };
 }
 
+/** `running` が終わり、起動し直した WebLAV が、同じデータの置き場で応答するまで待つ */
+export async function waitRestarted(running) {
+	await waitFor(weblavPids, (pids) => !pids.includes(running.pid), {
+		label: '前のプロセスが終わる',
+		timeout: 30_000
+	});
+	return waitReady();
+}
+
 /** 確かめ用のデータの置き場を使っている WebLAV (二重起動の鍵を持つもの) を止める */
 async function stopLeftover() {
 	let pids = [];

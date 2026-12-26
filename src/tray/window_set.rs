@@ -36,6 +36,8 @@ pub enum WindowMessage {
     Show(Option<String>),
     /// 終了してよいかを確かめてから終える。OS からの終了の要求なら `true` (macOS)。
     QuitRequested(bool),
+    /// 終了と同じく確かめてから、終了して起動し直す。
+    RestartRequested,
     /// メニューかキーからの操作。`None` は、前にあるウィンドウへの操作。
     #[cfg(not(windows))]
     Action(Option<WindowId>, BrowserAction),
@@ -49,6 +51,8 @@ pub enum WindowMessage {
 pub enum Flow {
     Continue,
     Quit,
+    /// 終えてから起動し直す。
+    Restart,
 }
 
 /// 離れてよいかを、ページに聞いている途中。
@@ -129,7 +133,12 @@ impl WindowSet {
                 );
                 self.show(target, locale);
             }
-            WindowMessage::QuitRequested(from_os) => return self.request_quit(from_os, locale),
+            WindowMessage::QuitRequested(from_os) => {
+                return self.request_quit(LeaveAction::Quit, from_os, locale);
+            }
+            WindowMessage::RestartRequested => {
+                return self.request_quit(LeaveAction::Restart, false, locale);
+            }
             #[cfg(not(windows))]
             WindowMessage::Action(id, action) => self.act(id, action),
             #[cfg(windows)]
@@ -368,7 +377,7 @@ impl WindowSet {
         window.download(url);
     }
 
-    /// 離れてよいかを `ids` の順に聞く。`Quit` 以外は、聞くのは1つだけ。
+    /// 離れてよいかを `ids` の順に聞く。`Quit`・`Restart` 以外は、聞くのは1つだけ。
     fn start_leave(&mut self, action: LeaveAction, mut ids: Vec<WindowId>) {
         let id = ids.remove(0);
         self.token += 1;
@@ -405,15 +414,15 @@ impl WindowSet {
         };
         let id = pending.current;
         match pending.action {
-            LeaveAction::Quit => {
+            LeaveAction::Quit | LeaveAction::Restart => {
                 if blocked && self.quit_blocked.is_none() {
                     self.quit_blocked = Some(id);
                 }
                 if pending.remaining.is_empty() {
                     let blocked = self.quit_blocked.take();
-                    return self.confirm_quit(blocked, locale);
+                    return self.confirm_quit(pending.action, blocked, locale);
                 }
-                self.start_leave(LeaveAction::Quit, pending.remaining);
+                self.start_leave(pending.action, pending.remaining);
             }
             action => {
                 let window = self.find(id);
@@ -437,8 +446,8 @@ impl WindowSet {
         Flow::Continue
     }
 
-    /// 終了してよいかを、開いているページに聞いてから終える。
-    fn request_quit(&mut self, from_os: bool, locale: TrayLocale) -> Flow {
+    /// 終了してよいかを、開いているページに聞いてから終える。`action` は `Quit` か `Restart`。
+    fn request_quit(&mut self, action: LeaveAction, from_os: bool, locale: TrayLocale) -> Flow {
         if self.pending.is_some() {
             #[cfg(target_os = "macos")]
             if from_os {
@@ -454,14 +463,19 @@ impl WindowSet {
         let _ = from_os;
         let ids: Vec<_> = self.windows().map(AppWindow::id).collect();
         if ids.is_empty() {
-            return self.confirm_quit(None, locale);
+            return self.confirm_quit(action, None, locale);
         }
-        self.start_leave(LeaveAction::Quit, ids);
+        self.start_leave(action, ids);
         Flow::Continue
     }
 
     /// 失うものがあれば確かめてから、ウィンドウを捨てて終える。`blocked` は、ページが止めたウィンドウ。
-    fn confirm_quit(&mut self, blocked: Option<WindowId>, locale: TrayLocale) -> Flow {
+    fn confirm_quit(
+        &mut self,
+        action: LeaveAction,
+        blocked: Option<WindowId>,
+        locale: TrayLocale,
+    ) -> Flow {
         let window = blocked.and_then(|id| self.find(id));
         // 終了すると、閉じた後もダウンロードを続けているウィンドウのものまで止まる
         let downloading = self
@@ -472,7 +486,7 @@ impl WindowSet {
         // 無ければどのウィンドウにも付けない (付けたウィンドウは戻して前に出すので、関係の無いウィンドウを出さないため)
         let parent = window.or_else(|| self.focused.and_then(|id| self.find(id)));
         let quit = !(window.is_some() || downloading)
-            || AppWindow::confirm_leave(parent, LeaveAction::Quit, locale, downloading);
+            || AppWindow::confirm_leave(parent, action, locale, downloading);
         if quit {
             self.clear();
         }
@@ -482,6 +496,10 @@ impl WindowSet {
             super::embedded::reply_terminate(quit);
             return Flow::Continue;
         }
-        if quit { Flow::Quit } else { Flow::Continue }
+        match action {
+            _ if !quit => Flow::Continue,
+            LeaveAction::Restart => Flow::Restart,
+            _ => Flow::Quit,
+        }
     }
 }

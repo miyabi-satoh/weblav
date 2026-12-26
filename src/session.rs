@@ -195,7 +195,7 @@ pub async fn apply_running_expiry(
     next: Next,
 ) -> Response {
     let response = next.run(request).await;
-    session.set_expiry(Some(expiry(settings.get().session_expiry_days)));
+    session.set_expiry(Some(expiry(settings.session_expiry_days())));
     response
 }
 

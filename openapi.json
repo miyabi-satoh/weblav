@@ -1310,7 +1310,7 @@
             }
           },
           "422": {
-            "description": "範囲の外の値",
+            "description": "範囲の外の値・使えないポート",
             "content": {
               "application/json": {
                 "schema": {
@@ -1810,6 +1810,47 @@
         "responses": {
           "204": {
             "description": "終了するよう伝えた"
+          },
+          "401": {
+            "description": "ログインが切れている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ウィンドウの本人ではない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "アプリが終わりかけている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/restart": {
+      "post": {
+        "summary": "WebLAV を再起動する。確かめは終了と同じ。",
+        "operationId": "restart",
+        "responses": {
+          "204": {
+            "description": "再起動するよう伝えた"
           },
           "401": {
             "description": "ログインが切れている",
@@ -7760,6 +7801,7 @@
         "type": "object",
         "required": [
           "port",
+          "previousPorts",
           "lanAddresses"
         ],
         "properties": {
@@ -7782,6 +7824,15 @@
             "format": "int32",
             "description": "サーバーの待ち受けポート。`mdnsHostname`とあわせて使う。\nフロントエンドが開いている画面自身のポート(`location.port`)を使わないのは、\n`pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。\n全インターフェースで待ち受けていない (他の端末から開けない) ときは0。",
             "minimum": 0
+          },
+          "previousPorts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。"
           }
         }
       },
@@ -10448,6 +10499,7 @@
         "required": [
           "saved",
           "runningPort",
+          "previousPorts",
           "defaults"
         ],
         "properties": {
@@ -10455,10 +10507,19 @@
             "$ref": "#/components/schemas/ServerSettings",
             "description": "`config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。"
           },
+          "previousPorts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "切り替える前のポート。今は開けるが、次に起動すると開けなくなる。"
+          },
           "runningPort": {
             "type": "integer",
             "format": "int32",
-            "description": "実際に待ち受けているポート。保存してもまだ起動し直していないときと、ずらして起動しているときは、保存した値と違う。",
+            "description": "実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。",
             "minimum": 0
           },
           "saved": {
@@ -11740,7 +11801,7 @@
           },
           {
             "type": "object",
-            "description": "ブラウザーが開かないポート (→ `api::server_settings::BROWSER_BLOCKED_PORTS`)。\n保存して起動し直すと、どのブラウザーからも WebLAV を開けなくなるため。",
+            "description": "ブラウザーが開かないポート (→ `api::server_settings::BROWSER_BLOCKED_PORTS`)。\n保存すると、どのブラウザーからも WebLAV を開けなくなるため。",
             "required": [
               "port",
               "kind"
@@ -11750,6 +11811,27 @@
                 "type": "string",
                 "enum": [
                   "portBlockedByBrowsers"
+                ]
+              },
+              "port": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "ほかのソフトが使用しているか、OS が使わせないポート。",
+            "required": [
+              "port",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "portUnavailable"
                 ]
               },
               "port": {

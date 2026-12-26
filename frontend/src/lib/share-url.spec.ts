@@ -4,6 +4,7 @@ import { pickShareUrl, shareableUrls } from './share-url';
 const connection = {
 	mdnsHostname: 'teacher-pc.local',
 	port: 8080,
+	previousPorts: [] as number[],
 	lanAddresses: ['192.168.1.13']
 };
 
@@ -15,6 +16,16 @@ describe('shareableUrls', () => {
 			'http://teacher-pc.local:8080/folders/3?path=a',
 			'http://192.168.1.13:8080/folders/3?path=a'
 		]);
+	});
+
+	it('切り替える前のポートで開いているときは、今のポートのアドレスにする', () => {
+		const switched = { ...connection, previousPorts: [80, 8370] };
+		for (const origin of ['http://192.168.1.13:8370', 'http://192.168.1.13']) {
+			expect(shareableUrls(new URL(`${origin}/groups/2`), switched), origin).toEqual([
+				'http://192.168.1.13:8080/groups/2',
+				'http://teacher-pc.local:8080/groups/2'
+			]);
+		}
 	});
 
 	it('HTTPS の前段越しに開いているときは、そのアドレスだけ', () => {
@@ -41,7 +52,9 @@ describe('shareableUrls', () => {
 	it('ほかの端末から開けないときは、PC の前のアドレスを渡さない', () => {
 		const local = new URL('http://localhost:8080/');
 		expect(shareableUrls(local, undefined)).toEqual([]);
-		expect(shareableUrls(local, { mdnsHostname: null, port: 8080, lanAddresses: [] })).toEqual([]);
+		expect(shareableUrls(local, { ...connection, mdnsHostname: null, lanAddresses: [] })).toEqual(
+			[]
+		);
 		expect(shareableUrls(local, { ...connection, port: 0 })).toEqual([]);
 	});
 });

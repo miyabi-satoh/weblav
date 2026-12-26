@@ -14,7 +14,7 @@ use weblav::server::{Running, ServerExited};
 
 use super::controls::{Controls, Pressed};
 use super::window_set::{Flow, WindowMessage, WindowSet};
-use super::{TRAY_TOOLTIP, build_tray, detach_console, login_item};
+use super::{TRAY_TOOLTIP, build_tray, detach_console, login_item, restart};
 
 pub(super) enum UserEvent {
     Tray(TrayIconEvent),
@@ -186,10 +186,16 @@ pub fn run(
                 }
             }
             Event::UserEvent(UserEvent::Window(message)) => {
-                if windows.handle(message, target, controls.locale()) == Flow::Quit {
+                let flow = windows.handle(message, target, controls.locale());
+                if flow != Flow::Continue {
                     // `tao`は`ControlFlow::Exit`をセットすると事実上即座にプロセスを終了させる
                     // ため、先にサーバーを止めきっておかないと graceful shutdown が完走しない。
                     shut_down(&mut controls, &mut server);
+                    if flow == Flow::Restart {
+                        // Windows は、同じ GUID のアイコンを1つしか出せない (→ `TRAY_ICON_GUID`)。
+                        _tray_icon = None;
+                        restart::launch(controls.locale());
+                    }
                     *control_flow = ControlFlow::Exit;
                 }
             }
@@ -201,6 +207,11 @@ pub fn run(
                     tracing::info!("quit requested from the window");
                     send_window(&window_proxy, WindowMessage::QuitRequested(false));
                 }
+                AppRequest::Restart => {
+                    tracing::info!("restart requested from the window");
+                    send_window(&window_proxy, WindowMessage::RestartRequested);
+                }
+                AppRequest::PortSettled => controls.port_settled(),
                 AppRequest::Settings(change, reply) => {
                     if controls.change(change, reply) {
                         windows.settings_changed();
@@ -240,6 +251,10 @@ pub fn run(
                 Pressed::Quit => {
                     tracing::info!("quit menu item selected");
                     send_window(&window_proxy, WindowMessage::QuitRequested(false));
+                }
+                Pressed::Restart => {
+                    tracing::info!("restart menu item selected");
+                    send_window(&window_proxy, WindowMessage::RestartRequested);
                 }
                 Pressed::SettingsChanged => windows.settings_changed(),
                 Pressed::Done => {}

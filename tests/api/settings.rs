@@ -85,7 +85,9 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
-        format!(r#"{{"saved":{defaults},"runningPort":8370,"defaults":{defaults}}}"#)
+        format!(
+            r#"{{"saved":{defaults},"runningPort":8370,"previousPorts":[],"defaults":{defaults}}}"#
+        )
     );
 
     let saved = r#"{"port":3100,"uploadMaxSizeMb":500,"sessionExpiryDays":30}"#;
@@ -93,7 +95,9 @@ async fn admin_can_save_server_settings_to_config_file(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body,
-        format!(r#"{{"saved":{saved},"runningPort":8370,"defaults":{defaults}}}"#)
+        format!(
+            r#"{{"saved":{saved},"runningPort":3100,"previousPorts":[8370],"defaults":{defaults}}}"#
+        )
     );
 
     let text = std::fs::read_to_string(&config_path).expect("config.toml を読めなかった");
@@ -263,6 +267,47 @@ async fn server_settings_reject_a_port_browsers_refuse(pool: SqlitePool) {
         "{body}"
     );
     assert!(!config_path.exists());
+}
+
+/// 使用中のポートは、画面が番号を出せる内訳付きの 422。今のポートのまま、config.toml は書き換えない。
+#[sqlx::test]
+async fn server_settings_reject_a_port_in_use(pool: SqlitePool) {
+    let dir = next_app_dir();
+    std::fs::create_dir_all(&dir).expect("置き場を作れるはず");
+    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
+    let app = build_app(
+        pool.clone(),
+        Key::generate(),
+        &Config::default(),
+        &AppDirs {
+            config_dir: dir.clone(),
+            data_dir: dir.clone(),
+        },
+        listen.clone(),
+        FolderPicker::new(|| Ok(None)),
+        TrashPolicy::Unavailable,
+        None,
+    )
+    .await
+    .expect("アプリを組み立てられるはず");
+    let cookie = admin_cookie(app.clone(), &pool).await;
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("ふさぐポートを取れるはず");
+    let port = taken.local_addr().expect("アドレスを読めるはず").port();
+
+    let settings = format!(r#"{{"port":{port},"uploadMaxSizeMb":100,"sessionExpiryDays":30}}"#);
+    let (status, body) = send_json(app, "PUT", ADMIN_SERVER_SETTINGS_URI, &cookie, &settings).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+    assert!(
+        body.contains(&format!(r#""kind":"portUnavailable","port":{port}"#)),
+        "{body}"
+    );
+    assert_eq!(listen.port(), 8370);
+    assert!(!dir.join("config.toml").exists());
 }
 
 /// 読めない config.toml は上書きせず 409 で知らせる。手で書いた内容を消さないため。

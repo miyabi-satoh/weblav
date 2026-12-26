@@ -8,12 +8,15 @@ import {
 	occupyPort,
 	pressMenuItem,
 	pressSubmenuItem,
+	quit,
 	readMenu,
 	readSubmenu,
 	waitFor,
+	waitRestarted,
 	weblavPids,
 	platform
 } from '../lib/linux.mjs';
+import { waitApi } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
 
@@ -30,6 +33,7 @@ async function checkLocale(ctx, locale, labels) {
 		labels.language,
 		labels.loginItem,
 		'',
+		labels.restart,
 		labels.quit
 	]);
 }
@@ -42,7 +46,7 @@ scenario('LANG=en_US.UTF-8 では、メニューが英語で出る', (ctx) =>
 );
 
 scenario(
-	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る',
+	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
 	async (ctx) => {
 		const configured = PORT + 10;
 		const blocker = await occupyPort(configured);
@@ -53,6 +57,16 @@ scenario(
 		assert.equal(items[0].title, TRAY_LABELS.ja.portMoved(configured, configured + 1));
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].title, '', '知らせの下に区切りがある');
+		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
+		await running.api.createAdmin();
+		await running.api.changePort(configured + 2);
+		await waitApi(configured + 2);
+		assert.equal(await running.api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+		await waitFor(
+			() => readMenu(running.pid),
+			(menu) => menu[0].title === TRAY_LABELS.ja.appOpen,
+			{ label: 'ポートの知らせと区切りが消える' }
+		);
 	}
 );
 
@@ -96,6 +110,16 @@ scenario('config.toml で決めた言語で、LANG によらずメニューが�
 	});
 	const items = await readMenu(running.pid);
 	assert.ok(titles(items).includes(TRAY_LABELS.en.quit), JSON.stringify(titles(items)));
+});
+
+scenario('「再起動」で終わって起動し直し、同じデータで応答する', async (ctx) => {
+	const running = await ctx.launch();
+	await running.api.createAdmin();
+	await pressMenuItem(running.pid, TRAY_LABELS.ja.restart);
+	const next = await waitRestarted(running);
+	ctx.defer(() => quit(next));
+	await next.api.login();
+	assert.deepEqual(await weblavPids(), [next.pid], '前のプロセスは残らない');
 });
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {

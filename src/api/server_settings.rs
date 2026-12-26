@@ -1,7 +1,7 @@
 //! 管理画面から変える、サーバーの設定 (→ docs/access.md「ロールと操作」)。`admin` だけが読み書きできる。
 //!
-//! 値は `config.toml` に書く。アップロードの上限とログインの日数は保存したらすぐ効かせ、
-//! ポートだけは動いている間に変えられないので次の起動から効く。
+//! 値は `config.toml` に書き、保存したらすぐ効かせる。ポートは、新しい番号を開けたときだけ保存して切り替える
+//! (→ `crate::listen`)。
 //! 書き換えは `toml_edit` で行い、手で書いたほかの項目やコメントは残す。
 
 use std::path::Path;
@@ -15,8 +15,10 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::auth::{AdminUser, ConfirmedAdmin};
+use crate::computer::AppRequest;
 use crate::config::{self, Config, UploadConfig};
 use crate::error::{AppError, AppJson, run_blocking};
+use crate::listen::{ListenPort, Opened};
 use crate::session;
 use crate::state::AppState;
 
@@ -50,18 +52,22 @@ impl ServerSettings {
     }
 }
 
-/// 今効いている設定。セッションの層と要求の処理が、要求ごとに読む。
+/// 今効いている設定のうち、ポート以外。セッションの層と要求の処理が、要求ごとに読む。
+/// ポートは、ずらして起動したときなどに保存した値と違うので、`ListenPort` が持つ。
 #[derive(Debug, Clone)]
 pub struct RunningSettings(Arc<RwLock<ServerSettings>>);
 
 impl RunningSettings {
-    /// `config` のポートは、実際に待ち受けている番号にしておくこと。
     pub fn from_config(config: &Config) -> Self {
         Self(Arc::new(RwLock::new(ServerSettings::from_config(config))))
     }
 
-    pub fn get(&self) -> ServerSettings {
+    fn get(&self) -> ServerSettings {
         *self.0.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn session_expiry_days(&self) -> i64 {
+        self.get().session_expiry_days
     }
 
     /// 1ファイルあたりの最大バイト数。上限なしなら `None`。
@@ -70,13 +76,8 @@ impl RunningSettings {
         UploadConfig { max_size_mb }.max_bytes()
     }
 
-    /// 保存した値を効かせる。ポートは、待ち受けている番号のまま残す。
-    fn apply(&self, saved: &ServerSettings) {
-        let mut running = self.0.write().unwrap_or_else(PoisonError::into_inner);
-        *running = ServerSettings {
-            port: running.port,
-            ..*saved
-        };
+    fn apply(&self, saved: ServerSettings) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = saved;
     }
 }
 
@@ -85,17 +86,20 @@ impl RunningSettings {
 pub struct ServerSettingsResponse {
     /// `config.toml` に書かれている値 (無ければ既定値)。
     saved: ServerSettings,
-    /// 実際に待ち受けているポート。保存してもまだ起動し直していないときと、ずらして起動しているときは、保存した値と違う。
+    /// 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。
     running_port: u16,
+    /// 切り替える前のポート。今は開けるが、次に起動すると開けなくなる。
+    previous_ports: Vec<u16>,
     /// `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。
     defaults: ServerSettings,
 }
 
 impl ServerSettingsResponse {
-    fn new(saved: ServerSettings, running: &RunningSettings) -> Self {
+    fn new(saved: ServerSettings, listen: &ListenPort) -> Self {
         Self {
             saved,
-            running_port: running.get().port,
+            running_port: listen.port(),
+            previous_ports: listen.previous(),
             defaults: ServerSettings::from_config(&Config::default()),
         }
     }
@@ -122,10 +126,7 @@ async fn get_server_settings(
         read_saved(&path)
     })
     .await??;
-    Ok(Json(ServerSettingsResponse::new(
-        saved,
-        &state.running_settings,
-    )))
+    Ok(Json(ServerSettingsResponse::new(saved, &state.listen)))
 }
 
 #[utoipa::path(
@@ -137,7 +138,7 @@ async fn get_server_settings(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
         (status = 409, body = crate::error::ErrorResponse, description = "config.toml を読めない"),
-        (status = 422, body = crate::error::ErrorResponse, description = "範囲の外の値"),
+        (status = 422, body = crate::error::ErrorResponse, description = "範囲の外の値・使えないポート"),
     )
 )]
 async fn update_server_settings(
@@ -151,27 +152,43 @@ async fn update_server_settings(
     let guard = state.config_write_lock.clone().lock_owned().await;
     let path = state.config_path.clone();
     let running = state.running_settings.clone();
+    let listen = state.listen.clone();
+    let owner = state.owner.clone();
     let pool = state.pool.clone();
     let (before, saved) = tokio::spawn(async move {
         let _guard = guard;
-        let (before, saved) = run_blocking(move || {
+        let opening = listen.clone();
+        let (before, saved, opened) = run_blocking(move || {
             let before = read_saved(&path)?;
+            // 使えない番号を保存しないよう、書く前に開く。書けなければ、開いたものは捨てられて閉じる。
+            // ポートを変えていない保存では開かない。ずらして起動しているときに、ほかの項目を保存できなくなるため。
+            let opened = if payload.port == before.port {
+                None
+            } else {
+                Some(open_port(&opening, payload.port)?)
+            };
             write_saved(&path, &payload)?;
-            Ok::<_, AppError>((before, read_saved(&path)?))
+            Ok::<_, AppError>((before, read_saved(&path)?, opened))
         })
         .await??;
         // 効かせる前に縮める。後にすると、新しい日数で延ばしたばかりの期限まで縮めるため。
         // 縮められなくても、次に使ったときに新しい日数になるので、保存は成功にする。
         if let Err(err) = session::shorten_expiry(
             &pool,
-            running.get().session_expiry_days,
+            running.session_expiry_days(),
             saved.session_expiry_days,
         )
         .await
         {
             tracing::warn!(error = %crate::error::error_chain(&err), "shortening existing sessions failed");
         }
-        running.apply(&saved);
+        running.apply(saved);
+        if let Some(opened) = opened
+            && listen.switch_to(opened)
+            && let Some(owner) = owner
+        {
+            (owner.app)(AppRequest::PortSettled);
+        }
         Ok::<_, AppError>((before, saved))
     })
     .await
@@ -184,14 +201,8 @@ async fn update_server_settings(
         )
         .await;
     }
-    tracing::info!(
-        ?payload,
-        "server settings saved; the port takes effect from the next start"
-    );
-    Ok(Json(ServerSettingsResponse::new(
-        saved,
-        &state.running_settings,
-    )))
+    tracing::info!(?payload, "server settings saved");
+    Ok(Json(ServerSettingsResponse::new(saved, &state.listen)))
 }
 
 /// ブラウザーが接続を断るポート。WHATWG Fetch の「bad port」の表をそのまま写した
@@ -231,6 +242,16 @@ fn validate(settings: &ServerSettings) -> Result<(), AppError> {
         )));
     }
     Ok(())
+}
+
+fn open_port(listen: &ListenPort, port: u16) -> Result<Opened, AppError> {
+    listen.open(port).map_err(|err| {
+        tracing::warn!(port, %err, "the new port is unavailable");
+        AppError::ValidationDetailed {
+            message: format!("port {port} is unavailable: {err}"),
+            detail: ValidationDetail::PortUnavailable { port },
+        }
+    })
 }
 
 /// `config.toml` が壊れている (起動した後に手で書き換えた等) ときは、書き換えずに知らせる。

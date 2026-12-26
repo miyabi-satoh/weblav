@@ -15,6 +15,10 @@ pub enum AppRequest {
     ShowWindow(Option<String>),
     /// 離れてよいかを確かめてから終了する。トレイの「終了」と同じ。
     Quit,
+    /// 離れてよいかを確かめてから、終了して起動し直す。トレイの「再起動」と同じ。
+    Restart,
+    /// ずらして起動していたのを、管理画面で保存したポートに切り替えた。メニューの知らせを消す。
+    PortSettled,
     /// 設定を変え (何も渡さなければ読むだけ)、変えた後の実際の状態を返す。
     Settings(ComputerSettingsChange, SettingsReply),
 }

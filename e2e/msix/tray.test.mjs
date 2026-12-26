@@ -11,8 +11,10 @@ import {
 	sleep,
 	uiLanguageId,
 	waitFor,
+	waitRestarted,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
+import { waitApi } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
 	clearTrayGhosts,
@@ -82,6 +84,7 @@ scenario('メニューは OS の表示言語で出て、「サインイン時に
 		labels.language,
 		labels.signInItem,
 		'',
+		labels.restart,
 		labels.quit
 	]);
 	assert.equal(items.find((item) => item.text === labels.signInItem).checked, false);
@@ -94,7 +97,7 @@ scenario('アイコンは1つだけ出る', async (ctx) => {
 });
 
 scenario(
-	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る',
+	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
 	async (ctx) => {
 		const configured = PORT + 10;
 		const blocker = await occupyPort(configured);
@@ -105,6 +108,16 @@ scenario(
 		assert.equal(items[0].text, labels.portMoved(configured, configured + 1));
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].separator, true, '知らせの下に区切りがある');
+		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
+		await running.api.createAdmin();
+		await running.api.changePort(configured + 2);
+		await waitApi(configured + 2);
+		assert.equal(await running.api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+		await menuUntil(
+			running.pid,
+			(menu) => menu[0].text === labels.appOpen,
+			'ポートの知らせと区切りが消える'
+		);
 	}
 );
 
@@ -174,6 +187,17 @@ scenario('動いている間にもう一度起動しても、プロセスもア�
 	// 終わったあとにアイコンが残らないことも見る
 	await sleep(1000);
 	assert.equal(await countTrayIcons(), 1);
+});
+
+scenario('「再起動」で終わって起動し直し、同じデータで応答する', async (ctx) => {
+	const { labels, running } = await launchTray(ctx);
+	await running.api.createAdmin();
+	const { hwnd } = await openTrayMenu(running.pid);
+	await clickTrayMenuItem(hwnd, labels.restart);
+	// パッケージの外で動くと、データが見つからず、ログインできない
+	const next = await waitRestarted(running);
+	await next.api.login();
+	assert.equal(await countTrayIcons(), 1, 'アイコンが出て、前のものは残らない');
 });
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {

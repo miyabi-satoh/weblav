@@ -4,7 +4,8 @@ import { render } from 'vitest-browser-svelte';
 import SettingsPage from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
-const { put, user } = vi.hoisted(() => ({
+const { get, put, user } = vi.hoisted(() => ({
+	get: vi.fn(),
 	put: vi.fn(),
 	user: { role: 'admin' } as { role: string; movedPort?: { configured: number; actual: number } }
 }));
@@ -13,8 +14,9 @@ vi.mock('$app/state', () => ({
 }));
 const success = vi.hoisted(() => vi.fn());
 vi.mock('svelte-sonner', () => ({ toast: { success } }));
-vi.mock('#lib/api/client.ts', () => ({ client: { PUT: put } }));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put } }));
 afterEach(() => {
+	get.mockReset();
 	put.mockReset();
 	success.mockReset();
 	delete user.movedPort;
@@ -23,7 +25,12 @@ const serverValue = { port: 8370, uploadMaxSizeMb: null, sessionExpiryDays: 30 }
 const data = {
 	settings: { siteName: '', homeHeading: '' },
 	passwordPolicy: null,
-	serverSettings: { saved: serverValue, runningPort: serverValue.port, defaults: serverValue },
+	serverSettings: {
+		saved: serverValue,
+		runningPort: serverValue.port,
+		previousPorts: [],
+		defaults: serverValue
+	},
 	hiddenSettings: { patterns: '*.tmp', defaultPatterns: '*.bak', windowsHidden: null },
 	logSettings: null
 };
@@ -96,33 +103,34 @@ it('ずらして起動したポートは、帯が知らせているウィンド�
 	user.movedPort = { configured: 8370, actual: 8371 };
 	const own = await render(SettingsPage, { params: {}, data: moved as never });
 	await expect.element(note).not.toBeInTheDocument();
-	await own.unmount();
-
-	// 別のポートを保存した後は、次の起動から変わることを伝える。
-	const saved = { ...serverValue, port: 9000 };
-	const changed = { ...data, serverSettings: { ...data.serverSettings, saved, runningPort: 8371 } };
-	await render(SettingsPage, { params: {}, data: changed as never });
-	await expect.element(note).toBeVisible();
 });
 
-it('サーバーの保存の知らせは、ポートがまだ効いていないときだけ次の起動からと伝える', async () => {
-	await render(SettingsPage, { params: {}, data: data as never });
-	const section = page.getByRole('form', { name: 'サーバー' });
-	const save = section.getByRole('button', { name: '保存', exact: true });
-	const answer = (runningPort: number) => ({
-		data: { ...data.serverSettings, runningPort },
+it('ポートを変えて保存すると、新しいアドレスを欄の下に出す', async () => {
+	get.mockResolvedValue({
+		data: {
+			mdnsHostname: 'teacher-pc.local',
+			port: 9000,
+			previousPorts: [8370],
+			lanAddresses: ['192.168.1.13']
+		},
 		response: new Response(null, { status: 200 })
 	});
+	const saved = { ...serverValue, port: 9000 };
+	put.mockResolvedValue({
+		data: { ...data.serverSettings, saved, runningPort: 9000, previousPorts: [8370] },
+		response: new Response(null, { status: 200 })
+	});
+	await render(SettingsPage, { params: {}, data: data as never });
+	const address = page.getByRole('link', { name: 'http://teacher-pc.local:9000' });
+	await expect.element(address).not.toBeInTheDocument();
 
-	put.mockResolvedValueOnce(answer(8370));
-	await save.click();
-	await vi.waitFor(() => expect(success).toHaveBeenLastCalledWith('「サーバー」を保存しました。'));
+	const input = page.elementLocator(document.getElementById('server-port') as HTMLElement);
+	await userEvent.fill(input, '9000');
+	const section = page.getByRole('form', { name: 'サーバー' });
+	await section.getByRole('button', { name: '保存', exact: true }).click();
 
-	put.mockResolvedValueOnce(answer(8371));
-	await save.click();
-	await vi.waitFor(() =>
-		expect(success).toHaveBeenLastCalledWith(
-			'サーバー設定を保存しました。ポートの変更は、次回の WebLAV 起動時に有効になります。'
-		)
-	);
+	await expect
+		.element(address)
+		.toHaveAttribute('href', 'http://teacher-pc.local:9000/admin/settings');
+	expect(success).toHaveBeenLastCalledWith('「サーバー」を保存しました。');
 });

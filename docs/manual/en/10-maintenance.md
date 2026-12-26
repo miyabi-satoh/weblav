@@ -11,16 +11,17 @@
 <!-- os: linux -->
 - Start: Open WebLAV from the applications list.
 <!-- /os -->
+- Restart: Select your username at the top right, then choose “Restart WebLAV” (shown only in the WebLAV window).
 - Quit: Select your username at the top right, then choose “Quit WebLAV” (shown only in the WebLAV window).
 - WebLAV keeps running after you close the window. Start WebLAV again to open the window.
 <!-- os: windows -->
-- Icon menu: You can also open the window, quit, and more from the WebLAV icon in the system tray.
+- Icon menu: You can also open the window, restart, quit, and more from the WebLAV icon in the system tray.
 <!-- /os -->
 <!-- os: macos -->
-- Icon menu: You can also open the window, quit, and more from the WebLAV icon in the menu bar.
+- Icon menu: You can also open the window, restart, quit, and more from the WebLAV icon in the menu bar.
 <!-- /os -->
 <!-- os: linux -->
-- Icon menu: On desktops that show the WebLAV icon in the tray, you can also open the window, quit, and more from there.
+- Icon menu: On desktops that show the WebLAV icon in the tray, you can also open the window, restart, quit, and more from there.
 <!-- /os -->
 
 WebLAV runs only while you are signed in to the computer.
@@ -47,7 +48,7 @@ Change these on the “Site settings” tab in the admin pages.
 
 - Passwords: The minimum length for new passwords. The default is 8 characters. It applies when you add a user, reset a password, change your password on the account page, or reset it with a recovery code. Existing passwords that are shorter still work for logging in.
 
-- Server: The port, upload limit, and how long to stay logged in (days). A port change takes effect the next time WebLAV starts. The other two take effect as soon as you save.
+- Server: The port, upload limit, and how long to stay logged in (days). Changes take effect as soon as you save. After you change the port, the new address appears below the field. The old address stops working the next time WebLAV starts.
   The upload limit is the maximum size of each file uploaded to a share. The default is 0 (no limit). If you enter a number of MB, larger files cannot be uploaded. “Stay logged in for” counts days since the last use. If you shorten it, devices that have been unused for longer than that are logged out right away. If you set it to 0, you stay logged in with no time limit.
   A setting you changed shows “Reset to default”. Select it, then save, to go back to the original value.
 

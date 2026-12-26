@@ -1316,7 +1316,7 @@ async fn without_a_trash_checks_say_so_and_only_a_permanent_delete_is_accepted(p
             config_dir: data_dir.clone(),
             data_dir,
         },
-        None,
+        listen_port(None),
         FolderPicker::new(|| Ok(None)),
         TrashPolicy::Unavailable,
         None,

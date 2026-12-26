@@ -28,6 +28,8 @@ struct ConnectionInfoResponse {
     /// `pnpm run dev` (Vite) のように画面とAPIサーバーのポートが別れる場合があるため。
     /// 全インターフェースで待ち受けていない (他の端末から開けない) ときは0。
     port: u16,
+    /// 切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。
+    previous_ports: Vec<u16>,
     /// この PC の LAN の IPv4 アドレス (`192.168.1.13`等)。`mdnsHostname`の名前を引けない端末で開くため。
     /// 仮想の LAN (Docker・VPN など) のものは除く。全インターフェースで待ち受けていないときは空。
     #[schema(value_type = Vec<String>)]
@@ -42,10 +44,11 @@ struct ConnectionInfoResponse {
 async fn connection_info(
     State(state): State<AppState>,
 ) -> Result<Json<ConnectionInfoResponse>, AppError> {
-    let Some(port) = state.lan_port else {
+    let Some(port) = state.listen.lan_port() else {
         return Ok(Json(ConnectionInfoResponse {
             mdns_hostname: None,
             port: 0,
+            previous_ports: Vec::new(),
             lan_addresses: Vec::new(),
         }));
     };
@@ -54,6 +57,7 @@ async fn connection_info(
     Ok(Json(ConnectionInfoResponse {
         mdns_hostname,
         port,
+        previous_ports: state.listen.previous(),
         lan_addresses,
     }))
 }

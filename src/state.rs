@@ -88,9 +88,8 @@ pub struct AppState {
     pub folder_picker: crate::folder_picker::FolderPicker,
     /// 開いている (か、最後に開いた) フォルダー選択の窓の結果 (→ `api::roots::RootPicks`)。
     pub root_picks: Arc<crate::api::roots::RootPicks>,
-    /// 他の端末に mDNS の名前 (→ `crate::mdns`) とあわせて案内するポート。
-    /// 全インターフェースで待ち受けていないときは`None`。
-    pub lan_port: Option<u16>,
+    /// 待ち受けのポート。管理画面から切り替える (→ `api::server_settings`)。
+    pub listen: crate::listen::ListenPort,
 }
 
 /// フォルダーごとの鍵。同じフォルダーに同時に置くアップロードが、同じ空きの名前を選ばないよう順に並べる。
@@ -351,7 +350,10 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         owner: None,
         backup_work_dir: dirs.backup_work_dir(),
         restore_staging: Arc::default(),
-        lan_port: None,
+        listen: crate::listen::ListenPort::detached(
+            (std::net::Ipv4Addr::LOCALHOST, config.server.port).into(),
+            None,
+        ),
         folder_picker: crate::folder_picker::FolderPicker::new(|| Ok(None)),
         root_picks: Arc::default(),
     }

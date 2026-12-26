@@ -236,10 +236,10 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         .owner
         .as_ref()
         .filter(|_| user.is_owner_window())
-        .and_then(|owner| owner.moved_from_port)
+        .and_then(|_| state.listen.moved_from())
         .map(|configured| MovedPort {
             configured,
-            actual: state.running_settings.get().port,
+            actual: state.listen.port(),
         });
     Ok(Json(MeResponse {
         user: user.into(),

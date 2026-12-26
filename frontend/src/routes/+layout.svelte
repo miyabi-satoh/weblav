@@ -92,6 +92,15 @@
 		}
 	}
 
+	// 確認と終わり方は終了と同じ。起動し直したウィンドウは、アプリが開く。
+	async function restart() {
+		await errorDialog.attempt(
+			() => client.POST('/api/v1/app/restart'),
+			undefined,
+			m.computer_restart_error_title()
+		);
+	}
+
 	// 保存していない変更などの確認は、アプリが終わる前に出す (→ docs/architecture.md「アプリのウィンドウ」)。
 	async function quit() {
 		await errorDialog.attempt(
@@ -175,6 +184,7 @@
 					windowSession={page.data.user.windowSession}
 					isOwner={page.data.user.isOwner}
 					onlogout={handleLogout}
+					onrestart={restart}
 					onquit={quit}
 				/>
 			{:else}

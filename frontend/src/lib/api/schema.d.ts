@@ -437,6 +437,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** WebLAV を再起動する。確かめは終了と同じ。 */
+        post: operations["restart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app/settings": {
         parameters: {
             query?: never;
@@ -2186,6 +2203,8 @@ export interface components {
              *     全インターフェースで待ち受けていない (他の端末から開けない) ときは0。
              */
             port: number;
+            /** @description 切り替える前のポート。今は開けるが、次に起動すると開けなくなるので、このポートのアドレスは渡さない。 */
+            previousPorts: number[];
         };
         /**
          * @description 一般の閲覧者(匿名を含む)向けのレスポンス。`path`(サーバー上の絶対パス)は
@@ -3136,9 +3155,11 @@ export interface components {
         ServerSettingsResponse: {
             /** @description `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。 */
             defaults: components["schemas"]["ServerSettings"];
+            /** @description 切り替える前のポート。今は開けるが、次に起動すると開けなくなる。 */
+            previousPorts: number[];
             /**
              * Format: int32
-             * @description 実際に待ち受けているポート。保存してもまだ起動し直していないときと、ずらして起動しているときは、保存した値と違う。
+             * @description 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。
              */
             runningPort: number;
             /** @description `config.toml` に書かれている値 (無ければ既定値)。 */
@@ -3539,6 +3560,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "portBlockedByBrowsers";
+            /** Format: int32 */
+            port: number;
+        } | {
+            /** @enum {string} */
+            kind: "portUnavailable";
             /** Format: int32 */
             port: number;
         } | {
@@ -4706,7 +4732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 範囲の外の値 */
+            /** @description 範囲の外の値・使えないポート */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5143,6 +5169,51 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description 終了するよう伝えた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ログインが切れている */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ウィンドウの本人ではない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description アプリが終わりかけている */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 再起動するよう伝えた */
             204: {
                 headers: {
                     [name: string]: unknown;

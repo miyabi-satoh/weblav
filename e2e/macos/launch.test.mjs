@@ -13,6 +13,7 @@ import {
 	readLog,
 	sleep,
 	waitFor,
+	waitRestarted,
 	weblavPids
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -172,6 +173,16 @@ scenario(
 		assert.equal(await menuBarIconCount(running.pid), 1);
 	}
 );
+
+scenario('「再起動」で終わって起動し直し、同じデータで応答する', async (ctx) => {
+	const labels = labelsFor(await preferredLanguage());
+	const running = await ctx.launch();
+	await running.api.createAdmin();
+	await pressMenuItem(running.pid, labels.restart);
+	const next = await waitRestarted(running);
+	ctx.defer(() => quit(next));
+	await next.api.login();
+});
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const labels = labelsFor(await preferredLanguage());

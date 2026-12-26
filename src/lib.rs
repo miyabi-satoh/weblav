@@ -9,6 +9,7 @@ pub mod file_ext;
 pub mod folder_access;
 pub mod folder_picker;
 pub mod folder_reach;
+pub mod listen;
 pub mod logging;
 pub mod mdns;
 pub mod os_thumbnail;
@@ -108,6 +109,7 @@ fn is_compressible_content_type(content_type: &str) -> bool {
 /// (→ `api::roots::OwnDirs`)。
 ///
 /// `config` は動いている値として管理画面に出す (→ `api::server_settings`)。
+/// `listen` は待ち受けのポート。管理画面から切り替える。
 ///
 /// `folder_picker` は「共有」を選ぶ窓を出す手段 (→ `folder_picker`)。
 /// `trash` は共有の中で消したものの行き先 (→ `api::TrashPolicy`)。テストでは本物のごみ箱を使わないものを渡す。
@@ -118,7 +120,7 @@ pub async fn build_app(
     session_key: Key,
     config: &Config,
     dirs: &AppDirs,
-    lan_port: Option<u16>,
+    listen: listen::ListenPort,
     folder_picker: folder_picker::FolderPicker,
     trash: api::TrashPolicy,
     owner: Option<owner::OwnerMode>,
@@ -217,7 +219,7 @@ pub async fn build_app(
         owner,
         backup_work_dir,
         restore_staging: Arc::new(api::backup::RestoreStaging::default()),
-        lan_port,
+        listen,
         folder_picker,
         root_picks: Arc::default(),
     };
