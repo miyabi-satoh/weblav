@@ -143,12 +143,7 @@ pub async fn build_app(
         );
     }
 
-    // 前に動いていたときに、バックアップの作成や戻しの途中で止まった残りを消す。
     let backup_work_dir = dirs.backup_work_dir();
-    {
-        let dir = backup_work_dir.clone();
-        tokio::task::spawn_blocking(move || api::backup::remove_work_root(&dir)).await?;
-    }
 
     // 前に動いていたときに途中で止まった操作を失敗にし、古い記録を消す。記録の片付けで起動は止めない。
     if let Err(err) = api::operations_on_startup(&pool).await {
