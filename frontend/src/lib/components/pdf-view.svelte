@@ -265,6 +265,16 @@
 					capture: true,
 					signal: abort.signal
 				});
+				// FIX: 指のタップの mousedown は、pdf.js の文字の層に渡さない。渡すと、pdf.js が文字の選択のための覆い (`endOfContent`) を
+				// 広げ、mousedown と mouseup が別の要素に届く。WebKit はそのとき、続けたタップの2回目の click を出さず
+				// (Playwright 1.66 の WebKit で確かめた)、ダブルタップにならない。長押しでの選択は、pdf.js が selectionchange で受ける。
+				container.addEventListener(
+					'mousedown',
+					(event) => {
+						if (pointerType === 'touch') event.stopPropagation();
+					},
+					{ capture: true, signal: abort.signal }
+				);
 				// タップの判定はブラウザーの `click` に任せる。スクロール・ピンチ・慣性のスクロールを止めたタッチでは出ないため。
 				container.addEventListener(
 					'click',

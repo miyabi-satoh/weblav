@@ -431,8 +431,8 @@
 		<!-- 範囲の場所のチップ。開いていた場所のチップが最初に入っている (→ docs/search.md「範囲」)。 -->
 		<div class="mt-2.5 flex flex-wrap items-center gap-2">
 			{#each data.scopes as scope, index (encodeSearchScope(scope))}
-				{@const title = data.scopeTitles[index] ?? ''}
-				{@const levels = searchScopeLevels(scope.path)}
+				{const title = $derived(data.scopeTitles[index] ?? '')}
+				{const levels = $derived(searchScopeLevels(scope.path))}
 				<!-- 幅が足りなければフォルダーの名前 (頭の1字は残す) だけを縮める。階層は見分けるのに要るので縮めず、 -->
 				<!-- スマートフォンの幅でだけ上限を決めて、超えた分を切り詰める。先頭の空白 (` / 2025`) は詰めずに残す。 -->
 				<div class="flex h-9 min-w-0 items-center rounded-full border bg-background text-sm">
@@ -484,20 +484,24 @@
 							<Spinner aria-label={m.common_loading()} />
 						</DropdownMenu.Item>
 					{:else}
-						{@const opened = data.from && !hasScope(data.from) && fromTitle}
+						{const opened = $derived(data.from && !hasScope(data.from) && fromTitle)}
 						<!-- 開いていた場所として出したものは、ホーム・共有の区画に重ねて出さない。 -->
-						{@const listed = (scope: SearchScope) =>
+						{const listed = (scope: SearchScope) =>
 							hasScope(scope) ||
 							(opened && encodeSearchScope(scope) === encodeSearchScope(data.from!))}
-						{@const homes = homePlaces.filter(
-							(item) => !listed({ kind: 'content', id: String(item.id), path: '' })
+						{const homes = $derived(
+							homePlaces.filter(
+								(item) => !listed({ kind: 'content', id: String(item.id), path: '' })
+							)
 						)}
-						{@const shares = sharePlaces.filter(
-							(item) => !listed({ kind: 'share', id: String(item.id), path: '' })
+						{const shares = $derived(
+							sharePlaces.filter(
+								(item) => !listed({ kind: 'share', id: String(item.id), path: '' })
+							)
 						)}
 						{#if opened && data.from}
 							<DropdownMenu.Label>{m.search_scope_opened_heading()}</DropdownMenu.Label>
-							{@const OpenedIcon = openedIcon(data.from)}
+							{const OpenedIcon = $derived(openedIcon(data.from))}
 							<DropdownMenu.Item onSelect={() => data.from && addScope(data.from)}>
 								<!-- 絵柄が無くても、ほかの区画の項目と文字の始まりを揃える。 -->
 								{#if OpenedIcon}
@@ -512,7 +516,9 @@
 							{#if opened}<DropdownMenu.Separator />{/if}
 							<DropdownMenu.Label>{m.breadcrumb_home()}</DropdownMenu.Label>
 							{#each homes as item (item.id)}
-								{@const Icon = item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type)}
+								{const Icon = $derived(
+									item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type)
+								)}
 								<DropdownMenu.Item
 									onSelect={() => addScope({ kind: 'content', id: String(item.id), path: '' })}
 								>

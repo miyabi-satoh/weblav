@@ -383,19 +383,28 @@ pub(super) fn ensure_not_into_itself(src: &Path, dest_dir: &Path) -> Result<(), 
     Ok(())
 }
 
-/// `path` の中のファイルの大きさの合計と、ファイル・フォルダーの数 (`path` 自身を含む)。リンクは数えない。
-pub(super) fn tree_size(path: &Path) -> io::Result<(u64, u64)> {
+/// 利用者が選んだ `path` の中のファイルの大きさの合計と、ファイル・フォルダーの数 (`path` 自身を含む)。リンクは数えない。
+///
+/// 権限で読めない所があれば、置き先に書けないとき (`ShareReadOnly`) と分けて、`path` の名前を返す。
+/// 読めなかった所そのものの名前は、その利用者に表示していないもの (→ `api::hidden`) かもしれないので返さない。
+pub(super) fn tree_size(path: &Path) -> Result<(u64, u64), AppError> {
+    let walk_error = |err: walkdir::Error| match io::Error::from(err) {
+        err if err.kind() == io::ErrorKind::PermissionDenied => {
+            crate::api::fs::unreadable_dir(path)
+        }
+        err => map_io_error(err),
+    };
     let mut bytes = 0;
     let mut items = 0;
     for entry in walkdir::WalkDir::new(path).follow_links(false) {
-        let entry = entry.map_err(io::Error::other)?;
+        let entry = entry.map_err(walk_error)?;
         let file_type = entry.file_type();
         if file_type.is_symlink() {
             continue;
         }
         items += 1;
         if file_type.is_file() {
-            bytes += entry.metadata().map_err(io::Error::other)?.len();
+            bytes += entry.metadata().map_err(walk_error)?.len();
         }
     }
     Ok((bytes, items))
@@ -879,7 +888,7 @@ fn trash_error(err: trash::Error) -> AppError {
     }
 }
 
-/// Windows の trash は、シェルのファイル操作 (`IFileOperation`) の HRESULT を返す。Win32 のエラー番号ではないので、
+/// Windows の trash は、シェルのファイル操作の HRESULT を返す。Win32 のエラー番号ではないので、
 /// そのまま読むと、ほかのアプリが開いているファイルを上書きしたときに「使用中」と見分けられない。
 #[cfg(windows)]
 fn trash_os_error(code: i32) -> AppError {
@@ -1171,6 +1180,32 @@ mod tests {
         assert_eq!(fs::read_dir(&dest).expect("読めなかった").count(), 1);
 
         assert!(copy_tree(&src, &dest, "src", TakenName::Refuse, &progress).is_err());
+    }
+
+    #[test]
+    fn tree_size_of_a_missing_entry_is_not_found() {
+        let root = temp_dir("tree-size-missing");
+        let err =
+            tree_size(&root.path().join("missing")).expect_err("無いフォルダーは失敗するはず");
+        assert!(matches!(err, AppError::NotFound));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tree_size_names_the_chosen_folder_when_something_inside_cannot_be_read() {
+        let root = temp_dir("tree-size-unreadable");
+        let locked = root.path().join("教材/locked");
+        fs::create_dir_all(&locked).expect("フォルダーを作れなかった");
+        let _locked = crate::test_support::Unreadable::new(locked);
+        let err =
+            tree_size(&root.path().join("教材")).expect_err("読めないフォルダーは失敗するはず");
+        assert!(matches!(
+            err,
+            AppError::ValidationDetailed {
+                detail: ValidationDetail::FolderUnreadable { ref name },
+                ..
+            } if name == "教材"
+        ));
     }
 
     #[test]

@@ -114,7 +114,7 @@
 	{#if listing === null}
 		<span class="text-xs text-muted-foreground">{m.shares_heading()}</span>
 	{:else}
-		{@const share = listing.share}
+		{const share = $derived(listing.share)}
 		<button type="button" class={pickerCrumbButtonClass} onclick={showShares}>
 			{m.shares_heading()}
 		</button>
@@ -160,7 +160,7 @@
 			<p class={pickerMessageClass}>{m.shares_picker_no_shares()}</p>
 		{/if}
 	{:else}
-		{@const current = listing}
+		{const current = $derived(listing)}
 		<button
 			type="button"
 			class={pickerRowClass}
@@ -172,7 +172,7 @@
 			<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>
 		</button>
 		{#each current.entries as entry (entry.path)}
-			{@const disabled = isDisabled(current.share.id, entry.path)}
+			{const disabled = $derived(isDisabled(current.share.id, entry.path))}
 			<button
 				type="button"
 				class={pickerRowClass}

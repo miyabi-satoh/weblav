@@ -206,7 +206,7 @@
 <!-- 「同時に鳴るのは1トラックのみ」を保証するため常時マウントしておき、
      `nowPlaying.current`の有無だけで表示/非表示を切り替える。 -->
 {#if nowPlaying.current}
-	{@const track = nowPlaying.current}
+	{const track = $derived(nowPlaying.current)}
 	<div
 		role="region"
 		aria-label={m.audio_player_region_label()}

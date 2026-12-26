@@ -69,7 +69,7 @@
 {#if count && shares.length > 0}<ListCountRow total={shares.length} />{/if}
 <ul class={browseListClass()}>
 	{#each shares as share (share.id)}
-		{@const mark = shareAccessMark(share.access)}
+		{const mark = $derived(shareAccessMark(share.access))}
 		<li class={browseItemClass()}>
 			<div class={browseRowClass()}>
 				<ListRowIcon icon={HardDriveIcon} />

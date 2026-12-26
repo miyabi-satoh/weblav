@@ -111,7 +111,7 @@
 
 {#snippet axisSelects()}
 	{#each axes as axis (axis.name)}
-		{@const filtered = selectedOption(axis) !== undefined}
+		{const filtered = $derived(selectedOption(axis) !== undefined)}
 		<Select.Root type="single" bind:value={() => axisValue(axis), (v) => handleAxisChange(axis, v)}>
 			<BrowseSelectTrigger label={axis.name} value={axisLabel(axis)} highlighted={filtered} />
 			<Select.Content>

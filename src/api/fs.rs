@@ -301,8 +301,8 @@ pub(super) fn inside_own_dirs() -> AppError {
     }
 }
 
-/// フォルダーを選ぶ窓で開いたフォルダーを読めないときの 422。
-fn unreadable_dir(dir: &FsPath) -> AppError {
+/// 利用者が指したフォルダーか、その中を読めないときの 422。返すのは、利用者が指した `dir` の名前。
+pub(super) fn unreadable_dir(dir: &FsPath) -> AppError {
     AppError::ValidationDetailed {
         message: "cannot read this directory".to_string(),
         detail: super::error_detail::ValidationDetail::FolderUnreadable {

@@ -35,6 +35,16 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "tower-sessions-sqlx-store"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Windows のウィンドウ (src/tray/app_window/windows.rs) は、webview2-com の型と windows の型を受け渡す。
+      # webview2-com・wry・tao・trash はどれも windows ^0.62 を要求するので、windows だけを上げると型が合わない。
+      # webview2-com が新しい版に移ったら、wry・tao と揃えて手で上げる。
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # walkdir 3 は書き直した版で、独自の Metadata を返し、同時に開くフォルダーの数の上限も既定で外れる。
+      # rust-embed が 2 を要求するので、上げても 2 と 3 の両方が入る。共有の削除・コピー・走査に使うため、
+      # rust-embed が 3 に移ってから、3つの OS で確かめて上げる。
+      - dependency-name: "walkdir"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

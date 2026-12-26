@@ -4,6 +4,7 @@
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { formatNumber } from '#lib/format.ts';
 	import {
 		jobErrorMessage,
 		jobProgressRatio,
@@ -61,7 +62,7 @@
 			}
 			// 飛ばしたものは置き先を見ても分からないので、件数を知らせる。
 			if (job.state === 'succeeded' && job.skipped > 0) {
-				toast.success(m.shares_job_skipped({ count: job.skipped }));
+				toast.success(m.shares_job_skipped({ count: formatNumber(job.skipped) }));
 			}
 		};
 		return () => {
@@ -83,7 +84,7 @@
 		style:bottom={`${bottomOffset + 16}px`}
 	>
 		{#each shareJobs.visible as tracked (tracked.job.id)}
-			{@const progress = jobProgressText(tracked.job)}
+			{const progress = $derived(jobProgressText(tracked.job))}
 			<div class="flex flex-col gap-2">
 				<div class="flex items-start gap-3">
 					<p class="min-w-0 flex-1 text-sm wrap-anywhere" role="status">{tracked.label}</p>

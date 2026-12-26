@@ -113,7 +113,7 @@
 				{#key pages.page}
 					<WindowVirtualizer bind:this={virtualizer} data={pages.lines} getKey={(index) => index}>
 						{#snippet children(index)}
-							{@const item = list.get(index)}
+							{const item = $derived(list.get(index))}
 							<div
 								role="listitem"
 								aria-setsize={list.total}

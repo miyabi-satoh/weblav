@@ -247,7 +247,7 @@
 				</Table.Header>
 				<Table.Body>
 					{#each rows as { content, depth } (content.id)}
-						{@const TypeIcon = contentTypeIcon(content.type)}
+						{const TypeIcon = $derived(contentTypeIcon(content.type))}
 						<!-- 行のどこを押しても編集ページへ移る。押せる範囲はタイトルのリンクの ::after で行いっぱいに広げる
 					     (つまみのある行は、つまみの下だけを空ける)。
 					     ⋮メニューは DOM で後ろにあるので、その上に重なって押せる (→ docs/ui.md「UI 全般」)。
@@ -348,7 +348,7 @@
 									<RowEditMenuItem href={resolve('/contents/[id]', { id: String(content.id) })} />
 									<DropdownMenu.Item>
 										{#snippet child({ props })}
-											{@const view = contentViewHref(content, currentUserId)}
+											{const view = $derived(contentViewHref(content, currentUserId))}
 											<!-- eslint-disable svelte/no-navigation-without-resolve -- contentViewHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
 											<a
 												href={view.href}
@@ -378,8 +378,8 @@
 		<!-- 掴んだ行を指に付けて運ぶ複製 (→ docs/ui.md「UI 全般」)。当たり判定は下の行で取るので、
 		     ポインターを通す。 -->
 		{#if reparentDrag.ghost && draggingRow}
-			{@const ghost = reparentDrag.ghost}
-			{@const GhostTypeIcon = contentTypeIcon(draggingRow.content.type)}
+			{const ghost = $derived(reparentDrag.ghost)}
+			{const GhostTypeIcon = $derived(contentTypeIcon(draggingRow.content.type))}
 			<!-- 指がつまみの上に留まるよう、余白・字下げ・つまみの幅を行と揃える。 -->
 			<div
 				aria-hidden="true"

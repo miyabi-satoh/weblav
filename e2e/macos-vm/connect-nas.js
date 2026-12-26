@@ -62,16 +62,18 @@ function mounted() {
 
 mount();
 waitFor(() => find('AXButton', CONNECT), 30, 'サーバーの確認').click();
-// 候補の吹き出しが別の窓として出て窓の番号がずれるので、要素は使う直前に取り直す。パスワード欄には、初めからカーソルがある
+// 候補の吹き出しが別の窓として出て窓の番号がずれるので、要素は使う直前に取り直す。吹き出しが出る間は窓の中を読めない
+// ことがあるので、取り直すときも待つ。パスワード欄には、初めからカーソルがある
 waitFor(() => find('AXSecureTextField'), 30, 'パスワード欄');
-const save = find('AXCheckBox');
+const save = waitFor(() => find('AXCheckBox'), 30, '保存のチェックボックス');
 if (!save.value()) save.click();
 se.processes.byName('NetAuthAgent').frontmost = true;
 delay(0.5);
 se.keystroke('admin');
 delay(0.5);
-if (!find('AXSecureTextField').value()) throw new Error('パスワードを打てませんでした');
-find('AXButton', CONNECT).click();
+if (!waitFor(() => find('AXSecureTextField'), 30, 'パスワード欄').value())
+	throw new Error('パスワードを打てませんでした');
+waitFor(() => find('AXButton', CONNECT), 30, '接続のボタン').click();
 waitFor(mounted, 30, 'SMB 共有');
 app.doShellScript('diskutil unmount /Volumes/weblav-e2e');
 mount();

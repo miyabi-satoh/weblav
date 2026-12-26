@@ -220,6 +220,17 @@ struct AppParts {
     owner: Option<OwnerMode>,
 }
 
+/// サーバーのエラー (5xx) の元の原因を、テストの出力に残す。応答には定型文しか入らないので、
+/// まれに失敗したテストの原因を、出力だけから決められるようにするため。
+fn log_errors() {
+    // 2回目からは、もう入っているので失敗する。
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing_subscriber::filter::LevelFilter::ERROR)
+        .with_ansi(false)
+        .with_test_writer()
+        .try_init();
+}
+
 impl AppParts {
     fn in_dir(dir: &std::path::Path) -> Self {
         Self {
@@ -234,6 +245,7 @@ impl AppParts {
     }
 
     async fn build(self, pool: SqlitePool) -> Router {
+        log_errors();
         build_app(
             pool,
             Key::generate(),

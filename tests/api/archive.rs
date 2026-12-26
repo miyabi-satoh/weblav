@@ -364,11 +364,15 @@ async fn concurrent_rescans_of_different_archives_do_not_fail_with_database_lock
     for id in ids {
         let app = app.clone();
         let cookie = cookie.clone();
-        rescans.spawn(async move { rescan(app, &cookie, id).await });
+        rescans.spawn(async move {
+            let started = std::time::Instant::now();
+            (rescan(app, &cookie, id).await, started.elapsed())
+        });
     }
     while let Some(joined) = rescans.join_next().await {
-        let (status, body) = joined.expect("再スキャンのタスクが途中で落ちた");
-        assert_eq!(status, StatusCode::OK, "{body}");
+        let ((status, body), elapsed) = joined.expect("再スキャンのタスクが途中で落ちた");
+        // かかった時間は、書き込みの順番を待ち切れなかったのか (`busy_timeout` は sqlx の既定の5秒) を見分けるため。
+        assert_eq!(status, StatusCode::OK, "{elapsed:?}: {body}");
     }
 
     // Windows は開いているファイルを消せないので、片付けの前に接続を閉じる。

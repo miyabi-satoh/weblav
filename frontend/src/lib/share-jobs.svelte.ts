@@ -58,7 +58,10 @@ export function jobLabel(op: JobOp, targets: Pick<ShareTarget, 'name'>[] = []): 
 /** 進み具合の文言。数が分かる前 (0 件) は件数を出さない。 */
 export function jobProgressText(job: ShareJob): string {
 	if (job.totalItems === 0) return '';
-	return m.shares_job_progress({ done: job.doneItems, total: job.totalItems });
+	return m.shares_job_progress({
+		done: formatNumber(job.doneItems),
+		total: formatNumber(job.totalItems)
+	});
 }
 
 /** 進み具合の割合 (0〜1)。大きさが分かればバイトで、分からなければ件数で測る。 */

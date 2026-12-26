@@ -288,6 +288,7 @@
 		}
 	],
 	"admin_operations_value_megabytes": "{size} MB",
+	"admin_operations_field_hidden_attribute": "Hidden files",
 	"admin_operations_field_position": "Order",
 	"admin_operations_field_optional_in_title": "Display when there is no value",
 	"admin_settings_saved_toast": "Site name and heading saved.",

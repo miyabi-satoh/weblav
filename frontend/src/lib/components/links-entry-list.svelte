@@ -146,8 +146,8 @@
 {:else}
 	<ul class={browseListClass()}>
 		{#each rows as row, index (`${index}:${row.contentId}:${row.url}`)}
-			{@const kind = remoteOf(row)?.kind}
-			{@const viewerFile = toViewerFile(row)}
+			{const kind = $derived(remoteOf(row)?.kind)}
+			{const viewerFile = $derived(toViewerFile(row))}
 			<li class={browseItemClass()}>
 				{#if kind === 'audio'}
 					<ListRowPlayButton track={toTrack(row)} queue={audioQueue}>

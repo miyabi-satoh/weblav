@@ -49,7 +49,7 @@
 	<DropdownMenu.Content align="start" class="max-w-sm">
 		<DropdownMenu.Label>{m.row_location_menu_label()}</DropdownMenu.Label>
 		{#each location.levels as level, index (index)}
-			{@const Icon = level.icon}
+			{const Icon = $derived(level.icon)}
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- 呼び出し側が組み立てた href で静的に追えない (→ AGENTS.md「コードの規約」) -->

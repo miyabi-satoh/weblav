@@ -172,7 +172,8 @@ function fieldLabel(field: FieldChange): string {
 		shareExcludePatterns: m.not_shown_title,
 		onHome: m.admin_roots_on_home_label,
 		hiddenPatterns: m.admin_settings_hidden_patterns_label,
-		windowsHidden: m.admin_settings_hidden_windows_label,
+		// 記録からはサーバーの OS が分からないので、設定の画面と違って OS の名前を入れない。
+		windowsHidden: m.admin_operations_field_hidden_attribute,
 		titleTemplate: m.archive_axes_template_title,
 		listView: m.contents_form_list_view_label,
 		autoRescan: m.contents_form_auto_rescan_label,
