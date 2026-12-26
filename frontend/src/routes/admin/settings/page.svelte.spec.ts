@@ -101,7 +101,7 @@ it('ずらして起動したポートは、帯が知らせているウィンド�
 	await other.unmount();
 
 	user.movedPort = { configured: 8370, actual: 8371 };
-	const own = await render(SettingsPage, { params: {}, data: moved as never });
+	await render(SettingsPage, { params: {}, data: moved as never });
 	await expect.element(note).not.toBeInTheDocument();
 });
 
