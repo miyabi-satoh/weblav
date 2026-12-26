@@ -817,7 +817,7 @@ async function shootAdmin() {
 			const serverHeading = page.getByRole('heading', { name: t('admin_settings_server_heading') });
 			if (want('settings-server')) await shotSection(page, 'settings-server', serverHeading);
 			if (want('settings-port')) {
-				// 保存はしない。変えた項目に付く印と、戻すボタンも写す。
+				// 保存はしない。変えた項目に付く、戻すボタンも写す。
 				const port = page.getByRole('textbox', { name: t('admin_settings_port_label') });
 				await port.fill('8390');
 				await port.blur();
@@ -825,10 +825,9 @@ async function shootAdmin() {
 					page,
 					'settings-port',
 					serverHeading,
-					page.getByRole('button', {
-						name: t('admin_settings_reset_button_label', { name: t('admin_settings_port_label') })
-					}),
-					// 下に続く説明文の頭が切れて写らないよう、余白 (PAD) を詰める。
+					// 戻すボタンは説明文の右に出る。説明文のほうが下まで続くので、そこで切る。
+					page.getByText(t('admin_settings_port_description')),
+					// 下に続く項目の頭が切れて写らないよう、余白 (PAD) を詰める。
 					{ bottomGap: -12 }
 				);
 			}
