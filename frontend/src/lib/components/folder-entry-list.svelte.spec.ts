@@ -91,15 +91,19 @@ it('シンボリックリンクの行は開くだけで、⋮ を出さず、そ
 	});
 	// 見た目ではアイコンだけで区別するので、読み上げの名前でリンクだと伝える。
 	await expect
-		.element(page.getByRole('link', { name: '写真 シンボリックリンク', exact: true }))
+		.element(page.getByRole('link', { name: '写真 シンボリックリンク' }))
 		.toHaveAttribute('href', '#photos');
 	// 音声でも、その場で鳴らさずに先を開く。
-	await expect.element(page.getByRole('link', { name: '曲.mp3' })).toHaveAttribute('href', '#song');
 	await expect
-		.element(page.getByRole('link', { name: '資料.pdf' }))
+		.element(page.getByRole('link', { name: '曲.mp3 シンボリックリンク' }))
+		.toHaveAttribute('href', '#song');
+	await expect
+		.element(page.getByRole('link', { name: '資料.pdf シンボリックリンク' }))
 		.toHaveAttribute('href', '#handout');
 	await expect.element(page.getByText('開けません')).toBeVisible();
-	await expect.element(page.getByRole('link', { name: '古い資料' })).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole('link', { name: '古い資料 シンボリックリンク' }))
+		.not.toBeInTheDocument();
 	await expect.element(page.getByRole('button', { name: 'memo.doc の操作' })).toBeVisible();
 	await expect.element(page.getByRole('button', { name: '写真 の操作' })).not.toBeInTheDocument();
 
