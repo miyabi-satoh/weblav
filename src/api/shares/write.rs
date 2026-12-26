@@ -380,7 +380,7 @@ async fn rename_share_entry(
 ) -> Result<Json<SharePathResponse>, AppError> {
     let entry = resolve_existing(&state, &user, id, &payload.path).await?;
     require(&entry, ShareAccess::All)?;
-    ensure_not_protected(&state, &entry).await?;
+    ensure_not_protected(&state, std::slice::from_ref(&entry)).await?;
     let name = super::paths::validate_name(&payload.name)?;
     let parent_dir = entry
         .canonical

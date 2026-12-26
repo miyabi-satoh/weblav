@@ -10,6 +10,7 @@
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
 	import { mutedLinkClass, pageEmptyTextClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
+	import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import { canAddTo, childSharePath, shareRowActions, type ShareDir } from '#lib/share-ops.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
@@ -22,6 +23,7 @@
 	import ShareAddItems from '#lib/components/share-ops/share-add-items.svelte';
 	import ShareOpsHost from '#lib/components/share-ops/share-ops-host.svelte';
 	import ShareRowMenuItems from '#lib/components/share-ops/share-row-menu-items.svelte';
+	import ShareSelectionActions from '#lib/components/share-ops/share-selection-actions.svelte';
 	import type { PageProps } from './$types';
 
 	// 共有の中の画面 (→ docs/ui.md「共有の中の画面」)。フォルダーのコンテンツの画面と同じ一覧に、
@@ -44,10 +46,12 @@
 		trash: browse.trash,
 		uploadMaxBytes: browse.uploadMaxBytes ?? null
 	});
+	const selection = new EntrySelection(() => `${shareId}:${browse.path}`);
 	const ops = new ShareOpsState(
 		() => dir,
 		() => data.shares,
-		() => refreshAll()
+		() => refreshAll(),
+		selection
 	);
 
 	// 並び順は階層を移っても保つ (フォルダーの画面と同じ)。
@@ -100,6 +104,10 @@
 			</RowActionsMenu>
 		</span>
 	{/if}
+{/snippet}
+
+{#snippet selectionActions(rows: FolderEntryRow[], stacked: boolean)}
+	<ShareSelectionActions {ops} targets={rows.map(targetOf)} {stacked} />
 {/snippet}
 
 <svelte:head>
@@ -155,6 +163,8 @@
 			dirHref={(row) => browseHref(row.path)}
 			linksHref={() => undefined}
 			trailing={rowMenu}
+			{selection}
+			{selectionActions}
 		/>
 	{/if}
 </div>

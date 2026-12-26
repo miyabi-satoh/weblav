@@ -11,15 +11,15 @@
 	 */
 	export function canPlaceAt(
 		op: TransferOp,
-		source: { shareId: number; dirPath: string; target: Pick<ShareTarget, 'path' | 'isDir'> },
+		source: { shareId: number; dirPath: string; targets: Pick<ShareTarget, 'path' | 'isDir'>[] },
 		picked: PickedDir | null
 	): boolean {
 		if (picked === null || !accessAtLeast(picked.access, 'add')) return false;
 		if (picked.shareId !== source.shareId) return true;
-		const path = source.target.path;
-		if (source.target.isDir && (picked.path === path || picked.path.startsWith(`${path}/`))) {
-			return false;
-		}
+		const intoItself = source.targets.some(
+			({ path, isDir }) => isDir && (picked.path === path || picked.path.startsWith(`${path}/`))
+		);
+		if (intoItself) return false;
 		return !(op === 'move' && picked.path === source.dirPath);
 	}
 </script>
@@ -32,6 +32,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { MESSAGES } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
 	import { lastSegment } from '#lib/share-ops.ts';
@@ -51,8 +52,9 @@
 		op,
 		shareId,
 		dirPath,
-		target,
+		targets,
 		shares,
+		onstarted,
 		ondone
 	}: {
 		open: boolean;
@@ -60,15 +62,17 @@
 		/** 動かす・写すものの共有と、それの入っているフォルダー。 */
 		shareId: number;
 		dirPath: string;
-		target: ShareTarget;
+		targets: ShareTarget[];
 		shares: ShareResponse[];
+		/** 動かし・写し始めたとき。 */
+		onstarted?: () => void;
 		/** 処理が終わった後の画面の更新。 */
 		ondone: () => void | Promise<void>;
 	} = $props();
 
 	let picked = $state<PickedDir | null>(null);
 	let conflict = $state<{
-		entry: TransferConflict;
+		entries: TransferConflict[];
 		trash: boolean;
 		listed: ListedAs[];
 	} | null>(null);
@@ -82,8 +86,20 @@
 			: null
 	);
 
-	let placeable = $derived(canPlaceAt(op, { shareId, dirPath, target }, picked));
+	let placeable = $derived(canPlaceAt(op, { shareId, dirPath, targets }, picked));
 	let destName = $derived(picked === null ? '' : lastSegment(picked.path, picked.shareName));
+
+	let conflictNames = $derived(conflict?.entries.map((entry) => entry.name) ?? []);
+	let title = $derived.by(() => {
+		if (targets.length > 1) {
+			const count = formatNumber(targets.length);
+			return op === 'move'
+				? m.shares_move_title_many({ count })
+				: m.shares_copy_title_many({ count });
+		}
+		const name = targets[0]?.name ?? '';
+		return op === 'move' ? m.shares_move_title({ name }) : m.shares_copy_title({ name });
+	});
 
 	$effect.pre(() => {
 		if (open) {
@@ -93,7 +109,7 @@
 
 	function body(dest: PickedDir, onConflict?: OnConflict) {
 		const to = { shareId: dest.shareId, path: dest.path };
-		const from = { shareId, paths: [target.path] };
+		const from = { shareId, paths: targets.map((target) => target.path) };
 		return onConflict === undefined ? { op, from, to } : { op, from, to, onConflict };
 	}
 
@@ -113,9 +129,12 @@
 				errorDialog.show(MESSAGES.insufficient_storage());
 				return;
 			}
-			const first = checked.conflicts[0];
-			if (first !== undefined) {
-				conflict = { entry: first, trash: checked.trash, listed: checked.listed };
+			if (checked.conflicts.length > 0) {
+				conflict = {
+					entries: checked.conflicts,
+					trash: checked.trash,
+					listed: checked.listed
+				};
 				return;
 			}
 		} finally {
@@ -135,7 +154,8 @@
 				})
 			);
 			if (result?.data == null) return;
-			shareJobs.track(result.data.jobId, op, jobLabel(op, target.name), ondone);
+			shareJobs.track(result.data.jobId, op, jobLabel(op, targets), ondone);
+			onstarted?.();
 			open = false;
 		} finally {
 			busy = null;
@@ -153,15 +173,16 @@
 		{#if conflict === null}
 			<Dialog.Header class="border-b p-4 text-left">
 				<Dialog.Title>
-					{op === 'move'
-						? m.shares_move_title({ name: target.name })
-						: m.shares_copy_title({ name: target.name })}
+					{title}
 				</Dialog.Title>
 			</Dialog.Header>
 			<ShareDirPicker
 				{shares}
 				{start}
-				disabledPath={target.isDir ? { shareId, path: target.path } : null}
+				disabledPaths={{
+					shareId,
+					paths: targets.filter((target) => target.isDir).map((target) => target.path)
+				}}
 				onpick={(dir) => (picked = dir)}
 			/>
 			{#if picked !== null && !accessAtLeast(picked.access, 'add')}
@@ -186,17 +207,38 @@
 		{:else}
 			<Dialog.Header>
 				<Dialog.Title>
-					{m.shares_conflict_title({ folder: destName, name: conflict.entry.name })}
+					{conflictNames.length > 1
+						? m.shares_conflict_title_many({
+								folder: destName,
+								count: formatNumber(conflictNames.length)
+							})
+						: m.shares_conflict_title({ folder: destName, name: conflictNames[0] ?? '' })}
 				</Dialog.Title>
 			</Dialog.Header>
-			{#if picked !== null && accessAtLeast(picked.access, 'all')}
+			{@const canOverwrite = picked !== null && accessAtLeast(picked.access, 'all')}
+			{#if canOverwrite || conflictNames.length > 1}
 				<Dialog.Body class="flex flex-col gap-2">
-					<p class="text-muted-foreground">
-						{conflict.trash
-							? m.shares_conflict_overwrite_trash({ name: conflict.entry.name })
-							: m.shares_conflict_overwrite_permanent()}
-					</p>
-					{#if conflict.listed.length > 0}
+					{#if conflictNames.length > 1}
+						<ul class="list-disc pl-5 text-sm">
+							{#each conflictNames as name (name)}
+								<li class="wrap-anywhere">{name}</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if canOverwrite}
+						<p class="text-muted-foreground">
+							{#if !conflict.trash}
+								{m.shares_conflict_overwrite_permanent()}
+							{:else if conflictNames.length > 1}
+								{m.shares_conflict_overwrite_trash_many({
+									count: formatNumber(conflictNames.length)
+								})}
+							{:else}
+								{m.shares_conflict_overwrite_trash({ name: conflictNames[0] ?? '' })}
+							{/if}
+						</p>
+					{/if}
+					{#if canOverwrite && conflict.listed.length > 0}
 						<div class="flex flex-col gap-2 text-sm">
 							<p>{m.shares_conflict_listed_note()}</p>
 							<ul class="list-disc pl-5">
@@ -236,7 +278,7 @@
 					{m.shares_conflict_rename()}
 				</LoadingButton>
 				<!-- 上書きは置き先で「フルアクセス」の人にだけ出す (サーバーも同じ判定で断る)。 -->
-				{#if picked !== null && accessAtLeast(picked.access, 'all')}
+				{#if canOverwrite}
 					<LoadingButton
 						type="button"
 						variant="destructive"

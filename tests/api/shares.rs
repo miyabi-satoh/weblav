@@ -303,6 +303,92 @@ async fn a_file_in_a_share_can_be_downloaded(pool: SqlitePool) {
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
 
+/// 選んだものを預けて受け取った券で、1つの zip にして落とせる。権限は落とすときにも見る。
+#[sqlx::test]
+async fn chosen_entries_are_downloaded_as_one_zip(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-zip").await;
+    std::fs::create_dir_all(share.dir.join("教材").join("英検")).expect("フォルダーを作れなかった");
+    for name in ["英検/問題.txt", "memo.txt", "other.txt"] {
+        std::fs::write(share.dir.join("教材").join(name), name).expect("書けなかった");
+    }
+    let uri = json_uri(share.id, "zip");
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &uri,
+        &share.taro,
+        r#"{"paths":["教材/英検","教材/memo.txt"]}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let ticket = parse_json(&body)["ticket"]
+        .as_str()
+        .expect("券があるはず")
+        .to_string();
+    let zip_uri = format!("{uri}?ticket={ticket}");
+
+    let response = send_raw(
+        share.app.clone(),
+        build_request("GET", &zip_uri, Some(&share.taro), None),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/zip");
+    let disposition = response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .expect("ASCII のはず")
+        .to_string();
+    let zip_name = utf8_percent_encode("教材.zip", NON_ALPHANUMERIC).to_string();
+    assert!(disposition.starts_with("attachment"), "{disposition}");
+    assert!(disposition.ends_with(&zip_name), "{disposition}");
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("zip を読み取れなかった");
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip でなかった");
+    let mut names: Vec<String> = archive
+        .file_names()
+        .map(|name| name.expect("名前があるはず").into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["memo.txt", "英検/", "英検/問題.txt"]);
+
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &uri,
+        &share.taro,
+        r#"{"paths":["教材/英検","教材/無い.txt"]}"#,
+    )
+    .await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &uri,
+        &share.taro,
+        r#"{"paths":[]}"#,
+    )
+    .await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+
+    // 件数の多いフォルダーで「すべて選択」しても、既定の上限 (2MB) で断らない。
+    // 無いものを指して、読めたうえで中身を見ていることを確かめる。
+    let missing = "無い".repeat(100);
+    let many = serde_json::json!({ "paths": vec![missing; 5_000] }).to_string();
+    assert!(many.len() > 2 * 1024 * 1024);
+    let (status, body) = send_json(share.app.clone(), "POST", &uri, &share.taro, &many).await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+
+    set_editor_access(&share, "none").await;
+    let (status, body) = send_empty(share.app, "GET", &zip_uri, &share.taro).await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+}
+
 /// フォルダーの選択には、フォルダーだけが出る。
 #[sqlx::test]
 async fn share_dirs_list_only_folders(pool: SqlitePool) {
@@ -1104,6 +1190,46 @@ async fn moving_between_shares_overwrites_and_clears_the_index(pool: SqlitePool)
         .await
         .expect("索引を読めなかった");
     assert!(rels.is_empty(), "{rels:?}");
+}
+
+/// 上書きは前からあるものにだけ効く。一緒に選んだものどうしが同じ名前になったら、番号を付けて両方残す。
+#[sqlx::test]
+async fn overwriting_never_replaces_what_the_same_move_placed(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-overwrite-own").await;
+    for (path, text) in [
+        ("一/a.txt", "1"),
+        ("二/a.txt", "2"),
+        // 2つめに付く番号の名前とぶつかる。
+        ("一/a (1).txt", "3"),
+        ("先/a.txt", "old"),
+    ] {
+        let path = share.dir.join(path);
+        std::fs::create_dir_all(path.parent().expect("親があるはず"))
+            .expect("フォルダーを作れなかった");
+        std::fs::write(path, text).expect("書けなかった");
+    }
+    let json = transfer_json(
+        "move",
+        share.id,
+        &["一/a.txt", "二/a.txt", "一/a (1).txt"],
+        share.id,
+        "先",
+        Some("overwrite"),
+    );
+    let (status, body) =
+        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let job = wait_job(share.app.clone(), &share.admin, &body).await;
+    assert_eq!(job["state"], "succeeded", "{job}");
+    let mut placed: Vec<_> = std::fs::read_dir(share.dir.join("先"))
+        .expect("読めるはず")
+        .map(|entry| {
+            let path = entry.expect("読めるはず").path();
+            std::fs::read_to_string(path).expect("読めるはず")
+        })
+        .collect();
+    placed.sort();
+    assert_eq!(placed, ["1", "2", "3"]);
 }
 
 /// 上書きの前に、響くコンテンツが分かる。上書きすると、そのコンテンツの索引が消え、消したものが削除として記録に残る。

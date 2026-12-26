@@ -1,5 +1,6 @@
 import { client } from '#lib/api/client.ts';
 import { MESSAGES, GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+import { formatNumber } from '#lib/format.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { ShareTarget } from '#lib/share-ops.ts';
 import type { components } from '#lib/api/schema.js';
@@ -18,7 +19,7 @@ export const POLL_MS = 500;
 
 export type DeleteRetry = {
 	shareId: number;
-	target: ShareTarget;
+	targets: ShareTarget[];
 	ondone: () => void | Promise<void>;
 };
 
@@ -35,8 +36,15 @@ export type TrackedJob = {
 /** 終わった処理の知らせ。欄を出す部品が、失敗はダイアログで、飛ばした件数はトーストで伝える。 */
 export type FinishedJob = { job: ShareJob; label: string; deleteRetry?: DeleteRetry };
 
-/** 処理の種類ごとの、名前の分からないときの文言 (読み込み直して拾ったもの)。 */
-export function jobLabel(op: JobOp, name?: string): string {
+/** 処理の文言。1つなら名前、いくつもなら件数で言う。`targets` が無いのは、読み込み直して拾ったもの。 */
+export function jobLabel(op: JobOp, targets: Pick<ShareTarget, 'name'>[] = []): string {
+	if (targets.length > 1) {
+		const count = formatNumber(targets.length);
+		if (op === 'copy') return m.shares_job_copy_many({ count });
+		if (op === 'move') return m.shares_job_move_many({ count });
+		return m.shares_job_delete_many({ count });
+	}
+	const name = targets[0]?.name;
 	if (name === undefined) {
 		if (op === 'copy') return m.shares_job_copy_generic();
 		if (op === 'move') return m.shares_job_move_generic();

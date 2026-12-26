@@ -19,7 +19,7 @@
 	/**
 	 * 移動・コピーの置き先を選ぶ一覧 (→ docs/ui.md「共有の中の画面」)。共有の一覧から始めて、フォルダーを辿る。
 	 * 並べる共有は、見ている人が足せるものだけ。辿った先で足せないときは、呼び出し側が確定を押せなくする。
-	 * `disabledPath` (動かす・写すフォルダー自身) には入れない。それ自身の中へは置けないため。
+	 * `disabledPaths` (動かす・写すフォルダー自身) には入れない。それ自身の中へは置けないため。
 	 */
 	import { onMount } from 'svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
@@ -40,7 +40,7 @@
 	let {
 		shares,
 		start,
-		disabledPath,
+		disabledPaths,
 		onpick
 	}: {
 		/** 見ている人が使える共有。 */
@@ -48,7 +48,7 @@
 		/** 開いたときの場所。足せない場所なら共有の一覧から始める。後から変わっても追わない。 */
 		start: { shareId: number; path: string } | null;
 		/** 入れないフォルダー (動かす・写すフォルダー自身)。 */
-		disabledPath: { shareId: number; path: string } | null;
+		disabledPaths: { shareId: number; paths: string[] };
 		/** 見ている場所が変わるたびに呼ぶ。共有の一覧を見ている間は `null`。 */
 		onpick: (picked: PickedDir | null) => void;
 	} = $props();
@@ -105,7 +105,7 @@
 	});
 
 	function isDisabled(shareId: number, path: string): boolean {
-		return disabledPath !== null && disabledPath.shareId === shareId && disabledPath.path === path;
+		return disabledPaths.shareId === shareId && disabledPaths.paths.includes(path);
 	}
 </script>
 

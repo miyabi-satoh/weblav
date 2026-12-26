@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { client } from '#lib/api/client.ts';
@@ -27,6 +28,7 @@
 	import { fitColumnClass } from '#lib/table-columns.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import BrowseSelectTrigger from '#lib/components/browse-select-trigger.svelte';
@@ -66,6 +68,11 @@
 			operation.byteCount == null ? '' : formatByteSize(operation.byteCount)
 		].filter((part) => part !== '');
 	}
+
+	/** 1件に並べる名前の数。まとめて操作した何千件もの名前で、ほかの記録が埋もれないようにする。 */
+	const SHOWN_PATHS = 10;
+	/** 名前を全部並べる記録の id。 */
+	const expanded = new SvelteSet<number>();
 
 	let more = $state<Operation[]>([]);
 	let nextBefore = $state<number | null>(null);
@@ -114,11 +121,28 @@
 {/snippet}
 
 {#snippet targetLines(operation: Operation)}
-	{@const places = opPlaces(operation)}
+	{@const open = expanded.has(operation.id)}
+	{@const places = opPlaces(operation, open ? undefined : SHOWN_PATHS)}
 	{#if places}
 		<span class="text-xs wrap-anywhere md:text-sm">
 			{places.to === undefined ? places.from : `${places.from} → ${places.to}`}
 		</span>
+	{/if}
+	{#if operation.paths.length > SHOWN_PATHS}
+		<!-- 開いた後も残す。消すと、キーボードで押した人のフォーカスが失われる。 -->
+		<Button
+			type="button"
+			variant="link"
+			size="sm"
+			class="w-fit px-0"
+			onclick={() => (open ? expanded.delete(operation.id) : expanded.add(operation.id))}
+		>
+			{open
+				? m.action_show_fewer()
+				: m.admin_operations_paths_more({
+						count: formatNumber(operation.paths.length - SHOWN_PATHS)
+					})}
+		</Button>
 	{/if}
 	{#each opFieldLines(operation.fields ?? []) as line, index (index)}
 		<span class="text-xs wrap-anywhere text-muted-foreground">{line}</span>

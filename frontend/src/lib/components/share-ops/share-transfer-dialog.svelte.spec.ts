@@ -14,7 +14,7 @@ function json(data: unknown) {
 }
 
 /** 「控え」へのコピーで同じ名前にぶつかるまで進める。 */
-async function openConflict(access: ShareAccess) {
+async function openConflict(access: ShareAccess, names = ['英検']) {
 	get.mockResolvedValue(
 		json({
 			share: { id: 2, name: '教材' },
@@ -26,7 +26,7 @@ async function openConflict(access: ShareAccess) {
 	);
 	post.mockResolvedValue(
 		json({
-			conflicts: [{ name: '英検', isDir: true }],
+			conflicts: names.map((name) => ({ name, isDir: true })),
 			totalBytes: 1,
 			availableBytes: 2,
 			trash: false,
@@ -39,13 +39,13 @@ async function openConflict(access: ShareAccess) {
 			op: 'copy',
 			shareId: 2,
 			dirPath: '控え',
-			target: { name: '英検', path: '新/英検', isDir: true, listed: false },
+			targets: names.map((name) => ({ name, path: `新/${name}`, isDir: true, listed: false })),
 			shares: [{ id: 2, name: '教材', access } as components['schemas']['ShareResponse']],
 			ondone: () => {}
 		}
 	});
 	await page.getByRole('button', { name: 'ここにコピー' }).click();
-	await expect.element(page.getByText('「控え」には「英検」がすでにあります')).toBeVisible();
+	await expect.element(page.getByRole('button', { name: '飛ばす' })).toBeVisible();
 }
 
 describe('ShareTransferDialog', () => {
@@ -56,6 +56,7 @@ describe('ShareTransferDialog', () => {
 
 	it('warns about contents listed on Home before overwriting', async () => {
 		await openConflict('all');
+		await expect.element(page.getByText('「控え」には「英検」がすでにあります')).toBeVisible();
 		await expect.element(page.getByText('元に戻せません', { exact: false })).toBeVisible();
 		await expect.element(page.getByText('英検の音声')).toBeVisible();
 		await expect.element(page.getByRole('button', { name: '上書き' })).toBeVisible();
@@ -65,6 +66,12 @@ describe('ShareTransferDialog', () => {
 		await openConflict('add');
 		await expect.element(page.getByText('英検の音声')).not.toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: '上書き' })).not.toBeInTheDocument();
+	});
+
+	it('lists every name that is already there', async () => {
+		await openConflict('add', ['英検', '数検']);
+		await expect.element(page.getByText('「控え」には同じ名前のものが 2 件あります')).toBeVisible();
+		await expect.element(page.getByRole('listitem').getByText('数検')).toBeVisible();
 	});
 
 	it('does not run the transfer when the destination changes while checking', async () => {
@@ -85,7 +92,7 @@ describe('ShareTransferDialog', () => {
 				op: 'copy',
 				shareId: 2,
 				dirPath: '控え',
-				target: { name: '英検', path: '新/英検', isDir: true, listed: false },
+				targets: [{ name: '英検', path: '新/英検', isDir: true, listed: false }],
 				shares: [{ id: 2, name: '教材', access: 'all' } as components['schemas']['ShareResponse']],
 				ondone: () => {}
 			}
@@ -120,7 +127,7 @@ describe('ShareTransferDialog', () => {
 			op: 'copy' as const,
 			shareId: 2,
 			dirPath: '控え',
-			target: { name: '英検', path: '新/英検', isDir: true, listed: false },
+			targets: [{ name: '英検', path: '新/英検', isDir: true, listed: false }],
 			shares: [share],
 			ondone: () => {}
 		};

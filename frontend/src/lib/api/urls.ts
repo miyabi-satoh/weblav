@@ -68,6 +68,14 @@ export function shareDownloadHref(shareId: number, path: string): string {
 	return withQuery(`/api/v1/shares/${shareId}/download`, { path });
 }
 
+/**
+ * `GET /api/v1/shares/{id}/zip` へのリンク。選んだものを作りながら返す zip。ファイル名はサーバーが付ける。
+ * `ticket` は `POST` の同じ口で、選んだものを渡して受け取った引換券。
+ */
+export function shareZipHref(shareId: number, ticket: string): string {
+	return withQuery(`/api/v1/shares/${shareId}/zip`, { ticket });
+}
+
 /** `GET /api/v1/shares/{id}/thumbnail` へのリンク。`path` は `shareDownloadHref` と同じ。 */
 export function shareThumbnailHref(shareId: number, path: string): string {
 	return withQuery(`/api/v1/shares/${shareId}/thumbnail`, { path });
