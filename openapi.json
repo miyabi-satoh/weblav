@@ -11073,7 +11073,7 @@
               "string",
               "null"
             ],
-            "description": "1行に1つ。`null` か、既定と同じ内容なら既定のままにする。"
+            "description": "1行に1つ。既定と同じ内容なら既定のままにする。省略したら今のまま。"
           },
           "windowsHidden": {
             "type": [

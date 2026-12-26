@@ -36,7 +36,6 @@
 		sectionGridClass
 	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
-	import { patternLines } from '#lib/pattern-candidate.ts';
 
 	let { data }: PageProps = $props();
 
@@ -113,19 +112,9 @@
 
 	// 表示しないもの。取れなかったとき (null) は、区画に理由だけを出す。
 	let hidden = $state(untrack(() => data.hiddenSettings));
-	let hiddenPatterns = $state(untrack(() => hidden?.patterns ?? ''));
-	let windowsHidden = $state(untrack(() => hidden?.windowsHidden ?? true));
-	const hiddenDirty = new FormDirtyState(() => ({ hiddenPatterns, windowsHidden }));
-	hiddenDirty.markPristine();
 	// 見える範囲を広げられるので、共有の追加と同じくサーバーの PC から開いたときだけ変えられる (→ docs/folders.md「登録と削除」)。
 	let canEditHidden = $derived(canAddRoots(page.url.hostname, page.data.user));
-	let savingHidden = $state(false);
-	const HIDDEN_PATTERNS_EDIT_ID = 'hidden-patterns-edit';
-
-	/** 空の行と前後の空白を除いた形。「既定値に戻す」を出すかを決めるのに使う。保存の形はサーバーが決める。 */
-	function normalizedPatterns(raw: string): string {
-		return patternLines(raw).join('\n');
-	}
+	let switchingHidden = $state(false);
 
 	let logSettings = $state(untrack(() => data.logSettings));
 	let switchingLog = $state(false);
@@ -138,9 +127,8 @@
 
 	// 保存していない変更を、別の画面へ移って失わないようにする (コンテンツの編集ページと同じ)。
 	// 保存中に押した移動は、保存が済んでから続ける。
-	const dirty = () =>
-		siteDirty.dirty || passwordDirty.dirty || serverDirty.dirty || hiddenDirty.dirty;
-	const anySaving = () => savingSite || savingPassword || savingServer || savingHidden;
+	const dirty = () => siteDirty.dirty || passwordDirty.dirty || serverDirty.dirty;
+	const anySaving = () => savingSite || savingPassword || savingServer;
 	const leaveGuard = new LeaveGuard(dirty, anySaving);
 	const resumeIfIdle = () => leaveGuard.resumeIfIdle(() => dirty() || errorDialog.open);
 
@@ -212,32 +200,27 @@
 		await resumeIfIdle();
 	}
 
-	async function handleHiddenSubmit(e: SubmitEvent) {
-		e.preventDefault();
-		if (savingHidden || !hidden) return;
-		savingHidden = true;
+	// 区画に保存ボタンを置かず、パターンは窓の「保存」で、隠し属性は切り替えたらすぐ送る。
+	// 送るのは変えた方だけにし、応答もその項目だけを入れ直す (続けて変えたときに、もう一方を古い値へ戻さないため)。
+	async function saveHiddenPatterns(patterns: string) {
+		const result = await client.PUT('/api/v1/admin/hidden-settings', { body: { patterns } });
+		if (hidden && result.data) hidden = { ...hidden, patterns: result.data.patterns };
+		return result;
+	}
+
+	async function setWindowsHidden(windowsHidden: boolean) {
+		if (switchingHidden) return;
+		switchingHidden = true;
 
 		try {
-			// 既定と同じ内容なら、サーバーが既定のままにする (→ `src/api/hidden.rs` の `stored_patterns`)。
-			const body = {
-				patterns: hiddenPatterns,
-				windowsHidden: hidden.windowsHidden == null ? undefined : windowsHidden
-			};
 			const result = await errorDialog.attempt(() =>
-				client.PUT('/api/v1/admin/hidden-settings', { body })
+				client.PUT('/api/v1/admin/hidden-settings', { body: { windowsHidden } })
 			);
 			const saved = result?.data;
-			if (saved) {
-				hidden = saved;
-				hiddenPatterns = saved.patterns;
-				windowsHidden = saved.windowsHidden ?? true;
-				hiddenDirty.markPristine();
-				toast.success(m.common_section_saved_toast({ section: m.not_shown_title() }));
-			}
+			if (hidden && saved) hidden = { ...hidden, windowsHidden: saved.windowsHidden };
 		} finally {
-			savingHidden = false;
+			switchingHidden = false;
 		}
-		await resumeIfIdle();
 	}
 
 	// 保存ボタンを置かず、切り替えたらすぐ送る。起動し直さずに効く設定なので。
@@ -521,11 +504,7 @@
 			{/if}
 		</form>
 
-		<form
-			onsubmit={handleHiddenSubmit}
-			aria-labelledby="hidden-section-heading"
-			class={sectionCardClass}
-		>
+		<section aria-labelledby="hidden-section-heading" class={sectionCardClass}>
 			<div class="flex flex-col gap-2">
 				<h2 id="hidden-section-heading" class={sectionHeadingClass}>
 					{m.not_shown_title()}
@@ -541,51 +520,37 @@
 							<li>{m.admin_settings_hidden_fixed_own()}</li>
 						</ul>
 					</Field.Field>
-					<div class="flex flex-col gap-2">
-						<PatternField
-							label={m.admin_settings_hidden_patterns_label()}
-							help={m.admin_settings_hidden_patterns_help()}
-							emptyText={m.common_none()}
-							readonly={!canEditHidden}
-							editButtonId={HIDDEN_PATTERNS_EDIT_ID}
-							bind:value={hiddenPatterns}
-						/>
-						{#if canEditHidden}
-							<div>
-								{@render defaultValue(
-									m.admin_settings_hidden_patterns_label(),
-									normalizedPatterns(hiddenPatterns) !== hidden.defaultPatterns,
-									() => {
-										hiddenPatterns = hidden?.defaultPatterns ?? hiddenPatterns;
-										// 押したボタンは消えるので、ほかの項目 (`resetField`) と同じく欄へフォーカスを移す。
-										document.getElementById(HIDDEN_PATTERNS_EDIT_ID)?.focus();
-									}
-								)}
-							</div>
-						{/if}
-					</div>
+					<PatternField
+						label={m.admin_settings_hidden_patterns_label()}
+						help={m.admin_settings_hidden_patterns_help()}
+						emptyText={m.common_none()}
+						readonly={!canEditHidden}
+						value={hidden.patterns}
+						defaultPatterns={hidden.defaultPatterns}
+						onsave={saveHiddenPatterns}
+					/>
 					{#if hidden.windowsHidden != null}
-						<Field.Field orientation="horizontal" data-disabled={!canEditHidden}>
+						<Field.Field orientation="horizontal" data-disabled={!canEditHidden || switchingHidden}>
 							<Field.FieldLabel for="hidden-windows">
 								{hidden.hiddenAttributeOs === 'macos'
 									? m.admin_settings_hidden_macos_label()
 									: m.admin_settings_hidden_windows_label()}
 							</Field.FieldLabel>
-							<Switch id="hidden-windows" bind:checked={windowsHidden} disabled={!canEditHidden} />
+							<Switch
+								id="hidden-windows"
+								bind:checked={() => hidden?.windowsHidden ?? true, (v) => setWindowsHidden(v)}
+								disabled={!canEditHidden || switchingHidden}
+							/>
 						</Field.Field>
 					{/if}
 				</Field.FieldGroup>
-				{#if canEditHidden}
-					<div>
-						<LoadingButton type="submit" loading={savingHidden}>{m.action_save()}</LoadingButton>
-					</div>
-				{:else}
+				{#if !canEditHidden}
 					<p class="text-sm text-muted-foreground">{m.not_shown_local_only()}</p>
 				{/if}
 			{:else}
 				<p class="text-sm text-destructive">{m.admin_settings_hidden_fetch_failed()}</p>
 			{/if}
-		</form>
+		</section>
 
 		<section aria-labelledby="log-section-heading" class={sectionCardClass}>
 			<h2 id="log-section-heading" class={sectionHeadingClass}>
@@ -665,7 +630,6 @@
 		siteDirty.markPristine();
 		passwordDirty.markPristine();
 		serverDirty.markPristine();
-		hiddenDirty.markPristine();
 	}}
 />
 

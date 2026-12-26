@@ -53,7 +53,7 @@ Change these on the “Site settings” tab in the admin pages.
 
   ![The Server section in Site settings](images/settings-server.webp)
 
-- Hidden items: What never appears on any page in any share. By default, names that start with a dot and files and folders that the OS or a NAS creates (`Thumbs.db`, `@eaDir`, and so on) are hidden. In “Name patterns”, write one pattern per line. Patterns match names. To hide items in a single share, use that share's “Hidden items” (→ [Add shares](04-shares.md)).
+- Hidden items: What never appears on any page in any share. By default, names that start with a dot and files and folders that the OS or a NAS creates (`Thumbs.db`, `@eaDir`, and so on) are hidden. For “Name patterns”, select “Edit...”, write one pattern per line, then select “Save”. Patterns match names. If they differ from the default, “Reset to default” appears there. Select it, then save, to go back to the original value. To hide items in a single share, use that share's “Hidden items” (→ [Add shares](04-shares.md)).
   You can change these only in the WebLAV window, on the computer running WebLAV.
 
 - Logs: Use “Detailed logs” when looking into a problem. It turns off when WebLAV restarts. Use “Download logs” to save up to 14 days of logs in one file.

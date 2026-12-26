@@ -3364,7 +3364,7 @@ export interface components {
             visibility?: components["schemas"]["Visibility"] | null;
         };
         UpdateHiddenSettingsRequest: {
-            /** @description 1行に1つ。`null` か、既定と同じ内容なら既定のままにする。 */
+            /** @description 1行に1つ。既定と同じ内容なら既定のままにする。省略したら今のまま。 */
             patterns?: string | null;
             /** @description Windows と macOS の隠し属性の付いたものを表示しないか。省略したら今のまま。 */
             windowsHidden?: boolean | null;
