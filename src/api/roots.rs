@@ -747,7 +747,7 @@ pub(super) async fn load_roots(state: &AppState) -> Result<Vec<Root>, AppError> 
     Ok(load_roots_and_unreachable(state).await?.0)
 }
 
-/// `load_roots` と、つながらずに落とした共有の、保存してあるパス。
+/// `load_roots` と、落とした共有の保存してあるパス。切れた NAS は、つながらないのでなく無いものと出ることもあるので、分けずに返す。
 pub(super) async fn load_roots_and_unreachable(
     state: &AppState,
 ) -> Result<(Vec<Root>, Vec<PathBuf>), AppError> {
@@ -767,8 +767,7 @@ pub(super) async fn load_roots_and_unreachable(
                 name: row.name,
                 path,
             }),
-            Reach::Unreachable => unreachable.push(PathBuf::from(row.path)),
-            Reach::Gone => {}
+            Reach::Gone | Reach::Unreachable => unreachable.push(PathBuf::from(row.path)),
         }
     }
     Ok((roots, unreachable))
