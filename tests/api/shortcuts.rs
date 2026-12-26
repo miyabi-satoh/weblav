@@ -199,7 +199,7 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
     let (status, body) = send_json(
         app.clone(),
         "POST",
-        &format!("/api/v1/shares/{share}/list-on-home"),
+        &json_uri(share, "list-on-home"),
         &cookie,
         &format!(
             r#"{{"path":{}}}"#,
@@ -213,16 +213,7 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
     assert_eq!(created["title"], "a.txt", "{body}");
 
     let parent = rel_in_share(&dir, "").await;
-    let (status, body) = send_empty(
-        app,
-        "GET",
-        &format!(
-            "/api/v1/shares/{share}/browse?path={}",
-            utf8_percent_encode(&parent, NON_ALPHANUMERIC)
-        ),
-        &cookie,
-    )
-    .await;
+    let (status, body) = send_empty(app, "GET", &browse_uri(share, &parent), &cookie).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let browse = parse_json(&body);
     let entry = browse["entries"]
@@ -234,17 +225,8 @@ async fn a_share_file_can_be_listed_on_home(pool: SqlitePool) {
 
 /// 移動を終わるまで流す。
 async fn run_move(app: Router, cookie: &str, share: i64, from: &str, to: &str, on_conflict: &str) {
-    let (status, body) = send_json(
-        app.clone(),
-        "POST",
-        "/api/v1/shares/transfer",
-        cookie,
-        &transfer_json("move", share, &[from], share, to, Some(on_conflict)),
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(app, cookie, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    let json = transfer_json("move", share, &[from], share, to, Some(on_conflict));
+    run_job(app, cookie, TRANSFER_URI, &json).await;
 }
 
 async fn download(app: Router, id: i64) -> (StatusCode, String) {
@@ -282,7 +264,7 @@ async fn delete_and_overwrite_checks_name_affected_shortcuts(pool: SqlitePool) {
     let (status, body) = send_json(
         app.clone(),
         "POST",
-        &format!("/api/v1/shares/{share}/delete/check"),
+        &json_uri(share, "delete/check"),
         &cookie,
         &format!(r#"{{"paths":[{}]}}"#, json_string(&rel)),
     )
@@ -293,7 +275,7 @@ async fn delete_and_overwrite_checks_name_affected_shortcuts(pool: SqlitePool) {
     let (status, body) = send_json(
         app,
         "POST",
-        "/api/v1/shares/transfer/check",
+        TRANSFER_CHECK_URI,
         &cookie,
         &transfer_json("copy", share, &[&rel], share, &rel_to, None),
     )
@@ -319,7 +301,7 @@ async fn a_shortcut_still_opens_after_a_rename_and_a_move(pool: SqlitePool) {
     let (status, body) = send_json(
         app.clone(),
         "POST",
-        &format!("/api/v1/shares/{share}/rename"),
+        &json_uri(share, "rename"),
         &cookie,
         &format!(
             r#"{{"path":{},"name":"b.txt"}}"#,

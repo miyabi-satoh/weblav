@@ -413,10 +413,7 @@ async fn copy_kept_before_an_update_can_be_restored_from_the_settings_page() {
     const V1_0_0_SCHEMA: i64 = 20261118120000;
 
     let temp = test_support::project_temp_dir("api-test", "keep-before-update");
-    let dirs = AppDirs {
-        config_dir: temp.path().to_path_buf(),
-        data_dir: temp.path().to_path_buf(),
-    };
+    let dirs = app_dirs(temp.path());
     let pool = weblav::db::connect(&dirs.db_path())
         .await
         .expect("DBに接続できなかった");

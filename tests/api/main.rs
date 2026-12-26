@@ -193,22 +193,60 @@ async fn app_with_picker(
     dir: &std::path::Path,
     folder_picker: FolderPicker,
 ) -> Router {
-    build_app(
-        pool,
-        Key::generate(),
-        config,
-        &AppDirs {
-            config_dir: dir.to_path_buf(),
-            data_dir: dir.to_path_buf(),
-        },
-        listen_port(None),
+    AppParts {
+        config: config.clone(),
         folder_picker,
-        // 利用者のごみ箱へ送らないよう、アプリごとの置き場へ動かす。
-        TrashPolicy::Folder(dir.join("trash")),
-        None,
-    )
+        ..AppParts::in_dir(dir)
+    }
+    .build(pool)
     .await
-    .expect("failed to build app")
+}
+
+/// 設定とデータの置き場を `dir` 1つにまとめる。
+fn app_dirs(dir: &std::path::Path) -> AppDirs {
+    AppDirs {
+        config_dir: dir.to_path_buf(),
+        data_dir: dir.to_path_buf(),
+    }
+}
+
+/// `build_app` に渡すもの。テストは `in_dir` の既定から、確かめたいことに関わるものだけを差し替える。
+struct AppParts {
+    config: Config,
+    dirs: AppDirs,
+    listen: ListenPort,
+    folder_picker: FolderPicker,
+    trash: TrashPolicy,
+    owner: Option<OwnerMode>,
+}
+
+impl AppParts {
+    fn in_dir(dir: &std::path::Path) -> Self {
+        Self {
+            config: Config::default(),
+            dirs: app_dirs(dir),
+            listen: listen_port(None),
+            folder_picker: FolderPicker::new(|| Ok(None)),
+            // 利用者のごみ箱へ送らないよう、アプリごとの置き場へ動かす。
+            trash: TrashPolicy::Folder(dir.join("trash")),
+            owner: None,
+        }
+    }
+
+    async fn build(self, pool: SqlitePool) -> Router {
+        build_app(
+            pool,
+            Key::generate(),
+            &self.config,
+            &self.dirs,
+            self.listen,
+            self.folder_picker,
+            self.trash,
+            self.owner,
+        )
+        .await
+        .expect("アプリを組み立てられなかった")
+    }
 }
 
 /// `data_dir` は folder の登録先に使う `temp_test_dir` とは別のディレクトリの下に置くので、
@@ -233,25 +271,17 @@ async fn owner_app_asking(
 ) -> (Router, Arc<WindowKeys>) {
     let dir = next_app_dir();
     let keys = Arc::new(WindowKeys::default());
-    let router = build_app(
-        pool,
-        Key::generate(),
-        &Config::default(),
-        &AppDirs {
-            config_dir: dir.clone(),
-            data_dir: dir.clone(),
-        },
-        listen_port(moved_from_port),
-        FolderPicker::new(|| Ok(None)),
-        TrashPolicy::Folder(dir.join("trash")),
-        Some(OwnerMode {
+    let router = AppParts {
+        listen: listen_port(moved_from_port),
+        owner: Some(OwnerMode {
             os_name: os_name.into(),
             keys: keys.clone(),
             app: Arc::new(app),
         }),
-    )
-    .await
-    .expect("アプリを組み立てられるはず");
+        ..AppParts::in_dir(&dir)
+    }
+    .build(pool)
+    .await;
     (router, keys)
 }
 
@@ -473,6 +503,15 @@ fn temp_test_dir(name: &str) -> test_support::TempDir {
 /// `temp_test_dir` の場所。作らずにパスだけ返す (存在しないパスやファイルを渡すテスト用)。
 fn temp_test_path(name: &str) -> std::path::PathBuf {
     content_root().join(format!("{name}-{:?}", std::thread::current().id()))
+}
+
+/// 共有の中の写す・移す・消すを `uri` に頼み、成功して終わるまで待って、最後の進み具合を返す。
+async fn run_job(app: Router, cookie: &str, uri: &str, json: &str) -> serde_json::Value {
+    let (status, body) = send_json(app.clone(), "POST", uri, cookie, json).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let job = wait_job(app, cookie, &body).await;
+    assert_eq!(job["state"], "succeeded", "{job}");
+    job
 }
 
 /// 処理が終わるまで待ち、最後の進み具合を返す。
@@ -825,6 +864,11 @@ fn assert_error_case(
     assert_eq!(code.as_deref(), Some(expected_code), "{label}: {body}");
 }
 
+/// 422 の内訳の種類 (`error.detail.kind`)。内訳が無ければ null を返す。
+fn detail_kind(body: &str) -> serde_json::Value {
+    parse_json(body)["error"]["detail"]["kind"].clone()
+}
+
 /// 期限の切れていないリンクのカードの情報を入れる。取り直しで外へつながないようにするため。
 async fn insert_fresh_preview(pool: &SqlitePool, url: &str, image_file: Option<&str>) {
     sqlx::query(
@@ -866,7 +910,10 @@ async fn content_root_id(pool: &SqlitePool) -> i64 {
     root_id_of(pool, &path).await
 }
 
-/// 共有の中の写す・移す (`/api/v1/shares/transfer`) の JSON。
+const TRANSFER_URI: &str = "/api/v1/shares/transfer";
+const TRANSFER_CHECK_URI: &str = "/api/v1/shares/transfer/check";
+
+/// 共有の中の写す・移す (`TRANSFER_URI`) の JSON。
 fn transfer_json(
     op: &str,
     from: i64,
@@ -920,8 +967,14 @@ fn fs_dirs_uri(path: &str) -> String {
 }
 
 fn browse_uri(id: i64, path: &str) -> String {
+    share_path_uri(id, "browse", path)
+}
+
+/// 共有の中の場所を `path` で受ける口 (`browse`・`download` など) の、`path` を符号化した URI。
+fn share_path_uri(id: i64, action: &str, path: &str) -> String {
     format!(
-        "/api/v1/shares/{id}/browse?path={}",
+        "{}?path={}",
+        json_uri(id, action),
         utf8_percent_encode(path, NON_ALPHANUMERIC)
     )
 }
@@ -937,6 +990,7 @@ async fn set_editor_access(share: &ShareFixture, access: &str) {
     .await;
 }
 
+/// 共有の中の操作の口の URI。
 fn json_uri(id: i64, action: &str) -> String {
     format!("/api/v1/shares/{id}/{action}")
 }

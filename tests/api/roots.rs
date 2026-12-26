@@ -444,11 +444,7 @@ async fn moving_a_root_onto_another_root_is_rejected(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "rootAlreadyRegistered",
-        "{body}"
-    );
+    assert_eq!(detail_kind(&body), "rootAlreadyRegistered", "{body}");
 }
 
 /// 窓は同時に1つだけ。開いている間の2つ目は 409 で、閉じたらまた開ける。

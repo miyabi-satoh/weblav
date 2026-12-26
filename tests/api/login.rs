@@ -54,7 +54,7 @@ async fn deleting_last_admin_is_rejected(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(parse_json(&body)["error"]["detail"]["kind"], "lastAdmin");
+    assert_eq!(detail_kind(&body), "lastAdmin");
 }
 
 #[sqlx::test]
