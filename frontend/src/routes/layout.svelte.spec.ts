@@ -4,8 +4,9 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import RootLayout from './+layout.svelte';
 
-const { goto, state } = vi.hoisted(() => ({
+const { goto, refreshAll, state } = vi.hoisted(() => ({
 	goto: vi.fn(),
+	refreshAll: vi.fn(),
 	state: {
 		url: new URL('http://localhost/'),
 		route: { id: '/' },
@@ -17,7 +18,7 @@ const { goto, state } = vi.hoisted(() => ({
 }));
 vi.mock('$app/navigation', () => ({
 	goto,
-	refreshAll: vi.fn(),
+	refreshAll,
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn(),
 	pushState: vi.fn(),
@@ -33,6 +34,7 @@ afterEach(() => {
 	document.cookie = 'WEBLAV_LOCALE=; Max-Age=0; path=/';
 	document.documentElement.lang = 'en';
 	goto.mockReset();
+	refreshAll.mockReset();
 	state.url = new URL('http://localhost/');
 	state.data = { user: null };
 });
@@ -60,6 +62,9 @@ it('設定のポートを使えずに起動していると、ヘッダーの下�
 	await expect
 		.element(page.getByText('ポート 8370 を使えないため、8371 で実行中です。'))
 		.toBeVisible();
+	// アプリから、設定が変わったと知らされたとき (src/tray/window_set.rs)
+	window.dispatchEvent(new Event('weblav:settings-changed'));
+	expect(refreshAll).toHaveBeenCalledOnce();
 });
 
 it('表示言語の cookie がなければ日本語のブラウザー言語を html に反映する', async () => {

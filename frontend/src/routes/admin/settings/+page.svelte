@@ -2,6 +2,7 @@
 	import { isWindowSession } from '#lib/window-session.ts';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { client } from '#lib/api/client.ts';
@@ -24,6 +25,7 @@
 	import IntegerInput from '#lib/components/integer-input.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
+	import SettingRowFooter from '#lib/components/setting-row-footer.svelte';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
@@ -33,10 +35,10 @@
 		adminPageHeaderClass,
 		pageHeadingTextClass,
 		sectionCardClass,
-		sectionGridClass
+		sectionGridClass,
+		settingRowClass
 	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
-	import { patternLines } from '#lib/pattern-candidate.ts';
 
 	let { data }: PageProps = $props();
 
@@ -50,8 +52,6 @@
 	const MAX_PASSWORD_MIN_LENGTH = 64;
 	// 数の欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。
 	const serverNumberWidthClass = 'w-36';
-	// 「既定値に戻す」を入力欄の右に並べる。狭い幅で収まらなければ下へ回す。
-	const serverInputRowClass = 'flex flex-wrap items-center gap-2';
 
 	// 保存後は応答の値で入れ直すので、読み込みは初回だけでよい。
 	let siteName = $state(untrack(() => data.settings.siteName));
@@ -91,18 +91,6 @@
 		uploadUnsettled: uploadInput?.isUnsettled() ?? false,
 		sessionUnsettled: sessionInput?.isUnsettled() ?? false
 	}));
-
-	function uploadCapText(value: number | null | undefined): string {
-		return value == null
-			? m.admin_settings_upload_unlimited()
-			: `${value} ${m.admin_settings_upload_unit()}`;
-	}
-
-	function sessionText(days: number): string {
-		return days === 0
-			? m.admin_settings_session_unlimited()
-			: `${days} ${m.admin_settings_session_unit({ count: days })}`;
-	}
 	serverDirty.markPristine();
 
 	// 戻すボタンは、戻すと消える。フォーカスが行き場を失わないよう、戻した入力欄へ移す。
@@ -113,19 +101,9 @@
 
 	// 表示しないもの。取れなかったとき (null) は、区画に理由だけを出す。
 	let hidden = $state(untrack(() => data.hiddenSettings));
-	let hiddenPatterns = $state(untrack(() => hidden?.patterns ?? ''));
-	let windowsHidden = $state(untrack(() => hidden?.windowsHidden ?? true));
-	const hiddenDirty = new FormDirtyState(() => ({ hiddenPatterns, windowsHidden }));
-	hiddenDirty.markPristine();
 	// 見える範囲を広げられるので、共有の追加と同じくサーバーの PC から開いたときだけ変えられる (→ docs/folders.md「登録と削除」)。
 	let canEditHidden = $derived(canAddRoots(page.url.hostname, page.data.user));
-	let savingHidden = $state(false);
-	const HIDDEN_PATTERNS_EDIT_ID = 'hidden-patterns-edit';
-
-	/** 空の行と前後の空白を除いた形。「既定値に戻す」を出すかを決めるのに使う。保存の形はサーバーが決める。 */
-	function normalizedPatterns(raw: string): string {
-		return patternLines(raw).join('\n');
-	}
+	let switchingHidden = $state(false);
 
 	let logSettings = $state(untrack(() => data.logSettings));
 	let switchingLog = $state(false);
@@ -138,9 +116,8 @@
 
 	// 保存していない変更を、別の画面へ移って失わないようにする (コンテンツの編集ページと同じ)。
 	// 保存中に押した移動は、保存が済んでから続ける。
-	const dirty = () =>
-		siteDirty.dirty || passwordDirty.dirty || serverDirty.dirty || hiddenDirty.dirty;
-	const anySaving = () => savingSite || savingPassword || savingServer || savingHidden;
+	const dirty = () => siteDirty.dirty || passwordDirty.dirty || serverDirty.dirty;
+	const anySaving = () => savingSite || savingPassword || savingServer;
 	const leaveGuard = new LeaveGuard(dirty, anySaving);
 	const resumeIfIdle = () => leaveGuard.resumeIfIdle(() => dirty() || errorDialog.open);
 
@@ -204,7 +181,9 @@
 				server = saved;
 				uploadMaxSizeMb = saved.saved.uploadMaxSizeMb ?? 0;
 				serverDirty.markPristine();
-				toast.success(m.admin_settings_server_saved_toast());
+				toast.success(m.common_section_saved_toast({ section: m.admin_settings_server_heading() }));
+				// ポートを変えると、ずらして起動した知らせ (ヘッダーの下の帯) が終わる。
+				if (page.data.user?.movedPort) await refreshAll();
 			}
 		} finally {
 			savingServer = false;
@@ -212,32 +191,27 @@
 		await resumeIfIdle();
 	}
 
-	async function handleHiddenSubmit(e: SubmitEvent) {
-		e.preventDefault();
-		if (savingHidden || !hidden) return;
-		savingHidden = true;
+	// 区画に保存ボタンを置かず、パターンは窓の「保存」で、隠し属性は切り替えたらすぐ送る。
+	// 送るのは変えた方だけにし、応答もその項目だけを入れ直す (続けて変えたときに、もう一方を古い値へ戻さないため)。
+	async function saveHiddenPatterns(patterns: string) {
+		const result = await client.PUT('/api/v1/admin/hidden-settings', { body: { patterns } });
+		if (hidden && result.data) hidden = { ...hidden, patterns: result.data.patterns };
+		return result;
+	}
+
+	async function setWindowsHidden(windowsHidden: boolean) {
+		if (switchingHidden) return;
+		switchingHidden = true;
 
 		try {
-			// 既定と同じ内容なら、サーバーが既定のままにする (→ `src/api/hidden.rs` の `stored_patterns`)。
-			const body = {
-				patterns: hiddenPatterns,
-				windowsHidden: hidden.windowsHidden == null ? undefined : windowsHidden
-			};
 			const result = await errorDialog.attempt(() =>
-				client.PUT('/api/v1/admin/hidden-settings', { body })
+				client.PUT('/api/v1/admin/hidden-settings', { body: { windowsHidden } })
 			);
 			const saved = result?.data;
-			if (saved) {
-				hidden = saved;
-				hiddenPatterns = saved.patterns;
-				windowsHidden = saved.windowsHidden ?? true;
-				hiddenDirty.markPristine();
-				toast.success(m.common_section_saved_toast({ section: m.not_shown_title() }));
-			}
+			if (hidden && saved) hidden = { ...hidden, windowsHidden: saved.windowsHidden };
 		} finally {
-			savingHidden = false;
+			switchingHidden = false;
 		}
-		await resumeIfIdle();
 	}
 
 	// 保存ボタンを置かず、切り替えたらすぐ送る。起動し直さずに効く設定なので。
@@ -298,38 +272,13 @@
 	<title>{pageTitle(m.admin_settings_nav_title())}</title>
 </svelte:head>
 
-<!-- 保存した値が動いている値と違う (次の起動から効く、またはポートをずらして起動した) ときに添える。 -->
-{#snippet runningValue(saved: number | string, running: number | string)}
-	{#if saved !== running}
-		<Field.FieldDescription>
-			{m.admin_settings_running_value({ value: running })}
-		</Field.FieldDescription>
-	{/if}
-{/snippet}
-
-<!-- 既定の値へ戻すボタン。変えてある項目 (欄を空にしたときも含む) にだけ、入力欄の右か下に出す。印や既定の値の文を足さず、ボタンが出ていることで変えてあると分かる形にする。
-     戻すのは入力欄の値だけで、保存は区画の保存ボタンで行う。 -->
-{#snippet defaultValue(name: string, changed: boolean, reset: () => void)}
-	{#if changed}
-		<Button
-			type="button"
-			variant="outline"
-			size="xs"
-			aria-label={m.admin_settings_reset_button_label({ name })}
-			onclick={reset}
-		>
-			{m.admin_settings_reset_button()}
-		</Button>
-	{/if}
-{/snippet}
-
 <div class={adminPageClass}>
 	<div class={adminPageHeaderClass}>
 		<h1 class={pageHeadingTextClass}>{m.admin_settings_nav_title()}</h1>
 	</div>
 
 	<!-- 区画はカードにし、広い幅では石垣に並べる (→ docs/ui.md「UI 全般」の「サイト設定の区画」)。
-	     保存は区画ごと。サーバーの区画だけが次の起動から効くため。 -->
+	     保存は区画ごと。 -->
 	<div class={sectionGridClass} {@attach masonry}>
 		{#if data.isComputer}
 			<ComputerSection initial={data.computerSettings} />
@@ -370,10 +319,10 @@
 			{#if passwordPolicy}
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="password-min-length" required>
-							{m.admin_settings_password_min_length_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="password-min-length" required>
+								{m.admin_settings_password_min_length_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="password-min-length"
 								class={serverNumberWidthClass}
@@ -384,18 +333,21 @@
 								bind:this={passwordMinLengthInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_password_min_length_label(),
-								passwordMinLength !== passwordPolicy.defaultPasswordMinLength ||
-									(passwordMinLengthInput?.isUnsettled() ?? false),
-								() =>
-									resetField(
-										passwordMinLengthInput,
-										'password-min-length',
-										passwordPolicy?.defaultPasswordMinLength ?? passwordMinLength
-									)
-							)}
 						</div>
+						<SettingRowFooter
+							name={m.admin_settings_password_min_length_label()}
+							changed={
+								passwordMinLength !== passwordPolicy.defaultPasswordMinLength ||
+								(passwordMinLengthInput?.isUnsettled() ?? false)
+							}
+							onreset={() =>
+								resetField(
+									passwordMinLengthInput,
+									'password-min-length',
+									passwordPolicy?.defaultPasswordMinLength ?? passwordMinLength
+								)
+							}
+						/>
 					</Field.Field>
 				</Field.FieldGroup>
 				<div>
@@ -411,19 +363,16 @@
 			aria-labelledby="server-section-heading"
 			class={sectionCardClass}
 		>
-			<div class="flex flex-col gap-2">
-				<h2 id="server-section-heading" class={sectionHeadingClass}>
-					{m.admin_settings_server_heading()}
-				</h2>
-				<p class="text-sm text-muted-foreground">{m.admin_settings_server_description()}</p>
-			</div>
+			<h2 id="server-section-heading" class={sectionHeadingClass}>
+				{m.admin_settings_server_heading()}
+			</h2>
 			{#if server}
 				<Field.FieldGroup>
 					<Field.Field>
-						<Field.FieldLabel for="server-port" required>
-							{m.admin_settings_port_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="server-port" required>
+								{m.admin_settings_port_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="server-port"
 								class={serverNumberWidthClass}
@@ -433,23 +382,29 @@
 								bind:this={portInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_port_label(),
-								port !== server.defaults.port || (portInput?.isUnsettled() ?? false),
-								() => resetField(portInput, 'server-port', server?.defaults.port ?? port)
-							)}
 						</div>
-						<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
-						<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
-						{#if page.data.user?.movedPort?.configured !== server.saved.port}
-							{@render runningValue(server.saved.port, server.running.port)}
-						{/if}
+						<SettingRowFooter
+							name={m.admin_settings_port_label()}
+							changed={port !== server.defaults.port || (portInput?.isUnsettled() ?? false)}
+							onreset={() => resetField(portInput, 'server-port', server?.defaults.port ?? port)}
+						>
+							<Field.FieldDescription>{m.admin_settings_port_description()}</Field.FieldDescription>
+							<!-- ずらして起動したことは、このコンピューターのウィンドウではヘッダーの下の帯に出ているので、重ねて書かない。 -->
+							{#if
+								server.saved.port !== server.runningPort &&
+								page.data.user?.movedPort?.configured !== server.saved.port
+							}
+								<Field.FieldDescription>
+									{m.admin_settings_running_port({ port: server.runningPort })}
+								</Field.FieldDescription>
+							{/if}
+						</SettingRowFooter>
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="server-upload" required>
-							{m.admin_settings_upload_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="server-upload" required>
+								{m.admin_settings_upload_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="server-upload"
 								class={serverNumberWidthClass}
@@ -460,25 +415,27 @@
 								bind:this={uploadInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_upload_label(),
-								uploadCap !== (server.defaults.uploadMaxSizeMb ?? null) ||
-									(uploadInput?.isUnsettled() ?? false),
-								() =>
-									resetField(uploadInput, 'server-upload', server?.defaults.uploadMaxSizeMb ?? 0)
-							)}
 						</div>
-						<Field.FieldDescription>{m.admin_settings_upload_description()}</Field.FieldDescription>
-						{@render runningValue(
-							uploadCapText(server.saved.uploadMaxSizeMb),
-							uploadCapText(server.running.uploadMaxSizeMb)
-						)}
+						<SettingRowFooter
+							name={m.admin_settings_upload_label()}
+							changed={
+								uploadCap !== (server.defaults.uploadMaxSizeMb ?? null) ||
+								(uploadInput?.isUnsettled() ?? false)
+							}
+							onreset={() =>
+								resetField(uploadInput, 'server-upload', server?.defaults.uploadMaxSizeMb ?? 0)
+							}
+						>
+							<Field.FieldDescription>
+								{m.admin_settings_upload_description()}
+							</Field.FieldDescription>
+						</SettingRowFooter>
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel for="server-session" required>
-							{m.admin_settings_session_label()}
-						</Field.FieldLabel>
-						<div class={serverInputRowClass}>
+						<div class={settingRowClass}>
+							<Field.FieldLabel for="server-session" required>
+								{m.admin_settings_session_label()}
+							</Field.FieldLabel>
 							<IntegerInput
 								id="server-session"
 								class={serverNumberWidthClass}
@@ -489,25 +446,25 @@
 								bind:this={sessionInput}
 								required
 							/>
-							{@render defaultValue(
-								m.admin_settings_session_label(),
-								sessionExpiryDays !== server.defaults.sessionExpiryDays ||
-									(sessionInput?.isUnsettled() ?? false),
-								() =>
-									resetField(
-										sessionInput,
-										'server-session',
-										server?.defaults.sessionExpiryDays ?? sessionExpiryDays
-									)
-							)}
 						</div>
-						<Field.FieldDescription>
-							{m.admin_settings_session_description()}
-						</Field.FieldDescription>
-						{@render runningValue(
-							sessionText(server.saved.sessionExpiryDays),
-							sessionText(server.running.sessionExpiryDays)
-						)}
+						<SettingRowFooter
+							name={m.admin_settings_session_label()}
+							changed={
+								sessionExpiryDays !== server.defaults.sessionExpiryDays ||
+								(sessionInput?.isUnsettled() ?? false)
+							}
+							onreset={() =>
+								resetField(
+									sessionInput,
+									'server-session',
+									server?.defaults.sessionExpiryDays ?? sessionExpiryDays
+								)
+							}
+						>
+							<Field.FieldDescription>
+								{m.admin_settings_session_description()}
+							</Field.FieldDescription>
+						</SettingRowFooter>
 					</Field.Field>
 				</Field.FieldGroup>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -521,11 +478,7 @@
 			{/if}
 		</form>
 
-		<form
-			onsubmit={handleHiddenSubmit}
-			aria-labelledby="hidden-section-heading"
-			class={sectionCardClass}
-		>
+		<section aria-labelledby="hidden-section-heading" class={sectionCardClass}>
 			<div class="flex flex-col gap-2">
 				<h2 id="hidden-section-heading" class={sectionHeadingClass}>
 					{m.not_shown_title()}
@@ -541,51 +494,37 @@
 							<li>{m.admin_settings_hidden_fixed_own()}</li>
 						</ul>
 					</Field.Field>
-					<div class="flex flex-col gap-2">
-						<PatternField
-							label={m.admin_settings_hidden_patterns_label()}
-							help={m.admin_settings_hidden_patterns_help()}
-							emptyText={m.common_none()}
-							readonly={!canEditHidden}
-							editButtonId={HIDDEN_PATTERNS_EDIT_ID}
-							bind:value={hiddenPatterns}
-						/>
-						{#if canEditHidden}
-							<div>
-								{@render defaultValue(
-									m.admin_settings_hidden_patterns_label(),
-									normalizedPatterns(hiddenPatterns) !== hidden.defaultPatterns,
-									() => {
-										hiddenPatterns = hidden?.defaultPatterns ?? hiddenPatterns;
-										// 押したボタンは消えるので、ほかの項目 (`resetField`) と同じく欄へフォーカスを移す。
-										document.getElementById(HIDDEN_PATTERNS_EDIT_ID)?.focus();
-									}
-								)}
-							</div>
-						{/if}
-					</div>
+					<PatternField
+						label={m.admin_settings_hidden_patterns_label()}
+						help={m.admin_settings_hidden_patterns_help()}
+						emptyText={m.common_none()}
+						readonly={!canEditHidden}
+						value={hidden.patterns}
+						defaultPatterns={hidden.defaultPatterns}
+						onsave={saveHiddenPatterns}
+					/>
 					{#if hidden.windowsHidden != null}
-						<Field.Field orientation="horizontal" data-disabled={!canEditHidden}>
+						<Field.Field orientation="horizontal" data-disabled={!canEditHidden || switchingHidden}>
 							<Field.FieldLabel for="hidden-windows">
 								{hidden.hiddenAttributeOs === 'macos'
 									? m.admin_settings_hidden_macos_label()
 									: m.admin_settings_hidden_windows_label()}
 							</Field.FieldLabel>
-							<Switch id="hidden-windows" bind:checked={windowsHidden} disabled={!canEditHidden} />
+							<Switch
+								id="hidden-windows"
+								bind:checked={() => hidden?.windowsHidden ?? true, (v) => setWindowsHidden(v)}
+								disabled={!canEditHidden || switchingHidden}
+							/>
 						</Field.Field>
 					{/if}
 				</Field.FieldGroup>
-				{#if canEditHidden}
-					<div>
-						<LoadingButton type="submit" loading={savingHidden}>{m.action_save()}</LoadingButton>
-					</div>
-				{:else}
+				{#if !canEditHidden}
 					<p class="text-sm text-muted-foreground">{m.not_shown_local_only()}</p>
 				{/if}
 			{:else}
 				<p class="text-sm text-destructive">{m.admin_settings_hidden_fetch_failed()}</p>
 			{/if}
-		</form>
+		</section>
 
 		<section aria-labelledby="log-section-heading" class={sectionCardClass}>
 			<h2 id="log-section-heading" class={sectionHeadingClass}>
@@ -665,7 +604,6 @@
 		siteDirty.markPristine();
 		passwordDirty.markPristine();
 		serverDirty.markPristine();
-		hiddenDirty.markPristine();
 	}}
 />
 

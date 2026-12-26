@@ -31,7 +31,8 @@ fn detail_kind(body: &str) -> serde_json::Value {
     parse_json(body)["error"]["detail"]["kind"].clone()
 }
 
-/// 既定のままなら既定のパターンを返し、空にするとドット始まりも見えるようになる。`null` で既定に戻る。
+/// 既定のままなら既定のパターンを返し、空にするとドット始まりも見えるようになる。
+/// パターンを送らなければ今のまま残り、既定と同じ内容を送ると既定に戻る。
 #[sqlx::test]
 async fn site_patterns_start_from_the_default_and_can_be_emptied(pool: SqlitePool) {
     let share = share_fixture(&pool, "hidden-site").await;
@@ -43,6 +44,7 @@ async fn site_patterns_start_from_the_default_and_can_be_emptied(pool: SqlitePoo
     let body = parse_json(&body);
     assert_eq!(body["isDefault"], true);
     assert_eq!(body["patterns"], body["defaultPatterns"]);
+    let default_patterns = body["defaultPatterns"].clone();
 
     let browse = |cookie: String| {
         let app = share.app.clone();
@@ -55,7 +57,7 @@ async fn site_patterns_start_from_the_default_and_can_be_emptied(pool: SqlitePoo
     };
     assert_eq!(browse(share.taro.clone()).await, vec!["memo.txt"]);
 
-    let put = |json: &'static str| {
+    let put = |json: &str| {
         send(
             share.app.clone(),
             roots_request("PUT", HIDDEN_URI, &share.admin, Some(json)),
@@ -66,7 +68,13 @@ async fn site_patterns_start_from_the_default_and_can_be_emptied(pool: SqlitePoo
     assert_eq!(parse_json(&body)["isDefault"], false);
     assert_eq!(browse(share.taro.clone()).await, vec![".env", "memo.txt"]);
 
-    let (status, body) = put(r#"{"patterns":null}"#).await;
+    let (status, after) = put(r#"{"windowsHidden":false}"#).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    assert_eq!(parse_json(&after)["patterns"], "");
+    assert_eq!(parse_json(&after)["isDefault"], false);
+
+    let restore = serde_json::json!({ "patterns": default_patterns }).to_string();
+    let (status, body) = put(&restore).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(parse_json(&body)["isDefault"], true);
 

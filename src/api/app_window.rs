@@ -79,6 +79,21 @@ async fn quit(_: OwnerWindow, State(state): State<AppState>) -> Result<StatusCod
     ask(&state, AppRequest::Quit)
 }
 
+/// WebLAV を再起動する。確かめは終了と同じ。
+#[utoipa::path(
+    post,
+    path = "/app/restart",
+    responses(
+        (status = 204, description = "再起動するよう伝えた"),
+        (status = 401, description = "ログインが切れている", body = crate::error::ErrorResponse),
+        (status = 403, description = "ウィンドウの本人ではない", body = crate::error::ErrorResponse),
+        (status = 404, description = "アプリが終わりかけている", body = crate::error::ErrorResponse),
+    )
+)]
+async fn restart(_: OwnerWindow, State(state): State<AppState>) -> Result<StatusCode, AppError> {
+    ask(&state, AppRequest::Restart)
+}
+
 /// このコンピューターの設定を読む。
 #[utoipa::path(
     get,
@@ -146,6 +161,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(show_window))
         .routes(routes!(quit))
+        .routes(routes!(restart))
         .routes(routes!(get_computer_settings, update_computer_settings))
 }
 

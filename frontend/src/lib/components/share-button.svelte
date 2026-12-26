@@ -29,10 +29,10 @@
 		canShare = typeof navigator.share === 'function';
 	});
 
-	// PC の名前と IP のアドレスを候補に足すため。
+	// PC の名前と IP のアドレスを候補に足すため。開くたびに読む。ページを開いた後に、ポートを変えられることがあるため。
 	async function loadConnection() {
-		if (connection !== undefined) return;
-		connection = await fetchOrNull(client.GET('/api/v1/connection-info'));
+		// 読み直せなければ、前に読めたものを使う。
+		connection = (await fetchOrNull(client.GET('/api/v1/connection-info'))) ?? connection ?? null;
 	}
 
 	let urls = $derived(shareableUrls(page.url, connection ?? undefined));
@@ -98,7 +98,7 @@
 				<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
 			{:else if url}
 				<QrAddress bind:url={() => url ?? '', selectUrl} choices={urls} qrAlt={m.share_qr_alt()} />
-			{:else if connection?.port === 0}
+			{:else if connection?.onAllInterfaces === false}
 				<p class="text-sm text-muted-foreground">{m.share_bind_local()}</p>
 			{:else if connection}
 				<p class="text-sm text-muted-foreground">{m.share_unavailable()}</p>

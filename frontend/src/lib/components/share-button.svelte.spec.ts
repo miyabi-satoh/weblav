@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareButton from './share-button.svelte';
 
@@ -7,14 +7,28 @@ const { get, writeText } = vi.hoisted(() => ({ get: vi.fn(), writeText: vi.fn() 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://server.local:8370/groups/3?x=1') } }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
 
-async function openQr() {
-	get.mockResolvedValue({
-		data: { port: 8370, mdnsHostname: 'server.local', lanAddresses: ['192.168.1.2'] },
+function connection(port: number, previousPorts: number[]) {
+	return {
+		data: {
+			onAllInterfaces: true,
+			port,
+			previousPorts,
+			mdnsHostname: 'server.local',
+			lanAddresses: ['192.168.1.2']
+		},
 		response: new Response(null, { status: 200 })
-	});
+	};
+}
+
+async function openQr() {
+	get.mockResolvedValue(connection(8370, []));
 	writeText.mockResolvedValue(undefined);
 	Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 	await render(ShareButton);
+	await openQrMenu();
+}
+
+async function openQrMenu() {
 	await page.getByRole('button', { name: 'このページを共有' }).click();
 	await page.getByRole('menuitem', { name: 'QR コードを表示...' }).click();
 }
@@ -39,4 +53,14 @@ it('選んだ IP アドレスでページのアドレスをコピーする', asy
 	await page.getByRole('button', { name: 'コピー' }).click();
 	await expect.poll(() => writeText.mock.calls.length).toBe(1);
 	expect(writeText).toHaveBeenCalledWith('http://192.168.1.2:8370/groups/3?x=1');
+});
+
+it('開き直すと、ページを開いた後に変わったポートのアドレスになる', async () => {
+	await openQr();
+	await expect.element(page.getByText('http://server.local:8370/groups/3?x=1')).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+	get.mockResolvedValue(connection(8390, [8370]));
+	await openQrMenu();
+	await expect.element(page.getByText('http://server.local:8390/groups/3?x=1')).toBeVisible();
 });

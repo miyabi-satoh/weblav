@@ -17,8 +17,6 @@ pub struct OwnerMode {
     pub keys: Arc<WindowKeys>,
     /// ウィンドウの操作や、このコンピューターの設定を、トレイのイベントループに頼む。
     pub app: AppRequests,
-    /// 設定のポートを使えず、ほかの番号にずらして起動したときの、設定のポート。サーバーが起動するときに入れる。
-    pub moved_from_port: Option<u16>,
 }
 
 /// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー」）。

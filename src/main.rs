@@ -31,7 +31,6 @@ fn main() {
         os_name: login_name().unwrap_or_else(|| "owner".to_string()),
         keys: std::sync::Arc::default(),
         app: std::sync::Arc::new(move |request| app.send(request).is_ok()),
-        moved_from_port: None,
     };
     match weblav::server::start_with_owner(
         weblav::server::OnPortUnavailable::TryNext,

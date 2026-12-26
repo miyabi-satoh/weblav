@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { ApiResult } from '#lib/api/client.ts';
+	import { GENERIC_ERROR_MESSAGE, errorMessage, isConfirmationCancelled } from '#lib/api/errors.ts';
 	import { pickedValueClass, sectionHeadingClass } from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -6,6 +8,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import LoadingButton from '#lib/components/loading-button.svelte';
 	import { patternLines } from '#lib/pattern-candidate.ts';
 
 	type Props = {
@@ -19,8 +22,13 @@
 		readonly?: boolean;
 		/** 区画の欄がこれだけのとき、名前を区画の見出し (h2) にして同じ語を2度出さない。その見出しの id。 */
 		headingId?: string;
-		/** 「編集...」ボタンの id。欄の外の操作 (既定値に戻すなど) の後に、フォーカスを置くのに使う。 */
-		editButtonId?: string;
+		/**
+		 * 渡すと、窓の確定が「保存」になり、その場で保存する。`value` は、保存できたら呼び出し側が入れ直す。
+		 * 渡さなければ、確定は `value` に入れるだけで、保存はほかの項目と一緒にフォームが行う。
+		 */
+		onsave?: (patterns: string) => Promise<ApiResult>;
+		/** 既定のパターン。渡すと、書いた内容が既定と違う間、窓の中に「既定値に戻す」を出す。 */
+		defaultPatterns?: string;
 	};
 
 	let {
@@ -30,24 +38,69 @@
 		value = $bindable(),
 		readonly = false,
 		headingId,
-		editButtonId
+		onsave,
+		defaultPatterns
 	}: Props = $props();
 
 	let open = $state(false);
 	let draft = $state('');
+	let saving = $state(false);
+	/** 保存できなかった理由。書いた内容を残したまま直せるように、窓の中に出す。 */
+	let error = $state<string | null>(null);
+	let textarea = $state<HTMLElement | null>(null);
 
 	// 普段は場所を取らないように1行に連結して見せ、行数の要る編集は窓で行う。
 	let summary = $derived(patternLines(value).join(', '));
 
+	// 空の行と前後の空白だけの違いでは、既定と違うことにしない。
+	let resettable = $derived(
+		defaultPatterns !== undefined &&
+			patternLines(draft).join('\n') !== patternLines(defaultPatterns).join('\n')
+	);
+
+	let closeBehavior = $derived<'ignore' | 'close'>(saving || draft !== value ? 'ignore' : 'close');
+
 	function startEditing() {
 		draft = value;
+		error = null;
 		open = true;
 	}
 
-	function apply(event: SubmitEvent) {
+	// 欄に入れるだけで、保存は「保存」で行う。押した時点で保存すると、自分で書いたパターンが失われるため。
+	function resetToDefault() {
+		draft = defaultPatterns ?? draft;
+		// 押したボタンは消えるので、欄へフォーカスを移す。
+		textarea?.focus();
+	}
+
+	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		value = draft;
-		open = false;
+		if (saving) return;
+		if (!onsave) {
+			value = draft;
+			open = false;
+			return;
+		}
+		if (draft === value) {
+			open = false;
+			return;
+		}
+		saving = true;
+		error = null;
+		try {
+			const result = await onsave(draft);
+			if (result.response.ok) {
+				open = false;
+				return;
+			}
+			if (!isConfirmationCancelled(result.error)) error = errorMessage(result.error);
+		} catch {
+			error = GENERIC_ERROR_MESSAGE();
+		} finally {
+			saving = false;
+		}
+		// 保存中は「保存」を押せなくするのでフォーカスが外れる。直す欄へ戻す。
+		textarea?.focus();
 	}
 </script>
 
@@ -68,7 +121,6 @@
 		</span>
 		{#if !readonly}
 			<Button
-				id={editButtonId}
 				type="button"
 				variant="outline"
 				size="sm"
@@ -81,26 +133,64 @@
 	</div>
 </Field.Field>
 
-<Dialog.Root bind:open>
+<!-- 保存中は閉じさせない (×も)。できなかった理由を出せなくなるため。 -->
+<Dialog.Root
+	bind:open={
+		() => open,
+		(next) => {
+			if (!saving) open = next;
+		}
+	}
+>
 	<!-- 書きかけのときは、外を押しても Esc でも閉じない。ほかの入力の窓と同じく、打った行を確認なしに失わないため。 -->
 	<Dialog.Content
 		class="sm:max-w-lg"
-		interactOutsideBehavior={draft !== value ? 'ignore' : 'close'}
-		escapeKeydownBehavior={draft !== value ? 'ignore' : 'close'}
+		interactOutsideBehavior={closeBehavior}
+		escapeKeydownBehavior={closeBehavior}
 	>
-		<form class={dialogFormClass} onsubmit={apply}>
+		<form class={dialogFormClass} onsubmit={handleSubmit}>
 			<Dialog.Header>
 				<Dialog.Title>{label}</Dialog.Title>
 				<Dialog.Description>{help}</Dialog.Description>
 			</Dialog.Header>
 			<Dialog.Body>
-				<Textarea aria-label={label} class="h-60 font-mono" bind:value={draft} />
+				<div class="flex flex-col gap-2">
+					<Field.Field data-invalid={error !== null}>
+						<Textarea
+							bind:ref={textarea}
+							aria-label={label}
+							aria-invalid={error !== null}
+							readonly={saving}
+							class="h-60 font-mono"
+							bind:value={draft}
+						/>
+						{#if error !== null}
+							<Field.FieldError>{error}</Field.FieldError>
+						{/if}
+					</Field.Field>
+					{#if resettable}
+						<div>
+							<Button
+								type="button"
+								variant="outline"
+								size="xs"
+								aria-label={m.admin_settings_reset_button_label({ name: label })}
+								disabled={saving}
+								onclick={resetToDefault}
+							>
+								{m.admin_settings_reset_button()}
+							</Button>
+						</div>
+					{/if}
+				</div>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (open = false)}>
+				<Button type="button" variant="outline" disabled={saving} onclick={() => (open = false)}>
 					{m.action_cancel()}
 				</Button>
-				<Button type="submit">{m.pattern_field_apply_button()}</Button>
+				<LoadingButton type="submit" loading={saving}>
+					{onsave ? m.action_save() : m.pattern_field_apply_button()}
+				</LoadingButton>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

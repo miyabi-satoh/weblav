@@ -6,7 +6,8 @@
 use std::path::{Path as FsPath, PathBuf};
 
 use axum::Json;
-use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
+use axum::extract::multipart::MultipartRejection;
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
@@ -33,6 +34,36 @@ const SNIFF_BYTES: usize = 64;
 /// 分の余裕を足した値にする。厳密な上限は受け取りながら確かめる (`write_field`) ので、ここは
 /// 話にならないほど大きい要求を早めに切るためのもの。
 const UPLOAD_BODY_OVERHEAD_BYTES: u64 = 1024 * 1024;
+
+/// アップロードの本体。始まったときの上限を、受け取り終えるまで使う。
+/// 途中で設定を変えても、続いているアップロードの扱いを変えないため。
+struct UploadBody {
+    multipart: Multipart,
+    /// 1つのファイルの上限。`None` なら上限なし。
+    max_file_bytes: Option<u64>,
+}
+
+impl FromRequest<AppState> for UploadBody {
+    type Rejection = MultipartRejection;
+
+    /// 要求の大きさの上限は、1つのファイルの上限に multipart の区切りの分を足す。
+    /// 上限なしなら、要求の大きさの上限 (axum の既定は 2MB) も外す。
+    async fn from_request(mut req: Request, state: &AppState) -> Result<Self, Self::Rejection> {
+        let max_file_bytes = state.running_settings.upload_max_bytes();
+        let body_limit = match max_file_bytes {
+            Some(max) => DefaultBodyLimit::max(
+                usize::try_from(max.saturating_add(UPLOAD_BODY_OVERHEAD_BYTES))
+                    .unwrap_or(usize::MAX),
+            ),
+            None => DefaultBodyLimit::disable(),
+        };
+        body_limit.apply(&mut req);
+        Ok(Self {
+            multipart: Multipart::from_request(req, state).await?,
+            max_file_bytes,
+        })
+    }
+}
 
 #[derive(Debug, Deserialize, IntoParams)]
 struct UploadQuery {
@@ -95,7 +126,10 @@ async fn upload_to_share(
     Path(id): Path<i64>,
     Query(query): Query<UploadQuery>,
     headers: HeaderMap,
-    mut multipart: Multipart,
+    UploadBody {
+        mut multipart,
+        max_file_bytes,
+    }: UploadBody,
 ) -> Result<(StatusCode, Json<UploadResponse>), AppError> {
     let dir = resolve_existing(&state, &user, id, &query.path).await?;
     require(&dir, ShareAccess::Add)?;
@@ -130,7 +164,7 @@ async fn upload_to_share(
         let sent = sent.rsplit(['/', '\\']).next().unwrap_or_default();
         let name = super::paths::validate_name(sent)?;
         super::paths::ensure_placed_shown(&rules, &dir.canonical, &name, false, None).await?;
-        let received = receive_file(&mut field, &dir.canonical, state.max_upload_bytes).await?;
+        let received = receive_file(&mut field, &dir.canonical, max_file_bytes).await?;
         let file = place_upload(&state, &dir, &name, received).await?;
         record_or_warn(
             &state.pool,
@@ -442,22 +476,10 @@ async fn list_on_home(
     Ok((StatusCode::CREATED, Json(created)))
 }
 
-/// `max_upload_bytes` は1つのファイルの上限。要求の大きさの上限は、それに multipart の区切りの分を足す。
-/// 上限なし (`None`) なら、要求の大きさの上限 (axum の既定は 2MB) をこの口でだけ外す。
-/// ほかの口に掛からないよう、別の `OpenApiRouter` に分けてから merge する。
-pub(super) fn router(max_upload_bytes: Option<u64>) -> OpenApiRouter<AppState> {
-    let body_limit = match max_upload_bytes {
-        Some(max) => DefaultBodyLimit::max(
-            usize::try_from(max.saturating_add(UPLOAD_BODY_OVERHEAD_BYTES)).unwrap_or(usize::MAX),
-        ),
-        None => DefaultBodyLimit::disable(),
-    };
-    let upload_routes = OpenApiRouter::new()
-        .routes(routes!(upload_to_share))
-        .layer(body_limit);
+pub(super) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_share_folder))
         .routes(routes!(rename_share_entry))
         .routes(routes!(list_on_home))
-        .merge(upload_routes)
+        .routes(routes!(upload_to_share))
 }

@@ -18,6 +18,8 @@ function isThisPcOnlyHost(hostname: string): boolean {
 	);
 }
 
+const DEFAULT_HTTP_PORT = 80;
+
 /** ほかの端末から開くための、サーバーの名前とアドレス (`GET /api/v1/connection-info`)。 */
 export type Connection = components['schemas']['ConnectionInfoResponse'];
 
@@ -27,12 +29,17 @@ export type Connection = components['schemas']['ConnectionInfoResponse'];
  * サーバーへ HTTP で直に届く開き方なら、PC の名前 (mDNS) と LAN の IP アドレスも、サーバーのポートで足す。
  * 名前を引けない端末へは IP で渡すため。HTTPS の前段越しに開いているときは、サーバーのポートへの直の
  * アドレスが前段と同じに届くとは限らないので足さない。
+ * 切り替える前のポートで開いているときは、次の起動から開けなくなるので、今のポートのアドレスにして渡す。
  */
 export function shareableUrls(current: ReadonlyURL, connection: Connection | undefined): string[] {
 	const path = `${current.pathname}${current.search}`;
 	const loopback = isThisPcOnlyHost(current.hostname);
-	const urls = loopback ? [] : [`${current.origin}${path}`];
-	if (!connection || connection.port === 0 || (!loopback && current.protocol !== 'http:')) {
+	const retiring =
+		current.protocol === 'http:' &&
+		connection?.previousPorts.includes(Number(current.port || DEFAULT_HTTP_PORT));
+	const origin = retiring ? `http://${current.hostname}:${connection?.port}` : current.origin;
+	const urls = loopback ? [] : [`${origin}${path}`];
+	if (!connection || (!loopback && current.protocol !== 'http:')) {
 		return urls;
 	}
 	const hosts = [connection.mdnsHostname, ...connection.lanAddresses];
@@ -45,8 +52,13 @@ export function shareableUrls(current: ReadonlyURL, connection: Connection | und
 }
 
 /**
- * 候補のうち、前に選んだホストのもの。無くなっていれば既定 (先頭)。候補が無ければ `undefined`。
+ * 候補のうち、前に選んだホストのもの。ポートが変わっていれば、同じホストの今のポートのもの。無くなっていれば既定 (先頭)。候補が無ければ `undefined`。
  */
 export function pickShareUrl(urls: string[], storedHost: string | null): string | undefined {
-	return urls.find((url) => new URL(url).host === storedHost) ?? urls[0];
+	const hostname = storedHost?.replace(/:\d+$/, '');
+	return (
+		urls.find((url) => new URL(url).host === storedHost) ??
+		urls.find((url) => new URL(url).hostname === hostname) ??
+		urls[0]
+	);
 }

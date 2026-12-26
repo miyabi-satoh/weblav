@@ -519,10 +519,12 @@ impl AppWindow {
             #[cfg(not(windows))]
             (LeaveAction::Reload, true) => ("ページを再読み込みしますか?", "再読み込み"),
             (LeaveAction::Quit, true) => ("WebLAV を終了しますか?", "終了"),
+            (LeaveAction::Restart, true) => ("WebLAV を再起動しますか?", "再起動"),
             (LeaveAction::Close, false) => ("Close this window?", "Close"),
             #[cfg(not(windows))]
             (LeaveAction::Reload, false) => ("Reload this page?", "Reload"),
             (LeaveAction::Quit, false) => ("Quit WebLAV?", "Quit"),
+            (LeaveAction::Restart, false) => ("Restart WebLAV?", "Restart"),
         };
         let description = match (downloading, ja) {
             (false, true) => "保存していない変更や、途中のアップロードは失われます。",
@@ -638,6 +640,7 @@ pub enum LeaveAction {
     #[cfg(not(windows))]
     Reload,
     Quit,
+    Restart,
 }
 
 /// ログインの画面のパスか (クエリ・断片が付いていてもよい)。`/login` で始まるほかのパスは含めない。

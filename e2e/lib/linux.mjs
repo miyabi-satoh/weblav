@@ -494,6 +494,15 @@ async function waitReady(pid, tray) {
 	return { pid, port, api };
 }
 
+/** `running` が終わり、起動し直した WebLAV が応答するまで待つ */
+export async function waitRestarted(running) {
+	const [pid] = await waitFor(weblavPids, (pids) => pids.length === 1 && pids[0] !== running.pid, {
+		label: '前のプロセスが終わり、新しいプロセスが動く',
+		timeout: 30_000
+	});
+	return waitReady(pid, true);
+}
+
 /** 確かめ用のデータの置き場を使っている WebLAV か (常用のものと見分ける) */
 async function isTestInstance(pid) {
 	const environ = await fs.readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
