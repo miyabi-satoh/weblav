@@ -111,6 +111,8 @@ test('ログインしていない人が、ホームからグループ・フォ�
 // headless の Chromium は、OS の設定によらず効かせる。消える大きさは画面の倍率でも変わるので、使う大きさを並べて見る。
 test('ファイル名の「_」が、どの文字の大きさでも消えない', async ({ page }) => {
 	await page.goto('/');
+	// Linux の目印は、画面が組み上がったときに付く。
+	await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
 	await page.evaluate(async () => {
 		await document.fonts.load('16px "BIZ UDPGothic"', '_');
 		if (!document.fonts.check('16px "BIZ UDPGothic"', '_')) throw new Error('font not loaded');

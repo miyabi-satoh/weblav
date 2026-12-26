@@ -413,12 +413,10 @@
 	}
 	/* FIX: Linux の Chromium は、OS のヒンティングの設定が medium・full だと、BIZ UDPGothic の「_」を文字の大きさによって
 	 * 描かず、IMG_1000 が「IMG 1000」に見える。geometricPrecision はヒンティングを使わずに描かせる。
+	 * macOS の Chromium では文字が細くなるので、Linux だけに当てる (data-linux は +layout.svelte が付ける)。
 	 * ボタンや入力欄は、ブラウザーの既定のスタイルが auto に戻すので、ここで並べて指定する。 */
-	html,
-	button,
-	input,
-	select,
-	textarea {
+	html[data-linux],
+	html[data-linux] :is(button, input, select, textarea) {
 		text-rendering: geometricPrecision;
 	}
 }
