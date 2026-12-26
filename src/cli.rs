@@ -121,7 +121,7 @@ fn create_user(username: Option<&str>, is_admin: bool) {
     let pool = rt
         .block_on(async {
             let pool = crate::db::connect(&db_path).await?;
-            crate::db::migrate(&pool).await?;
+            crate::db::update(&pool, &dirs).await?;
             Ok::<_, crate::db::Error>(pool)
         })
         .unwrap_or_else(|err| fail(format_args!("failed to create user: {}", error_chain(&err))));
