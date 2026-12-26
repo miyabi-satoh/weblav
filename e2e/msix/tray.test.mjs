@@ -57,6 +57,15 @@ function menuUntil(pid, ok, label) {
 	return waitFor(() => menuOnce(pid), ok, { label, timeout: 20_000, interval: 500 });
 }
 
+/**
+ * アイコンが1つだけ出ていることを見る。「非表示のアイコン」を開いた直後は中身がまだ読めず 0 になることがあるので、
+ * 0 の間だけ待つ。2つ以上なら、待たずに落とす
+ */
+async function assertOneIcon() {
+	const icons = await waitFor(countTrayIcons, (n) => n > 0, { label: 'トレイのアイコンが読める' });
+	assert.equal(icons, 1);
+}
+
 const { scenario } = defineScenarios(platform);
 
 /**
@@ -96,7 +105,7 @@ scenario('メニューは OS の表示言語で出て、「サインイン時に
 scenario('アイコンは1つだけ出る', async (ctx) => {
 	const { running } = await launchTray(ctx);
 	await menuOnce(running.pid);
-	assert.equal(await countTrayIcons(), 1);
+	await assertOneIcon();
 });
 
 scenario(
@@ -189,7 +198,7 @@ scenario('動いている間にもう一度起動しても、プロセスもア�
 	);
 	// 終わったあとにアイコンが残らないことも見る
 	await sleep(1000);
-	assert.equal(await countTrayIcons(), 1);
+	await assertOneIcon();
 });
 
 scenario(
