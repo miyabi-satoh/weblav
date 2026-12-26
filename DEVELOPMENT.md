@@ -214,7 +214,7 @@ just build  # frontend をビルドしてから release バイナリをビルド
 
 ```sh
 just msix         # Windows: dist/weblav-v<version>.msix を作る (build → makeappx、試しに入れるための自己署名つき)
-just install-windows  # Windows: 試しの MSIX を作って上から入れ直す (起動はしない)
+just install-windows  # Windows: 試しの MSIX を作って上から入れ直す (動いていれば、ウィンドウを開かずに自動で戻る。止まっていれば起動しない)
 just bundle-mac   # (`just --list` には出ない内部用。打てば動く) macOS: target/release/bundle/WebLAV.app を作る。手元で常用するためのもので、配る版は just release-mas
 just install-mac  # macOS: .app を作って /Applications に入れ直す (起動はしない)
 just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの項目を置く (起動はしない)

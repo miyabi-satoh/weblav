@@ -106,3 +106,33 @@ test('ログインしていない人が、ホームからグループ・フォ�
 	await page.goBack();
 	await expect(page.getByRole('heading', { level: 1, name: 'Grade 1' })).toBeVisible();
 });
+
+// 消えるのは、Linux の Chromium でヒンティングが効くとき (→ routes/layout.css の text-rendering)。Playwright の
+// headless の Chromium は、OS の設定によらず効かせる。消える大きさは画面の倍率でも変わるので、使う大きさを並べて見る。
+test('ファイル名の「_」が、どの文字の大きさでも消えない', async ({ page }) => {
+	await page.goto('/');
+	// Linux の目印は、画面が組み上がったときに付く。
+	await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+	await page.evaluate(async () => {
+		await document.fonts.load('16px "BIZ UDPGothic"', '_');
+		if (!document.fonts.check('16px "BIZ UDPGothic"', '_')) throw new Error('font not loaded');
+		const box = document.createElement('div');
+		// ボタンは、ブラウザーの既定のスタイルが text-rendering を戻すので、別に見る。
+		for (const tag of ['span', 'button']) {
+			for (const size of [12, 14, 16, 18, 20, 24]) {
+				const sample = document.createElement(tag);
+				sample.dataset.sample = `${tag} ${size}px`;
+				sample.style.cssText = `display: block; width: 40px; height: 40px; font-size: ${size}px`;
+				box.append(sample);
+			}
+		}
+		document.body.replaceChildren(box);
+	});
+	for (const sample of await page.locator('[data-sample]').all()) {
+		await sample.evaluate((element) => (element.textContent = '_'));
+		const drawn = await sample.screenshot();
+		await sample.evaluate((element) => (element.textContent = ''));
+		const blank = await sample.screenshot();
+		expect(drawn.equals(blank), (await sample.getAttribute('data-sample'))!).toBe(false);
+	}
+});

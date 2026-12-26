@@ -58,6 +58,16 @@
 		document.documentElement.dir = getTextDirection();
 	});
 
+	// デスクトップの Linux だけに当てるスタイルの目印 (→ layout.css の text-rendering)。Android も platform は Linux になる。
+	// 非推奨の platform を使うのは、代わりの userAgentData が、LAN から開く HTTP の画面では使えないため。
+	onMount(() => {
+		const { platform, userAgent } = navigator;
+		document.documentElement.toggleAttribute(
+			'data-linux',
+			platform.startsWith('Linux') && !userAgent.includes('Android')
+		);
+	});
+
 	// ほかの端末からポートを変えたときも、ポートをずらした知らせを消す (→ docs/architecture.md「アプリのウィンドウ」)。
 	$effect(() =>
 		on(window, 'weblav:settings-changed', () => {
