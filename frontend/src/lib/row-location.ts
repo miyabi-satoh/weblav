@@ -16,7 +16,8 @@ export type RowLocation = {
 	from?: number;
 };
 
-const SEPARATOR = ' / ';
+/** 階層の名前の並びの区切り。グループの題も混ざり、題に `/` が入ることもあるので、前後に空白を入れて見分ける。 */
+export const LEVEL_SEPARATOR = ' / ';
 
 /**
  * 行に出す文字。`front` は親より上、`tail` は親で、幅が足りないときは `front` の側だけを切る。
@@ -31,12 +32,12 @@ export function rowLocationText(location: RowLocation): {
 	const labels = location.levels.map((level) => level.label);
 	// 範囲の段そのものは残す。範囲のすぐ下の行でも、場所が空にならないようにするため。
 	const shown = labels.slice(Math.min(location.from ?? 0, labels.length - 1));
-	const front = shown.slice(0, -1).join(SEPARATOR);
+	const front = shown.slice(0, -1).join(LEVEL_SEPARATOR);
 	const last = shown[shown.length - 1] ?? '';
 	return {
 		front,
-		tail: front === '' ? last : `${SEPARATOR}${last}`,
-		full: labels.join(SEPARATOR)
+		tail: front === '' ? last : `${LEVEL_SEPARATOR}${last}`,
+		full: labels.join(LEVEL_SEPARATOR)
 	};
 }
 

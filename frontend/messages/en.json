@@ -219,7 +219,6 @@
 	"admin_operations_empty": "No activity recorded yet.",
 	"admin_operations_empty_filtered": "No matching records.",
 	"admin_operations_more": "Load more",
-	"admin_operations_paths_more": "Show {count} more",
 	"admin_operations_op_upload": "Upload",
 	"admin_operations_op_mkdir": "New folder",
 	"admin_operations_op_rename": "Rename",

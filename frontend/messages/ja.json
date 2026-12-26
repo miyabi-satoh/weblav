@@ -156,7 +156,6 @@
 	"admin_operations_empty": "操作の記録はまだありません。",
 	"admin_operations_empty_filtered": "当てはまる記録はありません。",
 	"admin_operations_more": "さらに読み込む",
-	"admin_operations_paths_more": "ほか {count} 件を表示",
 	"admin_operations_op_upload": "アップロード",
 	"admin_operations_op_mkdir": "新しいフォルダー",
 	"admin_operations_op_rename": "名前の変更",

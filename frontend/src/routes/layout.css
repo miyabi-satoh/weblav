@@ -103,6 +103,14 @@
 	max-width: min(16rem, 15vw);
 }
 
+/* 行の中で開く一覧の高さの上限 (→ operation-names.svelte)。10行と半分にし、最後の行が半分だけ見えることで、
+ * スクロールバーを隠す OS でも続きがあると分かるようにする。背の低い画面では、画面の半分に収まる行数まで減らす。
+ * 上の行は `round()` の無いブラウザー向け。 */
+@utility peek-list-height {
+	max-height: min(10.5lh, 50dvh);
+	max-height: min(10.5lh, round(down, 50dvh, 1lh) - 0.5lh);
+}
+
 /* 画面を移る途中に上端へ出すバー (→ navigation-progress.svelte)。進み具合は分からないので、
  * 短い帯を左から右へ繰り返し流す。`prefers-reduced-motion` では動かさず、端から端まで塗る。 */
 @utility navigation-progress-bar {

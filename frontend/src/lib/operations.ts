@@ -3,7 +3,7 @@ import { axisSourceLabel } from '#lib/axis-labels.ts';
 import { visibilityLabel } from '#lib/content-labels.ts';
 import { formatList, formatNumber } from '#lib/format.ts';
 import { roleLabel } from '#lib/role-labels.ts';
-import { rootLocationLabel } from '#lib/root-location.ts';
+import { joinLocationLabels, pathSegments, rootLocationLabel } from '#lib/root-location.ts';
 import { shareAccessLabel } from '#lib/share-ops.ts';
 import type { components } from '#lib/api/schema.js';
 
@@ -103,21 +103,24 @@ export function opResultLabel(operation: Operation): string | undefined {
 }
 
 /**
- * 扱ったもの。共有の中の操作は場所を先頭から `limit` 件まで並べ、ほかは対象の名前 (消した後もそのときの名前) を出す。
+ * 扱ったもの。共有の中の操作は場所を、ほかは対象の名前 (消した後もそのときの名前) を `from` に出す。
+ * まとめて扱ったものは、共通する所までを `from` に、1つずつの残りを `names` に分ける。何十件も同じ親を
+ * くり返すと、どこの何を扱ったかを読み取りにくいため。
  * 置き先・変えた後の名前があれば `to` に書く。対象の無い操作 (ログインなど) は `undefined`。
  */
 export function opPlaces(
-	operation: Operation,
-	limit = Infinity
-): { from: string; to?: string } | undefined {
+	operation: Operation
+): { from: string; to?: string; names?: string[] } | undefined {
 	if (operation.shareName != null) {
-		const from = formatList(
-			operation.paths
-				.slice(0, limit)
-				.map((path) => rootLocationLabel(operation.shareName ?? '', path))
-		);
-		if (operation.destShareName == null) return { from };
-		return { from, to: rootLocationLabel(operation.destShareName, operation.destPath ?? '') };
+		const places =
+			operation.paths.length > 1
+				? sharedPlace(operation.shareName, operation.paths)
+				: { from: rootLocationLabel(operation.shareName, operation.paths[0] ?? '') };
+		if (operation.destShareName == null) return places;
+		return {
+			...places,
+			to: rootLocationLabel(operation.destShareName, operation.destPath ?? '')
+		};
 	}
 	if (operation.targetName == null) return undefined;
 	const from =
@@ -128,6 +131,23 @@ export function opPlaces(
 					part: operation.targetPart
 				});
 	return operation.targetRenamedTo == null ? { from } : { from, to: operation.targetRenamedTo };
+}
+
+/** 共有の中の複数の場所を、全部を含むいちばん深いフォルダーと、そこからの残りに分ける。 */
+function sharedPlace(shareName: string, paths: string[]): { from: string; names: string[] } {
+	const all = paths.map(pathSegments);
+	// 最後の名前は扱ったものそのものなので、1つがほかを含んでいても共通する所には入れない。
+	let common = all[0].slice(0, -1);
+	for (const segments of all) {
+		const end = common.findIndex(
+			(segment, index) => index >= segments.length - 1 || segments[index] !== segment
+		);
+		if (end >= 0) common = common.slice(0, end);
+	}
+	return {
+		from: joinLocationLabels([shareName, ...common]),
+		names: all.map((segments) => joinLocationLabels(segments.slice(common.length)))
+	};
 }
 
 /** 項目の名前 (API の項目名) を画面の項目名にする。知らない名前はそのまま出す。 */
