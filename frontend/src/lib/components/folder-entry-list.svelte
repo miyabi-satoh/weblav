@@ -22,6 +22,11 @@
 		listed?: ListedTitle | null;
 		/** 2段目の頭に置く短い印 (共有の中の「掲載中」)。 */
 		badge?: string;
+		/**
+		 * シンボリックリンクの行 (共有の中だけ)。`href` は先を含む共有の画面で、開けなければ省く。
+		 * 開くだけの行にし、選べない (→ docs/ui.md「共有の中の画面」)。
+		 */
+		symlink?: { href?: string };
 	};
 
 	/** 行に出す名前。 */
@@ -39,6 +44,7 @@
 	import { sourceDownloadHref, sourceKey, sourceThumbnailHref } from '#lib/file-source.ts';
 	import type { ContentLocation } from '#lib/content-location.ts';
 	import { formatByteSize, formatDate } from '#lib/format.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import { isAudioFileName, isLinksFileName, viewerFileKind } from '#lib/file-kind.ts';
 	import { LinksFileIcon } from '#lib/links-file.ts';
 	import type { ViewerFile } from '#lib/file-viewer.svelte.ts';
@@ -67,7 +73,9 @@
 	import { browseLayout } from '#lib/browse-layout.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import FileSymlinkIcon from '@lucide/svelte/icons/file-symlink';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import FolderSymlinkIcon from '@lucide/svelte/icons/folder-symlink';
 
 	// フォルダーの一覧 (`/folders/[id]`)・共有の一覧 (`/shares/[id]`)・検索の結果で使う、フォルダーの中のファイル・ディレクトリの行。
 	// 押したときの動きを両方で揃えるため、種類ごとの描き分けをここに集める。
@@ -106,6 +114,8 @@
 	// ページ内の絞り込みが置かれていれば、タイトルで行を絞る (→ docs/ui.md「一覧の絞り込み」)。
 	const filter = listFilter();
 	let rows = $derived(filter ? filter.apply(allRows, folderEntryTitle) : allRows);
+	// シンボリックリンクの行は、この一覧の中身として鳴らす・ビューアーで送る・選ぶ対象にしない。
+	let ownRows = $derived(rows.filter((row) => !row.symlink));
 	function downloadHref(row: FolderEntryRow): string {
 		return sourceDownloadHref(row.source, row.path);
 	}
@@ -130,7 +140,7 @@
 
 	// 続けて鳴らすのは、この一覧の中の音声。
 	let audioQueue = $derived(
-		rows.filter((row) => !row.entry.isDir && isAudioFileName(row.entry.name)).map(toTrack)
+		ownRows.filter((row) => !row.entry.isDir && isAudioFileName(row.entry.name)).map(toTrack)
 	);
 
 	/** 画像の行なら、ビューアーに渡す形。大きさが分からない (読めない) 画像は普通のファイルの行にする。 */
@@ -160,12 +170,14 @@
 		};
 	}
 
-	let viewerList = $derived(viewerItems(rows, toViewerImage, toViewerFile, previewKey));
+	let viewerList = $derived(viewerItems(ownRows, toViewerImage, toViewerFile, previewKey));
 	providePreviewSource((key) => findViewerItem(viewerList, key));
 </script>
 
 {#snippet entryTitle(row: FolderEntryRow)}
 	<span class={browseRowTitleClass(true)}><FilterHighlight text={folderEntryTitle(row)} /></span>
+	<!-- 見た目ではアイコンだけで区別するので、読み上げには言葉で伝える。 -->
+	{#if row.symlink}<span class="sr-only">{m.shares_symlink_label()}</span>{/if}
 {/snippet}
 
 {#snippet entrySubtitle(row: FolderEntryRow)}
@@ -174,13 +186,39 @@
 		prefix={row.badge}
 		location={row.location}
 		text={
-			row.listed
-				? row.listed.subtitle
-				: row.location || entry.isDir
-					? undefined
-					: [formatByteSize(entry.size), formatDate(entry.modifiedAt)].filter((part) => part !== '')
+			row.symlink && row.symlink.href === undefined
+				? [m.shares_symlink_closed()]
+				: row.listed
+					? row.listed.subtitle
+					: row.location || entry.isDir
+						? undefined
+						: [formatByteSize(entry.size), formatDate(entry.modifiedAt)].filter(
+								(part) => part !== ''
+							)
 		}
 	/>
+{/snippet}
+
+<!-- シンボリックリンクの行。開けないものは押せない行にし、選んでいる間はどれも選べない形で残す。 -->
+{#snippet symlinkRow(row: FolderEntryRow, href: string | undefined, selecting: boolean)}
+	{@const pressable = href !== undefined && !selecting}
+	<div class={cn(browseRowClass(true), !pressable && 'hover:bg-background')}>
+		{#if selecting}
+			<span class={browseLayout.tile ? [tileCornerClass, 'flex rounded-sm bg-background'] : 'flex'}>
+				<Checkbox disabled aria-label={folderEntryTitle(row)} />
+			</span>
+		{/if}
+		<ListRowIcon icon={row.entry.isDir ? FolderSymlinkIcon : FileSymlinkIcon} compact />
+		<span class={[browseRowTextClass(), !pressable && 'text-muted-foreground']}>
+			{#if pressable}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
+				<a {href} class={browseRowPressClass()}>{@render entryTitle(row)}</a>
+			{:else}
+				{@render entryTitle(row)}
+			{/if}
+			{@render entrySubtitle(row)}
+		</span>
+	</div>
 {/snippet}
 
 {#snippet trailingSlot(row: FolderEntryRow)}{@render trailing?.(row)}{/snippet}
@@ -220,7 +258,7 @@
 	{#if selection && selectionActions}
 		<EntrySelectionBar
 			{selection}
-			{rows}
+			rows={ownRows}
 			total={allRows.length}
 			{shown}
 			actions={selectionActions}
@@ -240,7 +278,9 @@
 			{@const links =
 				!row.entry.isDir && isLinksFileName(row.entry.name) ? linksHref(row) : undefined}
 			<li class={browseItemClass()}>
-				{#if selection?.active}
+				{#if row.symlink}
+					{@render symlinkRow(row, row.symlink.href, selection?.active ?? false)}
+				{:else if selection?.active}
 					{@render selectableRow(row, selection, image)}
 				{:else if row.entry.isDir}
 					<div class={browseRowClass(true)}>

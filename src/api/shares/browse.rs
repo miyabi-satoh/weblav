@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path as FsPath;
+use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, Request, State};
@@ -23,8 +24,9 @@ use crate::auth::AuthUser;
 use crate::error::AppError;
 use crate::state::AppState;
 
-use super::ShareAccess;
+use super::links::{LinkResolver, LinkWalk, ShareLink};
 use super::paths::{Resolved, resolve_existing};
+use super::{AccessMap, ShareAccess};
 
 #[derive(Debug, Deserialize, IntoParams)]
 struct ShareBrowseQuery {
@@ -67,6 +69,8 @@ pub struct ShareEntry {
     entry: FolderEntry,
     /// このフォルダーかファイルを載せているコンテンツ。載せていなければ `None`。
     listed_as: Option<ListedAs>,
+    /// シンボリックリンクの行なら、その開く先 (→ docs/shares.md「シンボリックリンク」)。ふつうの行は `None`。
+    link: Option<ShareLink>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -111,7 +115,7 @@ async fn browse_share(
     let dir = resolved.canonical.clone();
     let rel = resolved.rel.clone();
     let trash_policy = state.share_trash.clone();
-    let (entries, trash) = with_hidden(&state, move |hidden| {
+    let (entries, links, trash) = with_hidden(&state, move |hidden| {
         if !dir.is_dir() {
             return Err(AppError::NotFound);
         }
@@ -124,19 +128,24 @@ async fn browse_share(
                 (entry, path)
             })
             .collect::<Vec<_>>();
-        Ok((entries, trash))
+        Ok((entries, read_links(&dir, hidden)?, trash))
     })
     .await?;
 
     let listed = ListedPaths::load(&state.pool, &user).await?;
     let listed_as = listed.get(&path_to_string(resolved.canonical.clone())?);
-    let entries = entries
+    let mut entries: Vec<ShareEntry> = entries
         .into_iter()
         .map(|(entry, path)| ShareEntry {
             listed_as: path.ok().and_then(|path| listed.get(&path)),
             entry,
+            link: None,
         })
         .collect();
+    if !links.is_empty() {
+        entries.extend(link_entries(&state, &user, &resolved, links).await?);
+        entries.sort_by(|a, b| contents::compare_entries(&a.entry, &b.entry, order));
+    }
     Ok(Json(ShareBrowseResponse {
         share: ShareRef {
             id: resolved.root_id,
@@ -150,6 +159,81 @@ async fn browse_share(
         upload_max_bytes: state.running_settings.upload_max_bytes(),
         trash,
     }))
+}
+
+/// 一覧に出すシンボリックリンクの名前。
+///
+/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+fn read_links(dir: &FsPath, hidden: &Hidden) -> std::io::Result<Vec<String>> {
+    let mut links = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        links.extend(hidden.visible_link(&entry?));
+    }
+    Ok(links)
+}
+
+/// 一覧で、リンクの先を辿り終わるのを待つ時間。つながらない共有を待つ `folder_reach::OTHERS_WAIT` を含むので、それより長くする。
+const LINKS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// リンクの先を同時に辿る数の上限。つながらない場所で戻らなくなった分が、ほかの処理のスレッドまで使い切らないため。
+const LINK_WALKS: usize = 16;
+static LINK_WALK_PERMITS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(LINK_WALKS);
+
+/// シンボリックリンクの行。待つ間に先を辿り終わらなかったもの (つながらない場所を通るなど) は、開けないものとして出す。
+async fn link_entries(
+    state: &AppState,
+    user: &AuthUser,
+    resolved: &Resolved,
+    names: Vec<String>,
+) -> Result<Vec<ShareEntry>, AppError> {
+    let walk = Arc::new(LinkWalk::default());
+    let walking = walk_links(state, user, resolved, names.clone(), Arc::clone(&walk));
+    match tokio::time::timeout(LINKS_WAIT, walking).await {
+        Ok(result) => result?,
+        Err(_) => tracing::warn!("gave up following symbolic links in a share: timed out"),
+    }
+    let mut targets = walk.give_up().into_iter();
+    Ok(names
+        .into_iter()
+        .map(|name| {
+            let target = targets.next().flatten();
+            ShareEntry {
+                entry: FolderEntry::link(name, target.as_ref().map(|target| &target.metadata)),
+                listed_as: None,
+                link: Some(ShareLink::new(target)),
+            }
+        })
+        .collect())
+}
+
+/// リンク `names` の先を、順に `walk` へ入れる。先は、`user` が見られる共有の中にあるときだけ添える (→ `links`)。
+async fn walk_links(
+    state: &AppState,
+    user: &AuthUser,
+    resolved: &Resolved,
+    names: Vec<String>,
+    walk: Arc<LinkWalk>,
+) -> Result<(), AppError> {
+    // 待つのをやめても走り続けるので、許可は辿り終わるまで持たせる。
+    let permit = LINK_WALK_PERMITS
+        .acquire()
+        .await
+        .map_err(|err| AppError::Io(std::io::Error::other(err)))?;
+    let (roots, unreachable) = crate::api::roots::load_roots_and_unreachable(state).await?;
+    let access = AccessMap::load(&state.pool, user).await?;
+    let dir = resolved.canonical.clone();
+    let share_id = resolved.root_id;
+    with_hidden(state, move |hidden| {
+        let _permit = permit;
+        let resolver = LinkResolver::new(share_id, &roots, &unreachable, &access, hidden);
+        for name in names {
+            if !walk.finish(resolver.target(&dir.join(name), &walk)) {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// 見られる場所だけを解決する。見られなければ 404。

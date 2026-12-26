@@ -10880,6 +10880,17 @@
           {
             "type": "object",
             "properties": {
+              "link": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ShareLink",
+                    "description": "シンボリックリンクの行なら、その開く先 (→ docs/shares.md「シンボリックリンク」)。ふつうの行は `None`。"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "listedAs": {
                 "oneOf": [
                   {
@@ -10959,6 +10970,41 @@
             "format": "int64",
             "description": "扱うファイル・フォルダーの数 (中のものも数える)。削除では、選んだものの数。",
             "minimum": 0
+          }
+        }
+      },
+      "ShareLink": {
+        "type": "object",
+        "description": "シンボリックリンクの行に添えるもの。",
+        "properties": {
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShareLinkTarget",
+                "description": "開く先。開けなければ `None`。理由 (見られない・無い・表示しないもの・つながらない) は分けない。\n分けると、見られない場所に何があるかを推し量れるため。先のパスも同じ理由で返さない。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ShareLinkTarget": {
+        "type": "object",
+        "description": "リンクの先を、見ている人が見られる共有の中の場所として見たもの。",
+        "required": [
+          "shareId",
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "共有からの相対パス。実体の綴りを `/` でつなぐ。共有そのものなら空。"
+          },
+          "shareId": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

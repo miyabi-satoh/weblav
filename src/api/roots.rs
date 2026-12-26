@@ -744,6 +744,13 @@ async fn delete_root(
 /// 比べるため。保存してある文字列は Windows の長いパスで `\\?\` の有無が食い違いうる
 /// (→ `fs::simplify_verbatim`)。
 pub(super) async fn load_roots(state: &AppState) -> Result<Vec<Root>, AppError> {
+    Ok(load_roots_and_unreachable(state).await?.0)
+}
+
+/// `load_roots` と、落とした共有の保存してあるパス。切れた NAS は、つながらないのでなく無いものと出ることもあるので、分けずに返す。
+pub(super) async fn load_roots_and_unreachable(
+    state: &AppState,
+) -> Result<(Vec<Root>, Vec<PathBuf>), AppError> {
     let rows = sqlx::query!(
         r#"SELECT id as "id!", name, path FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
     )
@@ -751,18 +758,19 @@ pub(super) async fn load_roots(state: &AppState) -> Result<Vec<Root>, AppError> 
     .await?;
     let paths = rows.iter().map(|row| row.path.clone()).collect();
     let reaches = check_all(state, paths, OTHERS_WAIT).await;
-    Ok(rows
-        .into_iter()
-        .zip(reaches)
-        .filter_map(|(row, reach)| match reach {
-            Reach::Ready(path) => Some(Root {
+    let mut roots = Vec::new();
+    let mut unreachable = Vec::new();
+    for (row, reach) in rows.into_iter().zip(reaches) {
+        match reach {
+            Reach::Ready(path) => roots.push(Root {
                 id: row.id,
                 name: row.name,
                 path,
             }),
-            Reach::Gone | Reach::Unreachable => None,
-        })
-        .collect())
+            Reach::Gone | Reach::Unreachable => unreachable.push(PathBuf::from(row.path)),
+        }
+    }
+    Ok((roots, unreachable))
 }
 
 /// `load_roots` のうち、`user` が中を見られるもの (→ `api::shares`)。登録先を選ぶ口
@@ -1063,8 +1071,8 @@ pub(super) fn contains(parent: &str, child: &str) -> bool {
 }
 
 /// `path` が、文字の上で `root` の中にあるか。利用者が渡したパスを、ファイルシステムに触る前に足切りするのに使う。
-/// Windows と macOS では大文字小文字を、Windows では区切り文字と `\\?\` の有無を区別しない。Unicode の正規化の違いは扱わない。
-/// 中と見誤っても実体のパスで確かめ直すだけで済み、外と見誤ると共有の外として断る。画面は一覧で受け取った実体のパスを送るので、綴りの違いは起きない。
+/// Windows と macOS では大文字小文字を、Windows では区切り文字と `\\?\` の有無を、macOS では Unicode の正規化の違いも区別しない。
+/// 中と見誤っても実体のパスで確かめ直すだけで済み、外と見誤ると共有の外として断る。
 pub(super) fn lexically_contains(root: &FsPath, path: &FsPath) -> bool {
     fn normalized(path: &FsPath) -> String {
         let text = path.to_string_lossy().into_owned();
@@ -1083,6 +1091,9 @@ pub(super) fn lexically_contains(root: &FsPath, path: &FsPath) -> bool {
         // 共有の外の綴りの違うパスを中と見て、確かめに行ってしまう。
         #[cfg(any(windows, target_os = "macos"))]
         let text = text.to_lowercase();
+        // macOS のファイルシステムは、濁点などを分けた綴りと分けない綴りを同じ名前として扱う。
+        #[cfg(target_os = "macos")]
+        let text = super::file_filter::nfc(&text).into_owned();
         text
     }
     // `..` は文字の上では中に見えても外へ出られるので、中とは見なさない。画面は `..` を含むパスを送らない。
@@ -1583,6 +1594,14 @@ mod tests {
                 "{path}"
             );
         }
+        // 濁点を分けた綴りも、macOS では同じ場所。
+        assert_eq!(
+            lexically_contains(
+                FsPath::new(&format!("{sep}srv{sep}\u{30AC}")),
+                FsPath::new(&format!("{sep}srv{sep}\u{30AB}\u{3099}{sep}x")),
+            ),
+            cfg!(target_os = "macos")
+        );
     }
 
     #[cfg(windows)]

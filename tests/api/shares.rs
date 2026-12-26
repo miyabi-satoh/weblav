@@ -219,6 +219,188 @@ async fn a_share_can_be_browsed(pool: SqlitePool) {
     assert_eq!(parse_json(&body)["access"], "all");
 }
 
+/// リンクは名前の行として出し、先は実際の場所の権限で見せる。開けないものは、理由によらず同じ形にする。
+#[cfg(unix)]
+#[sqlx::test]
+async fn links_in_a_share_open_only_where_the_viewer_can_see(pool: SqlitePool) {
+    use std::os::unix::fs::symlink;
+    let share = share_fixture(&pool, "shares-links").await;
+    let other = root_dir("shares-links-other");
+    let outside = root_dir("shares-links-outside");
+    register_root(&pool, &other).await;
+    let other_name = canonical_path_as_api_returns_it(&other);
+    let other_id = root_id_of(&pool, &other_name).await;
+    std::fs::create_dir_all(other.join("photos")).expect("フォルダーを作れなかった");
+    std::fs::write(other.join("sheet.txt"), b"sheet").expect("書けなかった");
+    std::fs::write(outside.join("private.txt"), b"private").expect("書けなかった");
+    std::fs::write(share.dir.join("memo.txt"), b"memo").expect("書けなかった");
+    for (to, name) in [
+        (other.join("photos"), "album"),
+        (other.join("sheet.txt"), "sheet"),
+        (outside.join("private.txt"), "outside"),
+        (outside.join("missing"), "missing"),
+        (other.join("photos"), ".hidden-link"),
+    ] {
+        symlink(to, share.dir.join(name)).expect("リンクを作れなかった");
+    }
+    let link_of = |body: &str, name: &str| {
+        let body = parse_json(body);
+        let entries = body["entries"].as_array().expect("entries があるはず");
+        entries
+            .iter()
+            .find(|entry| entry["name"] == name)
+            .unwrap_or_else(|| panic!("{name} が並ぶはず: {body}"))
+            .clone()
+    };
+    let uri = browse_uri(share.id, "");
+
+    let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        entry_names_of(&parse_json(&body)),
+        vec!["album", "memo.txt", "missing", "outside", "sheet"]
+    );
+    let album = link_of(&body, "album");
+    assert_eq!(
+        album["link"]["target"],
+        serde_json::json!({"shareId": other_id, "path": "photos"})
+    );
+    assert_eq!(album["isDir"], true);
+    assert_eq!(album["size"], serde_json::Value::Null);
+    let sheet = link_of(&body, "sheet");
+    assert_eq!(sheet["size"], 5, "先の大きさを出す");
+    assert!(sheet["modifiedAt"].is_i64(), "{sheet}");
+    assert_eq!(link_of(&body, "memo.txt")["link"], serde_json::Value::Null);
+    let assert_closed = |body: &str, name: &str| {
+        let entry = link_of(body, name);
+        assert_eq!(entry["link"], serde_json::json!({"target": null}), "{name}");
+        assert_eq!(entry["isDir"], false, "{name}");
+        assert_eq!(entry["size"], serde_json::Value::Null, "{name}");
+        assert_eq!(entry["modifiedAt"], serde_json::Value::Null, "{name}");
+    };
+    assert_closed(&body, "outside");
+    assert_closed(&body, "missing");
+    assert!(!body.contains("private.txt"), "先のパスは出さない: {body}");
+
+    set_access(
+        share.app.clone(),
+        &share.admin,
+        other_id,
+        r#"{"editorAccess":"none","users":[]}"#,
+    )
+    .await;
+    let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // 見られなくなったら、種類・大きさ・日時も伏せる。
+    assert_closed(&body, "album");
+    assert_closed(&body, "sheet");
+    assert!(!body.contains("photos"), "{body}");
+}
+
+/// リンクのパスを渡しても、どの操作でも中を出さず、先もリンクも変えない。先が見られる共有の中でも同じ。
+#[cfg(unix)]
+#[sqlx::test]
+async fn no_operation_goes_through_a_link(pool: SqlitePool) {
+    use std::os::unix::fs::symlink;
+    let share = share_fixture(&pool, "shares-link-ops").await;
+    set_editor_access(&share, "all").await;
+    let outside = root_dir("shares-link-ops-outside");
+    std::fs::create_dir_all(outside.join("dir")).expect("フォルダーを作れなかった");
+    std::fs::write(outside.join("dir/x.txt"), b"private").expect("書けなかった");
+    std::fs::create_dir_all(share.dir.join("dest")).expect("フォルダーを作れなかった");
+    std::fs::create_dir_all(share.dir.join("real")).expect("フォルダーを作れなかった");
+    std::fs::write(share.dir.join("real/x.txt"), b"real").expect("書けなかった");
+    image::RgbImage::new(4, 4)
+        .save(share.dir.join("real/p.png"))
+        .expect("画像を書けなかった");
+    for (to, name) in [
+        (outside.join("dir"), "out-dir"),
+        (outside.join("dir/x.txt"), "out-file"),
+        (share.dir.join("real"), "in-dir"),
+        (share.dir.join("real/x.txt"), "in-file"),
+        (share.dir.join("real/p.png"), "in-image.png"),
+    ] {
+        symlink(to, share.dir.join(name)).expect("リンクを作れなかった");
+    }
+
+    for path in [
+        "out-dir",
+        "out-file",
+        "in-dir",
+        "in-file",
+        "in-image.png",
+        "out-dir/x.txt",
+        "in-dir/x.txt",
+    ] {
+        for action in ["browse", "download", "thumbnail", "dirs"] {
+            let uri = format!(
+                "/api/v1/shares/{}/{action}?path={}",
+                share.id,
+                utf8_percent_encode(path, NON_ALPHANUMERIC)
+            );
+            let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+            assert_error_case(status, &body, StatusCode::NOT_FOUND, "not_found", &uri);
+        }
+        let paths = serde_json::json!({"paths": ["real", path]}).to_string();
+        let transfer = |op| {
+            transfer_json(
+                op,
+                share.id,
+                &["real", path],
+                share.id,
+                "dest",
+                Some("rename"),
+            )
+        };
+        for (uri, request) in [
+            (json_uri(share.id, "zip"), paths.clone()),
+            (json_uri(share.id, "delete/check"), paths.clone()),
+            (json_uri(share.id, "delete"), paths),
+            (
+                json_uri(share.id, "rename"),
+                serde_json::json!({"path": path, "name": "renamed"}).to_string(),
+            ),
+            (
+                json_uri(share.id, "list-on-home"),
+                serde_json::json!({"path": path, "visibility": "public"}).to_string(),
+            ),
+            (
+                json_uri(share.id, "folders"),
+                serde_json::json!({"path": path, "name": "new"}).to_string(),
+            ),
+            (
+                TRANSFER_URI.to_string(),
+                transfer_json("copy", share.id, &["real"], share.id, path, Some("rename")),
+            ),
+            (TRANSFER_CHECK_URI.to_string(), transfer("copy")),
+            (TRANSFER_URI.to_string(), transfer("copy")),
+            (TRANSFER_CHECK_URI.to_string(), transfer("move")),
+            (TRANSFER_URI.to_string(), transfer("move")),
+        ] {
+            let (status, body) =
+                send_json(share.app.clone(), "POST", &uri, &share.taro, &request).await;
+            assert_error_case(
+                status,
+                &body,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &format!("{uri} {request}"),
+            );
+        }
+    }
+    assert!(outside.join("dir/x.txt").is_file());
+    assert!(share.dir.join("real/x.txt").is_file());
+    for name in ["out-dir", "out-file", "in-dir", "in-file", "in-image.png"] {
+        assert!(share.dir.join(name).is_symlink(), "{name} が残るはず");
+    }
+    assert_eq!(
+        std::fs::read_dir(share.dir.join("dest"))
+            .expect("読めなかった")
+            .count(),
+        0
+    );
+}
+
 #[sqlx::test]
 async fn share_browse_sorts_dates_with_directories_first(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-sort").await;

@@ -229,6 +229,8 @@ test.describe('スマートフォンの幅', () => {
 	}) => {
 		// 2本指のタッチは CDP (`Input.dispatchTouchEvent`) でしか送れない。
 		test.skip(browserName !== 'chromium', '2本指のタッチを送れるのは Chromium だけ');
+		// 払い直しの分 (→ `swipeTo`) を見込む。
+		test.setTimeout(60_000);
 		const share = await makeShare('Handouts', {
 			'a-handout.pdf': pdfDocument('Handout'),
 			'b-handout.pdf': pdfDocument('Second'),
@@ -289,6 +291,20 @@ test.describe('スマートフォンの幅', () => {
 			sent.push(touch('touchEnd'));
 			await Promise.all(sent);
 		};
+		// `current` を払って `next` へ移る。PhotoSwipe は指の速さを、イベントを処理したときの時刻で測るので、
+		// ページが一時止まると移る速さに届かず、`current` に戻る。戻ったら、もう一度払う。
+		// 移った後に払うと先のファイルへ行くので、`current` が画面の中央に収まっているのを見てから払う。
+		const swipeTo = async (dx: number, current: Locator, next: Locator) => {
+			await expect(async () => {
+				if (await next.isVisible()) return;
+				await expect(async () => {
+					const box = await current.boundingBox({ timeout: 1000 });
+					expect(Math.abs(box!.x + box!.width / 2 - 195)).toBeLessThan(1);
+				}).toPass({ timeout: 3000 });
+				await swipe(dx);
+				await expect(next).toBeVisible({ timeout: 3000 });
+			}).toPass({ timeout: 20_000 });
+		};
 
 		// ダブルタップは、幅に合わせた大きさなら3倍に寄せ (画像のビューアーと同じ)、もう一度で戻す。
 		await doubleTap(page, 195, 400);
@@ -309,15 +325,14 @@ test.describe('スマートフォンの幅', () => {
 		await expect(close).toBeHidden();
 
 		// 左へ払うと次の PDF へ移り、隠した帯は隠したまま。
-		await swipe(-340);
-		const second = page.getByRole('dialog', { name: 'b-handout.pdf' });
-		await expect(second.getByLabel('Page 1')).toBeVisible();
+		const secondPage = page.getByRole('dialog', { name: 'b-handout.pdf' }).getByLabel('Page 1');
+		await swipeTo(-340, pdfPage, secondPage);
 		await expect(close).toBeHidden();
 
 		// 次は画像。払うと画像のビューアーへ移り、PDF で隠した帯は画像でも隠したまま。タップで出し直す。
 		// 画像の連なりの端から右へ払うと PDF へ戻る。
-		await swipe(-340);
-		await expect(page.getByRole('img', { name: 'c-photo.png' })).toBeVisible();
+		const photo = page.getByRole('img', { name: 'c-photo.png' });
+		await swipeTo(-340, secondPage, photo);
 		// PhotoSwipe は帯を透明にして隠す (Playwright は透明な要素も見えているとみなす) ので、帯を出す印のクラスで見る。
 		const imageViewer = page.locator('.pswp');
 		await expect(imageViewer).not.toHaveClass(/pswp--ui-visible/);
@@ -330,8 +345,7 @@ test.describe('スマートフォンの幅', () => {
 			await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
 		await expect(page.getByLabel('Zoom', { exact: true })).toBeHidden();
 		await expect(page.getByRole('button', { name: 'Rotate' })).toBeVisible();
-		await swipe(340);
-		await expect(second.getByLabel('Page 1')).toBeVisible();
+		await swipeTo(340, photo, secondPage);
 
 		// 幅に合わせた大きさからすぼめると閉じる (画像のビューアーと同じ)。
 		await pinch(120, 30);
