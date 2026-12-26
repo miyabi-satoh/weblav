@@ -1,4 +1,4 @@
-import { LOCATION_SEPARATOR } from '#lib/root-location.ts';
+import { LEVEL_SEPARATOR } from '#lib/row-location.ts';
 
 /** id から行を引く表。`selfAndAncestors` へ渡すために作る。 */
 export function byIdMap<T extends { id: number }>(items: readonly T[]): ReadonlyMap<number, T> {
@@ -77,5 +77,5 @@ export function ancestorPath<T extends { id: number; parentId?: number | null; t
 	return selfAndAncestors(startId, byId)
 		.reverse()
 		.map((content) => content.title)
-		.join(LOCATION_SEPARATOR);
+		.join(LEVEL_SEPARATOR);
 }

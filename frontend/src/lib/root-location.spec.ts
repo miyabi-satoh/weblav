@@ -33,7 +33,7 @@ function content(fields: Partial<Content>): Content {
 
 describe('rootLocationLabel', () => {
 	it('joins the root name and the rest', () => {
-		expect(rootLocationLabel('教材', '英検/2024')).toBe('教材 / 英検 / 2024');
+		expect(rootLocationLabel('教材', '英検/2024')).toBe('教材/英検/2024');
 		expect(rootLocationLabel('教材', '')).toBe('教材');
 	});
 });
@@ -44,12 +44,12 @@ describe('contentPathLabel', () => {
 	const unknown = content({});
 
 	it('shows the root name inside a registered root, to everyone', () => {
-		expect(contentPathLabel(registered, false)).toBe('教材 / 英検');
-		expect(contentPathLabel(registered, true)).toBe('教材 / 英検');
+		expect(contentPathLabel(registered, false)).toBe('教材/英検');
+		expect(contentPathLabel(registered, true)).toBe('教材/英検');
 	});
 
 	it('hides the root path of a deleted root unless the viewer is an admin', () => {
-		expect(contentPathLabel(deleted, false)).toBe('(見つからない共有) / 英検');
+		expect(contentPathLabel(deleted, false)).toBe('(見つからない共有)/英検');
 		expect(contentPathLabel(deleted, true)).toBe('/srv/教材/英検');
 	});
 
