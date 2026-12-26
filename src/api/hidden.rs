@@ -2,6 +2,7 @@
 //!
 //! 3段で決める。
 //! - 固定: シンボリックリンク・WebLAV のデータと作業用のファイル。共有の外へ出られる・DB や鍵が漏れるため、変えさせない。
+//!   ただし共有の一覧だけは、リンクを名前だけの行として出す (`visible_link`。→ `api::shares` の `links`)。
 //! - サイトの設定: 名前のパターン (既定は `DEFAULT_SITE_PATTERNS`) と、Windows と macOS の隠し属性の切り替え。どの共有にも効く。
 //! - 共有の除外: その共有の一番上から見るパターン。その場所を含むいちばん内側の共有のものを当てる。
 //!
@@ -291,6 +292,27 @@ impl Hidden {
             return None;
         }
         Some((name, file_type))
+    }
+
+    /// 共有の一覧で、シンボリックリンク (Windows のジャンクションも) を並べるか。並べるなら名前。リンクでなければ `None`。
+    /// 先の種別は見ないので、フォルダーにだけ当てるパターンに当たる名前も隠す。先を調べて初めて分かることを、出し方に混ぜないため。
+    pub(super) fn visible_link(&self, entry: &std::fs::DirEntry) -> Option<String> {
+        if !entry.file_type().ok()?.is_symlink() {
+            return None;
+        }
+        let name = entry.file_name().into_string().ok()?;
+        let path = entry.path();
+        if self.hides_name(&path, &name, true) || self.hides_name(&path, &name, false) {
+            return None;
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if entry
+            .metadata()
+            .is_ok_and(|metadata| self.hides_by_attribute(&metadata))
+        {
+            return None;
+        }
+        Some(name)
     }
 
     /// 再帰の走査で辿るエントリか。根 (深さ 0) は見ない。選んだ場所そのものは、呼び出し側が確かめてある。

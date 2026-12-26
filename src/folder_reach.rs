@@ -346,6 +346,14 @@ fn volume_root(path: &str) -> Option<PathBuf> {
     Some(PathBuf::from(parts[..depth].join("/")))
 }
 
+/// 外れることのある場所 (→ `volume_root`) か、手でマウントする場所 (`/mnt`・`/net`) の中か。
+/// 調べると、つながらない相手を待ちうる。
+pub(crate) fn may_be_detached(path: &Path) -> bool {
+    let path = path.to_string_lossy();
+    volume_root(&path).is_some()
+        || (cfg!(unix) && ["/mnt/", "/net/"].iter().any(|dir| path.starts_with(dir)))
+}
+
 fn windows_volume_root(path: &str) -> Option<PathBuf> {
     use std::path::{Component, Prefix};
 
@@ -478,6 +486,15 @@ mod tests {
         );
         assert_eq!(volume_root("/Users/taro/Pictures"), None);
         assert_eq!(volume_root("/Volumes"), None);
+        for (path, expected) in [
+            ("/Volumes/share/x", true),
+            ("/mnt/nas", true),
+            ("/net/nas/x", true),
+            ("/mnt", false),
+            ("/home/taro/x", false),
+        ] {
+            assert_eq!(may_be_detached(Path::new(path)), expected, "{path}");
+        }
     }
 
     #[test]

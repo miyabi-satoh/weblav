@@ -6,13 +6,20 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
 	import { SORT_OPTIONS, browsePathHref, type BrowseSort } from '#lib/browse-sort.ts';
+	import { LOCATION_SEPARATOR } from '#lib/root-location.ts';
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
 	import { mutedLinkClass, pageEmptyTextClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
-	import { canAddTo, childSharePath, shareRowActions, type ShareDir } from '#lib/share-ops.ts';
+	import {
+		canAddTo,
+		childSharePath,
+		shareEntryHref,
+		shareRowActions,
+		type ShareDir
+	} from '#lib/share-ops.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
 	import BrowsePathCrumbs from '#lib/components/browse-path-crumbs.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
@@ -68,12 +75,32 @@
 		);
 	}
 
+	type ShareEntry = (typeof browse.entries)[number];
+
+	/** シンボリックリンクの行に添えるもの。先を含む共有の画面を開き、ファイルなら、その中でビューアーも開く。 */
+	function symlinkOf({ isDir, link }: ShareEntry): FolderEntryRow['symlink'] {
+		if (!link) return undefined;
+		// 行き先が無いときの「シンボリックリンク」は、`badge` で出す。
+		if (!link.target) return { text: m.shares_symlink_closed() };
+		const { shareId: id, shareName, path } = link.target;
+		return {
+			href: shareEntryHref(resolve('/shares/[id]', { id: String(id) }), data.sort, path, isDir),
+			text: `${m.shares_symlink_badge()} → ${[shareName, ...path.split('/')].filter((part) => part !== '').join(LOCATION_SEPARATOR)}`
+		};
+	}
+
+	function badgeOf({ link, listedAs }: ShareEntry): string | undefined {
+		if (link) return link.target ? undefined : m.shares_symlink_badge();
+		return listedAs ? m.shares_listed_badge() : undefined;
+	}
+
 	let rows = $derived<FolderEntryRow[]>(
 		browse.entries.map((entry) => ({
 			source: { kind: 'share', id: shareId },
 			path: childSharePath(browse.path, entry.name),
 			entry,
-			badge: entry.listedAs ? m.shares_listed_badge() : undefined
+			badge: badgeOf(entry),
+			symlink: symlinkOf(entry)
 		}))
 	);
 	let listedByPath = $derived(

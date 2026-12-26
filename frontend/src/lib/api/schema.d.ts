@@ -3252,6 +3252,7 @@ export interface components {
         };
         /** @description 共有の中の1行。フォルダーの中の行と同じ形に、載せているコンテンツを添える。 */
         ShareEntry: components["schemas"]["FolderEntry"] & {
+            link?: components["schemas"]["ShareLink"] | null;
             listedAs?: components["schemas"]["ListedAs"] | null;
         };
         /** @description 処理の進み具合。 */
@@ -3285,6 +3286,18 @@ export interface components {
              * @description 扱うファイル・フォルダーの数 (中のものも数える)。削除では、選んだものの数。
              */
             totalItems: number;
+        };
+        /** @description シンボリックリンクの行に添えるもの。 */
+        ShareLink: {
+            target?: components["schemas"]["ShareLinkTarget"] | null;
+        };
+        /** @description リンクの先を、見ている人が見られる共有の中の場所として見たもの。 */
+        ShareLinkTarget: {
+            /** @description 共有からの相対パス。実体の綴りを `/` でつなぐ。共有そのものなら空。 */
+            path: string;
+            /** Format: int64 */
+            shareId: number;
+            shareName: string;
         };
         SharePathResponse: {
             /** @description 作った・名前を変えた後の場所の、共有からの相対パス。 */

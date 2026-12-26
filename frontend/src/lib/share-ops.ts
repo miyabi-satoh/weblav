@@ -1,5 +1,7 @@
 import type { components } from '#lib/api/schema.js';
+import { browsePathHref, type BrowseSort } from '#lib/browse-sort.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { PREVIEW_QUERY } from '#lib/preview-query.ts';
 
 type ShareAccess = components['schemas']['ShareAccess'];
 
@@ -83,6 +85,21 @@ export function shareSelectionActions(
 /** 共有の中の `dir` の直下にある `name` の、共有からの相対パス。 */
 export function childSharePath(dir: string, name: string): string {
 	return dir === '' ? name : `${dir}/${name}`;
+}
+
+/**
+ * 共有の中の `path` を開く href。フォルダーはその一覧、ファイルは入っているフォルダーの一覧で、
+ * ビューアーのある種類ならそのファイルも開く (無い種類の `preview` は、一覧が無視する)。`base` は共有の画面の `resolve()` の戻り値。
+ */
+export function shareEntryHref(
+	base: string,
+	sort: BrowseSort,
+	path: string,
+	isDir: boolean
+): string {
+	if (isDir) return browsePathHref(base, sort, path);
+	const dir = path.slice(0, Math.max(path.lastIndexOf('/'), 0));
+	return browsePathHref(base, sort, dir, { [PREVIEW_QUERY]: path });
 }
 
 /** 相対パスの最後の名前。共有そのもの (空) なら `fallback`。 */

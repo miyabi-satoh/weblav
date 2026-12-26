@@ -15,6 +15,17 @@ Select a file to open it in place, just like in folder content (→ [View files]
 
 When you open a folder listed on Home (→ [Register content](06-register-content.md)), the same actions as on the share screen appear if it is a place in a share where you can make changes, except “List on Home”.
 
+### When a folder contains symbolic links
+
+A symbolic link to another place (or a junction on Windows) appears as a row marked “Symbolic link” with its destination. Select it to go to the share that contains the destination.
+
+“Can't be opened” appears when:
+
+- the destination is not in any share, or is in one you can't see
+- the destination no longer exists, or is on a NAS or drive that isn't connected
+
+You can't move, copy, or delete a symbolic link itself on the share screen. Do that on the computer running WebLAV.
+
 ## Work with several items at once
 
 You can select several folders and files, then move, copy, download, or delete them together.
@@ -31,7 +42,7 @@ While the list is filtered by name, only the items you can see are included.
 
 Select “⋮” on the row, then choose “Download”. You can do this in any share you can see.
 
-A folder, or several items chosen together, is downloaded as one zip file. Items that do not appear in the list are left out.
+A folder, or several items chosen together, is downloaded as one zip file. Symbolic links and items that do not appear in the list are left out.
 
 ## Upload files
 

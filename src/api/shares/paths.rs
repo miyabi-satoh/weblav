@@ -173,7 +173,7 @@ async fn resolve_all(
 /// 実体のパスと、共有からの相対パス (実体の綴り) を返す。
 ///
 /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
-fn resolve_under(
+pub(super) fn resolve_under(
     canonical_root: &FsPath,
     rel: &str,
     hidden: &Hidden,

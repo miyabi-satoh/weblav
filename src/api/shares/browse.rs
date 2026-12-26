@@ -23,8 +23,9 @@ use crate::auth::AuthUser;
 use crate::error::AppError;
 use crate::state::AppState;
 
-use super::ShareAccess;
+use super::links::{LinkResolver, ShareLink};
 use super::paths::{Resolved, resolve_existing};
+use super::{AccessMap, ShareAccess};
 
 #[derive(Debug, Deserialize, IntoParams)]
 struct ShareBrowseQuery {
@@ -67,6 +68,8 @@ pub struct ShareEntry {
     entry: FolderEntry,
     /// このフォルダーかファイルを載せているコンテンツ。載せていなければ `None`。
     listed_as: Option<ListedAs>,
+    /// シンボリックリンクの行なら、その開く先 (→ docs/shares.md「シンボリックリンク」)。ふつうの行は `None`。
+    link: Option<ShareLink>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -111,7 +114,7 @@ async fn browse_share(
     let dir = resolved.canonical.clone();
     let rel = resolved.rel.clone();
     let trash_policy = state.share_trash.clone();
-    let (entries, trash) = with_hidden(&state, move |hidden| {
+    let (entries, links, trash) = with_hidden(&state, move |hidden| {
         if !dir.is_dir() {
             return Err(AppError::NotFound);
         }
@@ -124,19 +127,24 @@ async fn browse_share(
                 (entry, path)
             })
             .collect::<Vec<_>>();
-        Ok((entries, trash))
+        Ok((entries, read_links(&dir, hidden)?, trash))
     })
     .await?;
 
     let listed = ListedPaths::load(&state.pool, &user).await?;
     let listed_as = listed.get(&path_to_string(resolved.canonical.clone())?);
-    let entries = entries
+    let mut entries: Vec<ShareEntry> = entries
         .into_iter()
         .map(|(entry, path)| ShareEntry {
             listed_as: path.ok().and_then(|path| listed.get(&path)),
             entry,
+            link: None,
         })
         .collect();
+    if !links.is_empty() {
+        entries.extend(link_entries(&state, &user, &resolved, links).await?);
+        entries.sort_by(|a, b| contents::compare_entries(&a.entry, &b.entry, order));
+    }
     Ok(Json(ShareBrowseResponse {
         share: ShareRef {
             id: resolved.root_id,
@@ -150,6 +158,53 @@ async fn browse_share(
         upload_max_bytes: state.running_settings.upload_max_bytes(),
         trash,
     }))
+}
+
+/// 一覧に出すシンボリックリンクの、名前とリンクそのものの更新日時。
+///
+/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+fn read_links(dir: &FsPath, hidden: &Hidden) -> std::io::Result<Vec<(String, Option<i64>)>> {
+    let mut links = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if let Some(name) = hidden.visible_link(&entry) {
+            let modified_at = entry
+                .metadata()
+                .ok()
+                .and_then(|metadata| contents::modified_at_millis(&metadata));
+            links.push((name, modified_at));
+        }
+    }
+    Ok(links)
+}
+
+/// シンボリックリンクの行。先は、`user` が見られる共有の中にあるときだけ添える (→ `links`)。
+async fn link_entries(
+    state: &AppState,
+    user: &AuthUser,
+    resolved: &Resolved,
+    links: Vec<(String, Option<i64>)>,
+) -> Result<Vec<ShareEntry>, AppError> {
+    let roots = crate::api::roots::load_roots(state).await?;
+    let access = AccessMap::load(&state.pool, user).await?;
+    let dir = resolved.canonical.clone();
+    let share_id = resolved.root_id;
+    with_hidden(state, move |hidden| {
+        let resolver = LinkResolver::new(share_id, &roots, &access, hidden);
+        Ok(links
+            .into_iter()
+            .map(|(name, modified_at)| {
+                let target = resolver.target(&dir.join(&name));
+                let is_dir = target.as_ref().is_some_and(|target| target.is_dir);
+                ShareEntry {
+                    entry: FolderEntry::link(name, is_dir, modified_at),
+                    listed_as: None,
+                    link: Some(ShareLink::new(target)),
+                }
+            })
+            .collect())
+    })
+    .await
 }
 
 /// 見られる場所だけを解決する。見られなければ 404。
