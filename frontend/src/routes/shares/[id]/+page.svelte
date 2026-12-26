@@ -12,7 +12,13 @@
 	import { pageTitle } from '#lib/page-title.ts';
 	import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
-	import { canAddTo, childSharePath, shareRowActions, type ShareDir } from '#lib/share-ops.ts';
+	import {
+		canAddTo,
+		childSharePath,
+		shareEntryHref,
+		shareRowActions,
+		type ShareDir
+	} from '#lib/share-ops.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
 	import BrowsePathCrumbs from '#lib/components/browse-path-crumbs.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
@@ -68,12 +74,25 @@
 		);
 	}
 
+	type ShareEntry = (typeof browse.entries)[number];
+
+	/** シンボリックリンクの行に添えるもの。先を含む共有の画面を開き、ファイルなら、その中でビューアーも開く。 */
+	function symlinkOf({ isDir, link }: ShareEntry): FolderEntryRow['symlink'] {
+		if (!link) return undefined;
+		if (!link.target) return {};
+		const { shareId: id, path } = link.target;
+		return {
+			href: shareEntryHref(resolve('/shares/[id]', { id: String(id) }), data.sort, path, isDir)
+		};
+	}
+
 	let rows = $derived<FolderEntryRow[]>(
 		browse.entries.map((entry) => ({
 			source: { kind: 'share', id: shareId },
 			path: childSharePath(browse.path, entry.name),
 			entry,
-			badge: entry.listedAs ? m.shares_listed_badge() : undefined
+			badge: entry.listedAs ? m.shares_listed_badge() : undefined,
+			symlink: symlinkOf(entry)
 		}))
 	);
 	let listedByPath = $derived(

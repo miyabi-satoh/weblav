@@ -346,6 +346,33 @@ fn volume_root(path: &str) -> Option<PathBuf> {
     Some(PathBuf::from(parts[..depth].join("/")))
 }
 
+/// 調べると、つながらない相手を待ったり、知らない相手につなぎに行ったりしうる場所か。
+/// どこに何がマウントされているかは調べずに、よく使われる場所の名前だけで見る (`volume_root` より広い)。
+///
+/// Windows は、ドライブの割り当てやデバイスのパス (`\\?\GLOBALROOT\...`) でもほかの PC へつながるので、どこも当てる。
+pub(crate) fn may_be_detached(path: &Path) -> bool {
+    if cfg!(windows) {
+        return true;
+    }
+    let path = path.to_string_lossy();
+    if cfg!(target_os = "macos") {
+        // 大文字小文字を区別しないファイルシステムでは、`/volumes` でも開ける。
+        let path = path.to_lowercase();
+        return [
+            "/volumes/",
+            "/system/volumes/",
+            "/network/",
+            "/net/",
+            "/home/",
+        ]
+        .iter()
+        .any(|dir| path.starts_with(dir));
+    }
+    ["/media/", "/run/media/", "/run/user/", "/mnt/", "/net/"]
+        .iter()
+        .any(|dir| path.starts_with(dir))
+}
+
 fn windows_volume_root(path: &str) -> Option<PathBuf> {
     use std::path::{Component, Prefix};
 
@@ -435,6 +462,39 @@ fn gio_mount(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn places_that_may_be_detached_are_known_by_name() {
+        let cases: &[(&str, bool)] = if cfg!(windows) {
+            &[
+                (r"C:\Users\taro", true),
+                (r"\\?\GLOBALROOT\Device\Mup\pc\x", true),
+            ]
+        } else if cfg!(target_os = "macos") {
+            &[
+                ("/Volumes/nas/x", true),
+                ("/volumes/nas", true),
+                ("/System/Volumes/Data/Volumes/nas", true),
+                ("/net/nas/x", true),
+                ("/Network/x", true),
+                ("/home/x", true),
+                ("/Volumes", false),
+                ("/Users/taro/x", false),
+            ]
+        } else {
+            &[
+                ("/media/taro/USB", true),
+                ("/run/media/taro/USB", true),
+                ("/run/user/1000/gvfs/smb-share:server=nas,share=x", true),
+                ("/mnt/nas", true),
+                ("/mnt", false),
+                ("/home/taro/x", false),
+            ]
+        };
+        for (path, expected) in cases {
+            assert_eq!(may_be_detached(Path::new(path)), *expected, "{path}");
+        }
+    }
 
     #[cfg(unix)]
     #[test]

@@ -8,6 +8,7 @@
 mod browse;
 mod fsops;
 mod jobs;
+mod links;
 mod paths;
 pub(super) mod repoint;
 pub(super) mod search;

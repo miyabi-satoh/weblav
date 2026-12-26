@@ -1944,6 +1944,22 @@ pub(super) struct FolderEntry {
 }
 
 impl FolderEntry {
+    /// 共有の一覧に出すシンボリックリンクの行 (→ `api::shares` の `links`)。`target` は、開けるときの先。
+    /// 種類・大きさ・日時は先のものにし、開けなければどれも持たない。
+    pub(super) fn link(name: String, target: Option<&std::fs::Metadata>) -> Self {
+        Self {
+            name,
+            is_dir: target.is_some_and(std::fs::Metadata::is_dir),
+            size: target
+                .filter(|target| target.is_file())
+                .map(std::fs::Metadata::len),
+            modified_at: target.and_then(modified_at_millis),
+            image: None,
+            is_text: false,
+            thumbnail: false,
+        }
+    }
+
     /// 一覧の表示の索引から作るファイルの行。検索の結果の行は2段目に場所を出し、大きさと日時を出さないので、それらは持たない。
     pub(super) fn indexed_file(
         name: String,
@@ -2147,6 +2163,7 @@ pub(super) async fn resolve_path(
 /// 実際のファイルオープンまでの間に対象が差し替えられ得るTOCTOU(Time-of-check
 /// to time-of-use)の窓を広げてしまう。単純にリンクそのものを見せない方が安全。
 /// これによりroot外を指すリンクの名前・サイズ・更新日時が一覧経由で漏れることも防げる。
+/// 共有の画面だけは、呼び出し側がリンクの行を別に加える (→ `api::shares` の `links`)。
 ///
 /// `dir_rel` は `dir` の登録先からの相対パス。`filter` で外れるものを並べない。
 /// サブフォルダーは、中に当てはまるファイルが無くても並べる (→ docs/folders.md「見せるものの絞り込み」)。
@@ -2186,7 +2203,12 @@ pub(super) fn read_entries(
     Ok(entries)
 }
 
-fn compare_entries(a: &FolderEntry, b: &FolderEntry, order: SortOrder) -> std::cmp::Ordering {
+/// 一覧の並べ方。フォルダーを先に置き、その中を `order` で並べる。
+pub(super) fn compare_entries(
+    a: &FolderEntry,
+    b: &FolderEntry,
+    order: SortOrder,
+) -> std::cmp::Ordering {
     b.is_dir.cmp(&a.is_dir).then_with(|| match order {
         SortOrder::Title => title_cmp(&a.name, &b.name),
         // `None` (取得できなかった更新日時) は最後に回し、同じ値・同じ`None`同士は

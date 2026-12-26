@@ -4,6 +4,7 @@ import {
 	canAddTo,
 	childSharePath,
 	lastSegment,
+	shareEntryHref,
 	shareRowActions,
 	shareSelectionActions
 } from './share-ops';
@@ -60,6 +61,15 @@ describe('share paths', () => {
 	it('joins a name onto the folder path', () => {
 		expect(childSharePath('', 'a.txt')).toBe('a.txt');
 		expect(childSharePath('教材/英検', 'a.txt')).toBe('教材/英検/a.txt');
+	});
+
+	it('opens a folder itself, and a file in the folder that holds it', () => {
+		expect(shareEntryHref('/shares/2', 'title', 'a/b', true)).toBe('/shares/2?path=a%2Fb');
+		expect(shareEntryHref('/shares/2', 'new', '', true)).toBe('/shares/2?sort=new');
+		expect(shareEntryHref('/shares/2', 'title', 'a/b/x.pdf', false)).toBe(
+			'/shares/2?path=a%2Fb&preview=a%2Fb%2Fx.pdf'
+		);
+		expect(shareEntryHref('/shares/2', 'title', 'x.pdf', false)).toBe('/shares/2?preview=x.pdf');
 	});
 
 	it('names the share itself by the fallback', () => {

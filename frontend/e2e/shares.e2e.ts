@@ -1,5 +1,6 @@
 // J9 共有の中のファイルを扱う。
-import { readFile } from 'node:fs/promises';
+import { readFile, symlink } from 'node:fs/promises';
+import path from 'node:path';
 import { rowActions } from './steps';
 import { expect, logInAsAdmin, test } from './fixtures';
 
@@ -142,4 +143,37 @@ test('共有の中で、いくつか選んでまとめてダウンロード・�
 	await expect(rowActions(page, 'a.txt')).toHaveCount(0);
 	await expect(rowActions(page, 'b.txt')).toHaveCount(0);
 	await expect(rowActions(page, 'old.txt')).toBeVisible();
+});
+
+test('共有の中のシンボリックリンクは、先を含む共有の画面で開き、選べない', async ({
+	page,
+	makeShare
+}) => {
+	const media = await makeShare('Media', { 'photos/list.txt': 'list' });
+	const files = await makeShare('Class files', { 'memo.txt': 'memo' });
+	// Windows では、権限が要らないジャンクションで作る ('junction' はほかの OS では無視される)。
+	await symlink(path.join(media.path, 'photos'), path.join(files.path, 'album'), 'junction');
+	await symlink(path.join(files.path, 'missing'), path.join(files.path, 'broken'), 'junction');
+	await logInAsAdmin(page);
+	await page.goto(`/shares/${files.id}`);
+
+	const album = page.getByRole('listitem').filter({ hasText: 'album' });
+	await expect(album.getByRole('link', { name: 'album Symbolic link', exact: true })).toBeVisible();
+	await expect(album).not.toContainText('Media');
+	await expect(rowActions(page, 'memo.txt')).toBeVisible();
+	await expect(rowActions(page, 'album')).toHaveCount(0);
+	const broken = page.getByRole('listitem').filter({ hasText: 'broken' });
+	await expect(broken).toContainText("Can't be opened");
+	await expect(broken.getByRole('link')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Select all' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'selected' })).toHaveText('1 selected');
+	await expect(page.getByRole('checkbox', { name: 'album' })).toBeDisabled();
+	await page.getByRole('button', { name: 'Done' }).click();
+
+	await album.getByRole('link', { name: 'album' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'photos' })).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/shares/${media.id}\\?path=photos$`));
+	await expect(rowActions(page, 'list.txt')).toBeVisible();
 });
