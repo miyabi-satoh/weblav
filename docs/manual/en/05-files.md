@@ -31,7 +31,7 @@ While the list is filtered by name, only the items you can see are included.
 
 Select “⋮” on the row, then choose “Download”. You can do this in any share you can see.
 
-A folder, or several items chosen together, is downloaded as one zip file. Items that are not shown and links are left out.
+A folder, or several items chosen together, is downloaded as one zip file. Items that do not appear in the list are left out.
 
 ## Upload files
 
