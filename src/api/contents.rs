@@ -3248,11 +3248,8 @@ pub(crate) async fn hidden_content_count(
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     // ブラウザーが直接開くルートだけ、エラーを画面へのリダイレクトに変える
     // (→ `api::browser`)。他のルートを巻き込まないよう、別の `OpenApiRouter` に分けてから merge する。
-    let download_routes = OpenApiRouter::new()
-        .routes(routes!(download_content))
-        .layer(axum::middleware::from_fn(
-            super::browser::redirect_errors_for_browsers,
-        ));
+    let download_routes =
+        super::browser::redirecting_errors(OpenApiRouter::new().routes(routes!(download_content)));
 
     OpenApiRouter::new()
         .routes(routes!(list_contents, create_content))

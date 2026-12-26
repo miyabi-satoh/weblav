@@ -1,11 +1,22 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT name, path, editor_access as \"editor_access: ShareAccess\", exclude_patterns,\n                  on_home as \"on_home: bool\"\n           FROM roots WHERE id = ? AND deleted_at IS NULL",
+  "query": "SELECT id as \"id!\", name, path, editor_access as \"editor_access: ShareAccess\", exclude_patterns,\n                  on_home as \"on_home: bool\"\n           FROM roots WHERE id = ? AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
-        "name": "name",
+        "name": "id!",
         "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "roots",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +27,7 @@
       },
       {
         "name": "path",
-        "ordinal": 1,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "editor_access: ShareAccess",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "exclude_patterns",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "on_home: bool",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -66,9 +77,10 @@
       false,
       false,
       false,
+      false,
       true,
       false
     ]
   },
-  "hash": "056707d9815d984b9be1387f28f701aea8239b56ea4d95081c47a691c1407374"
+  "hash": "d1e9278adb38896fd2826c9eb05bb03501bf186effe87cd35483a820adcf62d3"
 }

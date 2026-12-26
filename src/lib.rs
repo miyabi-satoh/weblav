@@ -19,6 +19,7 @@ pub mod session;
 pub mod single_instance;
 pub mod state;
 pub mod static_files;
+mod sync;
 #[cfg(test)]
 #[path = "test_support.rs"]
 mod test_support;
@@ -108,7 +109,7 @@ fn is_compressible_content_type(content_type: &str) -> bool {
 /// 設定とデータの置き場そのものは、共有の中でも見せない場所として判定に使う
 /// (→ `api::roots::OwnDirs`)。
 ///
-/// `config` は動いている値として管理画面に出す (→ `api::server_settings`)。
+/// `config` は、動いている設定 (`api::server_settings::RunningSettings`) の初めの値にする。
 /// `listen` は待ち受けのポート。管理画面から切り替える。
 ///
 /// `folder_picker` は「共有」を選ぶ窓を出す手段 (→ `folder_picker`)。
@@ -142,8 +143,6 @@ pub async fn build_app(
              Set session.secure_cookie = true only if HTTPS is terminated in front of the server"
         );
     }
-
-    let backup_work_dir = dirs.backup_work_dir();
 
     // 前に動いていたときに途中で止まった操作を失敗にし、古い記録を消す。記録の片付けで起動は止めない。
     if let Err(err) = api::operations_on_startup(&pool).await {
@@ -213,7 +212,7 @@ pub async fn build_app(
         archive_index: Arc::default(),
         users_write_lock,
         owner,
-        backup_work_dir,
+        backup_work_dir: dirs.backup_work_dir(),
         restore_staging: Arc::new(api::backup::RestoreStaging::default()),
         listen,
         folder_picker,

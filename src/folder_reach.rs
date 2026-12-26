@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sqlx::SqlitePool;
@@ -105,14 +105,14 @@ impl FolderReach {
     /// 表示しないものの判定 (→ `api::hidden::HiddenRules::load`) が、配る側と別に確かめて、NAS の返事が遅れた
     /// 共有の除外を落とさないようにするため。配る側が読めたものは、ここに残っている。
     pub fn last_ready(&self, path: &str) -> Option<PathBuf> {
-        let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let entries = crate::sync::locked(&self.entries);
         entries.get(path).and_then(|entry| entry.last_ready.clone())
     }
 
     /// 使い回せる結果か、走っている確かめを返す。どちらも無ければ確かめを始める。
     /// 見てから始めるまでを1つの鍵の中で行い、同じパスの確かめが2本走らないようにする。
     fn begin(self: &Arc<Self>, pool: &SqlitePool, path: &str) -> Begin {
-        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut entries = crate::sync::locked(&self.entries);
         let entry = entries.entry(path.to_string()).or_default();
         if let Some((at, reach)) = &entry.checked {
             let fresh = match reach {
@@ -189,11 +189,7 @@ impl Finish {
             tracing::info!(path = %self.path, "a shared folder is not reachable");
         }
         {
-            let mut entries = self
-                .reach
-                .entries
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut entries = crate::sync::locked(&self.reach.entries);
             let entry = entries.entry(self.path.clone()).or_default();
             if let Reach::Ready(canonical) = &reach {
                 entry.last_ready = Some(canonical.clone());
@@ -639,10 +635,7 @@ mod tests {
         let (release, released) = std::sync::mpsc::channel::<()>();
         let released = Mutex::new(released);
         let reach = Arc::new(FolderReach::with_probe(Arc::new(move |_, _, _| {
-            let _ = released
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .recv();
+            let _ = crate::sync::locked(&released).recv();
             (Reach::Gone, false)
         })));
         let pool = memory_pool().await;

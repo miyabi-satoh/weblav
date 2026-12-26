@@ -8841,8 +8841,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`) */
+            /** @description 何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8910,8 +8919,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのもの (`entryProtected`) */
+            /** @description 何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9035,8 +9053,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 共有そのものや共有を含むもの (`entryProtected`) */
+            /** @description 何も選んでいない・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9097,8 +9124,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 共有そのものや共有を含むもの (`entryProtected`) */
+            /** @description 何も選んでいない・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9149,6 +9185,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     download_share_file: {
@@ -9183,6 +9228,15 @@ export interface operations {
             };
             /** @description 共有・ファイルが無い、見られない */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9252,8 +9306,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`) */
+            /** @description 名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)・表示しない名前 (`entryNameHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9323,6 +9386,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     rename_share_entry: {
@@ -9385,8 +9457,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 名前が使えない・同じ名前がある・共有そのもの (`entryProtected`) */
+            /** @description 名前が使えない (`entryNameInvalid`)・同じ名前がある (`entryNameTaken`)・表示しない名前 (`entryNameHidden`)・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9435,6 +9516,15 @@ export interface operations {
             };
             /** @description 見られない・存在しない、またはプレビューしない画像 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9516,8 +9606,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description ファイルが無い、名前が使えない (`entryNameInvalid`) */
+            /** @description ファイルが無い、名前が使えない (`entryNameInvalid`)・表示しない名前 (`entryNameHidden`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

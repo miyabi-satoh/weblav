@@ -129,6 +129,11 @@ impl AccessMap {
 /// 載りきらない。長いパス (1KB) でも1万件を超えて選べ、読み取った後もメモリを圧さない大きさにする。
 const SELECTION_BODY_MAX_BYTES: usize = 16 * 1024 * 1024;
 
+/// 何も選んでいない要求のエラー。
+fn nothing_chosen_error() -> AppError {
+    AppError::Validation("no entry was chosen".to_string())
+}
+
 /// その場所で `needed` 以上のことができなければ 403。見られない場所は、解決の時点で 404 になっている。
 fn require(resolved: &paths::Resolved, needed: ShareAccess) -> Result<(), AppError> {
     if resolved.access < needed {
@@ -221,10 +226,8 @@ pub(super) async fn folder_share(
     if at < ShareAccess::Read {
         return Ok(None);
     }
-    let Some(root) = roots
-        .iter()
+    let Some(root) = paths::readable_roots(&access, &roots)
         .filter(|root| canonical.starts_with(&root.path))
-        .filter(|root| paths::effective_access(&access, &roots, &root.path) >= ShareAccess::Read)
         .min_by_key(|root| root.path.components().count())
     else {
         return Ok(None);

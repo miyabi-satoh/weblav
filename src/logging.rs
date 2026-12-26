@@ -65,11 +65,7 @@ impl LogControl {
     }
 
     pub fn verbose(&self) -> bool {
-        *self
-            .inner
-            .verbose
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        *crate::sync::locked(&self.inner.verbose)
     }
 
     /// 詳しいログに切り替える (`false` なら起動時のフィルタに戻す)。
@@ -77,11 +73,7 @@ impl LogControl {
     /// 詳しいログは、起動時のフィルタの既定の段階だけを `debug` に上げる。
     /// `weblav=trace` のように対象を名指しした指定は残す。
     pub fn set_verbose(&self, verbose: bool) -> Result<(), reload::Error> {
-        let mut current = self
-            .inner
-            .verbose
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut current = crate::sync::locked(&self.inner.verbose);
         if let Some(handle) = &self.inner.reload {
             let filter = env_filter(&self.inner.config_filter);
             let filter = if verbose {

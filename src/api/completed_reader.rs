@@ -8,6 +8,9 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, DuplexStream, ReadBuf};
 use tokio_util::io::SyncIoBridge;
 
+/// zip を作りながら送るときの、作る側と送る側の間に置くバッファーの大きさ。
+pub(super) const ZIP_BUFFER_BYTES: usize = 256 * 1024;
+
 /// 書く側が最後まで書けずに閉じたとき、読み終わりをエラーにする。
 /// 書く側は、書き終えたら `finished` に印を付けてから閉じる。
 ///

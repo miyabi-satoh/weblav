@@ -6,16 +6,17 @@
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::{Component, Path as FsPath, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::Mutex;
 
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::api::hidden::Hidden;
 use crate::api::roots::{Root, lexically_contains};
+use crate::sync::locked;
 
-use super::paths::{effective_access, resolve_under};
-use super::{AccessMap, ShareAccess};
+use super::AccessMap;
+use super::paths::{readable_roots, resolve_under};
 
 /// シンボリックリンクの行に添えるもの。
 #[derive(Debug, Serialize, ToSchema)]
@@ -46,10 +47,6 @@ impl ShareLink {
 /// 調べに行ったまま戻ってこない場所。戻るまで、どのリンクもここを通らせない。
 /// 一覧を開くたびに同じ場所で待ち、戻らないスレッドを増やすのを防ぐため。
 static STUCK: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// 1つのフォルダーのリンクを順に辿る間の状態。待つ側は、辿り終わらなくても、終わった分を受け取れる。
 #[derive(Default)]
@@ -120,10 +117,7 @@ impl<'a> LinkResolver<'a> {
     ) -> Self {
         Self {
             share_id,
-            readable: roots
-                .iter()
-                .filter(|root| effective_access(access, roots, &root.path) >= ShareAccess::Read)
-                .collect(),
+            readable: readable_roots(access, roots).collect(),
             unreachable,
             hidden,
         }
@@ -243,6 +237,7 @@ fn follow(link: &FsPath, may_touch: impl Fn(&FsPath) -> bool) -> Option<PathBuf>
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::api::shares::ShareAccess;
     use std::os::unix::fs::symlink;
 
     /// 共有 `a` (id 1)・その中の `a/inner` (id 2)・`b` (id 3) と、共有の外の `out` を持つ土台。
@@ -253,6 +248,12 @@ mod tests {
         hidden: Hidden,
         /// つながらない共有。
         unreachable: Vec<PathBuf>,
+    }
+
+    /// 共有が `roots` で、WebLAV のデータが `own_dirs` にあるときの、表示しないもの。
+    fn hidden_in(roots: &[Root], own_dirs: &[PathBuf]) -> Hidden {
+        let paths: Vec<PathBuf> = roots.iter().map(|root| root.path.clone()).collect();
+        Hidden::for_test(own_dirs, &paths)
     }
 
     impl Fixture {
@@ -273,9 +274,8 @@ mod tests {
                     path: base.join(rel),
                 })
                 .collect();
-            let paths: Vec<PathBuf> = roots.iter().map(|root| root.path.clone()).collect();
             Self {
-                hidden: Hidden::for_test(&[], &paths),
+                hidden: hidden_in(&roots, &[]),
                 unreachable: Vec::new(),
                 _dir: dir,
                 base,
@@ -381,8 +381,7 @@ mod tests {
     #[test]
     fn a_target_holding_weblav_data_does_not_open() {
         let mut f = Fixture::new("own");
-        let paths: Vec<PathBuf> = f.roots.iter().map(|root| root.path.clone()).collect();
-        f.hidden = Hidden::for_test(&[f.base.join("b/photos")], &paths);
+        f.hidden = hidden_in(&f.roots, &[f.base.join("b/photos")]);
         assert_eq!(f.open(1, READ_ALL, "../b/photos"), None);
         assert_eq!(f.open(1, READ_ALL, "../b/photos/p.jpg"), None);
     }
@@ -422,8 +421,7 @@ mod tests {
             name: "share-4".to_string(),
             path: inner,
         });
-        let paths: Vec<PathBuf> = f.roots.iter().map(|root| root.path.clone()).collect();
-        f.hidden = Hidden::for_test(&[], &paths);
+        f.hidden = hidden_in(&f.roots, &[]);
         let mut access = READ_ALL.to_vec();
         access.push((4, ShareAccess::Read));
         assert_eq!(

@@ -68,6 +68,16 @@ pub(super) fn name_taken(name: &str) -> AppError {
     }
 }
 
+/// `path` がフォルダーでなければ 404。
+///
+/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+pub(super) fn ensure_dir(path: &Path) -> Result<(), AppError> {
+    if !path.is_dir() {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
 /// ファイル操作の失敗を、画面が直し方を伝えられる形にする。
 pub(super) fn map_io_error(err: io::Error) -> AppError {
     match err.kind() {

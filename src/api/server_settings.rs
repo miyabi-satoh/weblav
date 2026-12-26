@@ -188,8 +188,7 @@ async fn update_server_settings(
         }
         Ok::<_, AppError>((before, saved))
     })
-    .await
-    .map_err(|err| AppError::Io(std::io::Error::other(err)))??;
+    .await??;
     let fields = changed_fields(&before, &saved);
     if !fields.is_empty() {
         record_or_warn(

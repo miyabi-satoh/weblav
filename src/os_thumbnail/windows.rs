@@ -50,7 +50,7 @@ impl Slots {
     /// 埋まっていてすぐ断ると、コアの多い PC で一度に並べたタイルの一部が、作れるのに縮小画像を出さないため待つ。
     /// 埋まったままなのは固まったスレッドが残っているときで、そのときは待ち切って断る。
     fn acquire(&'static self, wait: Duration) -> Option<Running> {
-        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        let running = crate::sync::locked(&self.running);
         let (mut running, _) = self
             .freed
             .wait_timeout_while(running, wait, |running| *running >= self.max)
@@ -68,11 +68,7 @@ struct Running(&'static Slots);
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let mut running = self
-            .0
-            .running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut running = crate::sync::locked(&self.0.running);
         *running -= 1;
         self.0.freed.notify_one();
     }
