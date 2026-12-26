@@ -1235,7 +1235,7 @@
 												class="w-fit px-0"
 												onclick={showFewerWords}
 											>
-												{m.archive_axes_words_less()}
+												{m.action_show_fewer()}
 											</Button>
 										{/if}
 									</div>

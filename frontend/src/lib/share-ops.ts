@@ -47,21 +47,37 @@ export function canAddTo(access: ShareAccess): boolean {
  * 行の ⋮ に出す操作。押してから断られるものは出さない (→ docs/ui.md「共有の中の画面」)。
  * - 名前の変更・移動・削除は「フルアクセス」の場所だけ。
  * - コピーは読める場所から、足せる共有がどこかにあるときだけ (`copyDestinationExists`)。
- * - ダウンロードはファイルだけ。ホームに載せるのは、まだ載せていないものだけ。
+ * - ダウンロードはどれでも (フォルダーは zip)。ホームに載せるのは、まだ載せていないものだけ。
  */
 export function shareRowActions(
 	access: ShareAccess,
-	target: Pick<ShareTarget, 'isDir' | 'listed'>,
+	target: Pick<ShareTarget, 'listed'>,
 	copyDestinationExists: boolean
 ): ShareAction[] {
 	const all = accessAtLeast(access, 'all');
 	const actions: ShareAction[] = [];
 	if (all) actions.push('rename', 'move');
 	if (accessAtLeast(access, 'read') && copyDestinationExists) actions.push('copy');
-	if (!target.isDir) actions.push('download');
+	actions.push('download');
 	if (!target.listed) actions.push('listOnHome');
 	if (all) actions.push('delete');
 	return actions;
+}
+
+/** いくつか選んだものにできる操作。並べる順でもある。 */
+export type ShareSelectionAction = Extract<ShareAction, 'move' | 'copy' | 'download' | 'delete'>;
+
+/**
+ * いくつか選んだものに出す操作。行の ⋮ のうち、まとめてできるもの。
+ * できることは場所で決まり、選んだものによらない (→ docs/shares.md「できること」)。
+ */
+export function shareSelectionActions(
+	access: ShareAccess,
+	copyDestinationExists: boolean
+): ShareSelectionAction[] {
+	return shareRowActions(access, { listed: true }, copyDestinationExists).filter(
+		(action) => action !== 'rename' && action !== 'listOnHome'
+	);
 }
 
 /** 共有の中の `dir` の直下にある `name` の、共有からの相対パス。 */

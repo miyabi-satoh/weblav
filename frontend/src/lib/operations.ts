@@ -103,13 +103,18 @@ export function opResultLabel(operation: Operation): string | undefined {
 }
 
 /**
- * 扱ったもの。共有の中の操作は場所を並べ、ほかは対象の名前 (消した後もそのときの名前) を出す。
+ * 扱ったもの。共有の中の操作は場所を先頭から `limit` 件まで並べ、ほかは対象の名前 (消した後もそのときの名前) を出す。
  * 置き先・変えた後の名前があれば `to` に書く。対象の無い操作 (ログインなど) は `undefined`。
  */
-export function opPlaces(operation: Operation): { from: string; to?: string } | undefined {
+export function opPlaces(
+	operation: Operation,
+	limit = Infinity
+): { from: string; to?: string } | undefined {
 	if (operation.shareName != null) {
 		const from = formatList(
-			operation.paths.map((path) => rootLocationLabel(operation.shareName ?? '', path))
+			operation.paths
+				.slice(0, limit)
+				.map((path) => rootLocationLabel(operation.shareName ?? '', path))
 		);
 		if (operation.destShareName == null) return { from };
 		return { from, to: rootLocationLabel(operation.destShareName, operation.destPath ?? '') };

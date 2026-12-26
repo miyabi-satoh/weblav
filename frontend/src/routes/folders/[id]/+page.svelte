@@ -18,6 +18,7 @@
 	import FolderViewSwitch from '#lib/components/folder-view-switch.svelte';
 	import { refreshAll } from '$app/navigation';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
+	import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 	import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import {
 		canAddTo,
@@ -30,6 +31,7 @@
 	import ShareAddItems from '#lib/components/share-ops/share-add-items.svelte';
 	import ShareOpsHost from '#lib/components/share-ops/share-ops-host.svelte';
 	import ShareRowMenuItems from '#lib/components/share-ops/share-row-menu-items.svelte';
+	import ShareSelectionActions from '#lib/components/share-ops/share-selection-actions.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -82,10 +84,12 @@
 					uploadMaxBytes: null
 				}
 	);
+	const selection = new EntrySelection(() => `${contentId}:${browse.path}`);
 	const shareOps = new ShareOpsState(
 		() => shareDir!,
 		() => data.shares,
-		() => refreshAll()
+		() => refreshAll(),
+		selection
 	);
 	// 中のフォルダーがホームに載っているかはこの画面の応答に無いので、「ホームに載せる」は共有の画面に任せる。
 	const OMITTED_SHARE_ACTIONS: ShareAction[] = ['listOnHome'];
@@ -121,6 +125,14 @@
 			</RowActionsMenu>
 		</span>
 	{/if}
+{/snippet}
+
+{#snippet selectionActions(rows: FolderEntryRow[], stacked: boolean)}
+	<ShareSelectionActions
+		ops={shareOps}
+		targets={rows.map(shareTarget).filter((target) => target !== null)}
+		{stacked}
+	/>
 {/snippet}
 
 <svelte:head>
@@ -167,6 +179,8 @@
 			dirHref={(row) => browseHref(row.path)}
 			{linksHref}
 			trailing={shareDir !== null ? rowMenu : undefined}
+			selection={shareDir !== null ? selection : undefined}
+			{selectionActions}
 		/>
 	{/if}
 </div>

@@ -78,6 +78,8 @@ const LOGIN_REQUIRED_APIS: &[(&str, &str)] = &[
     ("GET", "/api/v1/shares/9999/browse"),
     ("GET", "/api/v1/shares/9999/download?path=a.pdf"),
     ("GET", "/api/v1/shares/9999/thumbnail?path=a.jpg"),
+    ("POST", "/api/v1/shares/9999/zip"),
+    ("GET", "/api/v1/shares/9999/zip?ticket=x"),
     ("GET", "/api/v1/shares/9999/dirs"),
     ("POST", "/api/v1/shares/9999/upload"),
     ("POST", "/api/v1/shares/9999/folders"),

@@ -36,6 +36,10 @@ describe('opPlaces', () => {
 		});
 	});
 
+	it('names only the first paths up to the limit', () => {
+		expect(opPlaces(base, 1)).toEqual({ from: '教材 / 教材 / a.pdf' });
+	});
+
 	it('omits the destination when there is none', () => {
 		expect(opPlaces({ ...base, op: 'delete', paths: [''] })).toEqual({ from: '教材' });
 	});

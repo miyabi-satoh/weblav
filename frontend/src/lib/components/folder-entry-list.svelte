@@ -52,7 +52,8 @@
 		browseRowClass,
 		browseRowPressClass,
 		browseRowTextClass,
-		browseRowTitleClass
+		browseRowTitleClass,
+		tileCornerClass
 	} from '#lib/list-row.ts';
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
 	import ListRowPlayButton from '#lib/components/list-row-play-button.svelte';
@@ -60,6 +61,12 @@
 	import ListRowFileLink from '#lib/components/list-row-file-link.svelte';
 	import ListRowDownloadLink from '#lib/components/list-row-download-link.svelte';
 	import ListRowSubtitle from '#lib/components/list-row-subtitle.svelte';
+	import EntrySelectionBar from '#lib/components/entry-selection-bar.svelte';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import type { EntrySelection } from '#lib/entry-selection.svelte.ts';
+	import { browseLayout } from '#lib/browse-layout.svelte.ts';
+	import { cn } from '#lib/utils.ts';
+	import FileIcon from '@lucide/svelte/icons/file';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 
 	// フォルダーの一覧 (`/folders/[id]`)・共有の一覧 (`/shares/[id]`)・検索の結果で使う、フォルダーの中のファイル・ディレクトリの行。
@@ -70,7 +77,9 @@
 		linksHref,
 		previewKey = (row) => row.path,
 		trailing,
-		count = false
+		count = false,
+		selection,
+		selectionActions
 	}: {
 		rows: FolderEntryRow[];
 		dirHref: (row: FolderEntryRow) => string;
@@ -88,6 +97,10 @@
 		trailing?: Snippet<[FolderEntryRow]>;
 		/** 一覧の頭に件数の行を出す。検索の結果 (区画の見出しに件数がある) とホームの「共有」の区画では出さない。 */
 		count?: boolean;
+		/** いくつか選んでまとめて操作できる一覧にする (件数の行に「選択」を出す)。`selectionActions` と一緒に渡す。 */
+		selection?: EntrySelection;
+		/** 選んだ行への操作 (→ entry-selection-bar.svelte)。 */
+		selectionActions?: Snippet<[FolderEntryRow[], boolean]>;
 	} = $props();
 
 	// ページ内の絞り込みが置かれていれば、タイトルで行を絞る (→ docs/ui.md「一覧の絞り込み」)。
@@ -172,8 +185,49 @@
 
 {#snippet trailingSlot(row: FolderEntryRow)}{@render trailing?.(row)}{/snippet}
 
+<!-- 選んでいる間の行。どこを押しても選ぶ・外すになり、開く・再生する・⋮ は出さない (スマートフォンで押し間違えないため)。 -->
+{#snippet selectableRow(row: FolderEntryRow, selection: EntrySelection, image?: ViewerImage)}
+	{@const selected = selection.has(row.path)}
+	<label
+		class={cn(
+			browseRowClass(true),
+			'cursor-pointer select-none',
+			// 差し色の塗りは再生中の行のマークなので使わない。タイルは枠で示す。
+			selected && (browseLayout.tile ? 'ring-2 ring-primary' : 'bg-muted hover:bg-muted')
+		)}
+	>
+		<span class={browseLayout.tile ? [tileCornerClass, 'flex rounded-sm bg-background'] : 'flex'}>
+			<Checkbox
+				bind:checked={() => selected, (checked) => selection.set(row.path, checked)}
+				aria-label={folderEntryTitle(row)}
+			/>
+		</span>
+		<ListRowIcon
+			icon={row.entry.isDir ? FolderIcon : FileIcon}
+			play={!row.entry.isDir && isAudioFileName(row.entry.name)}
+			thumbnail={image ? { src: image.thumbnailSrc, original: image.src } : rowThumbnail(row)}
+			compact
+		/>
+		<span class={browseRowTextClass()}>
+			{@render entryTitle(row)}
+			{@render entrySubtitle(row)}
+		</span>
+	</label>
+{/snippet}
+
 {#if count && allRows.length > 0}
-	<ListCountRow total={allRows.length} shown={filter?.active ? rows.length : undefined} />
+	{@const shown = filter?.active ? rows.length : undefined}
+	{#if selection && selectionActions}
+		<EntrySelectionBar
+			{selection}
+			{rows}
+			total={allRows.length}
+			{shown}
+			actions={selectionActions}
+		/>
+	{:else}
+		<ListCountRow total={allRows.length} {shown} />
+	{/if}
 {/if}
 
 {#if filter?.active && rows.length === 0}
@@ -186,7 +240,9 @@
 			{@const links =
 				!row.entry.isDir && isLinksFileName(row.entry.name) ? linksHref(row) : undefined}
 			<li class={browseItemClass()}>
-				{#if row.entry.isDir}
+				{#if selection?.active}
+					{@render selectableRow(row, selection, image)}
+				{:else if row.entry.isDir}
 					<div class={browseRowClass(true)}>
 						<ListRowIcon icon={FolderIcon} compact />
 						<span class={browseRowTextClass()}>

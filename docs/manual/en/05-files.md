@@ -15,6 +15,24 @@ Select a file to open it in place, just like in folder content (→ [View files]
 
 When you open a folder listed on Home (→ [Register content](06-register-content.md)), the same actions as on the share screen appear if it is a place in a share where you can make changes, except “List on Home”.
 
+## Work with several items at once
+
+You can select several folders and files, then move, copy, download, or delete them together.
+
+1. Select “Select” above the list.
+2. Select rows to choose them. Select a row again to clear it. “Select all” chooses everything you can see.
+3. Select “Move...”, “Copy...”, “Download”, or “Delete...”. On a phone, these appear at the bottom of the screen.
+
+Only the actions you can use appear. To stop choosing, select “Done”.
+
+While the list is filtered by name, only the items you can see are included.
+
+## Download
+
+Select “⋮” on the row, then choose “Download”. You can do this in any share you can see.
+
+A folder, or several items chosen together, is downloaded as one zip file. Items that do not appear in the list are left out.
+
 ## Upload files
 
 You can do this in shares with “Add only” or “Full access”.
@@ -59,6 +77,8 @@ You can move in shares with “Full access”, and copy from any share you can s
    - “Overwrite”: Once the new item is ready, moves the existing item to the trash and puts the new one in its place. Available only when the destination is a share with “Full access”.
    - “Add a number”: Saves it with a numbered name.
    - “Skip”: Does not put it there.
+
+   When you chose several items, the same choice applies to every item with the same name.
 
 > **In places with no trash, overwritten items cannot be restored.**
 >

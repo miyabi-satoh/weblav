@@ -13,9 +13,11 @@ pub(super) mod repoint;
 pub(super) mod search;
 mod transfer;
 mod write;
+mod zip_download;
 
 pub use fsops::TrashPolicy;
 pub use jobs::ShareJobs;
+pub use zip_download::ShareZips;
 
 use std::collections::HashMap;
 use std::path::Path as FsPath;
@@ -121,6 +123,10 @@ impl AccessMap {
         )
     }
 }
+
+/// 選んだもののパスを受ける口の、要求の大きさの上限。既定の 2MB だと、件数の多いフォルダーで「すべて選択」したものが
+/// 載りきらない。長いパス (1KB) でも1万件を超えて選べ、読み取った後もメモリを圧さない大きさにする。
+const SELECTION_BODY_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 /// その場所で `needed` 以上のことができなければ 403。見られない場所は、解決の時点で 404 になっている。
 fn require(resolved: &paths::Resolved, needed: ShareAccess) -> Result<(), AppError> {
@@ -240,6 +246,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .merge(browse::router())
         .merge(write::router())
         .merge(transfer::router())
+        .merge(zip_download::router())
 }
 
 #[cfg(test)]

@@ -27,7 +27,7 @@
 	}: {
 		/** ログインしている間だけ、読み込み直す前から走っている処理を拾う。 */
 		loggedIn: boolean;
-		/** 画面の下に固定したプレイヤーの高さ。欄をその上に出す。 */
+		/** 画面の下に固定した帯の高さ。欄をその上に出す。 */
 		bottomOffset: number;
 	} = $props();
 
@@ -37,20 +37,21 @@
 	// 確かめ直しの窓の部品は、一度出したら置いたままにする。窓を閉じたときに外すと、
 	// 削除に失敗して部品の中で出したエラーの窓も一緒に消えるため。
 	let retry = $state<DeleteRetry | null>(null);
-	let retryTarget = $state<ShareTarget | null>(null);
+	let retryTargets = $state<ShareTarget[] | null>(null);
 
 	function showNextRetry() {
 		const next = retries.shift();
 		if (next === undefined) return;
 		retry = next;
-		retryTarget = next.target;
+		retryTargets = next.targets;
 	}
 
 	onMount(() => {
 		shareJobs.onfinish = ({ job, deleteRetry }) => {
 			if (job.state === 'failed' && job.error === 'trash_unavailable' && deleteRetry) {
-				retries.push(deleteRetry);
-				if (retryTarget === null) showNextRetry();
+				// 選んだ順に消し、失敗した所で止まるので、もう消えたものを除いた残りを確かめ直す。
+				retries.push({ ...deleteRetry, targets: deleteRetry.targets.slice(job.doneItems) });
+				if (retryTargets === null) showNextRetry();
 				return;
 			}
 			const error = jobErrorMessage(job);
@@ -113,11 +114,11 @@
 
 {#if retry}
 	<ShareDeleteDialog
-		bind:target={
-			() => retryTarget,
-			(target) => {
-				retryTarget = target;
-				if (target === null) showNextRetry();
+		bind:targets={
+			() => retryTargets,
+			(targets) => {
+				retryTargets = targets;
+				if (targets === null) showNextRetry();
 			}
 		}
 		shareId={retry.shareId}

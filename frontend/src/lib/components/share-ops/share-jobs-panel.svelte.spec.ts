@@ -10,7 +10,7 @@ vi.mock('$app/navigation', () => ({ refreshAll: vi.fn() }));
 
 afterEach(() => post.mockReset());
 
-it('offers permanent deletion for a job rejected by the trash', async () => {
+it('offers permanent deletion for what is left of a job rejected by the trash', async () => {
 	post.mockResolvedValueOnce({ data: { trash: true, listed: [] }, response: new Response() });
 	post.mockResolvedValueOnce({ data: { jobId: 'retry' }, response: new Response() });
 	await render(ShareJobsPanel, { props: { loggedIn: false, bottomOffset: 0 } });
@@ -20,8 +20,8 @@ it('offers permanent deletion for a job rejected by the trash', async () => {
 			op: 'delete',
 			state: 'failed',
 			error: 'trash_unavailable',
-			doneItems: 0,
-			totalItems: 1,
+			doneItems: 1,
+			totalItems: 2,
 			doneBytes: 0,
 			totalBytes: 0,
 			skipped: 0
@@ -29,7 +29,10 @@ it('offers permanent deletion for a job rejected by the trash', async () => {
 		label: 'delete',
 		deleteRetry: {
 			shareId: 2,
-			target: { name: '英検', path: '教材/英検', isDir: true, listed: false },
+			targets: [
+				{ name: 'もう消えた.txt', path: '教材/もう消えた.txt', isDir: false, listed: false },
+				{ name: '英検', path: '教材/英検', isDir: true, listed: false }
+			],
 			ondone: () => {}
 		}
 	});
@@ -64,7 +67,7 @@ it('keeps the error visible when the permanent deletion fails', async () => {
 		label: 'delete',
 		deleteRetry: {
 			shareId: 2,
-			target: { name: '英検', path: '教材/英検', isDir: true, listed: false },
+			targets: [{ name: '英検', path: '教材/英検', isDir: true, listed: false }],
 			ondone: () => {}
 		}
 	});

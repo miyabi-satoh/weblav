@@ -153,7 +153,7 @@ async fn browse_share(
 }
 
 /// 見られる場所だけを解決する。見られなければ 404。
-async fn resolve_readable(
+pub(super) async fn resolve_readable(
     state: &AppState,
     user: &AuthUser,
     id: i64,

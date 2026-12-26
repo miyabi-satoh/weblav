@@ -8,6 +8,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import { lastSegment, type ShareTarget } from '#lib/share-ops.ts';
+	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import ShareDeleteDialog from './share-delete-dialog.svelte';
 	import ShareListOnHomeDialog from './share-list-on-home-dialog.svelte';
 	import ShareNameDialog from './share-name-dialog.svelte';
@@ -22,14 +23,14 @@
 	// 閉じるアニメーションの間も中身を出し続けるよう、対象は閉じても残す。
 	let renameTarget = $state<ShareTarget | null>(null);
 	// 移動・コピーは開くたびに作り直し、置き先の一覧を今いる場所から始める。
-	let transfer = $state<{ op: 'move' | 'copy'; target: ShareTarget; key: number } | null>(null);
+	let transfer = $state<{ op: 'move' | 'copy'; targets: ShareTarget[]; key: number } | null>(null);
 	$effect.pre(() => {
 		if (dialog?.kind === 'rename') {
 			renameTarget = dialog.target;
 		}
 		if (dialog?.kind === 'transfer') {
 			const key = untrack(() => (transfer?.key ?? 0) + 1);
-			transfer = { op: dialog.op, target: dialog.target, key };
+			transfer = { op: dialog.op, targets: dialog.targets, key };
 		}
 	});
 
@@ -44,10 +45,8 @@
 		if (!open && ops.dialog?.kind === kind) ops.close();
 	}
 
-	function targetOf(kind: 'delete' | 'listOnHome'): ShareTarget | null {
-		const current = ops.dialog;
-		return current?.kind === kind ? current.target : null;
-	}
+	let deleteTargets = $derived(dialog?.kind === 'delete' ? dialog.targets : null);
+	let listTarget = $derived(dialog?.kind === 'listOnHome' ? dialog.target : null);
 </script>
 
 <ShareUploadDialog
@@ -94,21 +93,29 @@
 			op={transfer.op}
 			shareId={dir.shareId}
 			dirPath={dir.path}
-			target={transfer.target}
+			targets={transfer.targets}
 			shares={ops.shares()}
+			onstarted={() => ops.selection.stop()}
 			ondone={ops.onchanged}
 		/>
 	{/key}
 {/if}
 
 <ShareDeleteDialog
-	bind:target={() => targetOf('delete'), (target) => closeIf('delete', target !== null)}
+	bind:targets={() => deleteTargets, (targets) => closeIf('delete', targets !== null)}
 	shareId={dir.shareId}
+	onstarted={() => ops.selection.stop()}
 	ondone={ops.onchanged}
 />
 
 <ShareListOnHomeDialog
-	bind:target={() => targetOf('listOnHome'), (target) => closeIf('listOnHome', target !== null)}
+	bind:target={() => listTarget, (target) => closeIf('listOnHome', target !== null)}
 	shareId={dir.shareId}
 	ondone={ops.onchanged}
+/>
+
+<ErrorDialog
+	bind:open={ops.errorDialog.open}
+	message={ops.errorDialog.message}
+	title={ops.errorDialog.title}
 />

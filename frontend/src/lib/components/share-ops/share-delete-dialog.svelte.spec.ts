@@ -10,7 +10,7 @@ vi.mock('#lib/share-jobs.svelte.ts', async (original) => ({
 	shareJobs: { track }
 }));
 
-const target = { name: '英検', path: '教材/英検', isDir: true, listed: true };
+const targets = [{ name: '英検', path: '教材/英検', isDir: true, listed: true }];
 
 function json(data: unknown, status = 200) {
 	return { data, response: new Response(null, { status }) };
@@ -28,7 +28,7 @@ describe('ShareDeleteDialog', () => {
 		);
 		post.mockResolvedValueOnce(json({ jobId: 'j1' }, 202));
 		const ondone = vi.fn();
-		await render(ShareDeleteDialog, { props: { target, shareId: 2, ondone } });
+		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone } });
 
 		await expect.element(page.getByText('元に戻せません', { exact: false })).toBeVisible();
 		await expect.element(page.getByText('英検の音声')).toBeVisible();
@@ -45,11 +45,31 @@ describe('ShareDeleteDialog', () => {
 
 	it('sends to the trash where there is one', async () => {
 		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
-		await render(ShareDeleteDialog, { props: { target, shareId: 2, ondone: () => {} } });
+		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone: () => {} } });
 
 		await expect.element(page.getByText('ごみ箱へ移します', { exact: false })).toBeVisible();
 		await expect
 			.element(page.getByText('元に戻せません', { exact: false }))
 			.not.toBeInTheDocument();
+	});
+
+	it('deletes several entries at once', async () => {
+		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
+		post.mockResolvedValueOnce(json({ jobId: 'j2' }, 202));
+		const onstarted = vi.fn();
+		const memo = { name: 'memo.txt', path: '教材/memo.txt', isDir: false, listed: false };
+		await render(ShareDeleteDialog, {
+			props: { targets: [...targets, memo], shareId: 2, onstarted, ondone: () => {} }
+		});
+
+		await expect.element(page.getByText('2 件を削除しますか？')).toBeVisible();
+		expect(onstarted).not.toHaveBeenCalled();
+		await userEvent.click(page.getByRole('button', { name: '削除' }));
+		await expect.poll(() => onstarted.mock.calls.length).toBe(1);
+		expect(post).toHaveBeenLastCalledWith('/api/v1/shares/{id}/delete', {
+			params: { path: { id: 2 } },
+			body: { paths: ['教材/英検', '教材/memo.txt'], permanent: false }
+		});
+		expect(track.mock.calls[0][2]).toBe('2\u00a0件を削除しています');
 	});
 });
