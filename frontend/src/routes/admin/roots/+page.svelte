@@ -118,10 +118,12 @@
 				</Table.Header>
 				<Table.Body>
 					{#each data.roots as root (root.id)}
-						{@const access = shareAccessLabel(root.editorAccess)}
-						{@const contentCount = m.admin_roots_table_content_count({
-							count: formatNumber(root.contentCount)
-						})}
+						{const access = $derived(shareAccessLabel(root.editorAccess))}
+						{const contentCount = $derived(
+							m.admin_roots_table_content_count({
+								count: formatNumber(root.contentCount)
+							})
+						)}
 						<!-- 行のどこを押しても編集ページへ移る (コンテンツ管理の表と同じ)。押せる範囲は名前のリンクの
 						     ::after で行いっぱいに広げ、⋮は DOM で後ろに置いてその上に重ねる (→ docs/ui.md「UI 全般」)。
 						     FIX: 古い iOS の WebKit は tr の relative を ::after の基準にしない (WebKit Bug 240961)。

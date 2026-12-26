@@ -83,7 +83,7 @@
 		style:bottom={`${bottomOffset + 16}px`}
 	>
 		{#each shareJobs.visible as tracked (tracked.job.id)}
-			{@const progress = jobProgressText(tracked.job)}
+			{const progress = $derived(jobProgressText(tracked.job))}
 			<div class="flex flex-col gap-2">
 				<div class="flex items-start gap-3">
 					<p class="min-w-0 flex-1 text-sm wrap-anywhere" role="status">{tracked.label}</p>

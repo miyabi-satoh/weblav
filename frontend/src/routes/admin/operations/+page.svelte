@@ -115,7 +115,7 @@
 </script>
 
 {#snippet resultMark(operation: Operation)}
-	{@const result = opResultLabel(operation)}
+	{const result = $derived(opResultLabel(operation))}
 	{#if result}
 		<span class={operation.result === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
 			{result}
@@ -124,9 +124,11 @@
 {/snippet}
 
 {#snippet targetLines(operation: Operation)}
-	{@const places = opPlaces(operation)}
+	{const places = $derived(opPlaces(operation))}
 	{#if places}
-		{@const place = places.to === undefined ? places.from : `${places.from} → ${places.to}`}
+		{const place = $derived(
+			places.to === undefined ? places.from : `${places.from} → ${places.to}`
+		)}
 		<span class="text-xs wrap-anywhere md:text-sm">{place}</span>
 		{#if places.names}
 			<OperationNames

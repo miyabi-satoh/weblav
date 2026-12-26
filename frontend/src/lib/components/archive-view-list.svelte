@@ -368,8 +368,8 @@
 
 <!-- 1つの行の中身。種類ごとに描き分ける。 -->
 {#snippet itemRow(row: ArchiveViewRow<T>, index: number)}
-	{@const image = toViewerImage(row)}
-	{@const viewerFile = toViewerFile(row)}
+	{const image = $derived(toViewerImage(row))}
+	{const viewerFile = $derived(toViewerFile(row))}
 	{#if isLinksFileName(row.item.fileName)}
 		<div class={browseRowClass()}>
 			<ListRowIcon icon={LinksFileIcon} />
@@ -380,7 +380,7 @@
 			</span>
 		</div>
 	{:else if isAudioFileName(row.item.fileName)}
-		{@const audio = audioQueue(index)}
+		{const audio = $derived(audioQueue(index))}
 		<ListRowPlayButton track={toTrack(row, index)} queue={audio.queue} more={audio.more}>
 			{@render itemTitle(row)}
 			{#snippet subtitle()}{@render itemSubtitle(row)}{/snippet}
@@ -429,7 +429,7 @@
 					style={browseVirtualLineStyle(rowsPerLine)}
 				>
 					{#each lineIndexes(line) as index (index)}
-						{@const row = rowAt(index)}
+						{const row = $derived(rowAt(index))}
 						<div
 							role="listitem"
 							aria-setsize={list.total}

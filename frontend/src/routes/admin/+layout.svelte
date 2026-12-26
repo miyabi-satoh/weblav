@@ -46,7 +46,7 @@
 
 <nav aria-label={m.admin_nav_label()} class={adminNavTabListClass}>
 	{#each tabs as tab (tab.href)}
-		{@const current = page.url.pathname.startsWith(tab.href)}
+		{const current = $derived(page.url.pathname.startsWith(tab.href))}
 		<!-- スマートフォン幅では、選んでいないタブを絵だけにする。名前は読み上げ用に残す (→ docs/ui.md「UI 全般」)。 -->
 		<!-- ツールチップは、名前を隠して絵だけにしている間だけ出す (→ docs/ui.md「ツールチップ」)。 -->
 		<WithTooltip label={tab.label()} disabled={current || smUp.current}>

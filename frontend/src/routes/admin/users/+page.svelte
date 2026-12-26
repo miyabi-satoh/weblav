@@ -132,8 +132,8 @@
 					     ::after で行いっぱいに広げ、⋮は DOM で後ろに置いてその上に重ねる (→ docs/ui.md「UI 全般」)。
 					     FIX: 古い iOS の WebKit は tr の relative を ::after の基準にしない (WebKit Bug 240961)。
 					     transform なら基準にするので併せて付ける。 -->
-					{@const isSelf = target.id === selfId}
-					{@const locked = isSelf || target.isOwner}
+					{const isSelf = $derived(target.id === selfId)}
+					{const locked = $derived(isSelf || target.isOwner)}
 					<!-- 自分とこのコンピューターのユーザーの行は押しても何も起きないので、指を重ねても塗らない (押せそうに見せない)。 -->
 					<Table.Row class={['relative transform-gpu', locked && 'hover:bg-transparent']}>
 						<Table.Cell class={truncatingColumnClass}>

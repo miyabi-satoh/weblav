@@ -40,8 +40,8 @@
 
 <ul aria-label={label} class="flex flex-col divide-y overflow-hidden rounded-lg border">
 	{#each types as type (type)}
-		{@const TypeIcon = contentTypeIcon(type)}
-		{@const disabled = disabledTypes.includes(type)}
+		{const TypeIcon = $derived(contentTypeIcon(type))}
+		{const disabled = $derived(disabledTypes.includes(type))}
 		<li>
 			<!-- 押せない行も消さずに残す。何が足りないのかを伝えるため。 -->
 			<button

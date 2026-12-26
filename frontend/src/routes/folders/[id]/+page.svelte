@@ -117,7 +117,7 @@
 </script>
 
 {#snippet rowMenu(row: FolderEntryRow)}
-	{@const target = shareTarget(row)}
+	{const target = $derived(shareTarget(row))}
 	{#if target !== null && hasShareActions(target)}
 		<span class={rowMenuSlotClass()}>
 			<RowActionsMenu name={row.entry.name}>

@@ -181,7 +181,7 @@
 {/snippet}
 
 {#snippet entrySubtitle(row: FolderEntryRow)}
-	{@const entry = row.entry}
+	{const entry = $derived(row.entry)}
 	<ListRowSubtitle
 		prefix={row.badge}
 		location={row.location}
@@ -201,7 +201,7 @@
 
 <!-- シンボリックリンクの行。開けないものは押せない行にし、選んでいる間はどれも選べない形で残す。 -->
 {#snippet symlinkRow(row: FolderEntryRow, href: string | undefined, selecting: boolean)}
-	{@const pressable = href !== undefined && !selecting}
+	{const pressable = $derived(href !== undefined && !selecting)}
 	<div class={cn(browseRowClass(true), !pressable && 'hover:bg-background')}>
 		{#if selecting}
 			<span class={browseLayout.tile ? [tileCornerClass, 'flex rounded-sm bg-background'] : 'flex'}>
@@ -225,7 +225,7 @@
 
 <!-- 選んでいる間の行。どこを押しても選ぶ・外すになり、開く・再生する・⋮ は出さない (スマートフォンで押し間違えないため)。 -->
 {#snippet selectableRow(row: FolderEntryRow, selection: EntrySelection, image?: ViewerImage)}
-	{@const selected = selection.has(row.path)}
+	{const selected = $derived(selection.has(row.path))}
 	<label
 		class={cn(
 			browseRowClass(true),
@@ -254,7 +254,7 @@
 {/snippet}
 
 {#if count && allRows.length > 0}
-	{@const shown = filter?.active ? rows.length : undefined}
+	{const shown = $derived(filter?.active ? rows.length : undefined)}
 	{#if selection && selectionActions}
 		<EntrySelectionBar
 			{selection}
@@ -273,10 +273,11 @@
 {:else}
 	<ul class={browseListClass()}>
 		{#each rows as row (`${sourceKey(row.source)}:${row.path}`)}
-			{@const image = toViewerImage(row)}
-			{@const viewerFile = toViewerFile(row)}
-			{@const links =
-				!row.entry.isDir && isLinksFileName(row.entry.name) ? linksHref(row) : undefined}
+			{const image = $derived(toViewerImage(row))}
+			{const viewerFile = $derived(toViewerFile(row))}
+			{const links = $derived(
+				!row.entry.isDir && isLinksFileName(row.entry.name) ? linksHref(row) : undefined
+			)}
 			<li class={browseItemClass()}>
 				{#if row.symlink}
 					{@render symlinkRow(row, row.symlink.href, selection?.active ?? false)}

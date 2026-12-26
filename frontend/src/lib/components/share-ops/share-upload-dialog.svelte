@@ -213,7 +213,7 @@
 			{#if items.length > 0}
 				<ul class="flex flex-col" aria-label={m.shares_upload_list_label()}>
 					{#each items as item, index (index)}
-						{@const note = uploadItemNote(item, maxBytes)}
+						{const note = $derived(uploadItemNote(item, maxBytes))}
 						<li class={[listItemClass, 'flex items-start gap-3 py-2']}>
 							{#if item.state === 'done'}
 								<CircleCheckIcon class="mt-0.5 size-4 shrink-0 text-primary" />

@@ -287,7 +287,7 @@
 
 <!-- 行の右端。マークの右に ⋮ を置く。 -->
 {#snippet rowTrailing(content: ContentEntry)}
-	{@const mark = visibilityMark(content.effectiveVisibility, baseline)}
+	{const mark = $derived(visibilityMark(content.effectiveVisibility, baseline))}
 	{#if mark && !browseLayout.tile}
 		<RowMark {...mark} />
 	{/if}
@@ -303,8 +303,8 @@
 {:else}
 	<ul class={browseListClass()}>
 		{#each entries as content (content.id)}
-			{@const image = toViewerImage(content)}
-			{@const viewerFile = toViewerFile(content)}
+			{const image = $derived(toViewerImage(content))}
+			{const viewerFile = $derived(toViewerFile(content))}
 			<li class={browseItemClass()}>
 				{#if isLinkCard(content)}
 					<ListRowLink

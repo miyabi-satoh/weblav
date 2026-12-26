@@ -215,7 +215,7 @@
 						: m.shares_conflict_title({ folder: destName, name: conflictNames[0] ?? '' })}
 				</Dialog.Title>
 			</Dialog.Header>
-			{@const canOverwrite = picked !== null && accessAtLeast(picked.access, 'all')}
+			{const canOverwrite = $derived(picked !== null && accessAtLeast(picked.access, 'all'))}
 			{#if canOverwrite || conflictNames.length > 1}
 				<Dialog.Body class="flex flex-col gap-2">
 					{#if conflictNames.length > 1}

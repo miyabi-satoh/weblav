@@ -44,7 +44,7 @@
 </script>
 
 {#each actions as action (action)}
-	{@const look = LOOKS[action]}
+	{const look = $derived(LOOKS[action])}
 	<Button
 		variant="ghost"
 		size={stacked ? 'default' : 'lg'}

@@ -262,7 +262,7 @@
 			</Dialog.Body>
 		{:else if checked}
 			<Dialog.Body>
-				{@const preview = checked.preview}
+				{const preview = $derived(checked.preview)}
 				<!-- 確定で起きることの警告は本体の先頭に置き、スクロールしなくても見せる (→ docs/ui.md「UI 全般」)。 -->
 				{#if preview.replacesExisting}
 					<WarningBand>

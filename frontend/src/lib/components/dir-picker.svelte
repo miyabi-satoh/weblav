@@ -224,7 +224,7 @@
 				</div>
 			{:else if listing !== null}
 				{#if listing.parent !== null && listing.parent !== undefined}
-					{@const parent = listing.parent}
+					{const parent = $derived(listing.parent)}
 					<button type="button" class={pickerRowClass} onclick={() => load(parent)}>
 						<ChevronLeftIcon class="size-5 shrink-0 text-muted-foreground" />
 						<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>

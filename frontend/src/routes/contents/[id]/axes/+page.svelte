@@ -959,7 +959,7 @@
 <!-- 語が何を指すかを確かめるため、その行で値が決まるファイルを数件開けるようにする (→ docs/archive.md「軸の設定を助ける表示」)。
      件数は語の候補と同じく、淡い文字で「N 件」と出す。 -->
 {#snippet rowFiles(row: AxisValueRow, index: number)}
-	{@const result = previewRows.get(row.rawValue.trim())}
+	{const result = $derived(previewRows.get(row.rawValue.trim()))}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -1085,7 +1085,7 @@
 			{:else}
 				<div bind:this={axisList} {@attach axisZone.zone} class="flex flex-col gap-2">
 					{#each axisZone.entries as entry, index (entry.id)}
-						{@const axis = entry.item}
+						{const axis = $derived(entry.item)}
 						<!-- ドラッグで運ぶ複製にも地の色が要るので、選択していない行にも背景を付ける。 -->
 						<div
 							animate:flip={{ duration: SORTABLE_FLIP_DURATION_MS }}
@@ -1140,7 +1140,7 @@
 
 		<div class="flex min-w-0 flex-1 flex-col pt-6 lg:pt-0 lg:pl-6">
 			{#if selectedAxis !== null}
-				{@const axis = selectedAxis}
+				{const axis = $derived(selectedAxis)}
 				<div class="flex flex-col gap-6 border-b pb-6">
 					<div class="flex flex-col gap-2">
 						<h2 id="axis-values-heading" class={sectionHeadingClass}>
@@ -1280,7 +1280,7 @@
 									<Table.Body bind:ref={axisValuesBody} {@attach valueZone.zone}>
 										<!-- 入力欄のセルは上下に余白を取る。行は 44px を超える (→ docs/ui.md「UI 全般」)。 -->
 										{#each valueZone.entries as entry, index (entry.id)}
-											{@const row = entry.item}
+											{const row = $derived(entry.item)}
 											<!-- animate: は部品には付けられないので tr を直接書く。class は table-row.svelte と揃える。
 												     ドラッグで運ぶ複製にも地の色が要るので、背景を付ける。 -->
 											<tr
@@ -1534,7 +1534,7 @@
 									}
 								>
 									{#each dirLevelOptions as option (option.level)}
-										{@const id = `axis-dir-level-${option.level}`}
+										{const id = $derived(`axis-dir-level-${option.level}`)}
 										<!-- 行全体を押せるラベルにする。読み上げ名は「第N階層」だけにし、値の例は説明として読ませる。 -->
 										<Field.FieldLabel for={id} class="min-h-11">
 											<Field.Field orientation="horizontal">

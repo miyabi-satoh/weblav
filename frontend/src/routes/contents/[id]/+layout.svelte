@@ -178,7 +178,7 @@
 {#if tabs.length > 1}
 	<nav aria-label={m.contents_edit_tabs_label()} class={[navTabListClass, 'mt-2']}>
 		{#each tabs as tab (tab.href)}
-			{@const current = page.url.pathname === tab.href}
+			{const current = $derived(page.url.pathname === tab.href)}
 			<a href={tab.href} aria-current={current ? 'page' : undefined} class={navTabClass(current)}>
 				{tab.label}
 			</a>
