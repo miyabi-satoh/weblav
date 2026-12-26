@@ -28,7 +28,7 @@ Junctions appear the same way.
 - the destination is not in any share, or is in one you can't see
 - the destination no longer exists, or is on a NAS or drive that isn't connected
 
-You can't move, copy, or delete a symbolic link itself on the share screen. Do that on the computer running WebLAV.
+You can't rename, move, copy, or delete a symbolic link itself on the share screen. Do that on the computer running WebLAV.
 
 ## Work with several items at once
 
