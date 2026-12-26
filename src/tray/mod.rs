@@ -6,6 +6,7 @@ mod embedded;
 mod login_item;
 #[cfg(target_os = "macos")]
 mod press;
+mod restart;
 mod window_set;
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -92,6 +93,13 @@ impl TrayLocale {
             }
             (TrayLocale::En, _, true) => "Start at Sign-In",
             (TrayLocale::En, _, false) => "Start at Login",
+        }
+    }
+
+    fn restart_label(self) -> &'static str {
+        match self {
+            TrayLocale::Ja => "再起動",
+            TrayLocale::En => "Restart",
         }
     }
 

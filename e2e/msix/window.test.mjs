@@ -12,10 +12,12 @@ import {
 	openApp,
 	packagePids,
 	platform,
+	quit,
 	sleep,
 	uiLanguageId,
 	visibleWindows,
 	waitFor,
+	waitRestarted,
 	workDir
 } from '../lib/windows.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -91,6 +93,23 @@ scenario('ユーザーメニューの「WebLAV を終了」で終わる', async 
 		{ label: '終了' }
 	);
 });
+
+scenario(
+	'ユーザーメニューの「WebLAV を再起動」で起動し直し、開いていたウィンドウを開き直す',
+	async (ctx) => {
+		await clearTrayGhosts();
+		// 設定のとおりなら開かない形にして、開いていたことが引き継がれるのを見る
+		const running = await ctx.launch();
+		await chooseInTray(running, 'appOpen');
+		await waitElement('button', USERNAME);
+		await press('button', USERNAME);
+		await press('[role=menuitem]', 'WebLAV を再起動');
+		const next = await waitRestarted(running);
+		ctx.defer(() => quit(next));
+		await waitWindows(next, 1);
+		await waitElement('button', USERNAME);
+	}
+);
 
 scenario('動いている間にもう一度起動すると、動いているほうのウィンドウが出る', async (ctx) => {
 	const running = await ctx.launch();

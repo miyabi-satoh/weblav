@@ -3,7 +3,9 @@ import { pickShareUrl, shareableUrls } from './share-url';
 
 const connection = {
 	mdnsHostname: 'teacher-pc.local',
+	onAllInterfaces: true,
 	port: 8080,
+	previousPorts: [] as number[],
 	lanAddresses: ['192.168.1.13']
 };
 
@@ -14,6 +16,29 @@ describe('shareableUrls', () => {
 		).toEqual([
 			'http://teacher-pc.local:8080/folders/3?path=a',
 			'http://192.168.1.13:8080/folders/3?path=a'
+		]);
+	});
+
+	it('切り替える前のポートで開いているときは、今のポートのアドレスにする', () => {
+		const switched = { ...connection, previousPorts: [80, 8370] };
+		for (const origin of ['http://192.168.1.13:8370', 'http://192.168.1.13']) {
+			expect(shareableUrls(new URL(`${origin}/groups/2`), switched), origin).toEqual([
+				'http://192.168.1.13:8080/groups/2',
+				'http://teacher-pc.local:8080/groups/2'
+			]);
+		}
+	});
+
+	it('決まったアドレスだけで待ち受けていても、切り替える前のポートは渡さない', () => {
+		const limited = {
+			...connection,
+			mdnsHostname: null,
+			onAllInterfaces: false,
+			previousPorts: [8370],
+			lanAddresses: []
+		};
+		expect(shareableUrls(new URL('http://192.168.1.2:8370/groups/2'), limited)).toEqual([
+			'http://192.168.1.2:8080/groups/2'
 		]);
 	});
 
@@ -41,16 +66,24 @@ describe('shareableUrls', () => {
 	it('ほかの端末から開けないときは、PC の前のアドレスを渡さない', () => {
 		const local = new URL('http://localhost:8080/');
 		expect(shareableUrls(local, undefined)).toEqual([]);
-		expect(shareableUrls(local, { mdnsHostname: null, port: 8080, lanAddresses: [] })).toEqual([]);
-		expect(shareableUrls(local, { ...connection, port: 0 })).toEqual([]);
+		expect(shareableUrls(local, { ...connection, mdnsHostname: null, lanAddresses: [] })).toEqual(
+			[]
+		);
 	});
 });
 
 describe('pickShareUrl', () => {
 	const urls = ['http://teacher-pc.local:8080/', 'http://192.168.1.13:8080/'];
 
-	it('前に選んだホストのアドレスを選ぶ', () => {
-		expect(pickShareUrl(urls, '192.168.1.13:8080')).toBe('http://192.168.1.13:8080/');
+	it('前に選んだホストのアドレスを、ポートが変わっていても選ぶ', () => {
+		for (const stored of ['192.168.1.13:8080', '192.168.1.13:8370', '192.168.1.13']) {
+			expect(pickShareUrl(urls, stored), stored).toBe('http://192.168.1.13:8080/');
+		}
+	});
+
+	it('ホストが同じでポートだけ違うアドレスも、選んだほうにする', () => {
+		const proxied = ['http://192.168.1.13/', 'http://192.168.1.13:8080/'];
+		expect(pickShareUrl(proxied, '192.168.1.13:8080')).toBe('http://192.168.1.13:8080/');
 	});
 
 	it('前に選んだホストが無くなっていれば、先頭を選ぶ', () => {

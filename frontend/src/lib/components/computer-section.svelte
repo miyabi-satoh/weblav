@@ -9,7 +9,7 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { sectionCardClass, sectionHeadingClass } from '#lib/page-layout.ts';
+	import { sectionCardClass, sectionHeadingClass, settingRowClass } from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -119,33 +119,35 @@
 				</Field.Field>
 			{/if}
 			<Field.Field>
-				<Field.FieldLabel for="computer-menu-language">
-					{m.computer_settings_menu_language_label()}
-				</Field.FieldLabel>
-				<Select.Root
-					type="single"
-					disabled={changing}
-					bind:value={
-						() => settings?.menuLanguage ?? 'system',
-						(language) => change({ menuLanguage: language as Settings['menuLanguage'] })
-					}
-				>
-					<Select.Trigger
-						id="computer-menu-language"
-						class="w-full"
-						aria-label={m.common_select_value_label({
-							label: m.computer_settings_menu_language_label(),
-							value: languages[settings.menuLanguage]()
-						})}
+				<div class={settingRowClass}>
+					<Field.FieldLabel for="computer-menu-language">
+						{m.computer_settings_menu_language_label()}
+					</Field.FieldLabel>
+					<Select.Root
+						type="single"
+						disabled={changing}
+						bind:value={
+							() => settings?.menuLanguage ?? 'system',
+							(language) => change({ menuLanguage: language as Settings['menuLanguage'] })
+						}
 					>
-						{languages[settings.menuLanguage]()}
-					</Select.Trigger>
-					<Select.Content>
-						{#each Object.entries(languages) as [value, label] (value)}
-							<Select.Item {value}>{label()}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+						<Select.Trigger
+							id="computer-menu-language"
+							class="w-36"
+							aria-label={m.common_select_value_label({
+								label: m.computer_settings_menu_language_label(),
+								value: languages[settings.menuLanguage]()
+							})}
+						>
+							{languages[settings.menuLanguage]()}
+						</Select.Trigger>
+						<Select.Content>
+							{#each Object.entries(languages) as [value, label] (value)}
+								<Select.Item {value}>{label()}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
 				<Field.FieldDescription>
 					{m.computer_settings_menu_language_description()}
 				</Field.FieldDescription>

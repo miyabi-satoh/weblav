@@ -18,6 +18,7 @@ use weblav::api::TrashPolicy;
 use weblav::computer::AppRequest;
 use weblav::config::{AppDirs, Config, LogOutput};
 use weblav::folder_picker::FolderPicker;
+use weblav::listen::ListenPort;
 use weblav::owner::{OwnerMode, WindowKeys};
 use weblav::{auth, build_app};
 
@@ -174,6 +175,11 @@ fn next_app_dir() -> std::path::PathBuf {
     test_app_run_dir().join(seq.to_string())
 }
 
+/// 既定のポートで待ち受けていることにする。`moved_from` は、ずらして起動したときの、設定のポート。
+fn listen_port(moved_from: Option<u16>) -> ListenPort {
+    ListenPort::detached(([127, 0, 0, 1], 8370).into(), moved_from)
+}
+
 /// 設定とデータの置き場を `dir` 1つにまとめたアプリを組み立てる。
 /// 置き場の中身 (config.toml など) を直接確かめるテストで使う。
 async fn app_in(pool: SqlitePool, config: &Config, dir: &std::path::Path) -> Router {
@@ -195,7 +201,7 @@ async fn app_with_picker(
             config_dir: dir.to_path_buf(),
             data_dir: dir.to_path_buf(),
         },
-        None,
+        listen_port(None),
         folder_picker,
         // 利用者のごみ箱へ送らないよう、アプリごとの置き場へ動かす。
         TrashPolicy::Folder(dir.join("trash")),
@@ -235,14 +241,13 @@ async fn owner_app_asking(
             config_dir: dir.clone(),
             data_dir: dir.clone(),
         },
-        None,
+        listen_port(moved_from_port),
         FolderPicker::new(|| Ok(None)),
         TrashPolicy::Folder(dir.join("trash")),
         Some(OwnerMode {
             os_name: os_name.into(),
             keys: keys.clone(),
             app: Arc::new(app),
-            moved_from_port,
         }),
     )
     .await

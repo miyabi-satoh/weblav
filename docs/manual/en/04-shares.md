@@ -74,8 +74,7 @@ When a share is inside another share, the stronger of the outer and inner permis
 To keep part of a share out of view, write patterns in the share's “Hidden items”. Matching files and folders don't appear on anyone's screen, including admins, and can't be opened.
 
 1. On the computer running WebLAV, select the share's row to open its edit page.
-2. Select “Edit...” in the “Hidden items” section, write one pattern per line (for example, `private/`), and select “Use these patterns”.
-3. Select “Save” in that section.
+2. Select “Edit...” in the “Hidden items” section, write one pattern per line (for example, `private/`), and select “Save”.
 
 Patterns are written the same way as a content item's exclude patterns (→ [Register content](06-register-content.md)). Patterns that contain `/` start at the top of the share.
 

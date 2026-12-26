@@ -55,8 +55,8 @@
 
 	type Root = components['schemas']['RootResponse'];
 	type ShareAccess = components['schemas']['ShareAccess'];
-	/** 保存ボタンを持つ区画。場所は窓で選んだらすぐ変えるので、保存ボタンを持たない。 */
-	type Part = 'name' | 'access' | 'exclude';
+	/** 保存ボタンを持つ区画。場所と表示しないものは窓で確定したらすぐ変えるので、保存ボタンを持たない。 */
+	type Part = 'name' | 'access';
 
 	let { data }: PageProps = $props();
 
@@ -78,8 +78,6 @@
 	accessForm.markPristine();
 
 	let excludePatterns = $state(untrack(() => data.root.excludePatterns));
-	const excludeForm = new FormDirtyState(() => ({ excludePatterns }));
-	excludeForm.markPristine();
 
 	let picking = $state(false);
 	let deletingRoot = $state<Root | null>(null);
@@ -88,7 +86,7 @@
 	let moving = $state(false);
 	const errorDialog = new ErrorDialogState();
 
-	const sections = new SectionSaveState<Part>([nameForm, accessForm, excludeForm], errorDialog);
+	const sections = new SectionSaveState<Part>([nameForm, accessForm], errorDialog);
 
 	function setExceptionAccess(target: AccessException, access: string) {
 		exceptions = exceptions.map((exception) =>
@@ -145,23 +143,15 @@
 		});
 	}
 
-	async function handleExcludeSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		await sections.save('exclude', m.not_shown_title(), async () => {
-			const result = await errorDialog.attempt(() =>
-				client.PUT('/api/v1/admin/roots/{id}/exclude', {
-					params: { path: { id: root.id } },
-					body: { excludePatterns }
-				})
-			);
-			if (result?.data) {
-				// サーバーが空の行と前後の空白を落とすので、保存された値で入れ直す。
-				excludePatterns = result.data.excludePatterns;
-				excludeForm.markPristine();
-				return true;
-			}
-			return false;
+	// 区画に保存ボタンを置かず、窓の「保存」で保存する。
+	async function saveExclude(patterns: string) {
+		const result = await client.PUT('/api/v1/admin/roots/{id}/exclude', {
+			params: { path: { id: root.id } },
+			body: { excludePatterns: patterns }
 		});
+		// サーバーが空の行と前後の空白を落とすので、保存された値で入れ直す。
+		if (result.data) excludePatterns = result.data.excludePatterns;
+		return result;
 	}
 
 	// 追加と同じ OS の窓で選び直す。違うフォルダーなら、中のコンテンツも移るので確かめてから変える。
@@ -410,11 +400,7 @@
 		</form>
 
 		<!-- 見える範囲を広げられるので、共有の追加と同じくサーバーの PC から開いたときだけ変えられる (→ docs/folders.md「登録と削除」)。 -->
-		<form
-			onsubmit={handleExcludeSubmit}
-			aria-labelledby="exclude-section-heading"
-			class={sectionCardClass}
-		>
+		<section aria-labelledby="exclude-section-heading" class={sectionCardClass}>
 			<!-- 区画の欄はパターンだけなので、欄の名前を見出しにして同じ語を2度出さない。 -->
 			<PatternField
 				headingId="exclude-section-heading"
@@ -422,22 +408,13 @@
 				help={m.admin_roots_exclude_help()}
 				emptyText={m.common_none()}
 				readonly={!onServerPc}
-				bind:value={excludePatterns}
+				value={excludePatterns}
+				onsave={saveExclude}
 			/>
-			{#if onServerPc}
-				<div>
-					<LoadingButton
-						type="submit"
-						loading={sections.savingPart === 'exclude'}
-						disabled={sections.saving || !excludeForm.dirty}
-					>
-						{m.action_save()}
-					</LoadingButton>
-				</div>
-			{:else}
+			{#if !onServerPc}
 				<p class="text-sm text-muted-foreground">{m.not_shown_local_only()}</p>
 			{/if}
-		</form>
+		</section>
 	</div>
 	<DeleteSection
 		notes={[m.admin_roots_delete_section_note()]}

@@ -107,7 +107,7 @@ pub enum AppError {
     /// (→ `api::server_settings`)。
     #[error("{0}")]
     ConfigUnreadable(String),
-    /// アップロードされたファイルが`config.upload.max_size_mb`(`AppState::max_upload_bytes`)を
+    /// アップロードされたファイルが`config.upload.max_size_mb`(`RunningSettings::upload_max_bytes`)を
     /// 超えた場合。ストリーミング中に自前でカウントして検知する(`InvalidMultipart`の
     /// サイズ超過はサーバー全体の受付上限`DefaultBodyLimit`側の話で、こちらは
     /// アプリケーションが定める実際の上限)。

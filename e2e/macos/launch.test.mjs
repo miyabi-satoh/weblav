@@ -7,6 +7,7 @@ import {
 	pressMenuItem,
 	reopenApp,
 	requestTerminate,
+	restartWith,
 	menuBarIconCount,
 	openApp,
 	quit,
@@ -16,7 +17,8 @@ import {
 	weblavPids
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { labelsFor } from '../lib/tray-labels.mjs';
+import { pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
+import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 import { windowTitles } from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
@@ -170,6 +172,32 @@ scenario(
 		// 終了後にアイコンが遅れて残らないことを一定時間見る。
 		await sleep(1000);
 		assert.equal(await menuBarIconCount(running.pid), 1);
+	}
+);
+
+scenario(
+	'メニューバーの「再起動」で起動し直し、同じデータで応答し、閉じていたウィンドウは開かない',
+	async (ctx) => {
+		const labels = labelsFor(await preferredLanguage());
+		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		await running.api.createAdmin();
+		const titles = () => windowTitles(running.pid);
+		await waitFor(titles, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
+		// ウィンドウが出た直後は、アプリのメニューを読めないことがある
+		await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
+		const ja = labels === TRAY_LABELS.ja;
+		await pressAppMenuItem(
+			running.pid,
+			ja ? 'ウインドウ' : 'Window',
+			ja ? 'ウインドウを閉じる' : 'Close Window'
+		);
+		await waitFor(titles, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
+		const next = await restartWith(running, () => pressMenuItem(running.pid, labels.restart));
+		ctx.defer(() => quit(next));
+		await next.api.login();
+		await sleep(1000);
+		assert.deepEqual(await windowTitles(next.pid), [], '閉じていたウィンドウは開かない');
 	}
 );
 

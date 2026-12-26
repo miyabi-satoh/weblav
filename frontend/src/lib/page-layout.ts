@@ -133,3 +133,10 @@ export const pickedValueClass = 'min-w-0 flex-1 text-sm wrap-anywhere';
 
 /** 一覧の上の、件数と操作を並べる段。一覧の表示の絞り込みの下と、対象外のタブで同じ高さにする。 */
 export const listCountRowClass = 'mt-2 flex min-h-11 items-center justify-between gap-3 text-sm';
+
+/**
+ * サイト設定の短い欄 (数・選択) の行。左にラベル、右端に欄を置く (→ docs/ui.md「UI 全般」の「サイト設定の短い欄」)。
+ * 収まらなければ欄を下に折り返し、そのときも右端に揃える。
+ */
+export const settingRowClass =
+	'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 *:last:ml-auto';

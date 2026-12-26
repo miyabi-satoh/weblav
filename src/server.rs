@@ -2,11 +2,12 @@
 
 use std::fs::File;
 use std::io::ErrorKind;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use tokio::sync::mpsc::UnboundedReceiver;
 use tower_sessions::cookie::Key;
 use tower_sessions::session_store::ExpiredDeletion;
 use tower_sessions_sqlx_store::SqliteStore;
@@ -15,6 +16,7 @@ use tracing_appender::non_blocking::WorkerGuard;
 use crate::config::{self, AppDirs, Config, TrayLanguage};
 use crate::error::error_chain;
 use crate::folder_picker::FolderPicker;
+use crate::listen::ListenPort;
 use crate::{build_app, db, logging, session, single_instance};
 
 /// 停止を指示してから、処理中の応答を待つ上限。動画の再生などで接続が続くと、いつまでも止まらないため。
@@ -100,6 +102,8 @@ pub struct Running {
     pub config_path: PathBuf,
     /// アプリのウィンドウの WebView のデータの置き場 (`AppDirs::webview_dir`)。
     pub webview_dir: PathBuf,
+    /// 再起動するとき、次の WebLAV にウィンドウを開くかを渡すファイル (`AppDirs::restart_path`)。
+    pub restart_path: PathBuf,
     handle: std::thread::JoinHandle<()>,
     shutdown_tx: tokio::sync::oneshot::Sender<()>,
     log_guard: WorkerGuard,
@@ -110,16 +114,17 @@ pub struct Running {
 }
 
 impl Running {
-    /// サーバーに停止を伝え、DB を閉じるまで待ってから、バッファ中のログを書き出す。
+    /// サーバーに停止を伝え、DB を閉じるまで待つ。
+    /// バッファ中のログは、返したものを drop すると書き出す。止めた後のこともログに残すなら、それまで持っておく。
     /// サーバーが既に自分で終わっていても安全に呼べる (停止の通知は無視され、join は即戻る)。
-    pub fn stop(self) {
+    pub fn stop(self) -> WorkerGuard {
         tracing::info!("stopping server");
         // 止まる途中に重ねて起動されたとき、止まりかけのほうの画面を開かず、止まるのを待って起動し直すための合図
         // (→ `acquire_instance_lock`)。
         remove_addr_file(&self.addr_path);
         let _ = self.shutdown_tx.send(());
         let _ = self.handle.join();
-        drop(self.log_guard);
+        self.log_guard
     }
 }
 
@@ -157,6 +162,7 @@ pub fn start_with_owner(
     let config = Config::load(&dirs).map_err(|err| StartupError::new(error_chain(&err)))?;
     let open_window_on_launch = config.tray.open_window_on_launch;
     let webview_dir = dirs.webview_dir();
+    let restart_path = dirs.restart_path();
     let tray_language = config.tray.language;
     let config_path = dirs.config_path();
     let log_guard = logging::init(&config, &dirs)
@@ -216,7 +222,7 @@ pub fn start_with_owner(
         Err(err) => return Err(fail(error_chain(&err), log_guard)),
     };
 
-    // DB の準備より先に待ち受けを決める。ずらしたポートを他の端末に案内するため (→ `lan_port`)。
+    // DB の準備より先に待ち受けを決める。ずらしたポートを他の端末に案内するため (→ `listen::ListenPort`)。
     // 準備が済むまでに届いた接続は、OS の待ち行列で待つ。
     let listener = match bind(addr, on_port_unavailable) {
         Ok(listener) => listener,
@@ -272,6 +278,7 @@ pub fn start_with_owner(
                     tray_language,
                     config_path,
                     webview_dir,
+                    restart_path,
                     handle,
                     shutdown_tx,
                     log_guard,
@@ -445,24 +452,9 @@ fn spawn(
                     return;
                 }
             };
-            // 他の端末に mDNS の名前で案内するポート (→ docs/architecture.md「LAN からの到達性」)。
-            // OS の mDNS はホストの全インターフェースのアドレスで応えるので、全インターフェースで
-            // 待ち受けている (`bind = "0.0.0.0"`) ときだけ案内する。それ以外の bind では、名前が指す
-            // アドレスの一部でしかサーバーが待ち受けておらず、他端末には開けない URL を案内しうる。
-            // `IpAddr::is_unspecified()` は IPv6 の `::` でも true になるが、`bind` は
-            // `IpAddr::V4(Ipv4Addr::UNSPECIFIED)` の1点だけを既定・サポート対象としている
-            // (config.example.toml 参照。IPv6 bind は未サポート) ので、それと厳密に比較する。
-            let lan_port = (addr.ip() == IpAddr::V4(Ipv4Addr::UNSPECIFIED)).then_some(addr.port());
-
             // ずらして起動したことを、ウィンドウの中でも知らせる (→ docs/distribution.md「システムトレイ (`weblav`)」)。
-            let moved_from_port = (addr.port() != config.server.port).then_some(config.server.port);
-            let owner = owner.map(|owner| crate::owner::OwnerMode {
-                moved_from_port,
-                ..owner
-            });
-            // 管理画面に今のポートとして出す値。ずらして起動したときは実際の番号にする。
-            let mut config = config;
-            config.server.port = addr.port();
+            let moved_from = (addr.port() != config.server.port).then_some(config.server.port);
+            let (listen, added_listeners) = ListenPort::new(addr, moved_from);
 
             // ここから先で起動に失敗して返るときは、必ずプールを閉じてから返る。開いたままだと、
             // Windows では DB ファイルを消せない (呼び出し元が片付けられない)。
@@ -474,7 +466,7 @@ fn spawn(
                     session_key,
                     &config,
                     &dirs,
-                    lan_port,
+                    listen,
                     folder_picker,
                     crate::api::TrashPolicy::System,
                     owner,
@@ -526,35 +518,7 @@ fn spawn(
                 }
             });
 
-            // 停止を指示されたら、処理中の応答が終わるのを SHUTDOWN_GRACE まで待つ。
-            // 動画の再生などで接続が続くと、いつまでも止まらないため。
-            let (stopping_tx, stopping_rx) = tokio::sync::oneshot::channel::<()>();
-            // 接続元のアドレスをハンドラに渡す (`ConnectInfo`)。この PC の中からだけの口が
-            // ループバックからの要求だけを通すのに要る (→ `api::local`)。
-            let serve = axum::serve(
-                listener,
-                app.into_make_service_with_connect_info::<SocketAddr>(),
-            )
-            .with_graceful_shutdown(async move {
-                let _ = shutdown_rx.await;
-                let _ = stopping_tx.send(());
-            });
-            tokio::select! {
-                result = serve => {
-                    if let Err(err) = result {
-                        tracing::error!(%err, "server exited with an error");
-                    }
-                }
-                _ = async {
-                    if stopping_rx.await.is_ok() {
-                        tokio::time::sleep(SHUTDOWN_GRACE).await;
-                    } else {
-                        std::future::pending::<()>().await;
-                    }
-                } => {
-                    tracing::warn!("connections did not close in time; stopping anyway");
-                }
-            }
+            serve_until_stopped(app, listener, added_listeners, shutdown_rx).await;
 
             // 打ち切った接続のタスクがまだ DB 接続を握っていると、close は返ってこない。
             if tokio::time::timeout(POOL_CLOSE_GRACE, pool.close())
@@ -571,6 +535,55 @@ fn spawn(
         // ここに来る。停止指示を出したかどうかは呼び出し元 (`ServerExited`) が知っている。
         let _ = exited_tx.send(());
     })
+}
+
+/// `listener` と、後から `added` に届いた待ち受け (→ `ListenPort::switch_to`) のすべてで `app` を提供し、
+/// `shutdown` が届いたら、まとめて止める。
+async fn serve_until_stopped(
+    app: axum::Router,
+    listener: tokio::net::TcpListener,
+    mut added: UnboundedReceiver<TcpListener>,
+    mut shutdown: tokio::sync::oneshot::Receiver<()>,
+) {
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+    let serve = |listener: tokio::net::TcpListener| {
+        let mut stop = stop_rx.clone();
+        // 接続元のアドレスをハンドラに渡す (`ConnectInfo`)。この PC の中からだけの口が
+        // ループバックからの要求だけを通すのに要る (→ `api::local`)。
+        axum::serve(
+            listener,
+            app.clone()
+                .into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
+            let _ = stop.wait_for(|stop| *stop).await;
+        })
+        .into_future()
+    };
+    let mut serving = tokio::task::JoinSet::new();
+    serving.spawn(serve(listener));
+    loop {
+        tokio::select! {
+            _ = &mut shutdown => break,
+            Some(listener) = added.recv() => match tokio::net::TcpListener::from_std(listener) {
+                Ok(listener) => {
+                    serving.spawn(serve(listener));
+                }
+                Err(err) => tracing::error!(%err, "failed to serve on the new port"),
+            },
+            // 停止を指示していないのに終わった。
+            Some(result) = serving.join_next() => {
+                tracing::error!(?result, "server exited unexpectedly");
+                break;
+            }
+        }
+    }
+    // 処理中の応答が終わるのを待つ。
+    let _ = stop_tx.send(true);
+    let stopped = async { while serving.join_next().await.is_some() {} };
+    if tokio::time::timeout(SHUTDOWN_GRACE, stopped).await.is_err() {
+        tracing::warn!("connections did not close in time; stopping anyway");
+    }
 }
 
 #[cfg(test)]
@@ -780,5 +793,55 @@ mod tests {
         // ここでハングするなら with_graceful_shutdown の配線が壊れている。
         shutdown_tx.send(()).expect("停止を送れるはず");
         join_with_timeout(handle, Duration::from_secs(10));
+    }
+
+    /// ポートを切り替えると新しいポートでも応答し、前のポートでも応答し続け、停止で両方が止まる。
+    #[tokio::test]
+    async fn an_added_listener_is_served_beside_the_first_until_stopped() {
+        let bind = || {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("待ち受けられるはず");
+            listener
+                .set_nonblocking(true)
+                .expect("非ブロッキングにできるはず");
+            let addr = listener.local_addr().expect("アドレスを読めるはず");
+            (listener, addr)
+        };
+        let get = |addr: SocketAddr| async move {
+            tokio::task::spawn_blocking(move || {
+                ureq::get(format!("http://{addr}/"))
+                    .config()
+                    .proxy(None)
+                    .timeout_global(Some(Duration::from_secs(10)))
+                    .build()
+                    .call()
+                    .map(|response| response.status().as_u16())
+            })
+            .await
+            .expect("要求のスレッドが終わるはず")
+        };
+        let app = axum::Router::new().route("/", axum::routing::get(|| async { "ok" }));
+        let (first, first_addr) = bind();
+        let (second, second_addr) = bind();
+        let (added_tx, added_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
+        let first = tokio::net::TcpListener::from_std(first).expect("tokio に渡せるはず");
+        let server = tokio::spawn(serve_until_stopped(app, first, added_rx, shutdown_rx));
+
+        added_tx.send(second).expect("待ち受けを渡せるはず");
+        for addr in [second_addr, first_addr] {
+            assert_eq!(get(addr).await.expect("応答するはず"), 200, "{addr}");
+        }
+
+        shutdown_tx.send(()).expect("停止を送れるはず");
+        tokio::time::timeout(Duration::from_secs(20), server)
+            .await
+            .expect("止まるはず")
+            .expect("サーバーのタスクが落ちないはず");
+        for addr in [second_addr, first_addr] {
+            assert!(
+                get(addr).await.is_err(),
+                "止まった後は応答しないはず: {addr}"
+            );
+        }
     }
 }

@@ -12,10 +12,12 @@ import {
 	platform,
 	pressKeys,
 	pressMenuItem,
+	quit,
 	sleep,
 	typeText,
 	waitDialog,
 	waitFor,
+	waitRestarted,
 	weblavPids
 } from '../lib/linux.mjs';
 import { elements, focus, hasElement, press, waitElement } from '../lib/linux-web.mjs';
@@ -79,6 +81,23 @@ scenario(
 		await pressMenuItem(running.pid, tray.manual);
 		await waitWindows(2);
 		assert.deepEqual(await openedUrls(), [], 'マニュアルもブラウザーでは開かない');
+	}
+);
+
+scenario(
+	'ユーザーメニューの「WebLAV を再起動」で起動し直し、開いていたウィンドウを開き直す',
+	async (ctx) => {
+		// 設定のとおりなら開かない形にして、開いていたことが引き継がれるのを見る
+		const running = await ctx.launch();
+		await pressMenuItem(running.pid, tray.appOpen);
+		await waitElement(USER_MENU);
+		await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+		await press(USER_MENU);
+		await press({ role: 'menu item', name: 'Restart WebLAV' });
+		const next = await waitRestarted(running);
+		ctx.defer(() => quit(next));
+		await waitWindows(1);
+		await waitElement(USER_MENU);
 	}
 );
 

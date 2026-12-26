@@ -42,12 +42,11 @@ If it changes often, change the port.
 
    ![The Port section in Site settings](images/settings-port.webp)
 
-3. Restart WebLAV.
 <!-- os: windows macos -->
-4. On other devices, open the new address from the shared QR code.
+3. On other devices, open the new address from the shared QR code.
 <!-- /os -->
 <!-- os: linux -->
-4. On other devices, open the new address from the shared QR code (on Ubuntu with ufw, also allow the new number, for example with `sudo ufw allow 8390/tcp`).
+3. On other devices, open the new address from the shared QR code (on Ubuntu with ufw, also allow the new number, for example with `sudo ufw allow 8390/tcp`).
 <!-- /os -->
 
 ## It stops opening after a while
