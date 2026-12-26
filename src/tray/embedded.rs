@@ -69,6 +69,8 @@ pub fn run(
 
     let addr = server.addr;
     let open_window_on_launch = server.open_window_on_launch && !background;
+    let restart_path = server.restart_path.clone();
+    let window_before_restart = restart::take_window_state(&restart_path);
     let window_keys = server
         .owner
         .as_ref()
@@ -164,7 +166,9 @@ pub fn run(
                     // トレイにある操作は、どれもウィンドウの中からできるので、止めずに続ける。
                     Err(error) => tracing::error!(%error, "failed to show the tray icon"),
                 }
-                if open_window_on_launch && !launched_at_login() {
+                if window_before_restart
+                    .unwrap_or_else(|| open_window_on_launch && !launched_at_login())
+                {
                     windows.show(target, controls.locale());
                 }
             }
@@ -191,10 +195,10 @@ pub fn run(
                     // `tao`は`ControlFlow::Exit`をセットすると事実上即座にプロセスを終了させる
                     // ため、先にサーバーを止めきっておかないと graceful shutdown が完走しない。
                     shut_down(&mut controls, &mut server);
-                    if flow == Flow::Restart {
+                    if let Flow::Restart { window_open } = flow {
                         // Windows は、同じ GUID のアイコンを1つしか出せない (→ `TRAY_ICON_GUID`)。
                         _tray_icon = None;
-                        restart::launch(controls.locale());
+                        restart::launch(controls.locale(), window_open, &restart_path);
                     }
                     *control_flow = ControlFlow::Exit;
                 }

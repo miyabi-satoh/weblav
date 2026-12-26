@@ -28,6 +28,7 @@ const BACKUP_WORK_DIR_NAME: &str = "backup-work";
 const WEBVIEW_DIR_NAME: &str = "webview";
 const LOCK_FILE_NAME: &str = "weblav.lock";
 const ADDR_FILE_NAME: &str = "weblav.addr";
+const RESTART_FILE_NAME: &str = "weblav.restart";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -126,6 +127,11 @@ impl AppDirs {
     /// 動いているサーバーの実際の待ち受けのアドレスを書くファイル (→ `server::AlreadyRunning`)。
     pub fn addr_path(&self) -> PathBuf {
         self.data_dir.join(ADDR_FILE_NAME)
+    }
+
+    /// 再起動するとき、次の WebLAV にウィンドウを開くかを渡すファイル (→ docs/distribution.md「システムトレイ (`weblav`)」)。
+    pub fn restart_path(&self) -> PathBuf {
+        self.data_dir.join(RESTART_FILE_NAME)
     }
 
     /// weblav 自身の保存先 (設定とデータ) として、共有から外すパス (→ docs/folders.md「WebLAV 自身の保存先」)。

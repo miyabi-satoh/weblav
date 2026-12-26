@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {
 	PORT,
 	STARTUP_TASK_STATE,
+	appWindows,
+	closeWindow,
 	occupyPort,
 	openApp,
 	packagePids,
@@ -190,17 +192,30 @@ scenario('動いている間にもう一度起動しても、プロセスもア�
 	assert.equal(await countTrayIcons(), 1);
 });
 
-scenario('「再起動」で終わって起動し直し、同じデータで応答する', async (ctx) => {
-	const { labels, running } = await launchTray(ctx);
-	await running.api.createAdmin();
-	const { hwnd } = await openTrayMenu(running.pid);
-	await clickTrayMenuItem(hwnd, labels.restart);
-	// パッケージの外で動くと、データが見つからず、ログインできない
-	const next = await waitRestarted(running);
-	ctx.defer(() => quit(next));
-	await next.api.login();
-	await waitFor(countTrayIcons, (n) => n === 1, { label: 'アイコンが出て、前のものは残らない' });
-});
+scenario(
+	'トレイの「再起動」で起動し直し、同じデータで応答し、閉じていたウィンドウは開かない',
+	async (ctx) => {
+		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
+		const { labels, running } = await launchTray(ctx, { openWindowOnLaunch: true });
+		await running.api.createAdmin();
+		const windows = () => appWindows(running.pid);
+		const [window] = await waitFor(windows, (list) => list.length === 1, {
+			label: 'ウィンドウが出る',
+			timeout: 20_000
+		});
+		await closeWindow(window.hwnd);
+		await waitFor(windows, (list) => list.length === 0, { label: 'ウィンドウが閉じる' });
+		const { hwnd } = await openTrayMenu(running.pid);
+		await clickTrayMenuItem(hwnd, labels.restart);
+		// パッケージの外で動くと、データが見つからず、ログインできない
+		const next = await waitRestarted(running);
+		ctx.defer(() => quit(next));
+		await next.api.login();
+		await waitFor(countTrayIcons, (n) => n === 1, { label: 'アイコンが出て、前のものは残らない' });
+		await sleep(1000);
+		assert.deepEqual(await appWindows(next.pid), [], '閉じていたウィンドウは開かない');
+	}
+);
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const { labels, running } = await launchTray(ctx);

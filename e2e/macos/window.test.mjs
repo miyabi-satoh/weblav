@@ -22,7 +22,8 @@ import {
 	quit,
 	readLog,
 	weblavPids,
-	waitFor
+	waitFor,
+	waitRestarted
 } from '../lib/macos.mjs';
 import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -220,6 +221,26 @@ scenario('ユーザーメニューの「WebLAV を終了」で終わる', async 
 	await press(pid, { role: 'AXMenuItem', name: 'WebLAV を終了' });
 	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了' });
 });
+
+scenario(
+	'ユーザーメニューの「WebLAV を再起動」で起動し直し、開いていたウィンドウを開き直す',
+	async (ctx) => {
+		const tray = labelsFor(await preferredLanguage());
+		// 設定のとおりなら開かない形にして、開いていたことが引き継がれるのを見る
+		const running = await ctx.launch();
+		await pressMenuItem(running.pid, tray.appOpen);
+		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+		await press(running.pid, { role: 'AXMenuItem', name: 'WebLAV を再起動' });
+		const next = await waitRestarted(running);
+		ctx.defer(() => quit(next));
+		await waitFor(
+			() => windowTitles(next.pid),
+			(titles) => titles.length === 1,
+			{ label: 'ウィンドウを開き直す' }
+		);
+		await waitElement(next.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+	}
+);
 
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {
 	const tray = labelsFor(await preferredLanguage());

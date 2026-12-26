@@ -4,13 +4,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	HOME,
+	KEY,
 	PORT,
+	activeWindow,
+	appWindows,
 	occupyPort,
+	pressKeys,
 	pressMenuItem,
 	pressSubmenuItem,
 	quit,
 	readMenu,
 	readSubmenu,
+	sleep,
 	waitFor,
 	waitRestarted,
 	weblavPids,
@@ -112,15 +117,24 @@ scenario('config.toml で決めた言語で、LANG によらずメニューが�
 	assert.ok(titles(items).includes(TRAY_LABELS.en.quit), JSON.stringify(titles(items)));
 });
 
-scenario('「再起動」で終わって起動し直し、同じデータで応答する', async (ctx) => {
-	const running = await ctx.launch();
-	await running.api.createAdmin();
-	await pressMenuItem(running.pid, TRAY_LABELS.ja.restart);
-	const next = await waitRestarted(running);
-	ctx.defer(() => quit(next));
-	await next.api.login();
-	assert.deepEqual(await weblavPids(), [next.pid], '前のプロセスは残らない');
-});
+scenario(
+	'トレイの「再起動」で起動し直し、同じデータで応答し、閉じていたウィンドウは開かない',
+	async (ctx) => {
+		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		await running.api.createAdmin();
+		await waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+		await pressKeys(KEY.ctrl, KEY.w);
+		await waitFor(appWindows, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
+		await pressMenuItem(running.pid, TRAY_LABELS.ja.restart);
+		const next = await waitRestarted(running);
+		ctx.defer(() => quit(next));
+		await next.api.login();
+		assert.deepEqual(await weblavPids(), [next.pid], '前のプロセスは残らない');
+		await sleep(1000);
+		assert.deepEqual(await appWindows(), [], '閉じていたウィンドウは開かない');
+	}
+);
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const running = await ctx.launch();

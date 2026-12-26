@@ -17,7 +17,8 @@ import {
 	weblavPids
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { labelsFor } from '../lib/tray-labels.mjs';
+import { pressAppMenuItem } from '../lib/macos-web.mjs';
+import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 import { windowTitles } from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
@@ -174,15 +175,30 @@ scenario(
 	}
 );
 
-scenario('「再起動」で終わって起動し直し、同じデータで応答する', async (ctx) => {
-	const labels = labelsFor(await preferredLanguage());
-	const running = await ctx.launch();
-	await running.api.createAdmin();
-	await pressMenuItem(running.pid, labels.restart);
-	const next = await waitRestarted(running);
-	ctx.defer(() => quit(next));
-	await next.api.login();
-});
+scenario(
+	'メニューバーの「再起動」で起動し直し、同じデータで応答し、閉じていたウィンドウは開かない',
+	async (ctx) => {
+		const labels = labelsFor(await preferredLanguage());
+		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		await running.api.createAdmin();
+		const titles = () => windowTitles(running.pid);
+		await waitFor(titles, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
+		const ja = labels === TRAY_LABELS.ja;
+		await pressAppMenuItem(
+			running.pid,
+			ja ? 'ウインドウ' : 'Window',
+			ja ? 'ウインドウを閉じる' : 'Close Window'
+		);
+		await waitFor(titles, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
+		await pressMenuItem(running.pid, labels.restart);
+		const next = await waitRestarted(running);
+		ctx.defer(() => quit(next));
+		await next.api.login();
+		await sleep(1000);
+		assert.deepEqual(await windowTitles(next.pid), [], '閉じていたウィンドウは開かない');
+	}
+);
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const labels = labelsFor(await preferredLanguage());

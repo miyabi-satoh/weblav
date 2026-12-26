@@ -51,8 +51,10 @@ pub enum WindowMessage {
 pub enum Flow {
     Continue,
     Quit,
-    /// 終えてから起動し直す。
-    Restart,
+    /// 終えてから起動し直す。`window_open` は、終える前にウィンドウが開いていたか。
+    Restart {
+        window_open: bool,
+    },
 }
 
 /// 離れてよいかを、ページに聞いている途中。
@@ -487,6 +489,7 @@ impl WindowSet {
         let parent = window.or_else(|| self.focused.and_then(|id| self.find(id)));
         let quit = !(window.is_some() || downloading)
             || AppWindow::confirm_leave(parent, action, locale, downloading);
+        let window_open = self.windows().next().is_some();
         if quit {
             self.clear();
         }
@@ -498,7 +501,7 @@ impl WindowSet {
         }
         match action {
             _ if !quit => Flow::Continue,
-            LeaveAction::Restart => Flow::Restart,
+            LeaveAction::Restart => Flow::Restart { window_open },
             _ => Flow::Quit,
         }
     }

@@ -182,6 +182,7 @@ Windows では、Store の MSIX (→ 「MSIX (Windows)」) で入れ、ログイ
   - `weblav-service` はずらさずに失敗する (`Fail`)。開発や e2e で動かすとき、黙って別のポートで動かないように。
 - **「再起動」は、終了と同じ確認をしてサーバーを止めきってから、次の WebLAV を起動して終わる** (`src/tray/restart.rs`)。不調のときに、終了してから手で起動しなくてよいように。画面が応答しなくても、終了と同じく1秒で確認を打ち切って進む。
   - 二重起動のロックを外した後に起動するので、次の WebLAV は待たずに動き出す。起動できなければ、開き直すよう伝えて終わる。
+  - ウィンドウは、再起動の前に開いていたときだけ、`[tray] open_window_on_launch` によらずホームで開き直す。消えたままだと再起動に失敗したように見え、閉じて使っている人には余計なウィンドウが出るため。開いていたかは、データの置き場所の `weblav.restart` で渡し、次の WebLAV が読んで消す。macOS のサンドボックスの中から `open` で開くと、引数が渡らないため。
   - macOS: `open -n` で .app を開く。サンドボックスの中から実行ファイルを直に起動すると、親のサンドボックスを継いで、アプリとして動けないため。
   - Windows: MSIX では、アプリの ID で起動する (`IApplicationActivationManager`)。実行ファイルを直に起動すると、パッケージの外で動いて、データの置き場所が変わることがあるため ([UpdateProcThreadAttribute](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) の `PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY`)。
   - Linux: 同じ場所の実行ファイルを起動する。動いている間にパッケージが更新されていれば、新しい版が動き出す。
