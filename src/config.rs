@@ -516,9 +516,7 @@ pub fn edit_file(
 ) -> Result<(), EditError> {
     static EDIT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     // 前の書き換えが途中で panic しても、ファイルは置き換えの前か後のどちらかなので続けてよい。
-    let _guard = EDIT_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _guard = crate::sync::locked(&EDIT_LOCK);
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),

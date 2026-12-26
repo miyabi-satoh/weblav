@@ -1,6 +1,6 @@
 // `just macos-capture-vm <VM> [--no-build] [場面...]` の入口。macOS のウィンドウを、解像度・倍率・テーマを固定した
 // 撮影用の VM の中で撮る (→ e2e/README.md「ウィンドウを撮る」)。場面は macos-vm/scenes.mjs。
-import { guest, GUEST_HOME, runOnHost, VMS } from './lib/macos-vm.mjs';
+import { guest, GUEST_HOME, runEntry, runOnHost, VMS } from './lib/macos-vm.mjs';
 import { runOutDir } from './lib/vm-runner.mjs';
 
 // 常用のものと同じ名前で写す
@@ -56,13 +56,4 @@ async function onHost(args) {
 	return code;
 }
 
-const [first, ...others] = process.argv.slice(2);
-try {
-	process.exitCode =
-		first === '--in-vm'
-			? await inVm(others[0], others.slice(1))
-			: await onHost(process.argv.slice(2));
-} catch (error) {
-	console.error(`[macos-capture-vm] ${error.message}`);
-	process.exitCode = 1;
-}
+await runEntry('macos-capture-vm', { inVm, onHost });

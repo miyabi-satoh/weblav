@@ -1,7 +1,7 @@
 // J5 PDF・画像・テキストを一覧の上に重ねて開く。
 import { writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
-import type { Locator, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { pdfDocument, pngImage } from './files';
 import { createContent, expect, test } from './fixtures';
 
@@ -9,6 +9,10 @@ import { createContent, expect, test } from './fixtures';
  * 最初の PDF が出るのを待つ時間。pdf.js の本体・worker・wasm を読み込んでから描くので、CPU が混んでいると既定の5秒を超える。
  */
 const FIRST_PDF_TIMEOUT = 15_000;
+
+/** `path` のフォルダーを、「Week 1」として公開する。 */
+const publishFolder = (api: APIRequestContext, path: string) =>
+	createContent(api, { type: 'folder', title: 'Week 1', path, visibility: 'public' });
 
 /**
  * ダブルタップする。
@@ -86,12 +90,7 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 		'c-photo.png': pngImage(64, 48, [200, 40, 40]),
 		'd-photo.png': pngImage(48, 64, [40, 40, 200])
 	});
-	const folder = await createContent(adminApi, {
-		type: 'folder',
-		title: 'Week 1',
-		path: share.path,
-		visibility: 'public'
-	});
+	const folder = await publishFolder(adminApi, share.path);
 	const heading = page.getByRole('heading', { level: 1, name: 'Week 1' });
 	// 前後の矢印は、マウスのある端末でだけ出る (タッチの端末では払って移る。→ docs/ui.md「ビューアーの操作」)。
 	// タッチの端末では、どの端末でも効くキーボードの矢印で移す。
@@ -362,12 +361,7 @@ test.describe('スマートフォンの幅', () => {
 			'a-mountain-trail-at-sunrise.png': pngImage(64, 48, [200, 40, 40]),
 			'b-weekly-handout-for-the-class.pdf': pdfDocument('Handout')
 		});
-		const folder = await createContent(adminApi, {
-			type: 'folder',
-			title: 'Week 1',
-			path: share.path,
-			visibility: 'public'
-		});
+		const folder = await publishFolder(adminApi, share.path);
 		/** 題名の右端から、バーの中で次に出ているボタンの左端までの空き (px) と、題名を省略しているか。 */
 		const titleRoom = (title: Locator) =>
 			title.evaluate((element) => {

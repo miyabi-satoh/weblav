@@ -54,7 +54,7 @@ describe('ShareJobsState', () => {
 		await vi.advanceTimersByTimeAsync(POLL_MS);
 		expect(jobs.jobs).toHaveLength(0);
 		expect(ondone).toHaveBeenCalledTimes(1);
-		expect(finished).toHaveBeenCalledWith({ job: job('succeeded', 4), label: 'Copying “a”' });
+		expect(finished).toHaveBeenCalledWith({ job: job('succeeded', 4) });
 
 		// 終わった後は読み直さない。
 		await vi.advanceTimersByTimeAsync(POLL_MS * 4);

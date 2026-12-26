@@ -1,4 +1,5 @@
 // macOS・Windows・Linux の確認で共通の部品 (待ち・後片付け・確かめ用の WebLAV の API)。
+import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fsSync from 'node:fs';
@@ -35,6 +36,11 @@ export async function weblavPids() {
 	} catch {
 		return [];
 	}
+}
+
+/** `pid` の weblav が終わるまで待つ (macOS・Linux) */
+export function waitExit(pid, { label = '終了', timeout } = {}) {
+	return waitFor(weblavPids, (pids) => !pids.includes(pid), { label, timeout });
 }
 
 /** 待ち受けているだけのサーバーで、ポートを先に取る */
@@ -171,6 +177,43 @@ export async function assertMissing(file, message) {
 
 /** 共有の中の一覧 (`Api.browse`) の名前を、並べて返す */
 export const entryNames = (browse) => browse.entries.map((entry) => entry.name).sort();
+
+/** 共有 (`folder`) の中に作った `name` を、共有の画面と同じくごみ箱を使う形で消し、共有から無くなることを見る */
+export async function deleteInShare(api, shareId, folder, name) {
+	await fs.writeFile(path.join(folder, name), 'trash me');
+	const { jobId } = await api.json('POST', `/shares/${shareId}/delete`, {
+		json: { paths: [name], permanent: false }
+	});
+	const job = await api.waitJob(jobId);
+	assert.equal(job.state, 'succeeded', JSON.stringify(job));
+	await assertMissing(path.join(folder, name), '消したファイルが残っている');
+}
+
+/** 共有 (`folder`) の中の `overwrite/<name>` に、別に作った `name` を上書きでコピーし、中身が替わることを見る */
+export async function overwriteInShare(api, shareId, folder, name) {
+	await fs.writeFile(path.join(folder, name), 'new');
+	await fs.mkdir(path.join(folder, 'overwrite'), { recursive: true });
+	await fs.writeFile(path.join(folder, 'overwrite', name), 'old');
+	const { jobId } = await api.json('POST', '/shares/transfer', {
+		json: {
+			op: 'copy',
+			from: { shareId, paths: [name] },
+			to: { shareId, path: 'overwrite' },
+			onConflict: 'overwrite'
+		}
+	});
+	const job = await api.waitJob(jobId);
+	assert.equal(job.state, 'succeeded', JSON.stringify(job));
+	assert.equal(await fs.readFile(path.join(folder, 'overwrite', name), 'utf8'), 'new');
+}
+
+/** 動いている間に、管理者を作ってポートを変え、新しいポートでも前のポートでも応答することを見る */
+export async function changePortWhileRunning(api, port) {
+	await api.createAdmin();
+	await api.changePort(port);
+	await waitApi(port);
+	assert.equal(await api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+}
 
 /** クッキーを持ち回る、確かめ用の WebLAV の API */
 class Api {

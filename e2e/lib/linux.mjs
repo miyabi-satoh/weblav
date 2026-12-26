@@ -34,6 +34,7 @@ export {
 	entryNames,
 	occupyPort,
 	sleep,
+	waitExit,
 	waitFor,
 	weblavPids,
 	fileExists

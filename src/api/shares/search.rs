@@ -11,10 +11,13 @@ use utoipa::ToSchema;
 
 use crate::api::contents::{self, FolderEntry};
 use crate::api::folder_search::{FOLDER_WALK_LIMIT, WalkedCandidate, score_walked, sort_and_cut};
+use crate::api::hidden::HiddenRules;
 use crate::api::search::{Terms, normalize};
 use crate::auth::AuthUser;
 use crate::error::{AppError, run_blocking};
 use crate::state::AppState;
+
+use super::paths::{ensure_dir_exists, resolve_existing};
 
 /// 共有の中を範囲にした検索の、確かめ済みの場所。
 pub(in crate::api) struct ShareScope {
@@ -36,11 +39,8 @@ pub(in crate::api) async fn scope(
     rel: &str,
 ) -> Result<ShareScope, AppError> {
     // 見られなければ、ここで 404 になる。
-    let resolved = super::paths::resolve_existing(state, user, root_id, rel).await?;
-    let dir = resolved.canonical.clone();
-    if !run_blocking(move || dir.is_dir()).await? {
-        return Err(AppError::NotFound);
-    }
+    let resolved = resolve_existing(state, user, root_id, rel).await?;
+    ensure_dir_exists(&resolved).await?;
     Ok(ShareScope {
         root: WalkRoot {
             id: resolved.root_id,
@@ -103,7 +103,7 @@ pub(in crate::api) async fn walk(
     terms: &Terms,
 ) -> Result<ShareWalk, AppError> {
     let walk_roots = outermost(scopes.into_iter().map(|scope| scope.root).collect());
-    let rules = crate::api::hidden::HiddenRules::load(state).await?;
+    let rules = HiddenRules::load(state).await?;
     let mut terms = terms.clone();
     let shares = walk_roots
         .iter()

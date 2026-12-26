@@ -10,15 +10,13 @@ import {
 	press,
 	waitElement
 } from '../lib/macos-web.mjs';
-import { platform, readLog, sleep, waitFor } from '../lib/macos.mjs';
+import { logCount, logLines, platform, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
 const jxaEscape = () =>
 	callWithLimit('osascript', ['-e', 'tell application "System Events" to key code 53']);
 
-const logCount = async (...texts) =>
-	(await readLog()).split('\n').filter((line) => texts.every((text) => line.includes(text))).length;
 const { scenario } = defineScenarios(platform);
 
 scenario(
@@ -106,10 +104,7 @@ scenario(
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await withShareWindow(ctx);
 
-		const opened = async () =>
-			(await readLog())
-				.split('\n')
-				.filter((line) => line.includes('opening in the default browser'));
+		const opened = () => logLines('opening in the default browser');
 		const before = (await opened()).length;
 		await running.api.json('POST', '/contents', {
 			json: { type: 'link', title: 'e2e-video', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }

@@ -111,6 +111,21 @@ export async function runOnHost({
 	}
 }
 
+/**
+ * 入口の引数を振り分けて、終了コードを決める。流し手が VM を起こした後の `--in-vm <tar> ...` なら `inVm(tar, 残り)`、
+ * それ以外は `onHost(引数)` を流す。落ちたら `label` を添えて知らせる
+ */
+export async function runEntry(label, { inVm, onHost }) {
+	const args = process.argv.slice(2);
+	try {
+		process.exitCode =
+			args[0] === '--in-vm' ? await inVm(args[1], args.slice(2)) : await onHost(args);
+	} catch (error) {
+		console.error(`[${label}] ${error.message}`);
+		process.exitCode = 1;
+	}
+}
+
 /** 流し手が起こした VM への操作。落ちたら投げる */
 export function guest() {
 	const { VM_SH, VM_NAME, VM_OUT_DIR } = process.env;

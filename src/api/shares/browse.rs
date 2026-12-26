@@ -19,11 +19,13 @@ use utoipa_axum::routes;
 use crate::api::contents::{self, FolderEntry, ServedFile, Visibility};
 use crate::api::fs::path_to_string;
 use crate::api::hidden::{Hidden, with_hidden};
+use crate::api::roots::load_roots_and_unreachable;
 use crate::api::sort::SortOrder;
 use crate::auth::AuthUser;
 use crate::error::AppError;
 use crate::state::AppState;
 
+use super::fsops::ensure_dir;
 use super::links::{LinkResolver, LinkWalk, ShareLink};
 use super::paths::{Resolved, resolve_existing};
 use super::{AccessMap, ShareAccess};
@@ -116,9 +118,7 @@ async fn browse_share(
     let rel = resolved.rel.clone();
     let trash_policy = state.share_trash.clone();
     let (entries, links, trash) = with_hidden(&state, move |hidden| {
-        if !dir.is_dir() {
-            return Err(AppError::NotFound);
-        }
+        ensure_dir(&dir)?;
         let trash = trash_policy.available(&dir);
         let entries = contents::read_entries(&dir, &rel, hidden, None, order)?;
         let entries = entries
@@ -219,7 +219,7 @@ async fn walk_links(
         .acquire()
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err)))?;
-    let (roots, unreachable) = crate::api::roots::load_roots_and_unreachable(state).await?;
+    let (roots, unreachable) = load_roots_and_unreachable(state).await?;
     let access = AccessMap::load(&state.pool, user).await?;
     let dir = resolved.canonical.clone();
     let share_id = resolved.root_id;
@@ -250,30 +250,51 @@ pub(super) async fn resolve_readable(
     Ok(resolved)
 }
 
-/// フォルダーやファイルを指して載せている場所と、そのコンテンツ。`user` の管理画面の一覧に出ないもの
-/// (他人の「作成者のみ」) と、ホームに出ない「非表示」は数えない。同じ場所をいくつも載せていれば、
-/// 先に作ったものを採る。「非表示」しか無い場所は、載せ直せる (同じ場所の登録は断らない)。
+/// 場所を指して登録してあるコンテンツ (フォルダーとショートカット) の1件。
+pub(super) struct Registered {
+    pub(super) path: String,
+    visibility: Visibility,
+    pub(super) listed_as: ListedAs,
+}
+
+/// 場所を指して登録してあるコンテンツを、作った順に読む。`user` の管理画面の一覧に出ないもの
+/// (他人の「作成者のみ」) は含めない。
+pub(super) async fn load_registered(
+    pool: &sqlx::SqlitePool,
+    user: &AuthUser,
+) -> Result<Vec<Registered>, AppError> {
+    let rows = sqlx::query!(
+        r#"SELECT id as "id!", title, path as "path!", visibility as "visibility: Visibility", created_by
+           FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id"#
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| contents::can_see_in_admin_list(user, row.visibility, row.created_by))
+        .map(|row| Registered {
+            path: row.path,
+            visibility: row.visibility,
+            listed_as: ListedAs {
+                content_id: row.id,
+                title: row.title,
+            },
+        })
+        .collect())
+}
+
+/// 載せている場所と、そのコンテンツ (→ `load_registered`)。ホームに出ない「非表示」は数えない。
+/// 同じ場所をいくつも載せていれば、先に作ったものを採る。「非表示」しか無い場所は、載せ直せる
+/// (同じ場所の登録は断らない)。
 struct ListedPaths(HashMap<String, ListedAs>);
 
 impl ListedPaths {
     async fn load(pool: &sqlx::SqlitePool, user: &AuthUser) -> Result<Self, AppError> {
-        let rows = sqlx::query!(
-            r#"SELECT id as "id!", title, path as "path!", visibility as "visibility: Visibility", created_by
-               FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id"#
-        )
-        .fetch_all(pool)
-        .await?;
         let mut listed = HashMap::new();
-        for row in rows {
-            if row.visibility == Visibility::Hidden
-                || !contents::can_see_in_admin_list(user, row.visibility, row.created_by)
-            {
-                continue;
+        for row in load_registered(pool, user).await? {
+            if row.visibility != Visibility::Hidden {
+                listed.entry(row.path).or_insert(row.listed_as);
             }
-            listed.entry(row.path).or_insert(ListedAs {
-                content_id: row.id,
-                title: row.title,
-            });
         }
         Ok(Self(listed))
     }
@@ -292,6 +313,7 @@ impl ListedPaths {
         (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイルが無い、見られない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn download_share_file(
@@ -315,6 +337,7 @@ async fn download_share_file(
         (status = 304, description = "ETag が一致した"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "見られない・存在しない、またはプレビューしない画像"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn share_thumbnail(
@@ -369,6 +392,7 @@ pub struct ShareDirsResponse {
         (status = OK, body = ShareDirsResponse, description = "フォルダーの一覧"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・場所が無い、見られない、フォルダーでない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn list_share_dirs(
@@ -381,9 +405,7 @@ async fn list_share_dirs(
     let dir = resolved.canonical.clone();
     let rel = resolved.rel.clone();
     let entries = with_hidden(&state, move |hidden| {
-        if !dir.is_dir() {
-            return Err(AppError::NotFound);
-        }
+        ensure_dir(&dir)?;
         read_subdirs(&dir, &rel, hidden).map_err(AppError::from)
     })
     .await?;
@@ -427,11 +449,9 @@ fn read_subdirs(
 
 pub(super) fn router() -> OpenApiRouter<AppState> {
     // ブラウザーが直接開くルートだけ、エラーを画面へのリダイレクトに変える (→ `api::browser`)。
-    let download_routes = OpenApiRouter::new()
-        .routes(routes!(download_share_file))
-        .layer(axum::middleware::from_fn(
-            crate::api::browser::redirect_errors_for_browsers,
-        ));
+    let download_routes = crate::api::browser::redirecting_errors(
+        OpenApiRouter::new().routes(routes!(download_share_file)),
+    );
     OpenApiRouter::new()
         .routes(routes!(browse_share))
         .routes(routes!(share_thumbnail))

@@ -19,20 +19,21 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::contents::Visibility;
 use crate::api::error_detail::ValidationDetail;
+use crate::api::hidden::HiddenRules;
 use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson, run_blocking};
 use crate::state::AppState;
 
-use super::browse::ListedAs;
+use super::browse::{ListedAs, load_registered};
 use super::fsops::{self, TrashPolicy};
 use super::jobs::{Job, JobOp, ShareJobResponse};
 use super::paths::{
-    Resolved, ensure_not_protected, ensure_nothing_hidden_inside, resolve_chosen, resolve_existing,
+    Resolved, canonical_paths, ensure_not_protected, ensure_nothing_hidden_inside,
+    ensure_placed_shown, resolve_chosen, resolve_existing,
 };
 use super::repoint::{self, Change};
-use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, require};
+use super::{SELECTION_BODY_MAX_BYTES, ShareAccess, nothing_chosen_error, require};
 use crate::api::fs::join_rel;
 use crate::api::operations::{self, LoggedPlace, Op, OpRecord, OpResult, record_or_warn};
 
@@ -156,7 +157,7 @@ async fn prepare_transfer(
     to: &TransferTo,
 ) -> Result<PreparedTransfer, AppError> {
     if from.paths.is_empty() {
-        return Err(AppError::Validation("no entry was chosen".to_string()));
+        return Err(nothing_chosen_error());
     }
     let dest = resolve_existing(state, user, to.share_id, &to.path).await?;
     require(&dest, ShareAccess::Add)?;
@@ -174,9 +175,7 @@ async fn prepare_transfer(
     }
     let dest_dir = dest.canonical.clone();
     let sources = run_blocking(move || {
-        if !dest_dir.is_dir() {
-            return Err(AppError::NotFound);
-        }
+        fsops::ensure_dir(&dest_dir)?;
         resolved
             .into_iter()
             .map(|resolved| {
@@ -196,9 +195,9 @@ async fn prepare_transfer(
             .collect::<Result<Vec<_>, AppError>>()
     })
     .await??;
-    let rules = crate::api::hidden::HiddenRules::load(state).await?;
+    let rules = HiddenRules::load(state).await?;
     for source in &sources {
-        super::paths::ensure_placed_shown(
+        ensure_placed_shown(
             &rules,
             &dest.canonical,
             &source.name,
@@ -232,7 +231,8 @@ fn conflict_of(source: &Source, dest_dir: &FsPath) -> Option<TransferConflict> {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "元か置き先で、この操作ができない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイル・置き先が無い、見られない"),
-        (status = 422, body = crate::error::ErrorResponse, description = "フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのもの (`entryProtected`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn check_transfer(
@@ -282,8 +282,9 @@ async fn check_transfer(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "元か置き先で、この操作ができない (上書きには置き先で「すべて」が要る)"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイル・置き先が無い、見られない"),
-        (status = 422, body = crate::error::ErrorResponse, description = "フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・フォルダーをそれ自身の中へ (`transferIntoItself`)・共有そのものや共有を含むもの (`entryProtected`)・置き先で表示しない名前になる (`entryNameHidden`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)"),
         (status = 507, body = crate::error::ErrorResponse, description = "置き先の空きが足りない (コピー)"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn start_transfer(
@@ -414,7 +415,7 @@ async fn run_transfer(
     // 移動は、入れた先の一覧の表示の読み直しまで `repoint` が受け持つ。
     repoint::refresh_after_change(&state, std::mem::take(&mut applied.repointed));
     if op == TransferOp::Copy {
-        refresh_list_views(&state, &prepared.dest.canonical).await;
+        repoint::refresh_list_views(&state, &prepared.dest.canonical, "a file operation").await;
     }
     finish(
         &state,
@@ -662,16 +663,6 @@ impl Step {
     }
 }
 
-/// `dir` に足したものを、一覧の表示を使うフォルダーの索引に入れさせる。
-async fn refresh_list_views(state: &AppState, dir: &FsPath) {
-    match repoint::list_views_containing(&state.pool, dir).await {
-        Ok(ids) => repoint::refresh_after_change(state, ids),
-        Err(err) => {
-            tracing::warn!(error = %crate::error::error_chain(&err), "finding folders to refresh after a file operation failed");
-        }
-    }
-}
-
 /// 処理と記録を閉じる。`done` は、記録に書く実際に済んだものの数と大きさ。
 async fn finish(
     state: &AppState,
@@ -751,26 +742,15 @@ async fn listed_under(
         .iter()
         .map(|path| crate::api::fs::stored_path(path))
         .collect::<Result<Vec<_>, _>>()?;
-    let rows = sqlx::query!(
-        r#"SELECT id as "id!", title, path as "path!", visibility as "visibility: Visibility", created_by
-           FROM contents
-           WHERE type IN ('shortcut', 'folder') AND path IS NOT NULL
-           ORDER BY id"#
-    )
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(rows
+    Ok(load_registered(&state.pool, user)
+        .await?
         .into_iter()
         .filter(|row| {
-            crate::api::contents::can_see_in_admin_list(user, row.visibility, row.created_by)
-                && doomed
-                    .iter()
-                    .any(|path| FsPath::new(&row.path).starts_with(path))
+            doomed
+                .iter()
+                .any(|path| FsPath::new(&row.path).starts_with(path))
         })
-        .map(|row| ListedAs {
-            content_id: row.id,
-            title: row.title,
-        })
+        .map(|row| row.listed_as)
         .collect())
 }
 
@@ -782,7 +762,7 @@ async fn prepare_delete(
     paths: &[String],
 ) -> Result<Vec<Resolved>, AppError> {
     if paths.is_empty() {
-        return Err(AppError::Validation("no entry was chosen".to_string()));
+        return Err(nothing_chosen_error());
     }
     let resolved = resolve_chosen(state, user, id, paths).await?;
     for entry in &resolved {
@@ -795,10 +775,7 @@ async fn prepare_delete(
 /// 消すものがどれもごみ箱へ送れるか。
 async fn all_trashable(state: &AppState, entries: &[Resolved]) -> Result<bool, AppError> {
     let trash = state.share_trash.clone();
-    let paths: Vec<PathBuf> = entries
-        .iter()
-        .map(|entry| entry.canonical.clone())
-        .collect();
+    let paths = canonical_paths(entries);
     run_blocking(move || paths.iter().all(|path| trash.available(path))).await
 }
 
@@ -813,7 +790,8 @@ async fn all_trashable(state: &AppState, entries: &[Resolved]) -> Result<bool, A
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "この場所で消せない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイルが無い、見られない"),
-        (status = 422, body = crate::error::ErrorResponse, description = "共有そのものや共有を含むもの (`entryProtected`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn check_delete(
@@ -824,11 +802,7 @@ async fn check_delete(
 ) -> Result<Json<DeleteCheckResponse>, AppError> {
     let entries = prepare_delete(&state, &user, id, &payload.paths).await?;
     let trash = all_trashable(&state, &entries).await?;
-    let doomed: Vec<PathBuf> = entries
-        .iter()
-        .map(|entry| entry.canonical.clone())
-        .collect();
-    let listed = listed_under(&state, &user, &doomed).await?;
+    let listed = listed_under(&state, &user, &canonical_paths(&entries)).await?;
     Ok(Json(DeleteCheckResponse { trash, listed }))
 }
 
@@ -844,7 +818,8 @@ async fn check_delete(
         (status = 403, body = crate::error::ErrorResponse, description = "この場所で消せない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・ファイルが無い、見られない"),
         (status = 409, body = crate::error::ErrorResponse, description = "ごみ箱を使えない場所 (`trash_unavailable`)"),
-        (status = 422, body = crate::error::ErrorResponse, description = "共有そのものや共有を含むもの (`entryProtected`)"),
+        (status = 422, body = crate::error::ErrorResponse, description = "何も選んでいない・共有そのものや共有を含むもの (`entryProtected`)・共有の除外で隠したものを中に含む (`entryContainsHidden`)"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
 async fn start_delete(

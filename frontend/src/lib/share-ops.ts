@@ -2,6 +2,7 @@ import type { components } from '#lib/api/schema.js';
 import { browsePathHref, type BrowseSort } from '#lib/browse-sort.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { PREVIEW_QUERY } from '#lib/preview-query.ts';
+import { parentPath, pathSegments } from '#lib/relative-path.ts';
 
 type ShareAccess = components['schemas']['ShareAccess'];
 
@@ -40,7 +41,7 @@ export function accessAtLeast(access: ShareAccess, needed: ShareAccess): boolean
 	return ACCESS_CHOICES.indexOf(access) >= ACCESS_CHOICES.indexOf(needed);
 }
 
-/** アップロード・新しいフォルダーを出すか。追加のみの共有でもできる (→ docs/ui.md「共有の中の画面」)。 */
+/** 足せる場所か。アップロード・新しいフォルダーを出すかと、コピー・移動の置き先にできるかを決める。追加のみの共有でもできる (→ docs/ui.md「共有の中の画面」)。 */
 export function canAddTo(access: ShareAccess): boolean {
 	return accessAtLeast(access, 'add');
 }
@@ -98,18 +99,12 @@ export function shareEntryHref(
 	isDir: boolean
 ): string {
 	if (isDir) return browsePathHref(base, sort, path);
-	const dir = path.slice(0, Math.max(path.lastIndexOf('/'), 0));
-	return browsePathHref(base, sort, dir, { [PREVIEW_QUERY]: path });
+	return browsePathHref(base, sort, parentPath(path), { [PREVIEW_QUERY]: path });
 }
 
 /** 相対パスの最後の名前。共有そのもの (空) なら `fallback`。 */
 export function lastSegment(path: string, fallback: string): string {
-	return (
-		path
-			.split('/')
-			.filter((segment) => segment !== '')
-			.at(-1) ?? fallback
-	);
+	return pathSegments(path).at(-1) ?? fallback;
 }
 
 /** 共有の中でできることの名前 (管理画面の権限・操作の記録)。 */

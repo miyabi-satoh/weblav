@@ -333,11 +333,7 @@ async fn no_operation_goes_through_a_link(pool: SqlitePool) {
         "in-dir/x.txt",
     ] {
         for action in ["browse", "download", "thumbnail", "dirs"] {
-            let uri = format!(
-                "/api/v1/shares/{}/{action}?path={}",
-                share.id,
-                utf8_percent_encode(path, NON_ALPHANUMERIC)
-            );
+            let uri = share_path_uri(share.id, action, path);
             let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
             assert_error_case(status, &body, StatusCode::NOT_FOUND, "not_found", &uri);
         }
@@ -446,17 +442,11 @@ async fn escapes_and_hidden_places_in_a_share_are_not_found(pool: SqlitePool) {
         send_empty(share.app.clone(), "GET", &browse_uri(9999, ""), &share.taro).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 
-    set_access(
-        share.app.clone(),
-        &share.admin,
-        share.id,
-        r#"{"editorAccess":"none","users":[]}"#,
-    )
-    .await;
+    set_editor_access(&share, "none").await;
     for uri in [
         browse_uri(share.id, ""),
-        format!("/api/v1/shares/{}/download?path=memo.txt", share.id),
-        format!("/api/v1/shares/{}/dirs?path=", share.id),
+        share_path_uri(share.id, "download", "memo.txt"),
+        share_path_uri(share.id, "dirs", ""),
     ] {
         let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
         assert_error_case(status, &body, StatusCode::NOT_FOUND, "not_found", &uri);
@@ -469,13 +459,7 @@ async fn a_file_in_a_share_can_be_downloaded(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-download").await;
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
     std::fs::write(share.dir.join("教材").join("memo.txt"), b"memo").expect("書けなかった");
-    let uri = |path: &str| {
-        format!(
-            "/api/v1/shares/{}/download?path={}",
-            share.id,
-            utf8_percent_encode(path, NON_ALPHANUMERIC)
-        )
-    };
+    let uri = |path: &str| share_path_uri(share.id, "download", path);
 
     let (status, body) =
         send_empty(share.app.clone(), "GET", &uri("教材/memo.txt"), &share.taro).await;
@@ -582,7 +566,7 @@ async fn share_dirs_list_only_folders(pool: SqlitePool) {
     let (status, body) = send_empty(
         share.app.clone(),
         "GET",
-        &format!("/api/v1/shares/{}/dirs?path=", share.id),
+        &share_path_uri(share.id, "dirs", ""),
         &share.taro,
     )
     .await;
@@ -596,7 +580,7 @@ async fn share_dirs_list_only_folders(pool: SqlitePool) {
     let (status, body) = send_empty(
         share.app,
         "GET",
-        &format!("/api/v1/shares/{}/dirs?path=b", share.id),
+        &share_path_uri(share.id, "dirs", "b"),
         &share.taro,
     )
     .await;
@@ -705,7 +689,7 @@ async fn a_folder_with_only_a_hidden_content_can_be_listed_again(pool: SqlitePoo
     let (status, body) = send_json(
         share.app,
         "POST",
-        &format!("/api/v1/shares/{}/list-on-home", share.id),
+        &json_uri(share.id, "list-on-home"),
         &share.taro,
         r#"{"path":"教材"}"#,
     )
@@ -732,7 +716,7 @@ async fn listing_a_folder_you_hid_brings_that_content_back(pool: SqlitePool) {
     let (status, body) = send_json(
         share.app,
         "POST",
-        &format!("/api/v1/shares/{}/list-on-home", share.id),
+        &json_uri(share.id, "list-on-home"),
         &share.taro,
         r#"{"path":"教材","visibility":"authenticated"}"#,
     )
@@ -791,13 +775,7 @@ async fn a_folder_content_points_to_its_share(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(parse_json(&body)["share"], serde_json::Value::Null);
 
-    set_access(
-        share.app.clone(),
-        &share.admin,
-        share.id,
-        r#"{"editorAccess":"none","users":[]}"#,
-    )
-    .await;
+    set_editor_access(&share, "none").await;
     let (status, body) = send_empty(share.app, "GET", &uri, &share.taro).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(parse_json(&body)["share"], serde_json::Value::Null);
@@ -813,10 +791,7 @@ fn upload_request(uri: &str, cookie: &str, files: &[(&str, &[u8])]) -> Request<B
 }
 
 fn upload_uri(id: i64, path: &str) -> String {
-    format!(
-        "/api/v1/shares/{id}/upload?path={}",
-        utf8_percent_encode(path, NON_ALPHANUMERIC)
-    )
+    share_path_uri(id, "upload", path)
 }
 
 /// 先頭だけ JPEG の印を持つ中身 (→ `fsops::sniff_image`)。
@@ -1040,10 +1015,7 @@ async fn a_folder_can_be_created_in_a_share(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "entryNameTaken"
-    );
+    assert_eq!(detail_kind(&body), "entryNameTaken");
 
     let (status, body) = send_json(
         share.app.clone(),
@@ -1059,10 +1031,7 @@ async fn a_folder_can_be_created_in_a_share(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "entryNameInvalid"
-    );
+    assert_eq!(detail_kind(&body), "entryNameInvalid");
 }
 
 /// 名前の変更は「すべて」の人だけ。変えると、中のものの索引の行が付いていく。
@@ -1112,10 +1081,7 @@ async fn renaming_needs_full_access_and_carries_the_index_along(pool: SqlitePool
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "entryProtected"
-    );
+    assert_eq!(detail_kind(&body), "entryProtected");
 }
 
 /// 中に別の共有があるフォルダーは、名前を変えられない。
@@ -1140,10 +1106,7 @@ async fn a_folder_holding_another_share_cannot_be_renamed(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "entryProtected"
-    );
+    assert_eq!(detail_kind(&body), "entryProtected");
     assert!(inner.is_dir());
 }
 
@@ -1178,9 +1141,6 @@ async fn a_share_folder_can_be_listed_on_home(pool: SqlitePool) {
     assert_eq!(body["listedAs"]["contentId"], created["id"]);
     assert_eq!(body["canListOnHome"], false);
 }
-
-const TRANSFER_URI: &str = "/api/v1/shares/transfer";
-const TRANSFER_CHECK_URI: &str = "/api/v1/shares/transfer/check";
 
 /// コピーの前に、置き先の同じ名前と大きさが分かる。番号を付けて写すと、元も置き先の前のものも残る。
 /// 同じフォルダーの中へのコピーは、同じ名前とみなさずに番号を付けて写す。
@@ -1224,11 +1184,7 @@ async fn copying_reports_conflicts_and_can_add_a_number(pool: SqlitePool) {
         "控え",
         Some("rename"),
     );
-    let (status, body) =
-        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.taro, &start).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.taro, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    let job = run_job(share.app.clone(), &share.taro, TRANSFER_URI, &start).await;
     assert_eq!(job["op"], "copy");
     assert_eq!(job["doneBytes"], 5);
     assert!(
@@ -1251,17 +1207,13 @@ async fn copying_reports_conflicts_and_can_add_a_number(pool: SqlitePool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(parse_json(&body)["conflicts"], serde_json::json!([]));
-    let (status, body) = send_json(
+    run_job(
         share.app.clone(),
-        "POST",
-        TRANSFER_URI,
         &share.taro,
+        TRANSFER_URI,
         &transfer_json("copy", share.id, &["memo.txt"], share.id, "", Some("skip")),
     )
     .await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.taro, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
     assert!(share.dir.join("memo (1).txt").is_file());
 
     let logged: Vec<(String, String, Option<i64>)> = sqlx::query_as(
@@ -1354,11 +1306,7 @@ async fn moving_between_shares_overwrites_and_clears_the_index(pool: SqlitePool)
     }
 
     let json = transfer_json("move", share.id, &["教材"], dest_id, "", Some("overwrite"));
-    let (status, body) =
-        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.admin, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    run_job(share.app.clone(), &share.admin, TRANSFER_URI, &json).await;
 
     assert!(!share.dir.join("教材").exists());
     assert_eq!(
@@ -1398,11 +1346,7 @@ async fn overwriting_never_replaces_what_the_same_move_placed(pool: SqlitePool) 
         "先",
         Some("overwrite"),
     );
-    let (status, body) =
-        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.admin, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    run_job(share.app.clone(), &share.admin, TRANSFER_URI, &json).await;
     let mut placed: Vec<_> = std::fs::read_dir(share.dir.join("先"))
         .expect("読めるはず")
         .map(|entry| {
@@ -1461,11 +1405,7 @@ async fn overwriting_a_listed_folder_warns_clears_the_index_and_records_the_dele
         "",
         Some("overwrite"),
     );
-    let (status, body) =
-        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.admin, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    run_job(share.app.clone(), &share.admin, TRANSFER_URI, &json).await;
     assert_eq!(
         std::fs::read(share.dir.join("教材").join("a.pdf")).expect("読めなかった"),
         b"new"
@@ -1537,10 +1477,7 @@ async fn a_folder_cannot_be_moved_into_itself(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "transferIntoItself"
-    );
+    assert_eq!(detail_kind(&body), "transferIntoItself");
 }
 
 /// 消す前に、ごみ箱へ送れるかと、消すと開けなくなるコンテンツが分かる。消すとごみ箱へ送る。
@@ -1575,10 +1512,7 @@ async fn deleting_reports_listed_folders_and_sends_entries_to_the_trash(pool: Sq
         serde_json::json!([{"contentId": listed, "title": "英検"}])
     );
 
-    let (status, body) = send_json(share.app.clone(), "POST", &uri, &share.taro, paths).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.taro, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    let job = run_job(share.app.clone(), &share.taro, &uri, paths).await;
     assert_eq!(job["doneItems"], 2);
     assert!(!share.dir.join("教材").exists());
     assert!(!share.dir.join("memo.txt").exists());
@@ -1605,32 +1539,19 @@ async fn deleting_reports_listed_folders_and_sends_entries_to_the_trash(pool: Sq
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "entryProtected"
-    );
+    assert_eq!(detail_kind(&body), "entryProtected");
 }
 
 /// ごみ箱の無い場所では、消す前と上書きの前の確かめがそう伝え、ごみ箱へ送る削除を断り、完全に消す削除だけを受ける。
 #[sqlx::test]
 async fn without_a_trash_checks_say_so_and_only_a_permanent_delete_is_accepted(pool: SqlitePool) {
     register_content_root(&pool).await;
-    let data_dir = next_app_dir();
-    let app = build_app(
-        pool.clone(),
-        Key::generate(),
-        &Config::default(),
-        &AppDirs {
-            config_dir: data_dir.clone(),
-            data_dir,
-        },
-        listen_port(None),
-        FolderPicker::new(|| Ok(None)),
-        TrashPolicy::Unavailable,
-        None,
-    )
-    .await
-    .expect("failed to build app");
+    let app = AppParts {
+        trash: TrashPolicy::Unavailable,
+        ..AppParts::in_dir(&next_app_dir())
+    }
+    .build(pool.clone())
+    .await;
     let admin = admin_cookie(app.clone(), &pool).await;
     let dir = root_dir("shares-no-trash");
     register_root(&pool, &dir).await;
@@ -1664,17 +1585,13 @@ async fn without_a_trash_checks_say_so_and_only_a_permanent_delete_is_accepted(p
     assert_error(status, &body, StatusCode::CONFLICT, "trash_unavailable");
     assert!(dir.join("a.pdf").exists());
 
-    let (status, body) = send_json(
-        app.clone(),
-        "POST",
-        &json_uri(id, "delete"),
+    run_job(
+        app,
         &admin,
+        &json_uri(id, "delete"),
         r#"{"paths":["a.pdf"],"permanent":true}"#,
     )
     .await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(app, &admin, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
     assert!(!dir.join("a.pdf").exists());
 }
 
@@ -1729,10 +1646,7 @@ async fn overwriting_a_parent_with_its_child_is_rejected(pool: SqlitePool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_request_body",
     );
-    assert_eq!(
-        parse_json(&body)["error"]["detail"]["kind"],
-        "transferIntoItself"
-    );
+    assert_eq!(detail_kind(&body), "transferIntoItself");
     assert_eq!(
         std::fs::read(share.dir.join("x/x/file")).expect("読めなかった"),
         b"content"
@@ -1757,11 +1671,7 @@ async fn moving_a_file_into_its_current_folder_does_nothing(pool: SqlitePool) {
         "",
         Some("overwrite"),
     );
-    let (status, body) =
-        send_json(share.app.clone(), "POST", TRANSFER_URI, &share.admin, &json).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let job = wait_job(share.app.clone(), &share.admin, &body).await;
-    assert_eq!(job["state"], "succeeded", "{job}");
+    run_job(share.app.clone(), &share.admin, TRANSFER_URI, &json).await;
     assert_eq!(
         std::fs::read(share.dir.join("file.txt")).expect("読めなかった"),
         b"content"

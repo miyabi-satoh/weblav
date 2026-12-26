@@ -22,13 +22,15 @@ import {
 	quit,
 	readLog,
 	weblavPids,
+	sleep,
+	waitExit,
 	waitFor,
 	restartWith
 } from '../lib/macos.mjs';
 import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
-import { windowTitles, withShareWindow } from './fixtures.mjs';
+import { CLOSE_WINDOW, windowTitles, withShareWindow } from './fixtures.mjs';
 
 const { scenario } = defineScenarios(platform);
 
@@ -59,8 +61,7 @@ const LABELS = {
 			ウインドウ: ['しまう', '拡大/縮小', 'ウインドウを閉じる'],
 			ヘルプ: ['WebLAV マニュアル']
 		},
-		window: 'ウインドウ',
-		close: 'ウインドウを閉じる',
+		...CLOSE_WINDOW.ja,
 		help: 'ヘルプ',
 		manual: 'WebLAV マニュアル',
 		quit: 'WebLAV を終了'
@@ -85,8 +86,7 @@ const LABELS = {
 			Window: ['Minimize', 'Zoom', 'Close Window'],
 			Help: ['WebLAV Manual']
 		},
-		window: 'Window',
-		close: 'Close Window',
+		...CLOSE_WINDOW.en,
 		help: 'Help',
 		manual: 'WebLAV Manual',
 		quit: 'Quit WebLAV'
@@ -205,11 +205,7 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 		}
 	);
 	await pressAppMenuItem(pid, APP_NAME, labels.quit);
-	await waitFor(
-		() => weblavPids(),
-		(pids) => !pids.includes(pid),
-		{ label: '終了' }
-	);
+	await waitExit(pid);
 	await waitFor(readLog, (text) => text.includes('quit menu item selected'), {
 		label: '終了のログが出る'
 	});
@@ -219,7 +215,7 @@ scenario('ユーザーメニューの「WebLAV を終了」で終わる', async 
 	const { pid } = await ctx.launch({ openWindowOnLaunch: true });
 	await press(pid, { role: 'AXPopUpButton', name: os.userInfo().username });
 	await press(pid, { role: 'AXMenuItem', name: 'WebLAV を終了' });
-	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了' });
+	await waitExit(pid);
 });
 
 scenario(
@@ -260,7 +256,7 @@ scenario('2つのウィンドウを開いたままアプリのメニューから
 		{ label: '2つのウィンドウが出る' }
 	);
 	await pressAppMenuItem(pid, APP_NAME, labels.quit);
-	await waitFor(weblavPids, (pids) => !pids.includes(pid), { label: '終了' });
+	await waitExit(pid);
 });
 
 scenario('しまったウィンドウをトレイから開くと入力が残る', async (ctx) => {
@@ -349,7 +345,7 @@ scenario('編集メニューの「検索...」で検索バーが出て、Esc で
 	await waitElement(running.pid, field, { label: '検索バーが出る' });
 	await pressAppMenuItem(running.pid, '編集', '検索...');
 	// メニューの操作はアプリのイベントの順番を待って効くので、2つ目が出るならその間を置いてから数える
-	await new Promise((resolve) => setTimeout(resolve, 1_000));
+	await sleep(1000);
 	assert.equal(await countElements(running.pid, field), 1, '検索欄は1つだけ');
 	await typeInto(running.pid, field, 'note', { replace: true });
 	await waitElement(

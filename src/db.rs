@@ -73,7 +73,7 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), Error> {
     Ok(())
 }
 
-/// 未適用のマイグレーションがあれば、今のデータを写してから実行する (→ docs/access.md「更新の前のコピー」)。
+/// 未適用のマイグレーションがあれば、今のデータを写してから実行する (→ docs/access.md「バックアップとリストア」の「更新の前のコピー」)。
 /// 利用者の DB を開く入口は、`migrate` ではなくこれを使う。
 pub async fn update(pool: &SqlitePool, dirs: &AppDirs) -> Result<(), Error> {
     crate::api::backup::keep_before_migration(

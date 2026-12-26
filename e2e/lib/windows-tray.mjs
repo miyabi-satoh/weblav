@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { waitFor } from './common.mjs';
+import { sleep, waitFor } from './common.mjs';
 import { runPowerShell } from './powershell.mjs';
 
 // システムトレイ (通知領域) のアイコンとメニューを操作する。
@@ -345,7 +345,7 @@ async function expectStays(read, expected, { label, duration = 1000 }) {
 			);
 		}
 		if (pastDeadline) return;
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		await sleep(100);
 	}
 }
 
@@ -676,7 +676,7 @@ async function setTrayOverflowOpen(wanted) {
 			);
 		}
 		await pressTrayOverflowChevron();
-		await new Promise((resolve) => setTimeout(resolve, 400));
+		await sleep(400);
 		return isTrayOverflowOpen();
 	};
 	try {
@@ -750,7 +750,7 @@ export async function closeTrayMenu(pid) {
 			if ((await listTrayMenuWindows(pid)).length === 0) return true;
 			await runPowerShell(`${INPUT_TYPE}
 [E2EInput]::Escape()`);
-			await new Promise((resolve) => setTimeout(resolve, 300));
+			await sleep(300);
 			return (await listTrayMenuWindows(pid)).length === 0;
 		},
 		(closed) => closed,

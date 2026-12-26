@@ -525,10 +525,7 @@ impl LoginRateLimiter {
 
         // 別リクエストのロック中にpanicした場合でも制限機能自体は継続させたいので、
         // poisonした場合は中身を引き継いで使う。
-        let mut attempts = self
-            .attempts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut attempts = crate::sync::locked(&self.attempts);
 
         // 期限切れの試行を掃除し、空になったキーはMapから削除する。これによりdistinctな
         // ユーザー名を送り続けられてもMapが際限なく肥大化しないようにする。
@@ -570,10 +567,7 @@ impl LoginRateLimiter {
     pub fn release(&self, client: Option<&str>, username: &str) {
         let user_key = rate_limit_key(client, username);
         let client_key = Key::Client(client.map(str::to_string));
-        let mut attempts = self
-            .attempts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut attempts = crate::sync::locked(&self.attempts);
         if let Some(v) = attempts.get_mut(&user_key) {
             v.pop();
         }

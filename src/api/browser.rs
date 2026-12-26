@@ -14,8 +14,10 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use utoipa_axum::router::OpenApiRouter;
 
 use crate::error::ErrorCode;
+use crate::state::AppState;
 
 /// `Accept` が HTML を求めているか。
 ///
@@ -72,8 +74,14 @@ fn redirect_for(status: StatusCode, path_and_query: &str) -> Response {
     Redirect::to(&format!("/?error={reason}")).into_response()
 }
 
+/// `routes` のルートに `redirect_errors_for_browsers` を掛ける。ブラウザーが直接開くルートだけに掛けるよう、
+/// ほかのルートと別に組み立てて渡し、返ったものを merge する。
+pub(super) fn redirecting_errors(routes: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    routes.layer(axum::middleware::from_fn(redirect_errors_for_browsers))
+}
+
 /// ダウンロード系のルートにだけ掛ける。
-pub(crate) async fn redirect_errors_for_browsers(request: Request, next: Next) -> Response {
+async fn redirect_errors_for_browsers(request: Request, next: Next) -> Response {
     let redirect = wants_html(request.headers());
     // リダイレクト先に載せるため、応答を待つ前に控える (`Request` は `next` に渡すと戻らない)。
     //

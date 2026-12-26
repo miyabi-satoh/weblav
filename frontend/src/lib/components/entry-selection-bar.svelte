@@ -1,7 +1,7 @@
 <script lang="ts" generics="Row extends { path: string }">
 	import { tick, type Snippet } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
+	import { mdUp } from '#lib/breakpoints.ts';
 	import { browseLayout } from '#lib/browse-layout.svelte.ts';
 	import type { EntrySelection } from '#lib/entry-selection.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
@@ -32,9 +32,6 @@
 		/** 選んだ行への操作。`stacked` は画面の下の帯 (アイコンの下に文字) に置くとき。 */
 		actions: Snippet<[Row[], boolean]>;
 	} = $props();
-
-	// Tailwind の md (48rem)。すべて選択・件数・操作・「完了」が、英語でも1段に収まる幅。
-	const mdUp = new MediaQuery('min-width: 48rem');
 
 	let picked = $derived(selection.pick(rows));
 	let allPicked = $derived(rows.length > 0 && picked.length === rows.length);

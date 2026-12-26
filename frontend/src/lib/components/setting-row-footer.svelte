@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as m from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import ResetButton from '#lib/components/reset-button.svelte';
 
 	/**
 	 * サイト設定の短い欄の行 (`settingRowClass`) の下の段。左に説明、右に既定の値へ戻すボタンを出す。
@@ -28,15 +27,7 @@
 			<div class="flex min-w-0 flex-1 flex-col gap-2">{@render children()}</div>
 		{/if}
 		{#if changed}
-			<Button
-				type="button"
-				variant="outline"
-				size="xs"
-				aria-label={m.admin_settings_reset_button_label({ name })}
-				onclick={onreset}
-			>
-				{m.admin_settings_reset_button()}
-			</Button>
+			<ResetButton {name} onclick={onreset} />
 		{/if}
 	</div>
 {/if}

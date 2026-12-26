@@ -1,15 +1,16 @@
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.js';
 import { shareDownloadHref, shareZipHref } from '#lib/api/urls.ts';
+import { startDownload } from '#lib/download.ts';
 import type { EntrySelection } from '#lib/entry-selection.svelte.ts';
 import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-import { accessAtLeast, type ShareDir, type ShareTarget } from '#lib/share-ops.ts';
+import { canAddTo, type ShareDir, type ShareTarget } from '#lib/share-ops.ts';
 
 type ShareResponse = components['schemas']['ShareResponse'];
 type TransferOp = components['schemas']['TransferOp'];
 
 /** 開いているダイアログ。1度に1つだけ開く。 */
-export type ShareDialog =
+type ShareDialog =
 	| { kind: 'upload' }
 	| { kind: 'newFolder' }
 	| { kind: 'rename'; target: ShareTarget }
@@ -83,17 +84,13 @@ export class ShareOpsState {
 		}
 	}
 
-	/** `name` が空なら、サーバーが付けた名前で保存する。 */
 	#save(href: string, name: string) {
-		const link = document.createElement('a');
-		link.href = href;
-		link.download = name;
-		link.click();
+		startDownload(href, name);
 		this.selection.stop();
 	}
 
 	/** 足せる共有がどこかにあるか。無ければコピーを出さない (置き先を選べないため)。 */
 	get copyDestinationExists(): boolean {
-		return this.shares().some((share) => accessAtLeast(share.access, 'add'));
+		return this.shares().some((share) => canAddTo(share.access));
 	}
 }

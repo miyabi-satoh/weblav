@@ -18,7 +18,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { startBackend, type Backend } from './backend-process.ts';
 import { stories, type Role, type Story } from './flip-stories.ts';
 import { setUpFixtures, writeFixtureFiles } from './shot-fixtures.ts';
-import { VIEWPORTS, type ViewportName } from './shots.ts';
+import { VIEWPORTS, mockConnectionInfo, type ViewportName } from './shots.ts';
 import { TEST_ADMIN, TEST_USER } from './test-account.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
@@ -134,19 +134,7 @@ async function shootStory(
 			locale: 'ja-JP'
 		});
 		await context.addCookies([{ name: 'WEBLAV_LOCALE', value: 'ja', url: backend.baseURL }]);
-		// 使い捨ての backend は 127.0.0.1 で待ち受けるので、そのままだと共有の画面が QR コードでなく
-		// 「他の端末からはつながりません」の案内になる。他の端末から開ける設置と同じ答えを返させる。
-		await context.route('**/api/v1/connection-info', (route) =>
-			route.fulfill({
-				json: {
-					mdnsHostname: 'home-pc.local',
-					onAllInterfaces: true,
-					port: 8370,
-					previousPorts: [],
-					lanAddresses: []
-				}
-			})
-		);
+		await mockConnectionInfo(context, 'home-pc.local');
 		if (account && !story.startsLoggedOut) {
 			const res = await context.request.post('/api/v1/auth/login', { data: account });
 			if (!res.ok()) throw new Error(`${role} でログインできませんでした (${res.status()})`);

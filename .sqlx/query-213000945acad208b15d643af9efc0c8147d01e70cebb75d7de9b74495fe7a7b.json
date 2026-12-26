@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", title, path as \"path!\", visibility as \"visibility: Visibility\", created_by\n               FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id",
+  "query": "SELECT id as \"id!\", title, path as \"path!\", visibility as \"visibility: Visibility\", created_by\n           FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -70,5 +70,5 @@
       true
     ]
   },
-  "hash": "01c3fa9620606aa7340b4a234ac97ae629b7233a0ea19ed61912cb61e7afc08d"
+  "hash": "213000945acad208b15d643af9efc0c8147d01e70cebb75d7de9b74495fe7a7b"
 }

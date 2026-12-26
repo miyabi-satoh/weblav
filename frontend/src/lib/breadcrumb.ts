@@ -1,3 +1,5 @@
+import { pathSegments } from '#lib/relative-path.ts';
+
 /**
  * 閲覧側のパンくず (グループ・フォルダー) で共有する class。
  * リンクは実際の高さを 44px にし (→ docs/ui.md「UI 全般」)、増えた上下の余白を nav の負の margin で
@@ -10,6 +12,6 @@ export const breadcrumbLinkClass = 'inline-flex h-11 items-center underline unde
 
 /** フォルダーの中のパス ('a/b/c') を、パンくずの段 ('a'・'a/b'・'a/b/c' までの累積) に分ける。 */
 export function pathCrumbs(path: string): { name: string; path: string }[] {
-	const segments = path.split('/').filter((segment) => segment.length > 0);
+	const segments = pathSegments(path);
 	return segments.map((name, index) => ({ name, path: segments.slice(0, index + 1).join('/') }));
 }

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { components } from '#lib/api/schema.js';
 	import type { PickedDir } from './share-dir-picker.svelte';
-	import { accessAtLeast, type ShareTarget } from '#lib/share-ops.ts';
+	import { canAddTo, type ShareTarget } from '#lib/share-ops.ts';
 
 	type TransferOp = components['schemas']['TransferOp'];
 
@@ -14,7 +14,7 @@
 		source: { shareId: number; dirPath: string; targets: Pick<ShareTarget, 'path' | 'isDir'>[] },
 		picked: PickedDir | null
 	): boolean {
-		if (picked === null || !accessAtLeast(picked.access, 'add')) return false;
+		if (picked === null || !canAddTo(picked.access)) return false;
 		if (picked.shareId !== source.shareId) return true;
 		const intoItself = source.targets.some(
 			({ path, isDir }) => isDir && (picked.path === path || picked.path.startsWith(`${path}/`))
@@ -32,14 +32,16 @@
 	import { client } from '#lib/api/client.ts';
 	import { MESSAGES } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { pickerContentClass, pickerHeaderClass } from '#lib/dir-picker.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
-	import { lastSegment } from '#lib/share-ops.ts';
+	import { accessAtLeast, lastSegment } from '#lib/share-ops.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import ListedContents from './listed-contents.svelte';
 	import ShareDirPicker from './share-dir-picker.svelte';
 
 	type ShareResponse = components['schemas']['ShareResponse'];
@@ -81,7 +83,7 @@
 
 	// 足せる場所なら今いるフォルダーから、足せなければ共有の一覧から始める。
 	let start = $derived(
-		shares.some((share) => share.id === shareId && accessAtLeast(share.access, 'add'))
+		shares.some((share) => share.id === shareId && canAddTo(share.access))
 			? { shareId, path: dirPath }
 			: null
 	);
@@ -107,10 +109,12 @@
 		}
 	});
 
-	function body(dest: PickedDir, onConflict?: OnConflict) {
-		const to = { shareId: dest.shareId, path: dest.path };
-		const from = { shareId, paths: targets.map((target) => target.path) };
-		return onConflict === undefined ? { op, from, to } : { op, from, to, onConflict };
+	function body(dest: PickedDir) {
+		return {
+			op,
+			from: { shareId, paths: targets.map((target) => target.path) },
+			to: { shareId: dest.shareId, path: dest.path }
+		};
 	}
 
 	async function check() {
@@ -144,13 +148,13 @@
 	}
 
 	async function begin(onConflict: OnConflict) {
-		if ((busy !== null && busy !== 'check') || picked === null) return;
+		if (busy !== null || picked === null) return;
 		const dest = picked;
 		busy = onConflict;
 		try {
 			const result = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/transfer', {
-					body: body(dest, onConflict) as components['schemas']['TransferRequest']
+					body: { ...body(dest), onConflict }
 				})
 			);
 			if (result?.data == null) return;
@@ -165,13 +169,13 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class={conflict === null ? 'flex max-h-4/5 flex-col gap-0 p-0 sm:max-w-lg' : 'sm:max-w-lg'}
+		class={conflict === null ? pickerContentClass : 'sm:max-w-lg'}
 		showCloseButton={busy === null}
 		escapeKeydownBehavior={busy !== null ? 'ignore' : 'close'}
 		interactOutsideBehavior={busy !== null ? 'ignore' : 'close'}
 	>
 		{#if conflict === null}
-			<Dialog.Header class="border-b p-4 text-left">
+			<Dialog.Header class={pickerHeaderClass}>
 				<Dialog.Title>
 					{title}
 				</Dialog.Title>
@@ -185,7 +189,7 @@
 				}}
 				onpick={(dir) => (picked = dir)}
 			/>
-			{#if picked !== null && !accessAtLeast(picked.access, 'add')}
+			{#if picked !== null && !canAddTo(picked.access)}
 				<p class="border-t bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
 					{m.shares_picker_cannot_add()}
 				</p>
@@ -239,14 +243,7 @@
 						</p>
 					{/if}
 					{#if canOverwrite && conflict.listed.length > 0}
-						<div class="flex flex-col gap-2 text-sm">
-							<p>{m.shares_conflict_listed_note()}</p>
-							<ul class="list-disc pl-5">
-								{#each conflict.listed as listed (listed.contentId)}
-									<li class="wrap-anywhere">{listed.title}</li>
-								{/each}
-							</ul>
-						</div>
+						<ListedContents note={m.shares_conflict_listed_note()} listed={conflict.listed} />
 					{/if}
 				</Dialog.Body>
 			{/if}

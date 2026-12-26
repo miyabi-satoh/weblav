@@ -120,7 +120,7 @@
 					{#each data.roots as root (root.id)}
 						{const access = $derived(shareAccessLabel(root.editorAccess))}
 						{const contentCount = $derived(
-							m.admin_roots_table_content_count({
+							m.common_item_count({
 								count: formatNumber(root.contentCount)
 							})
 						)}

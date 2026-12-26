@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { on } from 'svelte/events';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -31,6 +30,7 @@
 	import ShareJobsPanel from '#lib/components/share-ops/share-jobs-panel.svelte';
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { mdUp } from '#lib/breakpoints.ts';
 	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import { shareJobs } from '#lib/share-jobs.svelte.ts';
@@ -38,9 +38,6 @@
 	import { searchHref, searchScopeOf } from '#lib/search-scope.ts';
 
 	let { children } = $props();
-
-	// Tailwind の md (48rem)。ログインの文字を出す幅。
-	const mdUp = new MediaQuery('min-width: 48rem');
 
 	const errorDialog = new ErrorDialogState();
 
@@ -219,7 +216,7 @@
 		</div>
 	</header>
 	{#if page.data.user?.movedPort}
-		<!-- 押しても直せないので閉じるボタンを付けず、直るまで (次の起動まで) 出しておく。ヘッダーの下線と重なる上の線は外す。 -->
+		<!-- 押しても直せないので閉じるボタンを付けず、直るまで (サイト設定でポートを変えるか、次の起動まで) 出しておく。ヘッダーの下線と重なる上の線は外す。 -->
 		<WarningBand class="border-t-0 md:px-6">
 			<p class="text-sm leading-relaxed">
 				{m.computer_moved_port_notice(page.data.user.movedPort)}

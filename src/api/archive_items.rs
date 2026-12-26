@@ -1272,14 +1272,13 @@ pub(super) async fn item_file(
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     // ブラウザーが直接開くルートだけ、エラーを画面へのリダイレクトに変える
     // (→ `api::browser`)。他のルートを巻き込まないよう別に組み立てて merge する。
-    let download_routes = OpenApiRouter::new()
-        .routes(routes!(download_item))
-        .routes(routes!(download_item_by_path))
-        .routes(routes!(manage_download_item_by_path))
-        .routes(routes!(manage_download_item))
-        .layer(axum::middleware::from_fn(
-            super::browser::redirect_errors_for_browsers,
-        ));
+    let download_routes = super::browser::redirecting_errors(
+        OpenApiRouter::new()
+            .routes(routes!(download_item))
+            .routes(routes!(download_item_by_path))
+            .routes(routes!(manage_download_item_by_path))
+            .routes(routes!(manage_download_item)),
+    );
 
     OpenApiRouter::new()
         .routes(routes!(view_archive))

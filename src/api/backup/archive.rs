@@ -191,7 +191,7 @@ pub(super) async fn snapshot(pool: &SqlitePool, work_root: &Path) -> Result<Snap
 }
 
 /// 未適用のマイグレーションがあれば、今の DB を通常のバックアップと同じ形の zip にして `keep_path` に残す
-/// (→ docs/access.md「更新の前のコピー」)。残すのは最後の1つだけ。できたばかりの DB では何もしない。
+/// (→ docs/access.md「バックアップとリストア」の「更新の前のコピー」)。残すのは最後の1つだけ。できたばかりの DB では何もしない。
 pub(crate) async fn keep_before_migration(
     pool: &SqlitePool,
     work_root: &Path,
