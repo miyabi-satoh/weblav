@@ -892,7 +892,14 @@ try {
 export async function crashEvents(since) {
 	const stdout = await runPowerShell(
 		`
-$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting', 'Application Hang'); StartTime = [datetime]::Parse($args[0]) } -ErrorAction SilentlyContinue |
+try {
+    $found = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting', 'Application Hang'); StartTime = [datetime]::Parse($args[0]) } -ErrorAction Stop)
+} catch {
+    # 1件も無いときもエラーになる
+    if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
+    $found = @()
+}
+$events = @($found |
     Where-Object { $_.Message -match 'weblav' } |
     ForEach-Object { [ordered]@{ time = $_.TimeCreated.ToString('o'); provider = $_.ProviderName; id = $_.Id; message = $_.Message } })
 ConvertTo-Json -Depth 3 -Compress -InputObject $events

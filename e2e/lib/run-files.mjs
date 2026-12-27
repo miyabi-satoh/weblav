@@ -20,6 +20,17 @@ export function attemptName(file, attempt) {
 	return attempt > 1 ? `${name}-${attempt}` : name;
 }
 
+/** 落ちた回の記録に写したアプリのログ (scenario.mjs の captureEvidence の app-logs) に、panic の行 (src/logging.rs) があるか */
+async function panicked(dir) {
+	const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
+	for (const entry of entries) {
+		const file = path.join(entry.parentPath, entry.name);
+		if (!entry.isFile() || !file.split(path.sep).includes('app-logs')) continue;
+		if ((await fs.readFile(file, 'utf8')).includes('a panic occurred')) return true;
+	}
+	return false;
+}
+
 function signalTree(child, force) {
 	if (!child?.pid) return;
 	if (process.platform === 'win32') {
@@ -42,7 +53,7 @@ function signalTree(child, force) {
 
 /**
  * 落ちたファイルは流し直し、通れば成功として数えて、最後に `⚠ Flaky test` の行を出す。
- * `countCrashes` は、流し始めてから WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
+ * `countCrashes` は、流し始めてから OS の記録で WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
  * `stopCode` で終わったファイルがあれば、流し直さず、残りも流さずにその終了コードを返す (続けても通らないと分かったとき)
  */
 export async function runFiles({
@@ -110,9 +121,13 @@ export async function runFiles({
 		return { code, output: stripVTControlCharacters(Buffer.concat(chunks).toString('utf8')) };
 	};
 	let knownCrashes = 0;
-	/** 前に見てから WebLAV が落ちたか。数えられないときは、落ちたとみる */
-	const crashed = async () => {
+	/**
+	 * 落ちた回の間に WebLAV が落ちたか。調べられないときは、落ちたとみる。
+	 * メインスレッドの panic は巻き戻して普通に終わり、OS のクラッシュの記録に残らないので、アプリのログでも見る
+	 */
+	const crashed = async (dir) => {
 		try {
+			if (await panicked(dir)) return true;
 			const count = await countCrashes();
 			const more = count > knownCrashes;
 			knownCrashes = count;
@@ -152,7 +167,7 @@ export async function runFiles({
 				failures.push(dir);
 				if (interrupted || stopped) break;
 				if (attempt === attempts) break;
-				if (await crashed()) {
+				if (await crashed(dir)) {
 					console.error(`[${label}] WebLAV が落ちたので流し直しません: ${file}`);
 					break;
 				}

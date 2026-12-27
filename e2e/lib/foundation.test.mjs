@@ -79,6 +79,25 @@ test('WebLAV が落ちた回と、落ちたかを調べられない回は流し�
 	]);
 });
 
+test('アプリのログに panic が残った回は流し直さない', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-panic-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const evidence = path.join(dir, 'failures');
+	const file = path.join(dir, 'panic.test.mjs');
+	const logs = path.join(evidence, 'panic', 'シナリオ', 'app-logs');
+	await fs.writeFile(
+		file,
+		`import fs from 'node:fs';
+fs.mkdirSync(${JSON.stringify(logs)}, { recursive: true });
+fs.writeFileSync(${JSON.stringify(path.join(logs, 'weblav.log'))}, 'ERROR a panic occurred');
+process.exit(1);
+`
+	);
+	const code = await runFiles({ files: [file], cwd: dir, failureDir: evidence, label: '確認' });
+	assert.equal(code, 1);
+	assert.deepEqual(await fs.readdir(evidence), ['panic']);
+});
+
 test('流し直しても通らないファイルが続いたら、その後のファイルは流し直さない', async (t) => {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-broken-'));
 	t.after(() => fs.rm(dir, { recursive: true, force: true }));
