@@ -9,6 +9,7 @@ use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf, Prefix};
 
+use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{
     BHID_Transfer, COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC,
@@ -35,7 +36,7 @@ pub(super) fn send(paths: &[PathBuf]) -> Result<(), AppError> {
         .collect::<Result<Vec<_>, _>>()?;
 
     // 下で受け取るインターフェースより先に作る。変数は作った逆の順に手放されるので、COM の後始末が最後になる。
-    let _apartment = Apartment::enter();
+    let _apartment = Apartment::enter()?;
     let items = shell_paths
         .iter()
         .map(|path| unsafe { SHCreateItemFromParsingName(&HSTRING::from(path.as_path()), None) })
@@ -82,10 +83,13 @@ struct Apartment {
 }
 
 impl Apartment {
-    fn enter() -> Self {
-        // 失敗するのは、このスレッドが別の形で初期化済みのとき。そのまま使え、後始末はしてはいけない。
-        let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-        Self { initialized }
+    fn enter() -> Result<Self, AppError> {
+        match unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) } {
+            // このスレッドが別の形で初期化済み。そのまま使え、後始末はしてはいけない。
+            RPC_E_CHANGED_MODE => Ok(Self { initialized: false }),
+            code if code.is_ok() => Ok(Self { initialized: true }),
+            code => Err(shell_error(code)),
+        }
     }
 }
 
