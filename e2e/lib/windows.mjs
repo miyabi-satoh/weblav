@@ -963,6 +963,9 @@ export const platform = {
 		}
 		// 外したパッケージのログは、データごと消えている
 		const pkgs = new Map(ctx.apps.map((app) => [app.pkg.familyName, app.pkg]));
+		// 応答する前に落ちた回は、ctx.apps にまだ入っていない
+		const installed = await attempt('package', () => readPackage());
+		if (installed) pkgs.set(installed.familyName, installed);
 		for (const pkg of pkgs.values())
 			await attempt('app-logs', () =>
 				copyIfExists(path.join(appDirs(pkg).data, 'logs'), 'app-logs')
