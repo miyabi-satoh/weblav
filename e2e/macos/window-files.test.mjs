@@ -148,8 +148,15 @@ scenario('Finder からアップロードの窓へドラッグしたファイル
 	await waitElement(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
 	// Finder を Dock とメニューバーを除いた範囲の左上に、WebLAV をその右に、重ならずに置く
 	const area = await visibleArea();
+	const chooser = { role: 'AXButton', name: 'ファイル未選択' };
+	const old = await elementCenter(running.pid, chooser);
 	await moveFrontWindow(running.pid, area.left + 500, area.top + 20);
-	const target = await elementCenter(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+	// ページの中の要素の位置は、ウィンドウが動いた後に遅れて変わる
+	const target = await waitFor(
+		() => elementCenter(running.pid, chooser),
+		(center) => center.x !== old.x || center.y !== old.y,
+		{ label: 'ページの中の位置が、動いたウィンドウに追いつく' }
+	);
 	const item = await revealInFinder(source, { x: area.left + 20, y: area.top + 20 });
 	ctx.defer(() => closeFinderWindow(item.window));
 	ctx.defer(() =>

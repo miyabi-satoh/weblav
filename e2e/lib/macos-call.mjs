@@ -4,6 +4,7 @@
 // (→ e2e/README.md「macOS の確認」)。
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { runJxa } from './macos-jxa-host.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -51,8 +52,29 @@ export async function callWithLimit(
 		return await execFileAsync(command, args, { ...options, timeout, killSignal: 'SIGKILL' });
 	} catch (error) {
 		if (!timedOut(error)) throw error;
-		const overdue = new Error(`${command} が ${timeout}ms たっても戻らない`);
-		if (!(await answers())) giveUp(overdue);
-		throw overdue;
+		throw await overdueError(command, timeout, { answers, giveUp });
+	}
+}
+
+/** 上限を過ぎた呼び出しのエラーを作る。画面が止まっていれば、確認の全体を終わらせる */
+async function overdueError(name, timeout, { answers, giveUp }) {
+	const overdue = new Error(`${name} が ${timeout}ms たっても戻らない`);
+	if (!(await answers())) giveUp(overdue);
+	return overdue;
+}
+
+/** `callWithLimit` と同じ上限で、JXA の台本を立ち上げたままの osascript (macos-jxa-host.mjs) に流す */
+export async function jxaWithLimit(
+	body,
+	args,
+	{ timeout = CALL_LIMIT_MS, checkScreen = true } = {},
+	{ answers = screenAnswers, giveUp = exitForStoppedScreen } = {}
+) {
+	const timedOutMark = new Error(`osascript が ${timeout}ms たっても戻らない`);
+	try {
+		return await runJxa(body, args, { timeout, onTimeout: () => timedOutMark });
+	} catch (error) {
+		if (error !== timedOutMark || !checkScreen) throw error;
+		throw await overdueError('osascript', timeout, { answers, giveUp });
 	}
 }

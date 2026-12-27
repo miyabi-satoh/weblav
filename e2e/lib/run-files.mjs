@@ -9,6 +9,17 @@ import { stripVTControlCharacters } from 'node:util';
 /** 止める合図を送ってから強制的に止めるまで待つ長さ。テストの後片付け (scenario.mjs) が終わるのに足りる長さ */
 const STOP_TIMEOUT_MS = 60_000;
 
+/** 落ちたファイルを流し直す回数。1ファイルのまれな失敗で、VM の起動からの長い確認をやり直さないため (vitest・Playwright と同じ回数) */
+const RETRIES = 2;
+/** 流し直しても通らなかったファイルがこの数になったら、続くファイルは流し直さない */
+const MAX_RETRIED_FAILURES = 3;
+
+/** ファイルの、その回の記録を置くフォルダーの名前。2回目からは `<ファイル>-<回>` */
+export function attemptName(file, attempt) {
+	const name = path.basename(file).replace(/\.test\.mjs$/, '');
+	return attempt > 1 ? `${name}-${attempt}` : name;
+}
+
 function signalTree(child, force) {
 	if (!child?.pid) return;
 	if (process.platform === 'win32') {
@@ -29,7 +40,10 @@ function signalTree(child, force) {
 	}
 }
 
-/** `stopCode` で終わったファイルがあれば、残りを流さずにその終了コードを返す (続けても通らないと分かったとき) */
+/**
+ * 落ちたファイルは流し直し、通れば成功として数えて、最後に `⚠ Flaky test` の行を出す。
+ * `stopCode` で終わったファイルがあれば、流し直さず、残りも流さずにその終了コードを返す (続けても通らないと分かったとき)
+ */
 export async function runFiles({ files, cwd, failureDir, label, stopCode }) {
 	failureDir = path.resolve(failureDir);
 	await fs.rm(failureDir, { recursive: true, force: true });
@@ -50,75 +64,91 @@ export async function runFiles({ files, cwd, failureDir, label, stopCode }) {
 	};
 	const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 	for (const signal of signals) process.on(signal, interrupt);
+	/** 1ファイルを流して、終了コードと出力を返す */
+	const runFile = async (file, attempt) => {
+		const chunks = [];
+		const env = { ...process.env, E2E_FAILURE_DIR: failureDir, E2E_ATTEMPT: String(attempt) };
+		delete env.NODE_TEST_CONTEXT;
+		const code = await new Promise((resolve) => {
+			child = spawn(
+				process.execPath,
+				// ADR: テストを同じプロセスで流す (isolation none)。止める合図をシナリオの後片付けが受けられるように
+				['--test', '--test-isolation=none', '--test-concurrency=1', '--test-reporter=spec', file],
+				{
+					cwd,
+					detached: process.platform !== 'win32',
+					env,
+					stdio: ['ignore', 'pipe', 'pipe']
+				}
+			);
+			for (const [stream, destination] of [
+				[child.stdout, process.stdout],
+				[child.stderr, process.stderr]
+			]) {
+				stream.on('data', (chunk) => {
+					destination.write(chunk);
+					chunks.push(chunk);
+				});
+			}
+			child.on('error', (error) => {
+				const message = `${error.stack || error}\n`;
+				process.stderr.write(message);
+				chunks.push(Buffer.from(message));
+			});
+			child.on('close', (status) => resolve(status ?? 1));
+		});
+		clearTimeout(timer);
+		child = undefined;
+		return { code, output: stripVTControlCharacters(Buffer.concat(chunks).toString('utf8')) };
+	};
 	const results = [];
 	let stopped = false;
+	/** 流し直しても通らなかったファイルの数 */
+	let brokenFiles = 0;
 	try {
 		for (const file of files) {
 			if (interrupted || stopped) break;
-			const name = path.basename(file).replace(/\.test\.mjs$/, '');
-			const dir = path.join(failureDir, name);
-			await fs.mkdir(dir, { recursive: true });
-			if (interrupted) break;
-			const chunks = [];
-			const env = { ...process.env, E2E_FAILURE_DIR: failureDir };
-			delete env.NODE_TEST_CONTEXT;
-			const code = await new Promise((resolve) => {
-				child = spawn(
-					process.execPath,
-					// ADR: テストを同じプロセスで流す (isolation none)。止める合図をシナリオの後片付けが受けられるように
-					['--test', '--test-isolation=none', '--test-concurrency=1', '--test-reporter=spec', file],
-					{
-						cwd,
-						detached: process.platform !== 'win32',
-						env,
-						stdio: ['ignore', 'pipe', 'pipe']
-					}
-				);
-				for (const [stream, destination] of [
-					[child.stdout, process.stdout],
-					[child.stderr, process.stderr]
-				]) {
-					stream.on('data', (chunk) => {
-						destination.write(chunk);
-						chunks.push(chunk);
+			/** 落ちた回の記録の置き場 */
+			const failures = [];
+			let passed = false;
+			// 直らない失敗が続いたら、流し直さない。広く壊れているときに残りを何度も流すと、VM の時間の上限で打ち切られ、記録が残らない
+			const attempts = brokenFiles < MAX_RETRIED_FAILURES ? 1 + RETRIES : 1;
+			for (let attempt = 1; attempt <= attempts; attempt++) {
+				const dir = path.join(failureDir, attemptName(file, attempt));
+				await fs.mkdir(dir, { recursive: true });
+				if (interrupted) break;
+				const { code, output } = await runFile(file, attempt);
+				passed = code === 0 && !interrupted;
+				stopped = stopCode !== undefined && code === stopCode;
+				if (passed) {
+					// テストが自分で残した記録があれば、消さない
+					await fs.rmdir(dir).catch((error) => {
+						if (error.code !== 'ENOTEMPTY' && error.code !== 'ENOENT') throw error;
 					});
+					break;
 				}
-				child.on('error', (error) => {
-					const message = `${error.stack || error}\n`;
-					process.stderr.write(message);
-					chunks.push(Buffer.from(message));
-				});
-				child.on('close', (status) => resolve(status ?? 1));
-			});
-			clearTimeout(timer);
-			child = undefined;
-			const passed = code === 0 && !interrupted;
-			stopped = stopCode !== undefined && code === stopCode;
-			results.push({ file, dir, passed });
-			if (passed) {
-				try {
-					await fs.rmdir(dir);
-				} catch (error) {
-					if (error.code !== 'ENOTEMPTY' && error.code !== 'ENOENT') throw error;
-				}
-			} else {
-				await fs.writeFile(
-					path.join(dir, 'test-output.log'),
-					stripVTControlCharacters(Buffer.concat(chunks).toString('utf8'))
-				);
+				await fs.writeFile(path.join(dir, 'test-output.log'), output);
+				failures.push(dir);
+				if (interrupted || stopped) break;
+				if (attempt < attempts)
+					console.log(`[${label}] 落ちたので流し直します (${attempt + 1} 回目): ${file}`);
 			}
+			if (!passed) brokenFiles++;
+			results.push({ file, passed, failures });
 		}
 	} finally {
 		clearTimeout(timer);
 		for (const signal of signals) process.removeListener(signal, interrupt);
 	}
 	console.log(`[${label}] 結果:`);
-	for (const result of results) {
-		console.log(`  ${result.passed ? '成功' : '失敗'}: ${result.file}`);
-		if (!result.passed) console.log(`    記録: ${result.dir}`);
+	for (const { file, passed, failures } of results) {
+		console.log(`  ${passed ? '成功' : '失敗'}: ${file}`);
+		for (const dir of failures) console.log(`    記録: ${dir}`);
 	}
 	if (stopped && results.length < files.length)
 		console.log(`  流していない: ${files.length - results.length} ファイル`);
+	for (const { file, passed, failures } of results)
+		if (passed && failures.length) console.log(`⚠ Flaky test: ${file}`);
 	if (interrupted) return interrupted;
 	if (stopped) return stopCode;
 	return results.every((result) => result.passed) ? 0 : 1;

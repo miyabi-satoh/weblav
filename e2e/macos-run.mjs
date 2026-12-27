@@ -100,6 +100,8 @@ try {
 	}
 	const crashes = await collectCrashes();
 	if (crashes.length) {
+		// 流し直して通ったファイルの途中で落ちていても、アプリの不具合なので成功にしない
+		process.exitCode ||= 1;
 		console.error(
 			`[macos-check] 実行中に WebLAV が落ちました (${crashes.length} 件)。クラッシュの記録は記録の置き場の failures/crashes/ にあります: ${crashes.join(', ')}`
 		);

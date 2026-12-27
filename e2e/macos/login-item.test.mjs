@@ -96,6 +96,8 @@ scenario(
 		const { running, labels, settled } = state;
 		await turnOn(state);
 		await removeFromLoginItems(path.basename(APP));
+		// アプリはメニューを開くときに一度だけ OS に聞く。一覧から消えた直後は、OS がまだ前の状態を答えることがある
+		await sleep(1000);
 		await pressIcon(running.pid);
 		const off = await settled();
 		if (off.checked || off.title !== labels.loginItem) await noteRepress(ctx, state, off);
