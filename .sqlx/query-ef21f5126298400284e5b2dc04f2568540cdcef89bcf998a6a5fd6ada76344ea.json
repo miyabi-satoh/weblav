@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE archive_items SET modified_ns = ?, read_version = ?\n             WHERE archive_id = ? AND rel_path = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "ef21f5126298400284e5b2dc04f2568540cdcef89bcf998a6a5fd6ada76344ea"
+}

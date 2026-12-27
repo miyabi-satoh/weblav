@@ -561,11 +561,6 @@ impl KnownFile {
     fn is_current(&self, size: i64, modified_ns: Option<i64>) -> bool {
         !self.stale && self.size == Some(size) && self.modified_ns == modified_ns
     }
-
-    /// 中身が手元に無いファイルの行として、書き直さなくてよいか。前に読んだ値がある行は、それを残す。
-    fn keeps_online_only(&self, modified_ns: Option<i64>) -> bool {
-        self.size.is_some() || self.modified_ns == modified_ns
-    }
 }
 
 async fn load_known_files(pool: &sqlx::SqlitePool, id: i64) -> Result<KnownFiles, AppError> {
@@ -609,6 +604,21 @@ struct ScannedFile {
     read_version: i64,
 }
 
+impl ScannedFile {
+    /// 中身が手元に無いファイル。読まずに、日付で分けるための更新日時だけを残す。大きさまで残すと、
+    /// 手元に戻っても変わっていないとみなし、次のファイルの変更までテキストとして開けないため。
+    fn online_only(modified_ns: Option<i64>) -> Self {
+        Self {
+            size: None,
+            modified_ns,
+            image: None,
+            is_text: false,
+            taken_at: None,
+            read_version: READ_VERSION,
+        }
+    }
+}
+
 /// 見つけたファイルを1つずつ見て、変わったものだけプレビューの情報を読む。
 /// 一覧と検索はここで読んだ値を返すだけにし、ファイルを開かない (→ docs/archive.md「スキャン」)。
 /// 走査の後に消えたものは、見つからなかったものと同じに扱う。
@@ -634,18 +644,8 @@ fn read_items(
                 if known.is_some_and(|known| known.is_current(size, modified_ns)) {
                     None
                 } else if super::cloud_files::is_online_only(&metadata) {
-                    // 中身が手元に無いものは読まず、日付で分けるための更新日時だけを残す。大きさまで残すと、
-                    // 手元に戻っても変わっていないとみなし、次のファイルの変更までテキストとして開けないため。
-                    (!known.is_some_and(|known| known.keeps_online_only(modified_ns))).then_some(
-                        ScannedFile {
-                            size: None,
-                            modified_ns,
-                            image: None,
-                            is_text: false,
-                            taken_at: None,
-                            read_version: READ_VERSION,
-                        },
-                    )
+                    (!known.is_some_and(|known| known.modified_ns == modified_ns))
+                        .then(|| ScannedFile::online_only(modified_ns))
                 } else {
                     let name = super::fs::rel_file_name(&rel_path);
                     let scanned = super::thumbnails::scan_preview(name, &path, &metadata);
@@ -899,6 +899,21 @@ async fn write_item(
     let is_text = file.is_some_and(|file| file.is_text);
     let taken_at = file.and_then(|file| file.taken_at);
     let read_version = file.map_or(READ_VERSION, |file| file.read_version);
+    if exists && size.is_none() {
+        // 手元に無いまま、ほかの端末で変わったファイル。前に読んだプレビューの情報は残して更新日時だけを書き、
+        // 手元に戻ったら読み直すように、読んでいない版にする。
+        sqlx::query!(
+            "UPDATE archive_items SET modified_ns = ?, read_version = ?
+             WHERE archive_id = ? AND rel_path = ?",
+            modified_ns,
+            UNREAD_VERSION,
+            id,
+            rel_path
+        )
+        .execute(&mut **tx)
+        .await?;
+        return Ok(());
+    }
     if exists {
         sqlx::query!(
             "UPDATE archive_items SET file_size = ?, modified_ns = ?, image_width = ?,
@@ -2330,10 +2345,6 @@ mod tests {
         assert!(!known(Some(3), false).is_current(3, Some(6)));
         assert!(!known(Some(3), true).is_current(3, Some(5)));
         assert!(!known(None, false).is_current(3, Some(5)));
-        // 手元に無くなっても、前に読んだ値は残す。読んでいない行は、更新日時が変わったときだけ書く。
-        assert!(known(Some(3), true).keeps_online_only(Some(6)));
-        assert!(known(None, false).keeps_online_only(Some(5)));
-        assert!(!known(None, false).keeps_online_only(Some(6)));
     }
 
     /// 途中で読めなかったファイルは、次のスキャンで読み直す版で残す。
@@ -2537,6 +2548,59 @@ mod tests {
                 .expect("フォルダーを読めるはず");
         dirs.sort();
         assert_eq!(dirs, ["Foo2", "foo"]);
+    }
+
+    /// 中身が手元に無いまま更新日時が変わったら、前に読んだ値を残して日付だけを変え、手元に戻ったら読み直す。
+    #[sqlx::test]
+    async fn an_online_only_change_updates_only_the_date(pool: sqlx::SqlitePool) {
+        let id = sqlx::query_scalar!(
+            "INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id"
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("フォルダーを作れるはず");
+        let write = |file, existing: HashSet<String>| {
+            let items = [ScannedItem {
+                rel_path: "a.txt".to_string(),
+                file: Some(file),
+            }];
+            let pool = pool.clone();
+            async move {
+                write_items(&pool, id, "/f", &items, &existing)
+                    .await
+                    .expect("書けるはず");
+            }
+        };
+        let read = ScannedFile {
+            size: Some(3),
+            modified_ns: Some(5),
+            image: None,
+            is_text: true,
+            taken_at: Some(7),
+            read_version: READ_VERSION,
+        };
+        write(read, HashSet::new()).await;
+        write(
+            ScannedFile::online_only(Some(6)),
+            HashSet::from(["a.txt".to_string()]),
+        )
+        .await;
+
+        let kept: (Option<i64>, bool, Option<i64>) = sqlx::query_as(
+            "SELECT file_size, is_text, taken_at FROM archive_items WHERE archive_id = ?",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .expect("行を読めるはず");
+        assert_eq!(kept, (Some(3), true, Some(7)), "前に読んだ値を残すはず");
+        let known = load_known_files(&pool, id).await.expect("行を読めるはず");
+        let row = &known["a.txt"];
+        assert_eq!(row.modified_ns, Some(6));
+        assert!(
+            !row.is_current(3, Some(6)),
+            "手元に戻ったら、大きさが同じでも読み直すはず"
+        );
     }
 
     /// 中止したスキャンは、読んだ分だけを足し、読まなかったファイルを消さない (→ docs/archive.md「スキャンの中止」)。
