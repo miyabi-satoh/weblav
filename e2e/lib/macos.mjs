@@ -329,7 +329,8 @@ const PANEL_STATE = `
 		const changes = [];
 		let last = null;
 		let readBefore = null;
-		for (let i = 0; i < 50 && Date.now() - sent.choose < 10000; i++) {
+		const waitStarted = Date.now();
+		for (let i = 0; i < 50 && Date.now() - waitStarted < 10000; i++) {
 			const r = reader(2000);
 			const panel = dialog();
 			if (!panel) break;
