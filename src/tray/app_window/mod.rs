@@ -109,12 +109,13 @@ fn fit_in(
 }
 
 /// 閉じたウィンドウの再生を止める。ダウンロードが終わるまで隠して残す間、音が鳴り続けないようにするため。
-/// キーボードの再生キーなどで、隠れたまま鳴り直すこともないようにする。
+/// キーボードの再生キーなどで、隠れたまま鳴り直すこともないようにする。受け口は外さずに、何もしないものに替える。
+/// 外すと、ブラウザーの既定の動き (止めた音声の再生) に戻るため。
 const STOP_PLAYBACK_SCRIPT: &str = r#"
                 for (const media of document.querySelectorAll('audio, video')) media.pause();
                 for (const frame of document.querySelectorAll('iframe')) frame.remove();
                 for (const action of ['play', 'nexttrack', 'previoustrack']) {
-                    navigator.mediaSession?.setActionHandler(action, null);
+                    navigator.mediaSession?.setActionHandler(action, () => {});
                 }
             "#;
 

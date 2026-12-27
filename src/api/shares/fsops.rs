@@ -1018,6 +1018,7 @@ fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
 /// NSFileManager の失敗を、画面が直し方を伝えられる形にする。
 #[cfg(target_os = "macos")]
 fn macos_trash_error(err: &objc2_foundation::NSError) -> AppError {
+    use objc2::Message;
     use objc2_foundation::{NSCocoaErrorDomain, NSPOSIXErrorDomain};
 
     // SAFETY: どちらも Foundation が持つ定数。

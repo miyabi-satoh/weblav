@@ -1091,7 +1091,7 @@ async fn an_upload_over_the_limit_is_rejected(pool: SqlitePool) {
         header::CONTENT_LENGTH,
         header::HeaderValue::from(3 * 1024 * 1024),
     );
-    let (status, body) = send(app, request).await;
+    let (status, body) = send(app.clone(), request).await;
     assert_error(
         status,
         &body,
@@ -1099,6 +1099,17 @@ async fn an_upload_over_the_limit_is_rejected(pool: SqlitePool) {
         "file_too_large",
     );
     assert!(!dir.join("small.bin").exists());
+
+    // 大きさを名乗らず、区切りも無いものを、際限なくメモリに溜めない。
+    let mut request = upload_request(&upload_uri(id, ""), &admin, &[]);
+    *request.body_mut() = Body::from(vec![b'x'; 3 * 1024 * 1024]);
+    let (status, body) = send(app, request).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "file_too_large",
+    );
 }
 
 /// 上限なし (既定) なら、axum の既定の要求の大きさの上限 (2MB) を超えるファイルも受け取る。

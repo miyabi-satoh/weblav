@@ -4,12 +4,17 @@
 //! 見られるが足りないときは 403、見られなければ 404 (→ `browse`)。
 
 use std::path::{Path as FsPath, PathBuf};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::Json;
+use axum::body::{Body, Bytes};
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use http_body::{Body as HttpBody, Frame};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use utoipa::{IntoParams, ToSchema};
@@ -43,6 +48,8 @@ const UPLOAD_BODY_OVERHEAD_BYTES: u64 = 1024 * 1024;
 /// 途中で設定を変えても、続いているアップロードの扱いを変えないため。
 struct UploadBody {
     multipart: Multipart,
+    /// `multipart` が読んでいる要求の本体。断るときに、残りをここから読み捨てる。
+    raw: SharedBody,
     /// 1つのファイルの上限。`None` なら上限なし。
     max_file_bytes: Option<u64>,
 }
@@ -50,15 +57,43 @@ struct UploadBody {
 impl FromRequest<AppState> for UploadBody {
     type Rejection = MultipartRejection;
 
-    /// 要求の大きさの上限 (axum の既定は 2MB) は外す。ファイルごとの上限は `receive_upload` が確かめる。
-    /// 上限で読むのを止められると、断るときに残りを読み捨てられない (→ `discard_rest`)。
-    async fn from_request(mut req: Request, state: &AppState) -> Result<Self, Self::Rejection> {
+    /// 要求の大きさの上限は、1つのファイルの上限に multipart の区切りの分を足す。
+    /// 上限なしなら、要求の大きさの上限 (axum の既定は 2MB) も外す。
+    async fn from_request(req: Request, state: &AppState) -> Result<Self, Self::Rejection> {
         let max_file_bytes = state.running_settings.upload_max_bytes();
-        DefaultBodyLimit::disable().apply(&mut req);
+        let body_limit = match max_file_bytes {
+            Some(max) => DefaultBodyLimit::max(
+                usize::try_from(max.saturating_add(UPLOAD_BODY_OVERHEAD_BYTES))
+                    .unwrap_or(usize::MAX),
+            ),
+            None => DefaultBodyLimit::disable(),
+        };
+        let (parts, body) = req.into_parts();
+        let raw = SharedBody(Arc::new(Mutex::new(body)));
+        let mut req = Request::from_parts(parts, Body::new(raw.clone()));
+        body_limit.apply(&mut req);
         Ok(Self {
             multipart: Multipart::from_request(req, state).await?,
+            raw,
             max_file_bytes,
         })
+    }
+}
+
+/// 要求の本体。`Multipart` に渡した後も、続きを直に読める。
+#[derive(Clone)]
+struct SharedBody(Arc<Mutex<Body>>);
+
+impl HttpBody for SharedBody {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        let mut body = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Pin::new(&mut *body).poll_frame(cx)
     }
 }
 
@@ -126,6 +161,7 @@ async fn upload_to_share(
     headers: HeaderMap,
     UploadBody {
         mut multipart,
+        raw,
         max_file_bytes,
     }: UploadBody,
 ) -> Result<(StatusCode, Json<UploadResponse>), AppError> {
@@ -140,7 +176,8 @@ async fn upload_to_share(
     )
     .await;
     if result.is_err() {
-        discard_rest(&mut multipart).await;
+        drop(multipart);
+        discard_rest(raw).await;
     }
     result
 }
@@ -151,8 +188,14 @@ const DISCARD_LIMIT: Duration = Duration::from_secs(30);
 /// 断る前に、送られてくる残りを読み捨てる。読まずに応答すると接続が切れ、ブラウザーは断った理由 (大きすぎる・
 /// 空きが無いなど) を受け取れずに、通信の失敗とみなすため。時間を区切るのは、大きなファイルの残りを
 /// 最後まで送らせ続けないため。間に合わなければ、理由は届かない。
-async fn discard_rest(multipart: &mut Multipart) {
-    let rest = async { while let Ok(Some(_)) = multipart.next_field().await {} };
+///
+/// `Multipart` を通さずに読む。`Multipart` は区切りを見つけるまでメモリに溜めるので、区切りの無いものを
+/// 送り続けられると、断った要求のためにメモリを使い切るため。
+async fn discard_rest(mut raw: SharedBody) {
+    let rest = async {
+        while let Some(Ok(_)) = std::future::poll_fn(|cx| Pin::new(&mut raw).poll_frame(cx)).await {
+        }
+    };
     let _ = tokio::time::timeout(DISCARD_LIMIT, rest).await;
 }
 

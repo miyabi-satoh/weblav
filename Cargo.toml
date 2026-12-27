@@ -64,6 +64,8 @@ fs4 = { version = "1.1.0", default-features = false }
 getrandom = "0.4.3"
 # リンクのタイトルの、名前の実体参照 (`&mdash;` など) を文字に戻す (→ src/api/link_title.rs)。
 html-escape = "0.3.1"
+# 断ったアップロードの残りを、溜めずに読み捨てる (→ src/api/shares/write.rs)。axum が既に引いている版。
+http-body = "1.1.0"
 # リンクのカードの情報を覚える期限を、応答の日付のヘッダーから決める (→ src/api/link_preview.rs)。hyper が既に引いている版。
 httpdate = "1.0.3"
 # 検索で、全角と半角を揃えて照らす (NFKC。→ src/api/search.rs)。url が既に引いている版。

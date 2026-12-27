@@ -4717,6 +4717,7 @@ dependencies = [
  "globset",
  "gtk",
  "html-escape",
+ "http-body",
  "httpdate",
  "icu_normalizer",
  "if-addrs",
