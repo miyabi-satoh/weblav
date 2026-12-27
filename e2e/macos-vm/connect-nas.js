@@ -107,10 +107,12 @@ function connectAndSave() {
 	// 吹き出しが出る間は窓の中を読めないことがあるので、待って取り直す。パスワード欄には、初めからカーソルがある
 	waitFor(() => find('AXSecureTextField'), 30, 'パスワード欄');
 	useElement('AXCheckBox', undefined, '保存のチェックボックス', (save) => {
-		if (save.value()) return true;
-		save.click();
-		return false;
+		if (!save.value()) save.click();
+		return true;
 	});
+	// 押した直後は前の値が読めることがあり、押し直すと外れるので、オンになるのを待つだけにする
+	useElement('AXCheckBox', undefined, '保存のチェックボックスがオン', (save) => save.value());
+
 	step = 'パスワードの入力';
 	se.processes.byName('NetAuthAgent').frontmost = true;
 	delay(0.5);
