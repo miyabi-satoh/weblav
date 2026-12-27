@@ -58,7 +58,7 @@ Windows 版の配布物を作成する手段。
 - この絵から
   `assets/icon.ico` (16/20/24/32/48/256px、exe 埋め込み用) と
   `assets/tray-icon-64.rgba` (システムトレイ用、生の RGBA) を
-  `just generate-icon` (`scripts/generate-icon.mjs`、sharp + to-ico、Node製) で作成する。
+  `just generate-icon` (`scripts/generate-icon.mjs`、sharp、Node製) で作成する。
   ブラウザーのタブのアイコン (`frontend/src/lib/assets/favicon.svg`) も、同じ手順で作成する (`icon.svg` をコピーする)。
   どちらも生成物として **コミットする** (`build.rs` はビルドのたびに `.ico` を要求するため)。
   Node製にしたのは Mac でも同じ手順で作成し直せるようにするため

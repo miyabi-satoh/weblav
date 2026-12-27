@@ -3,11 +3,9 @@
 // ブラウザーのタブのアイコン (frontend の favicon。SVG は元をそのまま写す)・
 // スマートフォンのホーム画面に置いたときのアイコン (frontend/static の apple-touch-icon・manifest の icon) を、
 // assets/tray-icon-mac.svg から macOS のメニューバー用の生RGBAを生成する。
-// sharp・to-icoはどちらもNode製で、Windows専用の外部ツール(Inkscape等)を要らない
-// ため、Macでもこのまま実行できる。
+// sharpはNode製で、Windows専用の外部ツール(Inkscape等)を要らないため、Macでもこのまま実行できる。
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import toIco from 'to-ico';
 import { densityFor } from './icon-density.mjs';
 
 const SVG_PATH = 'assets/icon.svg';
@@ -38,8 +36,54 @@ async function renderPng(svg, size, { background } = {}) {
 	return (background ? image.flatten({ background }) : image).png().toBuffer();
 }
 
+/** `sizes` の大きさの絵を、32ビットのBMPの形で1つの.icoにまとめる。 */
 async function renderIco(svg, sizes) {
-	return toIco(await Promise.all(sizes.map((size) => renderPng(svg, size))));
+	const images = await Promise.all(
+		sizes.map(async (size) => icoImage(await renderRgba(svg, size), size))
+	);
+
+	// ICONDIR (6バイト) の後に、絵ごとの ICONDIRENTRY (16バイト) が並び、その後に絵が続く。
+	const header = Buffer.alloc(6 + 16 * images.length);
+	header.writeUInt16LE(1, 2); // 種類: アイコン
+	header.writeUInt16LE(images.length, 4);
+	let offset = header.length;
+	for (const [index, image] of images.entries()) {
+		const entry = 6 + 16 * index;
+		// 幅と高さは1バイトずつで、256 は 0 で表す。
+		header.writeUInt8(sizes[index] % 256, entry);
+		header.writeUInt8(sizes[index] % 256, entry + 1);
+		header.writeUInt16LE(1, entry + 4); // プレーン数
+		header.writeUInt16LE(32, entry + 6); // 1画素のビット数
+		header.writeUInt32LE(image.length, entry + 8);
+		header.writeUInt32LE(offset, entry + 12);
+		offset += image.length;
+	}
+	return Buffer.concat([header, ...images]);
+}
+
+/** 生RGBAを、.icoに入れるBMP (BITMAPINFOHEADER と、下の行から並ぶBGRA) にする。 */
+function icoImage(rgba, size) {
+	const header = Buffer.alloc(40);
+	header.writeUInt32LE(header.length, 0);
+	header.writeInt32LE(size, 4);
+	header.writeInt32LE(size * 2, 8); // .icoでは、絵と透過のマスクを合わせた高さを書く
+	header.writeUInt16LE(1, 12); // プレーン数
+	header.writeUInt16LE(32, 14); // 1画素のビット数
+	header.writeUInt32LE(rgba.length, 20);
+
+	const pixels = Buffer.alloc(rgba.length);
+	const stride = size * 4;
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < stride; x += 4) {
+			const from = y * stride + x;
+			const to = (size - 1 - y) * stride + x;
+			pixels[to] = rgba[from + 2];
+			pixels[to + 1] = rgba[from + 1];
+			pixels[to + 2] = rgba[from];
+			pixels[to + 3] = rgba[from + 3];
+		}
+	}
+	return Buffer.concat([header, pixels]);
 }
 
 async function renderRgba(svg, size) {

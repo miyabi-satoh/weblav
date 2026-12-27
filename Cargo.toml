@@ -49,8 +49,8 @@ argon2 = "0.6.0"
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["multipart"] }
 base64 = "0.23.1"
-# 日付の軸で、ファイルの更新日を PC の時間帯の年月にする (→ src/api/archive.rs の `dated_at`)。
-# time の local-offset は新しい依存を足すので、trash が同じ版と同じ機能を既に引いている chrono を使う。
+# ファイルの更新日を PC の時間帯にする。日付の軸の年月 (→ src/api/archive.rs の `dated_at`) と、
+# まとめてダウンロードする zip の中の日時 (→ src/api/shares/zip_download.rs)。
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 directories = "6.0.0"
 # リンクのタイトルとカードを、Shift_JIS・EUC-JP などで書かれたページからも取る (→ src/api/link_title.rs)。multer が既に引いている版。
@@ -140,7 +140,7 @@ windows = { version = "0.62.2", features = [
     "Win32_System_WindowsProgramming",
     "Win32_Globalization",
     "Win32_UI_WindowsAndMessaging",
-    # OS が作る縮小画像 (→ src/os_thumbnail/windows.rs)。
+    # OS が作る縮小画像 (→ src/os_thumbnail/windows.rs) と、ごみ箱 (→ src/api/shares/recycle_bin.rs)。
     "Win32_Graphics_Gdi",
     "Win32_System_Com",
     "Win32_UI_Shell",
@@ -159,6 +159,7 @@ libc = "0.2.189"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # アプリのウィンドウの中の検索・キー操作・確かめの窓・ダウンロード (→ src/tray/app_window/linux.rs)。wry と tao が引いている版。
+# 共有の中のものを消すとき、中の gio でごみ箱へ送る (→ src/api/shares/fsops.rs)。
 gtk = "0.19.0"
 webkit2gtk = { version = "3.1.0", features = ["v2_38"] }
 
@@ -258,8 +259,6 @@ objc2-system-configuration = { version = "0.3.2", default-features = false, feat
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # mDNS で OS が名乗っている名前を、コンピュータ名から求める (→ src/mdns.rs の os_hostname)。
 gethostname = "1.1.0"
-# 共有の中のものを消すとき、OS のごみ箱へ送る (→ src/api/shares/fsops.rs)。macOS は NSFileManager を直に呼ぶ。
-trash = "5.2.9"
 
 [target."cfg(windows)".build-dependencies]
 winresource = "0.1.31"
