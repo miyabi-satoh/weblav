@@ -39,6 +39,7 @@ mod text_files;
 pub mod thumbnails;
 mod users;
 pub(crate) mod validate;
+mod volume;
 
 use utoipa::openapi::OpenApi;
 use utoipa_axum::router::OpenApiRouter;

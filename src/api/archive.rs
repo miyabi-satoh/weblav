@@ -1055,6 +1055,7 @@ fn rescan_due(
 /// 見て、変わったフォルダーは直下を、新しいフォルダーは中ごと読む。NAS でも全体を読み直すより軽く、
 /// 置いたファイルが次の再スキャンを待たずに一覧に出る。ファイルの中身を書き換えただけではフォルダーの
 /// 更新日時は変わらないので、それは再スキャンで拾う。
+/// FAT・exFAT のディスクは更新日時が当てにならないので、索引したフォルダーをすべて読む (→ `volume::stamps_may_stay`)。
 /// 新しく見つけたファイルの大きさと撮影日は、一覧を待たせないよう裏で読む。
 /// スキャンが走っている間・NAS につながらない間は何もしない (一覧は最後のスキャンの中身を出す)。
 pub(super) async fn refresh_changed_dirs(state: &AppState, id: i64, archive: &ArchiveMeta) {
@@ -1098,7 +1099,8 @@ async fn try_refresh_changed_dirs(
     let changes = run_blocking(move || {
         let hidden = rules.resolve();
         let root = super::fs::canonical_dir_within_roots(&scan_root, &roots, &hidden)?;
-        let changes = find_dir_changes(&root, &known, &filter, &hidden);
+        let read_all = super::volume::stamps_may_stay(&root);
+        let changes = find_dir_changes(&root, &known, read_all, &filter, &hidden);
         // 読み直しの途中で外れたなら、消えたと見たフォルダーも当てにならない (→ `scan_and_sync`)。
         if !root.is_dir() {
             return Ok(DirChanges::default());
@@ -1128,8 +1130,10 @@ async fn try_refresh_changed_dirs(
 struct DirChanges {
     /// 消えたフォルダー。中のものも索引から外す。
     removed_dirs: Vec<String>,
-    /// 中身が変わったフォルダーと、その直下の索引対象のファイル・新しい更新日時。
-    changed_dirs: Vec<(String, Option<i64>, Vec<String>)>,
+    /// 直下を読み直したフォルダーと、その直下の索引対象のファイル。
+    read_dirs: Vec<(String, Vec<String>)>,
+    /// 更新日時が変わったフォルダーと、新しい更新日時。
+    stamps: Vec<(String, Option<i64>)>,
     /// 新しく見つかったフォルダーと更新日時。
     new_dirs: Vec<(String, Option<i64>)>,
     /// 新しく見つかったフォルダーの中のファイル。
@@ -1138,7 +1142,7 @@ struct DirChanges {
 
 impl DirChanges {
     fn is_empty(&self) -> bool {
-        self.removed_dirs.is_empty() && self.changed_dirs.is_empty() && self.new_dirs.is_empty()
+        self.removed_dirs.is_empty() && self.read_dirs.is_empty() && self.new_dirs.is_empty()
     }
 }
 
@@ -1154,9 +1158,11 @@ fn group_by_parent<'a>(rels: impl Iterator<Item = &'a str>) -> HashMap<&'a str, 
     by_parent
 }
 
+/// `read_all` なら、更新日時が前と同じフォルダーの直下も読む。
 fn find_dir_changes(
     root: &FsPath,
     known: &HashMap<String, Option<i64>>,
+    read_all: bool,
     filter: &super::file_filter::FileFilter,
     hidden: &super::hidden::Hidden,
 ) -> DirChanges {
@@ -1184,7 +1190,7 @@ fn find_dir_changes(
             Err(_) => continue,
         };
         let now = super::fs::modified_ns(&metadata);
-        if now == *modified_ns {
+        if now == *modified_ns && !read_all {
             continue;
         }
         // 読めなければ、次の回か再スキャンに任せる。
@@ -1240,14 +1246,18 @@ fn find_dir_changes(
                     .map(|file| format!("{subdir}/{file}")),
             );
         }
-        changes.changed_dirs.push((rel.clone(), now, files));
+        changes.read_dirs.push((rel.clone(), files));
+        if now != *modified_ns {
+            changes.stamps.push((rel.clone(), now));
+        }
     }
     // 消えたフォルダーの中を古い綴りで読んだ結果は捨てる。足し直すと、消した行が古い綴りのまま戻るため。
     if !changes.removed_dirs.is_empty() {
         let removed = changes.removed_dirs.clone();
         let outside =
             |rel: &str| !removed.iter().any(|dir| dir == rel) && !is_inside_any(rel, &removed);
-        changes.changed_dirs.retain(|(rel, _, _)| outside(rel));
+        changes.read_dirs.retain(|(rel, _)| outside(rel));
+        changes.stamps.retain(|(rel, _)| outside(rel));
         changes.new_dirs.retain(|(rel, _)| outside(rel));
         changes.new_dir_files.retain(|rel| outside(rel));
     }
@@ -1318,9 +1328,9 @@ async fn write_dir_changes(
         tx.commit().await?;
     }
     // 更新日時は他の書き込みが終わってから残し、中断時は次の読み直しで再試行する。
-    for batch in changes.changed_dirs.chunks(WRITE_BATCH) {
+    for batch in changes.stamps.chunks(WRITE_BATCH) {
         let mut tx = begin_scan_write(pool, id, scanned_path).await?;
-        for (dir, modified_ns, _) in batch {
+        for (dir, modified_ns) in batch {
             sqlx::query!(
                 "UPDATE archive_dirs SET modified_ns = ? WHERE archive_id = ? AND rel_path = ?",
                 modified_ns,
@@ -1335,7 +1345,7 @@ async fn write_dir_changes(
     Ok(added)
 }
 
-/// 中身が変わったフォルダーの直下で消えたファイルと、新しく足すファイル。
+/// 読み直したフォルダーの直下で消えたファイルと、新しく足すファイル。
 fn plan_dir_changes(
     existing: &HashSet<String>,
     changes: &DirChanges,
@@ -1343,7 +1353,7 @@ fn plan_dir_changes(
     let by_parent = group_by_parent(existing.iter().map(String::as_str));
     let mut gone = Vec::new();
     let mut added = Vec::new();
-    for (dir, _, files) in &changes.changed_dirs {
+    for (dir, files) in &changes.read_dirs {
         let found: HashSet<&str> = files.iter().map(String::as_str).collect();
         gone.extend(
             by_parent
@@ -2231,6 +2241,7 @@ mod tests {
         let changes = find_dir_changes(
             root,
             &known,
+            false,
             &super::super::file_filter::FileFilter::default(),
             &hidden,
         );
@@ -2420,6 +2431,7 @@ mod tests {
         let changes = find_dir_changes(
             &root,
             &known,
+            false,
             &super::super::file_filter::FileFilter::default(),
             &hidden,
         );
@@ -2433,11 +2445,44 @@ mod tests {
         assert_eq!(changes.new_dir_files, vec!["2024/foo/a.mp3".to_string()]);
         assert!(
             changes
-                .changed_dirs
+                .read_dirs
                 .iter()
-                .all(|(dir, _, _)| !dir.starts_with("2024/Foo")),
+                .all(|(dir, _)| !dir.starts_with("2024/Foo")),
             "古い綴りで読んだ結果を残さないはず"
         );
+    }
+
+    /// 更新日時が変わらないディスク (FAT・exFAT) では、前と同じ更新日時のフォルダーも読んで、足したもの・消したものを見つける。
+    #[test]
+    fn find_dir_changes_reads_dirs_whose_stamp_stays_on_fat() {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "fat-stamps");
+        let root = tmp.path().to_path_buf();
+        std::fs::create_dir_all(root.join("a/new")).expect("フォルダーを作れなかった");
+        std::fs::write(root.join("a/added.txt"), b"").expect("ファイルを作れなかった");
+        std::fs::write(root.join("a/new/inner.txt"), b"").expect("ファイルを作れなかった");
+        let stamp = |rel: &str| {
+            std::fs::metadata(root.join(rel))
+                .ok()
+                .as_ref()
+                .and_then(super::super::fs::modified_ns)
+        };
+        let known: HashMap<String, Option<i64>> =
+            [(String::new(), stamp("")), ("a".to_string(), stamp("a"))]
+                .into_iter()
+                .collect();
+        let hidden = super::super::hidden::Hidden::for_test(&[], &[]);
+        let filter = super::super::file_filter::FileFilter::default();
+
+        assert!(find_dir_changes(&root, &known, false, &filter, &hidden).is_empty());
+
+        let changes = find_dir_changes(&root, &known, true, &filter, &hidden);
+        let existing = HashSet::from(["a/gone.txt".to_string()]);
+        let (gone, mut added) = plan_dir_changes(&existing, &changes);
+        added.sort();
+        assert_eq!(gone, ["a/gone.txt"]);
+        assert_eq!(added, ["a/added.txt", "a/new/inner.txt"]);
+        assert_eq!(changes.new_dirs.len(), 1);
+        assert!(changes.stamps.is_empty(), "同じ更新日時は書き直さない");
     }
 
     /// 消したフォルダーの索引を消すとき、大文字・小文字だけが違う隣のフォルダーや、頭が同じ名前のフォルダーは残す。

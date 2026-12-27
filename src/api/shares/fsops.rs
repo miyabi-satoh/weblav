@@ -1161,19 +1161,8 @@ fn platform_trash_available(path: &Path) -> bool {
 
 #[cfg(target_os = "macos")]
 fn platform_trash_available(path: &Path) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-
-    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
-    let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
-    // SAFETY: `path` は NUL で終わる文字列で、`stats` は statfs が書く大きさの領域。
-    if unsafe { libc::statfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 {
-        return false;
-    }
-    // SAFETY: statfs が成功したので、`stats` は書き終わっている。
-    let stats = unsafe { stats.assume_init() };
-    stats.f_flags & libc::MNT_LOCAL as u32 != 0
+    crate::api::volume::statfs(path)
+        .is_some_and(|stats| stats.f_flags & libc::MNT_LOCAL as u32 != 0)
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
