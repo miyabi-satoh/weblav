@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO roots (name, path) VALUES (?, ?)\n           ON CONFLICT (path) DO UPDATE SET name = excluded.name, deleted_at = NULL\n           RETURNING id as \"id!\", name, path, editor_access as \"editor_access: ShareAccess\",\n                     exclude_patterns as \"exclude_patterns?\", on_home as \"on_home: bool\"",
+  "query": "SELECT id as \"id!\", name, path, editor_access as \"editor_access: ShareAccess\", exclude_patterns,\n                  on_home as \"on_home: bool\"\n           FROM roots WHERE deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -48,7 +48,7 @@
         }
       },
       {
-        "name": "exclude_patterns?",
+        "name": "exclude_patterns",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
@@ -71,7 +71,7 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 0
     },
     "nullable": [
       false,
@@ -82,5 +82,5 @@
       false
     ]
   },
-  "hash": "fb11dcb749b313ea5e119b0521663880aafe709a9e17afa565eaaf538a4d9513"
+  "hash": "a73d505e55a2db23265999818b0159bd4cb37d57ef1a90a7bc81c0e24c42023b"
 }

@@ -107,6 +107,33 @@ fn map_rename_error(err: io::Error, from: &Path) -> AppError {
     map_io_error(err)
 }
 
+/// 書き終えた作業用のもの `from` に、本来の名前 `to` を付ける。
+///
+/// Windows は、中のファイルが1つでも開かれていると、フォルダーの rename を `PermissionDenied` で拒む。書いた直後の
+/// ファイルはウイルス対策ソフトや検索の索引が短い間だけ開くので、間を置いてやり直す。それでも開かれたままなら使用中とする
+/// (自分で書いたものなので、権限が無いわけではない)。
+fn rename_written(from: &Path, to: &Path) -> Result<(), AppError> {
+    /// やり直すまでの間。合わせて 3 秒ほどで、開いたままにしているアプリならそれ以上待っても変わらない。
+    const WAITS_MS: [u64; 6] = [50, 100, 200, 400, 800, 1600];
+    let held = |err: &io::Error| {
+        cfg!(windows)
+            && (err.kind() == io::ErrorKind::PermissionDenied || is_sharing_violation(err))
+    };
+    for wait in WAITS_MS {
+        match fs::rename(from, to) {
+            Err(err) if held(&err) => std::thread::sleep(std::time::Duration::from_millis(wait)),
+            result => return result.map_err(map_io_error),
+        }
+    }
+    fs::rename(from, to).map_err(|err| {
+        if held(&err) {
+            AppError::EntryInUse
+        } else {
+            map_io_error(err)
+        }
+    })
+}
+
 /// Windows で、ほかのアプリが開いているために触れないか。std はこの2つを `ErrorKind` に割り当てていない。
 fn is_sharing_violation(err: &io::Error) -> bool {
     /// `ERROR_SHARING_VIOLATION`・`ERROR_LOCK_VIOLATION` (winerror.h)。
@@ -507,7 +534,7 @@ fn place_copied(
     if exists(&target) {
         return Err(name_taken(&name));
     }
-    fs::rename(temp, &target).map_err(map_io_error)?;
+    rename_written(temp, &target)?;
     Ok(target)
 }
 
@@ -524,6 +551,8 @@ pub(super) struct OverwriteOutcome {
 ///
 /// ごみ箱へ送れる場所では先に送る (置くのに失敗しても、今あるものはごみ箱に残る)。
 /// 送れない場所では作業用の名前へ除けてから置き、置けなかったら戻す。完全に消すのは置けた後にする。
+/// 送れる場所なのに断られたとき (Windows で、ごみ箱に入らない大きさのものなど) は、完全に消す形に切り替えない。
+/// 始める前の確かめで、ごみ箱へ移すと伝えているため。
 fn replace_target(
     ready: &Path,
     target: &Path,
@@ -531,16 +560,19 @@ fn replace_target(
     outcome: &mut OverwriteOutcome,
 ) -> Result<(), AppError> {
     if trash.available(target) {
-        delete(&[target.to_path_buf()], false, trash)?;
+        delete(&[target.to_path_buf()], false, trash).map_err(|err| match err {
+            AppError::TrashUnavailable => AppError::OverwriteNotTrashed,
+            err => err,
+        })?;
         outcome.target_removed = true;
-        fs::rename(ready, target).map_err(|err| map_rename_error(err, ready))?;
+        rename_written(ready, target)?;
         outcome.placed = true;
         return Ok(());
     }
     let dest_dir = target.parent().ok_or(AppError::NotFound)?;
     let aside = temp_in(dest_dir, PLACE_TEMP_PREFIX)?;
     fs::rename(target, &aside).map_err(|err| map_rename_error(err, target))?;
-    if let Err(err) = fs::rename(ready, target) {
+    if let Err(err) = rename_written(ready, target) {
         if let Err(restore) = fs::rename(&aside, target) {
             tracing::error!(
                 error = %restore,
@@ -548,7 +580,7 @@ fn replace_target(
                 "an overwritten entry could not be put back after a failed overwrite"
             );
         }
-        return Err(map_rename_error(err, ready));
+        return Err(err);
     }
     outcome.target_removed = true;
     outcome.placed = true;
@@ -579,9 +611,8 @@ pub(super) fn copy_over(
     let Some(temp) = copy_to_temp(src, dest_dir, progress)? else {
         return Ok(false);
     };
-    let placed = fs::rename(&temp, &ready)
-        .map_err(map_io_error)
-        .and_then(|()| replace_target(&ready, target, trash, outcome));
+    let placed =
+        rename_written(&temp, &ready).and_then(|()| replace_target(&ready, target, trash, outcome));
     if placed.is_err() {
         discard_temp(&temp);
         discard_temp(&ready);
@@ -651,6 +682,8 @@ fn copy_entry(src: &Path, dest: &Path, progress: &TransferProgress) -> io::Resul
                 return Ok(());
             }
         }
+        #[cfg(target_os = "macos")]
+        copy_xattrs(src, dest);
         // 読み取り専用のフォルダーでも中に写せるよう、属性は中身の後に写す。
         fs::set_permissions(dest, metadata.permissions())?;
         progress.add_item();
@@ -682,12 +715,95 @@ fn copy_file(
         writer.write_all(&buffer[..read])?;
         progress.add_bytes(read as u64);
     }
+    // 更新日時より先に写す。付加情報の書き込みでも変わるファイルシステムがあるため。
+    #[cfg(target_os = "macos")]
+    copy_xattrs(src, dest);
     // 更新日時を残す。一覧の「新しい順」が、写した時刻で並び替わらないように。
     if let Ok(modified) = metadata.modified() {
         writer.set_modified(modified)?;
     }
     writer.set_permissions(metadata.permissions())?;
     Ok(())
+}
+
+/// Finder のタグやコメントなどの付加情報 (拡張属性) を写す。別のディスクへの移動は写してから元を消すので、
+/// 写さないと無くなるため。
+///
+/// 写せないものは飛ばす。付加情報を持てないディスクや、サンドボックスのアプリには書けない属性
+/// (`com.apple.quarantine` など) があり、それだけで中身のコピーを失敗にしないため。
+#[cfg(target_os = "macos")]
+fn copy_xattrs(src: &Path, dest: &Path) {
+    use std::ffi::{CStr, CString};
+    use std::os::unix::ffi::OsStrExt;
+
+    let (Ok(src), Ok(dest)) = (
+        CString::new(src.as_os_str().as_bytes()),
+        CString::new(dest.as_os_str().as_bytes()),
+    ) else {
+        return;
+    };
+    // 大きさを聞いてから読む。聞いた後に増えたら読めずに負の値が返り、飛ばすことになる。
+    // SAFETY: どの呼び出しも、NUL で終わる文字列と、渡した長さの分だけ書ける領域を渡す。
+    let names = unsafe {
+        let size = libc::listxattr(src.as_ptr(), std::ptr::null_mut(), 0, libc::XATTR_NOFOLLOW);
+        let Ok(size) = usize::try_from(size) else {
+            return;
+        };
+        let mut names = vec![0_u8; size];
+        let read = libc::listxattr(
+            src.as_ptr(),
+            names.as_mut_ptr().cast(),
+            names.len(),
+            libc::XATTR_NOFOLLOW,
+        );
+        let Ok(read) = usize::try_from(read) else {
+            return;
+        };
+        names.truncate(read);
+        names
+    };
+    for name in names.split_inclusive(|byte| *byte == 0) {
+        let Ok(name) = CStr::from_bytes_with_nul(name) else {
+            continue;
+        };
+        // SAFETY: 上と同じ。
+        let copied = unsafe {
+            let size = libc::getxattr(
+                src.as_ptr(),
+                name.as_ptr(),
+                std::ptr::null_mut(),
+                0,
+                0,
+                libc::XATTR_NOFOLLOW,
+            );
+            let Ok(size) = usize::try_from(size) else {
+                continue;
+            };
+            let mut value = vec![0_u8; size];
+            let read = libc::getxattr(
+                src.as_ptr(),
+                name.as_ptr(),
+                value.as_mut_ptr().cast(),
+                value.len(),
+                0,
+                libc::XATTR_NOFOLLOW,
+            );
+            let Ok(read) = usize::try_from(read) else {
+                continue;
+            };
+            libc::setxattr(
+                dest.as_ptr(),
+                name.as_ptr(),
+                value.as_ptr().cast(),
+                read,
+                0,
+                libc::XATTR_NOFOLLOW,
+            )
+        };
+        if copied != 0 {
+            tracing::debug!(name = %name.to_string_lossy(), error = %io::Error::last_os_error(), "an extended attribute was not copied");
+        }
+    }
 }
 
 /// 動かした結果。
@@ -818,6 +934,8 @@ pub enum TrashPolicy {
     Folder(PathBuf),
     /// どこにも無い。テスト用。
     Unavailable,
+    /// 使える場所だが、送ると断られる (Windows で、ごみ箱に入らない大きさのものなど)。テスト用。
+    Refusing,
 }
 
 impl TrashPolicy {
@@ -825,14 +943,14 @@ impl TrashPolicy {
     pub(super) fn available(&self, path: &Path) -> bool {
         match self {
             Self::System => trash_available(path),
-            Self::Folder(_) => true,
+            Self::Folder(_) | Self::Refusing => true,
             Self::Unavailable => false,
         }
     }
 
     fn send(&self, paths: &[PathBuf]) -> Result<(), AppError> {
         match self {
-            Self::System => trash_context().delete_all(paths).map_err(trash_error),
+            Self::System => send_to_system_trash(paths),
             Self::Folder(dir) => {
                 fs::create_dir_all(dir).map_err(map_io_error)?;
                 for path in paths {
@@ -841,7 +959,7 @@ impl TrashPolicy {
                 }
                 Ok(())
             }
-            Self::Unavailable => Err(AppError::TrashUnavailable),
+            Self::Unavailable | Self::Refusing => Err(AppError::TrashUnavailable),
         }
     }
 }
@@ -865,22 +983,108 @@ pub(super) fn delete(
     trash.send(paths)
 }
 
-fn trash_context() -> trash::TrashContext {
-    #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
-    let mut context = trash::TrashContext::default();
-    // 既定の Finder 経由は、ほかのアプリを操作する許可を求めるダイアログを出す。サーバーとして動く
-    // WebLAV では、PC の前に誰もいないことがあるので、許可の要らない NSFileManager を使う。
-    #[cfg(target_os = "macos")]
-    {
-        use trash::macos::{DeleteMethod, TrashContextExtMacos};
-        context.set_delete_method(DeleteMethod::NsFileManager);
+/// macOS は、許可の要らない NSFileManager で送る。Finder に頼む形は、ほかのアプリを操作する許可を求めるダイアログを出す。
+/// サーバーとして動く WebLAV では、PC の前に誰もいないことがあるため。
+/// trash クレートを通さないのは、失敗の理由を文の形でしか返さず、使用中・権限・ごみ箱なしを見分けられないため。
+#[cfg(target_os = "macos")]
+fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::ptr::NonNull;
+
+    use objc2::rc::autoreleasepool;
+    use objc2_foundation::{NSFileManager, NSURL};
+
+    let manager = NSFileManager::defaultManager();
+    for path in paths {
+        let bytes = CString::new(path.as_os_str().as_bytes())
+            .map_err(|err| AppError::Io(io::Error::other(err)))?;
+        let is_dir = fs::symlink_metadata(path).map_err(map_io_error)?.is_dir();
+        let pointer = NonNull::new(bytes.as_ptr().cast_mut())
+            .ok_or_else(|| AppError::Io(io::Error::other("null path")))?;
+        // Foundation が中で作る一時的なものを、1つ送るごとに放す。
+        // 処理用のスレッドには autorelease pool が無く、囲まないとスレッドが終わるまで溜まるため。
+        autoreleasepool(|_| {
+            // 文字列からでなくバイト列から作る。文字列からだと、名前の濁点の分け方が変わることがあるため。
+            // SAFETY: `pointer` は、呼び出しの間生きている NUL で終わる文字列を指す。
+            let url = unsafe {
+                NSURL::fileURLWithFileSystemRepresentation_isDirectory_relativeToURL(
+                    pointer, is_dir, None,
+                )
+            };
+            manager
+                .trashItemAtURL_resultingItemURL_error(&url, None)
+                .map_err(|err| macos_trash_error(&err))
+        })?;
     }
-    context
+    Ok(())
 }
 
+/// NSFileManager の失敗を、画面が直し方を伝えられる形にする。
+#[cfg(target_os = "macos")]
+fn macos_trash_error(err: &objc2_foundation::NSError) -> AppError {
+    use objc2::Message;
+    use objc2_foundation::{NSCocoaErrorDomain, NSPOSIXErrorDomain};
+
+    // SAFETY: どちらも Foundation が持つ定数。
+    let (cocoa, posix) = unsafe { (NSCocoaErrorDomain, NSPOSIXErrorDomain) };
+    let mut current = Some(err.retain());
+    // 外側の番号で決まらなければ、元になった失敗を見る。
+    while let Some(err) = current {
+        let domain = err.domain();
+        let mapped = if *domain == *cocoa {
+            cocoa_trash_error(err.code())
+        } else if *domain == *posix {
+            i32::try_from(err.code())
+                .ok()
+                .map(|code| map_io_error(io::Error::from_raw_os_error(code)))
+        } else {
+            None
+        };
+        match mapped {
+            Some(AppError::Io(_)) | None => current = underlying_error(&err),
+            Some(mapped) => return mapped,
+        }
+    }
+    AppError::Io(io::Error::other(err.to_string()))
+}
+
+#[cfg(target_os = "macos")]
+fn underlying_error(
+    err: &objc2_foundation::NSError,
+) -> Option<objc2::rc::Retained<objc2_foundation::NSError>> {
+    // SAFETY: Foundation が持つ定数。
+    let key = unsafe { objc2_foundation::NSUnderlyingErrorKey };
+    err.userInfo().objectForKey(key)?.downcast().ok()
+}
+
+/// `NSCocoaErrorDomain` の番号 (FoundationErrors.h)。見分けないものは `None`。
+#[cfg(target_os = "macos")]
+fn cocoa_trash_error(code: isize) -> Option<AppError> {
+    match code {
+        // NSFileNoSuchFileError・NSFileReadNoSuchFileError
+        4 | 260 => Some(AppError::NotFound),
+        // NSFileLockingError
+        255 => Some(AppError::EntryInUse),
+        // NSFileWriteNoPermissionError・NSFileWriteVolumeReadOnlyError
+        513 | 642 => Some(AppError::ShareReadOnly),
+        // NSFileWriteOutOfSpaceError
+        640 => Some(AppError::InsufficientStorage),
+        // NSFeatureUnsupportedError (ごみ箱を持てないディスク)
+        3328 => Some(AppError::TrashUnavailable),
+        _ => None,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
+    trash::delete_all(paths).map_err(trash_error)
+}
+
+#[cfg(not(target_os = "macos"))]
 fn trash_error(err: trash::Error) -> AppError {
     match err {
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         trash::Error::FileSystem { source, .. } => map_io_error(source),
         trash::Error::Os { code, .. } => trash_os_error(code),
         trash::Error::CouldNotAccess { .. } => AppError::NotFound,
@@ -917,8 +1121,8 @@ fn trash_os_error(code: i32) -> AppError {
     }
 }
 
-/// Windows 以外の trash は、errno を返す。
-#[cfg(not(windows))]
+/// Linux の trash は、errno を返す。
+#[cfg(all(unix, not(target_os = "macos")))]
 fn trash_os_error(code: i32) -> AppError {
     map_io_error(io::Error::from_raw_os_error(code))
 }
@@ -963,19 +1167,8 @@ fn platform_trash_available(path: &Path) -> bool {
 
 #[cfg(target_os = "macos")]
 fn platform_trash_available(path: &Path) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-
-    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
-    let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
-    // SAFETY: `path` は NUL で終わる文字列で、`stats` は statfs が書く大きさの領域。
-    if unsafe { libc::statfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 {
-        return false;
-    }
-    // SAFETY: statfs が成功したので、`stats` は書き終わっている。
-    let stats = unsafe { stats.assume_init() };
-    stats.f_flags & libc::MNT_LOCAL as u32 != 0
+    crate::api::volume::statfs(path)
+        .is_some_and(|stats| stats.f_flags & libc::MNT_LOCAL as u32 != 0)
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

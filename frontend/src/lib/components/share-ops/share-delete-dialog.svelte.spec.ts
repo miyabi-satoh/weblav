@@ -53,6 +53,23 @@ describe('ShareDeleteDialog', () => {
 			.not.toBeInTheDocument();
 	});
 
+	it('keeps its text while it closes', async () => {
+		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
+		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone: () => {} } });
+		await expect.element(page.getByText('ごみ箱へ移します', { exact: false })).toBeVisible();
+
+		const texts: string[] = [];
+		const observer = new MutationObserver(() => {
+			const dialog = document.querySelector('[role="alertdialog"]');
+			if (dialog !== null) texts.push(dialog.textContent);
+		});
+		observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+		await userEvent.click(page.getByRole('button', { name: 'キャンセル' }));
+		await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+		observer.disconnect();
+		expect(texts.filter((text) => text.includes('元に戻せません'))).toEqual([]);
+	});
+
 	it('deletes several entries at once', async () => {
 		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
 		post.mockResolvedValueOnce(json({ jobId: 'j2' }, 202));

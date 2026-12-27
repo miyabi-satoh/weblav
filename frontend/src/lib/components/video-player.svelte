@@ -84,6 +84,17 @@
 		}
 	}
 
+	/**
+	 * マウスや指でボタンを押した後も、続く左右キーを再生位置に回せるよう、フォーカスを動画の中に置く (→ handleKeydown)。
+	 * 中央の再生ボタンは押すと消え、Safari は押したボタンにフォーカスを移さないので、そのままではフォーカスが動画の外へ外れるため。
+	 * キーボードで押したとき (`detail` が 0) は、押したボタンに残す。
+	 */
+	function keepFocusInside(event: MouseEvent, always = false) {
+		if (event.detail === 0 && !always) return;
+		if (always || !container?.contains(document.activeElement))
+			video?.focus({ preventScroll: true });
+	}
+
 	function seek(seconds: number) {
 		if (!video) return;
 		video.currentTime = currentTime = clampTime(seconds, duration);
@@ -155,7 +166,10 @@
 				class={[viewerButtonClass, pressed && 'bg-white/20 text-white']}
 				aria-label={label}
 				aria-pressed={pressed}
-				{onclick}
+				onclick={(event) => {
+					keepFocusInside(event);
+					onclick();
+				}}
 			>
 				<Icon class="size-5" />
 			</button>
@@ -206,7 +220,11 @@
 						type="button"
 						class="absolute top-1/2 left-1/2 inline-flex size-16 -translate-1/2 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
 						aria-label={m.media_play_button()}
-						onclick={togglePlay}
+						onclick={(event) => {
+							// 押すとこのボタンは消えるので、キーボードで押したときも移す。
+							keepFocusInside(event, true);
+							togglePlay();
+						}}
 					>
 						<PlayIcon class="size-7 fill-current" />
 					</button>

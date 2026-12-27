@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", name, path, on_home as \"on_home: bool\"\n           FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE",
+  "query": "SELECT id as \"id!\", name, path, on_home as \"on_home: bool\"\n           FROM roots WHERE deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "46b6f77e26053dff07c9108927c953b205bffb165fcc80d759f78c15ceb81d8f"
+  "hash": "f820a151ca5a21b5254b2af71d6bb9644e557ede18559e3fd422f598d222be69"
 }

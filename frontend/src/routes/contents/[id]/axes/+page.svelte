@@ -50,6 +50,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import type { PageProps } from './$types';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import { LeaveGuard } from '#lib/leave-guard.svelte.ts';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import { axisPlaceholder, removeAxisFromTemplate } from '#lib/title-template.ts';
@@ -402,15 +403,22 @@
 	// 表示タイトルのテンプレートで使っている軸は、サーバーが削除を断る (→ docs/archive.md「表示タイトル」)。
 	// 押してから断るのでなく、確認の中でその軸を外したテンプレートの案を出し、直させてから
 	// テンプレートを保存して削除する。
-	let deletingAxisInTemplate = $derived(
-		deletingAxis !== null &&
-			(currentContent.titleTemplate ?? '').includes(axisPlaceholder(deletingAxis.name))
+	// 削除を始めたらテンプレートを先に保存するので、使っているかは始める前のものを出し続ける。
+	const shownDeletion = keepLast(() =>
+		deletingAxis === null || axisDeleting
+			? null
+			: {
+					name: deletingAxis.name,
+					inTemplate: (currentContent.titleTemplate ?? '').includes(
+						axisPlaceholder(deletingAxis.name)
+					)
+				}
 	);
 	let templateAfterDelete = $state('');
 	let templateStillUsesAxis = $derived(
-		deletingAxisInTemplate &&
-			deletingAxis !== null &&
-			templateAfterDelete.includes(axisPlaceholder(deletingAxis.name))
+		shownDeletion.value !== null &&
+			shownDeletion.value.inTemplate &&
+			templateAfterDelete.includes(axisPlaceholder(shownDeletion.value.name))
 	);
 
 	function startDeleteAxis(axis: Axis) {
@@ -437,7 +445,7 @@
 		}
 
 		try {
-			if (deletingAxisInTemplate) {
+			if (shownDeletion.value?.inTemplate) {
 				if (!(await putTemplate(templateAfterDelete))) {
 					deletingAxis = null;
 					return;
@@ -870,6 +878,16 @@
 			const caret = start + token.length;
 			el.setSelectionRange(caret, caret);
 		});
+	}
+
+	/** インポートした後に、画面を読み直した内容に揃える。軸は作り直されるので、選んでいた軸の値の書きかけも残さない。 */
+	async function reloadImported() {
+		selectedAxisId = null;
+		reloadAxisValues(null);
+		await refreshAll();
+		// 前と同じ表示タイトルをインポートすると、保存済みの値が変わらず、入力欄の書きかけが残るため。
+		titleTemplateInput = savedTitleTemplate;
+		templateForm.markPristine();
 	}
 
 	function handleTemplateSubmit(e: SubmitEvent) {
@@ -1658,13 +1676,13 @@
 	onconfirm={handleDeleteAxis}
 	confirmDisabled={templateStillUsesAxis}
 >
-	{#if deletingAxisInTemplate && deletingAxis !== null}
-		{m.archive_axes_delete_template_description({ name: deletingAxis.name })}
+	{#if shownDeletion.value?.inTemplate}
+		{m.archive_axes_delete_template_description({ name: shownDeletion.value.name })}
 	{:else}
 		{m.common_delete_confirm_description()}
 	{/if}
 	{#snippet body()}
-		{#if deletingAxisInTemplate && deletingAxis !== null}
+		{#if shownDeletion.value?.inTemplate}
 			<Field.Field data-invalid={templateStillUsesAxis} data-disabled={axisDeleting}>
 				<Field.FieldLabel for="template-after-delete">
 					{m.archive_axes_delete_template_label()}
@@ -1682,7 +1700,7 @@
 				{#if templateStillUsesAxis}
 					<Field.FieldError>
 						{m.archive_axes_delete_template_still_used({
-							token: axisPlaceholder(deletingAxis.name)
+							token: axisPlaceholder(shownDeletion.value.name)
 						})}
 					</Field.FieldError>
 				{/if}
@@ -1691,7 +1709,7 @@
 	{/snippet}
 </ConfirmDialog>
 
-<AxesAiDialog bind:open={aiDialogOpen} contentId={data.contentId} onimported={() => refreshAll()} />
+<AxesAiDialog bind:open={aiDialogOpen} contentId={data.contentId} onimported={reloadImported} />
 
 <ConfirmDialog
 	bind:open={

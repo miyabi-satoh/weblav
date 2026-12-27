@@ -75,6 +75,80 @@ describe('ShareJobsState', () => {
 	});
 });
 
+describe('ShareJobsState.resume', () => {
+	const key = 'weblav:share-jobs:7';
+	/** 端末に `j1` を始めたと覚えさせる。結果を知らせる前に画面を閉じたのと同じ。 */
+	function rememberStarted(startedAt = Date.now()) {
+		localStorage.setItem(key, JSON.stringify([{ id: 'j1', startedAt }]));
+	}
+	function setup() {
+		const jobs = new ShareJobsState();
+		const finished = vi.fn();
+		const lost = vi.fn();
+		jobs.onfinish = finished;
+		jobs.onlost = lost;
+		return { jobs, finished, lost };
+	}
+	afterEach(() => {
+		vi.useRealTimers();
+		localStorage.removeItem(key);
+		get.mockReset();
+	});
+
+	it('reports once what finished while the page was closed', async () => {
+		rememberStarted();
+		get.mockResolvedValue(ok([job('failed', 1), { ...job('succeeded'), id: 'other' }]));
+		const { jobs, finished, lost } = setup();
+		await jobs.resume(7);
+		await jobs.resume(7);
+
+		// この端末で始めていない処理 (other) は知らせない。
+		expect(finished).toHaveBeenCalledTimes(1);
+		expect(finished).toHaveBeenCalledWith({ job: job('failed', 1) });
+		expect(lost).not.toHaveBeenCalled();
+	});
+
+	it('says the result is unknown when the server no longer has the job', async () => {
+		rememberStarted();
+		get.mockResolvedValue(ok([]));
+		const { jobs, finished, lost } = setup();
+		await jobs.resume(7);
+		await jobs.resume(7);
+
+		expect(lost).toHaveBeenCalledTimes(1);
+		expect(finished).not.toHaveBeenCalled();
+	});
+
+	it('keeps quiet about old jobs, other users, and a list that could not be read', async () => {
+		get.mockResolvedValue(ok([]));
+		const { jobs, lost } = setup();
+		rememberStarted(Date.now() - 25 * 60 * 60 * 1000);
+		await jobs.resume(7);
+		rememberStarted();
+		await jobs.resume(8);
+		get.mockResolvedValue({ response: new Response(null, { status: 500 }) });
+		await jobs.resume(7);
+
+		expect(lost).not.toHaveBeenCalled();
+		expect(localStorage.getItem(key)).toContain('j1');
+	});
+
+	it('forgets a job once its result was shown', async () => {
+		get.mockResolvedValue(ok([]));
+		const { jobs, finished, lost } = setup();
+		await jobs.resume(7);
+		vi.useFakeTimers();
+		jobs.track('j1', 'copy', 'Copying “a”');
+		expect(localStorage.getItem(key)).toContain('j1');
+		get.mockResolvedValue(ok(job('succeeded', 4)));
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+
+		expect(finished).toHaveBeenCalledTimes(1);
+		expect(lost).not.toHaveBeenCalled();
+		expect(localStorage.getItem(key)).toBe('[]');
+	});
+});
+
 describe('jobProgressRatio', () => {
 	it('measures by bytes when known, else by items', () => {
 		expect(jobProgressRatio({ ...job('running', 1), totalBytes: 100, doneBytes: 25 })).toBe(0.25);

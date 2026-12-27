@@ -3,6 +3,7 @@
 //! 選んだもののパスは数が多いと URL に載らないので、先に `POST` で預けて引換券を受け取り、ブラウザーには券だけの
 //! URL を開かせる。選んだものが無い・見られないといったエラーも、画面が受けられる `POST` のほうで返せる。
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, Metadata};
 use std::io::{self, BufReader, BufWriter, Write};
@@ -27,6 +28,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use crate::api::completed_reader::{CompletedReader, ZIP_BUFFER_BYTES};
 use crate::api::contents::content_disposition_header;
+use crate::api::file_filter::{nfc, nfd};
 use crate::api::fs::{join_rel, parent_rel, rel_file_name};
 use crate::api::hidden::{Hidden, HiddenRules};
 use crate::auth::AuthUser;
@@ -198,6 +200,7 @@ fn zip_name(root_name: &str, first_rel: &str, count: usize) -> String {
 /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
 fn write_zip<W: Write>(entries: &[TopEntry], hidden: &Hidden, out: W) -> io::Result<W> {
     let mut zip = ZipWriter::new_stream(BufWriter::with_capacity(IO_BUFFER_BYTES, out));
+    let mut names = ZipNames::default();
     for top in entries {
         let walk = WalkDir::new(&top.path)
             .follow_links(false)
@@ -207,7 +210,7 @@ fn write_zip<W: Write>(entries: &[TopEntry], hidden: &Hidden, out: W) -> io::Res
         for entry in walk {
             let entry = entry?;
             let metadata = entry.metadata().map_err(io::Error::from)?;
-            let name = name_in_zip(top, entry.path())?;
+            let name = names.name(top, entry.path(), metadata.is_dir())?;
             if metadata.is_dir() {
                 zip.add_directory(name, options(&metadata))?;
             } else if metadata.is_file() {
@@ -226,14 +229,42 @@ fn write_zip<W: Write>(entries: &[TopEntry], hidden: &Hidden, out: W) -> io::Res
         .map_err(io::IntoInnerError::into_error)
 }
 
-/// `path` (`top` かその中) の、zip の中の名前。
-fn name_in_zip(top: &TopEntry, path: &FsPath) -> io::Result<String> {
-    let rel = path.strip_prefix(&top.path).map_err(io::Error::other)?;
-    rel.components()
-        .try_fold(top.name.clone(), |dir, component| {
-            Some(join_rel(&dir, component.as_os_str().to_str()?))
-        })
-        .ok_or_else(|| io::Error::other("the name is not UTF-8"))
+/// zip の中の名前を決める。
+///
+/// 名前は NFC に揃える。macOS に保存した名前は濁点が別の文字のことがあり (NFD)、そのまま入れると、Windows で
+/// 展開したときに濁点の離れた名前になるため。
+#[derive(Default)]
+struct ZipNames {
+    used: HashSet<String>,
+    /// 入れたフォルダーの、zip の中の名前。中のものは、これに続ける。
+    dirs: HashMap<PathBuf, String>,
+}
+
+impl ZipNames {
+    /// `path` (`top` かその中) の名前。上のフォルダーから順に呼ぶこと。
+    fn name(&mut self, top: &TopEntry, path: &FsPath, is_dir: bool) -> io::Result<String> {
+        let (dir, own) = if path == top.path {
+            ("", top.name.as_str())
+        } else {
+            let dir = path.parent().and_then(|dir| self.dirs.get(dir));
+            let own = path.file_name().and_then(|name| name.to_str());
+            match (dir, own) {
+                (Some(dir), Some(own)) => (dir.as_str(), own),
+                _ => return Err(io::Error::other("the entry cannot be named")),
+            }
+        };
+        // Linux などでは、濁点の持ち方だけが違う同じ名前のものが並びうる。揃えて重なるなら、別の持ち方のまま入れる。
+        let name = [nfc(own), Cow::Borrowed(own), nfd(own)]
+            .iter()
+            .map(|own| join_rel(dir, own))
+            .find(|name| !self.used.contains(name))
+            .ok_or_else(|| io::Error::other("the name is already used in the zip"))?;
+        self.used.insert(name.clone());
+        if is_dir {
+            self.dirs.insert(path.to_path_buf(), name.clone());
+        }
+        Ok(name)
+    }
 }
 
 fn options(metadata: &Metadata) -> SimpleFileOptions {
@@ -463,6 +494,30 @@ mod tests {
                 .last_modified()
                 .is_some_and(|modified| modified.year() >= 2026),
             "ファイルの更新日時が入る"
+        );
+    }
+
+    /// 名前は NFC に揃える。濁点の持ち方だけが違うものが並んでいれば、どちらも別の名前で入る。
+    #[test]
+    fn zip_names_are_composed_without_dropping_look_alikes() {
+        let top = TopEntry {
+            path: PathBuf::from("/s/\u{304B}\u{3099}"),
+            name: "\u{304B}\u{3099}".to_string(),
+        };
+        let mut names = ZipNames::default();
+        let mut name = |path: PathBuf, is_dir| {
+            names
+                .name(&top, &path, is_dir)
+                .expect("名前を決められるはず")
+        };
+        assert_eq!(name(top.path.clone(), true), "\u{304C}");
+        assert_eq!(
+            name(top.path.join("\u{304D}\u{3099}.txt"), false),
+            "\u{304C}/\u{304E}.txt"
+        );
+        assert_eq!(
+            name(top.path.join("\u{304E}.txt"), false),
+            "\u{304C}/\u{304D}\u{3099}.txt"
         );
     }
 

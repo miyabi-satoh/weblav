@@ -289,7 +289,8 @@ async fn preview_visibility(
     super::roots::ensure_reachable(&state, &root).await?;
     let preview = super::hidden::with_hidden(&state, move |hidden| {
         let root = std::fs::canonicalize(&root).map_err(|_| AppError::NotFound)?;
-        let (entries, truncated) = walk_entries(&root, COUNT_LIMIT, hidden);
+        let (entries, truncated) =
+            walk_entries(&root, "", &FileFilter::default(), COUNT_LIMIT, hidden);
         let files = entries
             .iter()
             .filter(|entry| !entry.is_dir)

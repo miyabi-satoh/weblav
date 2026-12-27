@@ -158,6 +158,6 @@ The name appears instead of the path when choosing a folder for content, when sh
    ![The removal confirmation](images/roots-delete-macos.webp)
    <!-- /os -->
 
-Content registered inside it stops being viewable, but its entries remain. Add the same folder again to make it viewable again. You can add it again only on the computer running WebLAV.
+Content registered inside it stops being viewable, but its entries remain. Add the same folder again to make it viewable again. The share's settings, such as permissions and “Hidden items”, start over as if you were adding it for the first time. You can add it again only on the computer running WebLAV.
 
 Next, go to [Work with files in shares](05-files.md) or [Register content](06-register-content.md).

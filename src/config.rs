@@ -461,11 +461,11 @@ impl TrayLanguage {
     }
 }
 
-/// `config.toml` の `[tray] language` を書き換える。既定 (`system`) は項目を消して既定に任せる。
+/// `config.toml` の `[tray] language` を書き換える。既定 (`system`) は、項目があるときだけ書く。
 pub fn write_tray_language(path: &Path, language: TrayLanguage) -> Result<(), EditError> {
     edit_file(path, |doc| {
         if language == TrayLanguage::System {
-            remove_value(doc, "tray", "language");
+            reset_value(doc, "tray", "language", language.as_str());
             Ok(())
         } else {
             set_value(doc, "tray", "language", language.as_str())
@@ -473,25 +473,49 @@ pub fn write_tray_language(path: &Path, language: TrayLanguage) -> Result<(), Ed
     })
 }
 
-/// `edit_file` の中で、表 (`[server]` など) の項目を書く。表が無ければ足す。
+/// `edit_file` の中で、表 (`[server]` など) の項目を書く。表が無ければ足す。項目の前と右のコメントは残す。
 pub fn set_value(
     doc: &mut toml_edit::DocumentMut,
     table: &str,
     key: &str,
     value: impl Into<toml_edit::Value>,
 ) -> Result<(), String> {
-    doc.entry(table)
+    let items = doc
+        .entry(table)
         .or_insert(toml_edit::table())
         .as_table_like_mut()
-        .ok_or_else(|| format!("{table} is not a table"))?
-        .insert(key, toml_edit::value(value));
+        .ok_or_else(|| format!("{table} is not a table"))?;
+    // `insert` は、今ある項目でも前後の空白とコメントを消すので、値だけを置き換える。
+    match items.get_mut(key).and_then(|item| item.as_value_mut()) {
+        Some(current) => replace_value(current, value.into()),
+        None => {
+            items.insert(key, toml_edit::value(value));
+        }
+    }
     Ok(())
 }
 
-/// `edit_file` の中で、表 (`[upload]` など) に項目があれば消す。表が無ければ何もしない (空の表を足さない)。
-pub fn remove_value(doc: &mut toml_edit::DocumentMut, table: &str, key: &str) {
-    if let Some(table) = doc.get_mut(table).and_then(|item| item.as_table_like_mut()) {
-        table.remove(key);
+/// 値だけを置き換え、右のコメントを残す。
+fn replace_value(current: &mut toml_edit::Value, mut value: toml_edit::Value) {
+    *value.decor_mut() = current.decor().clone();
+    *current = value;
+}
+
+/// `edit_file` の中で、表 (`[upload]` など) に項目があれば、既定の値 `default` に書き換える。無ければ何もしない。
+/// 項目ごと消さないのは、項目の前と右に手で書いたコメントも消えるため。
+pub fn reset_value(
+    doc: &mut toml_edit::DocumentMut,
+    table: &str,
+    key: &str,
+    default: impl Into<toml_edit::Value>,
+) {
+    if let Some(current) = doc
+        .get_mut(table)
+        .and_then(|item| item.as_table_like_mut())
+        .and_then(|items| items.get_mut(key))
+        .and_then(|item| item.as_value_mut())
+    {
+        replace_value(current, default.into());
     }
 }
 
@@ -653,16 +677,20 @@ mod tests {
         assert!(!config.tray.open_window_on_launch);
     }
 
-    /// トレイで選んだ表示言語を書き、手で書いたほかの項目とコメントは残す。「システム」に戻したら項目を消す。
+    /// トレイで選んだ表示言語を書き、手で書いたほかの項目とコメントは残す。「システム」に戻しても、項目が無ければ足さない。
     #[test]
-    fn tray_language_is_written_and_removed() {
-        let tmp = TempDir::new("tray_language_is_written_and_removed");
+    fn tray_language_is_written_and_reset() {
+        let tmp = TempDir::new("tray_language_is_written_and_reset");
         let path = tmp.path().join("config.toml");
         std::fs::write(
             &path,
             "# 手で書いたコメント\n[tray]\nopen_window_on_launch = false\n",
         )
         .expect("ファイルを書けなかった");
+
+        write_tray_language(&path, TrayLanguage::System).expect("書けなかった");
+        let text = std::fs::read_to_string(&path).expect("読めなかった");
+        assert!(!text.contains("language"), "{text}");
 
         write_tray_language(&path, TrayLanguage::En).expect("書けなかった");
         let text = std::fs::read_to_string(&path).expect("読めなかった");
@@ -672,8 +700,9 @@ mod tests {
         assert!(!config.tray.open_window_on_launch);
 
         write_tray_language(&path, TrayLanguage::System).expect("書けなかった");
+        let config = Config::load_from(&path).expect("設定を読めるはず");
+        assert_eq!(config.tray.language, TrayLanguage::System);
         let text = std::fs::read_to_string(&path).expect("読めなかった");
-        assert!(!text.contains("language"), "{text}");
         assert!(text.contains("open_window_on_launch = false"), "{text}");
     }
 

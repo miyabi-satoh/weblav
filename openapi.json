@@ -6845,7 +6845,7 @@
     },
     "/api/v1/shares/{id}/list-on-home": {
       "post": {
-        "summary": "共有の中のフォルダーかファイルを、それを指すショートカットとしてホームに載せる。タイトルは名前から付ける。\n見られる場所なら載せられる (コンテンツの作成と同じ)。その場所を自分で戻せる非表示のコンテンツがあれば、\n新しく作らずにそれを戻す (→ docs/shares.md「ホームに載せる」)。",
+        "summary": "共有の中のフォルダーかファイルを、それを指すショートカットとしてホームに載せる。タイトルは名前から付ける。\n見られる場所なら載せられる (コンテンツの作成と同じ)。ホームに出ていないコンテンツで自分が戻せるものがその場所にあれば、\n新しく作らずにそれを戻す (→ docs/shares.md「ホームに載せる」)。",
         "operationId": "list_on_home",
         "parameters": [
           {
@@ -6911,6 +6911,75 @@
           },
           "422": {
             "description": "公開範囲が合わない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "共有のある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares/{id}/list-on-home/check": {
+      "post": {
+        "summary": "ホームに載せる前の確かめ。新しく作る代わりに、ホームに出ていないコンテンツを戻すことになるかを返す。何も変えない。",
+        "operationId": "check_list_on_home",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListOnHomeCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "載せる前の確かめ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOnHomeCheckResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未ログイン",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "共有・フォルダー・ファイルが無い、見られない",
             "content": {
               "application/json": {
                 "schema": {
@@ -8761,10 +8830,12 @@
           "file_too_large",
           "internal_error",
           "conflict",
+          "scan_running",
           "config_unreadable",
           "folder_unreachable",
           "insufficient_storage",
           "trash_unavailable",
+          "overwrite_not_trashed",
           "entry_in_use",
           "share_read_only",
           "move_source_left",
@@ -9090,6 +9161,15 @@
           "trash": {
             "type": "boolean",
             "description": "消したものを OS のごみ箱へ送れる場所か。偽なら、消すと元に戻せない。"
+          },
+          "uploadMaxBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "アップロードするファイル1つの大きさの上限 (バイト)。`None` は上限なし。",
+            "minimum": 0
           }
         }
       },
@@ -9640,6 +9720,42 @@
           },
           "visibility": {
             "$ref": "#/components/schemas/HeadingVisibility"
+          }
+        }
+      },
+      "ListOnHomeCheckRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "載せるフォルダーかファイルの、共有からの相対パス。空文字列は共有そのもの。"
+          }
+        }
+      },
+      "ListOnHomeCheckResponse": {
+        "type": "object",
+        "properties": {
+          "restores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestoredContent",
+                "description": "「作成者のみ」以外で載せると、新しく作る代わりに戻すコンテンツ。無ければ `null`。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restoresAsPrivate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestoredContent",
+                "description": "「作成者のみ」で載せるときの同じもの。管理者では、ほかの人のものを含まない。"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -10449,6 +10565,84 @@
             "description": "受け取ったときに返した id。"
           }
         }
+      },
+      "RestoredContent": {
+        "type": "object",
+        "description": "ホームに載せると、新しく作る代わりに戻すコンテンツ (→ docs/shares.md「ホームに載せる」)。\n本人が決めた「非表示」を変えることになるので、画面は載せる前に伝える。",
+        "required": [
+          "title",
+          "place"
+        ],
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/RestoredPlace"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RestoredPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "ホームのいちばん上。",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "home"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "見えるグループの中。載せても、そのグループの中のままにする。",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "非表示のグループの中 (途中のグループが非表示のときも)。載せると、ホームのいちばん上へ出す。",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hiddenGroup"
+                ]
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "戻すコンテンツが今ある場所。グループの名前は、伝えてよいときだけ添える。"
       },
       "Role": {
         "type": "string",

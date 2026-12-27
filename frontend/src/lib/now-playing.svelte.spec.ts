@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nowPlaying, type Track, type TrackSource } from '#lib/now-playing.svelte.ts';
 
 function tracks(count: number): Track[] {
@@ -101,6 +101,33 @@ describe('nowPlaying', () => {
 		nowPlaying.play(list[0], list, source);
 		await expect.poll(() => nowPlaying.hasNext).toBe(true);
 		expect([...playedOrder(10)].sort()).toEqual(list.map((t) => t.src).sort());
+	});
+
+	it('plays the next track after one that failed while playing, but not after one that was paused', () => {
+		const audio = new Audio();
+		const play = vi.spyOn(audio, 'play').mockResolvedValue();
+		const detach = nowPlaying.attach(audio);
+		try {
+			const list = tracks(3);
+			nowPlaying.play(list[0], list);
+			nowPlaying.markFailed();
+			expect(nowPlaying.paused).toBe(true);
+			play.mockClear();
+			nowPlaying.next();
+			expect(nowPlaying.current?.src).toBe('/t1');
+			expect(play).toHaveBeenCalledTimes(1);
+
+			// 要素は鳴っていないので、一時停止と同じ状態になる。
+			nowPlaying.syncPaused();
+			nowPlaying.markFailed();
+			play.mockClear();
+			nowPlaying.next();
+			expect(nowPlaying.current?.src).toBe('/t2');
+			expect(play).not.toHaveBeenCalled();
+		} finally {
+			nowPlaying.stop();
+			detach();
+		}
 	});
 
 	it('keeps tracks fetched in order while shuffle was turned on', async () => {

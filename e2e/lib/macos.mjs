@@ -12,14 +12,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { callWithLimit } from './macos-call.mjs';
-import {
-	AX_IMPORTS,
-	axGet,
-	BRING_FRONT,
-	GO_TO_PATH,
-	OPEN_WITH,
-	WINDOW_LIST
-} from './macos-jxa.mjs';
+import { AX_IMPORTS, axGet, BRING_FRONT, OPEN_WITH, WINDOW_LIST } from './macos-jxa.mjs';
 
 import {
 	runSql as runSqlOn,
@@ -120,8 +113,9 @@ const AX = `${AX_READ}
 ${BRING_FRONT}
 	const itemState = (m) => ({ title: axStr(m, 'AXTitle') ?? '', enabled: axBool(m, 'AXEnabled'), checked: (axStr(m, 'AXMenuItemMarkChar') ?? '') !== '' });
 	const dialog = () => { const wins = axGet(app, 'AXWindows'); for (let i = 0; wins && i < wins.count; i++) { const w = wins.objectAtIndex(i); if (axStr(w, 'AXSubrole') === 'AXDialog') return w; } return null; };
-	// 窓がキーを受ける状態か。WebLAV が前面のアプリになっても、窓が前面の窓になるまで少しかかる
-	const dialogReady = () => { const focused = axGet(app, 'AXFocusedWindow'); return isFront() && focused !== null && axStr(focused, 'AXSubrole') === 'AXDialog'; };
+	// 窓がキーを受ける状態か。WebLAV が前面のアプリになっても、窓が前面の窓になるまで少しかかる。
+	// 「フォルダへ移動」のシートが残っていれば、フォーカスのある窓はそのシートになる
+	const dialogReady = () => { const focused = axGet(app, 'AXFocusedWindow'); return isFront() && focused !== null && (axStr(focused, 'AXSubrole') === 'AXDialog' || axStr(focused, 'AXIdentifier') === 'GoToWindow'); };
 	const focusState = () => { const focused = axGet(app, 'AXFocusedWindow'); return 'front=' + frontPid() + ' focused=' + (focused ? axStr(focused, 'AXSubrole') + '/' + axStr(focused, 'AXTitle') : 'none'); };
 	const bringDialogFront = () => {
 		for (let i = 0; i < 50 && !dialogReady(); i++) {
@@ -241,52 +235,199 @@ export function activateFinder() {
 	);
 }
 
-/**
- * 出ているフォルダー選択の窓で、場所を打って選ぶ (「フォルダへ移動」の Cmd+Shift+G)。
- * 窓の中身は別のプロセス (openAndSavePanelService) が描くのでボタンは読めず、キーで操作する。
- * キーがほかのアプリへ入らないよう、打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落とす
- */
-export function chooseInDialog(pid, folder) {
-	return jxa(
-		`${AX}
-	const se = Application('System Events');
-	if (!dialog()) throw new Error('フォルダー選択の窓が無い');
-	bringDialogFront();
-	const guard = (step) => { if (!isFront()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
-	if (!dialogReady()) throw new Error('フォルダー選択の窓が前面にならないので打たない (' + focusState() + ')');
-	// 日本語の入力ソースのままだと、打った場所が変換に入って移れない。打つ間だけ英字にして、落ちても戻す
+// 1つの段を待つ上限と、台本の全体の上限 (ミリ秒)。遅かった回では、移動の Return から移り終えるまで 8.5秒、1回の読み取りが 1.7〜3秒かかった。
+// 窓が忙しいと、上限を過ぎてから読み取りの1回 (アクセシビリティの既定で6秒まで) が戻るのを待つ。それと状態の書き出しを足しても、
+// jxa() の上限 (60秒) に収める
+const PANEL_STEP_MS = 15_000;
+const PANEL_TOTAL_MS = 40_000;
+
+// 選択・保存の窓の状態を読んで待つ部品。窓が忙しい間は読み取りが失敗する。「無い」と取り違えないよう、読めなければ投げ、待ち続ける
+const PANEL = `
+${AX_IMPORTS}
 	ObjC.import('Carbon');
+${BRING_FRONT}
+	const app = $.AXUIElementCreateApplication(args.pid);
+	const started = Date.now();
+	let readUntil = Infinity;
+	const read = (el, name) => {
+		if (Date.now() > readUntil) throw new Error('読む時間の上限を過ぎた');
+		const ref = Ref();
+		const code = $.AXUIElementCopyAttributeValue(el, $(name), ref);
+		if (code === 0) return ObjC.castRefToObject(ref[0]);
+		// 値が無い (kAXErrorNoValue) か、その要素には無い属性 (kAXErrorAttributeUnsupported)
+		if (code === -25212 || code === -25205) return null;
+		throw new Error(name + ' を読めない (' + code + ')');
+	};
+	const str = (el, name) => { const v = read(el, name); return v && v.isKindOfClass($.NSString) ? v.js : null; };
+	const bool = (el, name) => { const v = read(el, name); return v && v.isKindOfClass($.NSNumber) ? v.boolValue : null; };
+	const list = (el, name = 'AXChildren') => { const v = read(el, name); const out = []; for (let i = 0; v && i < v.count; i++) out.push(v.objectAtIndex(i)); return out; };
+	const id = (el) => str(el, 'AXIdentifier');
+	const role = (el) => str(el, 'AXRole');
+	const byRole = (els, name) => els.filter((el) => role(el) === name);
+
+	// check は、済んだら null、まだなら今の様子を返す
+	const waitUntil = (step, check) => {
+		const until = Math.min(Date.now() + args.stepLimit, started + args.totalLimit);
+		let last = null;
+		do {
+			readUntil = until;
+			try {
+				const now = check();
+				if (now === null) return;
+				last = now;
+			} catch (error) {
+				// 上限を過ぎて読むのをやめただけなら、その前に読めた様子を残す
+				if (last === null || Date.now() < until) last = String(error);
+			} finally {
+				readUntil = Infinity;
+			}
+			delay(0.1);
+		} while (Date.now() < until);
+		throw new Error(step + ' のを待ったが、変わらない: ' + last + '\\n窓の状態: ' + panelState());
+	};
+
+	// 選択の窓は独立した窓、保存の窓はアプリのウィンドウに付くシート
+	const isPanel = (el) => ['open-panel', 'save-panel'].includes(id(el));
+	const panels = () => list(app, 'AXWindows').flatMap((w) => [w, ...byRole(list(w), 'AXSheet')]).filter(isPanel);
+	const focusedPanel = () => { const w = read(app, 'AXFocusedWindow'); return w && isPanel(w) ? w : null; };
+	const part = (panel, name) => {
+		const found = list(panel).flatMap((el) => [el, ...list(el)]).find((el) => id(el) === name);
+		if (!found) throw new Error(name + ' が無い');
+		return found;
+	};
+	const pathField = () => { const el = read(app, 'AXFocusedUIElement'); return el && id(el) === 'PathTextField' ? el : null; };
+	// 「フォルダへ移動」の候補のうち、選ばれているものの場所。Return を打つと移る先
+	const suggestion = () => {
+		const rows = byRole(list(read(app, 'AXFocusedWindow')), 'AXScrollArea').flatMap((el) => byRole(list(el), 'AXTable')).flatMap((el) => byRole(list(el), 'AXRow'));
+		const row = rows.find((el) => bool(el, 'AXSelected'));
+		const found = row && byRole(list(row).flatMap((cell) => list(cell)), 'AXList')[0];
+		return found ? id(found) : null;
+	};
+	const place = (panel) => str(part(panel, 'where popup'), 'AXValue');
+	// 選択の窓 (カラム表示) で選ばれている項目のうち、いちばん深いもの。「開く」で決まるのはこれ
+	const chosenUrl = (panel) => {
+		const browser = list(panel).flatMap((el) => [el, ...list(el)]).flatMap((el) => [el, ...list(el)]).find((el) => id(el) === 'ColumnView');
+		if (!browser) throw new Error('カラム表示の一覧が無い');
+		const columns = byRole(list(browser), 'AXScrollArea').flatMap((el) => byRole(list(el), 'AXScrollArea'));
+		for (const column of columns.reverse())
+			for (const items of byRole(list(column), 'AXList'))
+				for (const field of list(items).flatMap((item) => byRole(list(item), 'AXTextField')))
+					if (bool(field, 'AXSelected')) return read(field, 'AXURL');
+		return null;
+	};
+	// 名前でなく、ボリュームとファイルの番号で見分ける
+	const numbers = (path) => {
+		const found = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+		return found.isNil() ? null : [$.NSFileSystemNumber, $.NSFileSystemFileNumber].map((key) => found.objectForKey(key).stringValue.js);
+	};
+	const identity = (path) => numbers(path)?.join(':') ?? null;
+	// 失敗したときに添える、窓の状態
+	const panelState = () => {
+		readUntil = Date.now() + 2000;
+		const safe = (get) => { try { return get(); } catch (error) { return String(error); } };
+		const about = (el) => el ? role(el) + '/' + id(el) : 'なし';
+		const state = [
+			['前面のアプリ', () => frontPid() + ' (WebLAV は ' + args.pid + ')'],
+			['フォーカスのある窓', () => about(read(app, 'AXFocusedWindow'))],
+			['フォーカスのある要素', () => { const el = read(app, 'AXFocusedUIElement'); return about(el) + (el ? '=' + str(el, 'AXValue') : ''); }],
+			['出ている窓', () => panels().map((p) => id(p) + ' シート=' + byRole(list(p), 'AXSheet').length + ' 場所=' + place(p) + ' 選ぶボタン=' + (bool(part(p, 'OKButton'), 'AXEnabled') ? '押せる' : '押せない')).join('、') || 'なし']
+		].map(([name, get]) => name + '=' + safe(get)).join(', ');
+		readUntil = Infinity;
+		return state;
+	};
+`;
+
+/**
+ * 出ている選択・保存の窓で、「フォルダへ移動」(⌘⇧G) に `location` を打って移り、決める。窓が閉じるまで待つ。
+ * 窓の中身は別のプロセス (openAndSavePanelService) が描く。利用者と同じ経路になるよう、キーで操作する。
+ * 窓は忙しいと何秒も遅れ、その間に打ったキーは落ちるか、前の段のものとして使われる。時間でなく、窓の状態を見てから次のキーを打つ。
+ * 届いたか分からないキーは打ち直さない。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落とす
+ */
+export function chooseInDialog(pid, location) {
+	return jxa(
+		`${PANEL}
+	const se = Application('System Events');
+	const guard = (step) => { if (!isFront()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
+	let tries = 0;
+	let sameName = false;
+	waitUntil('窓がキーを受ける', () => {
+		if (isFront() && focusedPanel()) return null;
+		if (tries++ % 10 === 0) { activate(); for (const p of panels()) if (id(p) === 'open-panel') $.AXUIElementPerformAction(p, $('AXRaise')); }
+		return '前面のアプリか、フォーカスのある窓が違う';
+	});
+	// 前面の窓になった直後のキーは落ちることがある
+	delay(0.3);
+
+	const name = args.location.split('/').pop();
+	const target = identity(args.location);
+	if (target === null) throw new Error('選ぶ場所が無い: ' + args.location);
+	// ボリュームの一番上に移ったときは、選択の窓の一覧で選ばれている項目からは分からない。場所の名前は替わる
+	const isVolume = numbers(args.location)[0] !== numbers(args.location.slice(0, args.location.lastIndexOf('/')) || '/')[0];
+	// 保存の窓と、ボリュームの一番上を選ぶときは、場所の名前でしか移ったかを見られない。始めから同じ名前だと見分けられない
+	const byName = (panel) => isVolume || id(panel) === 'save-panel';
+	waitUntil('始めの場所を読める', () => {
+		const panel = focusedPanel();
+		if (!panel) return '窓にフォーカスが無い';
+		const from = place(panel);
+		if (from === null) return '場所の名前が無い';
+		sameName = byName(panel) && from === name;
+		return null;
+	});
+	if (sameName) throw new Error('窓の始めの場所が、選ぶ場所と同じ名前 (' + name + ') なので、移ったかを見分けられない。名前の違うフォルダーを使う');
+	const isLocation = (text) => text !== null && text.normalize('NFC') === args.location.normalize('NFC');
+	const arrived = (panel) => {
+		if (byName(panel)) { const at = place(panel); return at === name ? null : '場所=' + at; }
+		const url = chosenUrl(panel);
+		if (!url) return '一覧で何も選ばれていない';
+		return identity(url.path) === target ? null : '選ばれているもの=' + url.path.js;
+	};
+
+	// 日本語の入力ソースのままだと、打った場所が変換に入って移れない。打つ間だけ英字にして、落ちても戻す
 	const inputSource = $.TISCopyCurrentKeyboardInputSource();
 	try {
 		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
 		delay(0.3);
-${GO_TO_PATH}
-		// 打つ途中で前面が替わっても残りがほかのアプリへ入らないよう、区切って打ち、そのつど確かめる
+		guard('「フォルダへ移動」を開く前');
+		se.keystroke('g', { using: ['command down', 'shift down'] });
+		waitUntil('「フォルダへ移動」の欄がキーを受ける', () => (pathField() ? null : '欄にフォーカスが無い'));
+		// 打つ途中で前面が替わっても残りがほかのアプリへ入らないよう、区切って打ち、そのつど確かめる。
 		// 日本語などはキーで打てないので、貼り付ける
-		if (/[^ -~]/.test(args.folder)) {
+		if (/[^ -~]/.test(args.location)) {
 			const sa = Application.currentApplication();
 			sa.includeStandardAdditions = true;
-			sa.setTheClipboardTo(args.folder);
+			sa.setTheClipboardTo(args.location);
 			guard('場所を貼る前');
 			se.keystroke('a', { using: 'command down' });
+			guard('場所を貼る前');
 			se.keystroke('v', { using: 'command down' });
-		} else for (let i = 0; i < args.folder.length; i += 8) {
+		} else for (let i = 0; i < args.location.length; i += 8) {
 			guard('場所を打つ前');
-			se.keystroke(args.folder.slice(i, i + 8));
+			se.keystroke(args.location.slice(i, i + 8));
 		}
-		delay(0.5);
+		waitUntil('欄に場所がすべて入る', () => {
+			const field = pathField();
+			if (!field) return '欄にフォーカスが無い';
+			// 候補は欄より遅れて替わる。前の場所が選ばれたままなら、まだ打たない
+			const value = str(field, 'AXValue');
+			const next = suggestion();
+			return isLocation(value) && isLocation(next) ? null : '欄=' + value + ' 選ばれている候補=' + next;
+		});
 		guard('移動する前');
 		se.keyCode(36);
-		delay(1);
+		waitUntil('選ぶ場所へ移る', () => {
+			const panel = focusedPanel();
+			if (!panel) return '「フォルダへ移動」が閉じていない';
+			if (byRole(list(panel), 'AXSheet').length > 0) return '「フォルダへ移動」が残っている';
+			return arrived(panel) ?? (bool(part(panel, 'OKButton'), 'AXEnabled') ? null : '選ぶボタンを押せない');
+		});
 		guard('選ぶ前');
 		se.keyCode(36);
 	} finally {
 		$.TISSelectInputSource(inputSource);
 	}
-	for (let i = 0; i < 50 && dialog(); i++) delay(0.1);
-	if (dialog()) throw new Error('窓が閉じない');
+	waitUntil('窓が閉じる', () => (panels().length === 0 ? null : '窓が残っている'));
 `,
-		{ pid, folder }
+		{ pid, location, stepLimit: PANEL_STEP_MS, totalLimit: PANEL_TOTAL_MS }
 	);
 }
 

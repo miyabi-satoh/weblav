@@ -184,6 +184,13 @@ pub async fn build_app(
             session::apply_running_expiry,
         ))
         .route_layer(session_layer);
+    let app = if config.session.secure_cookie {
+        app.route_layer(axum::middleware::from_fn(
+            session::allow_plain_http_on_this_computer,
+        ))
+    } else {
+        app
+    };
     let users_write_lock = Arc::new(tokio::sync::Mutex::new(()));
     if let Some(owner) = &owner {
         let _guard = users_write_lock.lock().await;

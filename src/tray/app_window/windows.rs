@@ -5,6 +5,9 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use tao::dpi::{PhysicalPosition, PhysicalSize};
+use tao::monitor::MonitorHandle;
+use tao::platform::windows::MonitorHandleExtWindows;
 use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,
@@ -15,6 +18,7 @@ use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     StateChangedEventHandler, take_pwstr,
 };
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
 use windows::core::{BOOL, Interface, PWSTR};
 use wry::{WebView, WebViewBuilder, WebViewExtWindows};
 
@@ -29,6 +33,26 @@ const RUNTIME_URL: &str = "https://developer.microsoft.com/microsoft-edge/webvie
 
 pub fn webview_builder(context: &mut WindowContext) -> WebViewBuilder<'_> {
     WebViewBuilder::new_with_web_context(&mut context.web).with_hotkeys_zoom(true)
+}
+
+/// ウィンドウを置ける範囲。タスクバーの分を除く。
+pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: tao が持つモニターのハンドルと、大きさを入れた有効な構造体を渡す。
+    if !unsafe { GetMonitorInfoW(HMONITOR(monitor.hmonitor() as _), &mut info) }.as_bool() {
+        return (monitor.position(), monitor.size());
+    }
+    let area = info.rcWork;
+    (
+        PhysicalPosition::new(area.left, area.top),
+        PhysicalSize::new(
+            (area.right - area.left).max(0) as u32,
+            (area.bottom - area.top).max(0) as u32,
+        ),
+    )
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {

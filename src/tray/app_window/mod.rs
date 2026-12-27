@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-use tao::dpi::{LogicalSize, PhysicalPosition};
+use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::{Window, WindowBuilder, WindowId};
 use url::Url;
@@ -65,6 +65,57 @@ const INITIALIZATION_SCRIPT: &str = r#"
                         }
                         return original.apply(this, arguments);
                     };
+                }
+            "#;
+
+/// 画面のうち、ウィンドウを置ける範囲 (左上の位置と大きさ)。
+type WorkArea = (PhysicalPosition<i32>, PhysicalSize<u32>);
+
+/// `area` に収まるウィンドウの位置と、中身の大きさ。`wanted` が無ければ中央に置く。
+///
+/// 既定の大きさは、ノートパソコンの画面 (1920×1080 の 150%・1366×768 など) を越える。越えたまま中央に置くと、
+/// タイトルバーが画面の上に出て、動かすことも閉じることもできなくなる。
+fn fit_in(
+    (origin, area): WorkArea,
+    inner: PhysicalSize<u32>,
+    outer: PhysicalSize<u32>,
+    wanted: Option<PhysicalPosition<i32>>,
+) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let fit = |origin: i32, area: u32, inner: u32, outer: u32, wanted: Option<i32>| {
+        let frame = outer.saturating_sub(inner);
+        let size = inner.min(area.saturating_sub(frame)).max(1);
+        let room = area as i32 - (size + frame) as i32;
+        let at = wanted.map_or(room / 2, |wanted| wanted - origin);
+        (origin + at.clamp(0, room.max(0)), size)
+    };
+    let (x, width) = fit(
+        origin.x,
+        area.width,
+        inner.width,
+        outer.width,
+        wanted.map(|wanted| wanted.x),
+    );
+    let (y, height) = fit(
+        origin.y,
+        area.height,
+        inner.height,
+        outer.height,
+        wanted.map(|wanted| wanted.y),
+    );
+    (
+        PhysicalPosition::new(x, y),
+        PhysicalSize::new(width, height),
+    )
+}
+
+/// 閉じたウィンドウの再生を止める。ダウンロードが終わるまで隠して残す間、音が鳴り続けないようにするため。
+/// キーボードの再生キーなどで、隠れたまま鳴り直すこともないようにする。受け口は外さずに、何もしないものに替える。
+/// 外すと、ブラウザーの既定の動き (止めた音声の再生) に戻るため。
+const STOP_PLAYBACK_SCRIPT: &str = r#"
+                for (const media of document.querySelectorAll('audio, video')) media.pause();
+                for (const frame of document.querySelectorAll('iframe')) frame.remove();
+                for (const action of ['play', 'nexttrack', 'previoustrack']) {
+                    navigator.mediaSession?.setActionHandler(action, () => {});
                 }
             "#;
 
@@ -270,29 +321,32 @@ impl AppWindow {
                 .with_visible(false),
         )
         .build(target)?;
-        if let Some((position, scale)) = previous.and_then(|previous| {
-            previous
-                .window
-                .outer_position()
-                .ok()
-                .map(|position| (position, previous.window.scale_factor()))
-        }) {
-            let offset = (30.0 * scale).round() as i32;
-            window.set_outer_position(PhysicalPosition::new(
+        let cascaded = previous.and_then(|previous| {
+            let position = previous.window.outer_position().ok()?;
+            let offset = (30.0 * previous.window.scale_factor()).round() as i32;
+            Some(PhysicalPosition::new(
                 position.x + offset,
                 position.y + offset,
-            ));
-        } else if let Some(monitor) = window
+            ))
+        });
+        if let Some(position) = cascaded {
+            window.set_outer_position(position);
+        }
+        if let Some(monitor) = window
             .current_monitor()
             .or_else(|| window.primary_monitor())
         {
-            let position = monitor.position();
-            let size = monitor.size();
-            let outer = window.outer_size();
-            window.set_outer_position(PhysicalPosition::new(
-                position.x + (size.width as i32 - outer.width as i32) / 2,
-                position.y + (size.height as i32 - outer.height as i32) / 2,
-            ));
+            let inner = window.inner_size();
+            let (position, size) = fit_in(
+                platform::work_area(&monitor),
+                inner,
+                window.outer_size(),
+                cascaded,
+            );
+            if size != inner {
+                window.set_inner_size(size);
+            }
+            window.set_outer_position(position);
         }
         let monitor = window.current_monitor();
         tracing::info!(
@@ -470,6 +524,7 @@ impl AppWindow {
         if let (Some(window), Some(retired)) = (window, retired)
             && window.downloading()
         {
+            window.script(STOP_PLAYBACK_SCRIPT);
             window.window.set_visible(false);
             retired.push(window);
         }
@@ -700,6 +755,32 @@ fn is_own_page(url: &str, origin: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_fit_in_the_work_area() {
+        let area = (PhysicalPosition::new(0, 0), PhysicalSize::new(1920, 1032));
+        let size = PhysicalSize::new;
+        let at = PhysicalPosition::new;
+        // 1920×1080 の 100%。中央に置く。
+        assert_eq!(
+            fit_in(area, size(1200, 800), size(1216, 839), None),
+            (at(352, 96), size(1200, 800))
+        );
+        // 1920×1080 の 150%。高さだけを縮め、上の端から置く。
+        assert_eq!(
+            fit_in(area, size(1800, 1200), size(1822, 1256), None),
+            (at(49, 0), size(1800, 976))
+        );
+        // 左の画面で、ずらして開く2つめが下と右へはみ出さない。
+        let left = (
+            PhysicalPosition::new(-1920, 0),
+            PhysicalSize::new(1920, 1032),
+        );
+        assert_eq!(
+            fit_in(left, size(1200, 800), size(1216, 839), Some(at(-500, 300))),
+            (at(-1216, 193), size(1200, 800))
+        );
+    }
 
     #[test]
     fn embedded_players_opened_as_new_windows_go_to_the_browser() {

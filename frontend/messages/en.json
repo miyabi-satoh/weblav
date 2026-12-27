@@ -66,6 +66,7 @@
 	"error_database_unavailable": "Unable to connect to the database. Please try again later.",
 	"error_internal_error": "A problem occurred on the server.",
 	"error_conflict": "The operation conflicted with the current state.",
+	"error_scan_running": "The files in this folder are being read. Try again when it is finished.",
 	"error_owner_account_locked": "This action is not available for this computer's user.",
 	"error_config_unreadable": "The settings file (config.toml) cannot be read.",
 	"error_generic": "The operation could not be completed.",
@@ -138,8 +139,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} content item inside it will stop being viewable. Adding the same folder as a share again brings it back.",
-				"countPlural=other": "{count} content items inside it will stop being viewable. Adding the same folder as a share again brings them back."
+				"countPlural=one": "{count} content item inside it will stop being viewable. Adding the same folder as a share again brings it back, but the share’s settings, such as permissions and “Hidden items”, start over.",
+				"countPlural=other": "{count} content items inside it will stop being viewable. Adding the same folder as a share again brings them back, but the share’s settings, such as permissions and “Hidden items”, start over."
 			}
 		}
 	],
@@ -579,9 +580,10 @@
 		}
 	],
 	"confirm_register_scope_folder_public_truncated": "Anyone on the LAN can view all of these {count} or more files.",
+	"confirm_register_scope_folder_public_uncounted": "Anyone on the LAN can view all of the files here.",
 	"confirm_register_scope_folder_authenticated": "Only logged-in people can view them.",
-	"confirm_register_scope_folder_private": "Only the creator can view them.",
-	"confirm_register_scope_folder_hidden": "It will not appear where people browse. No one can view it until you change its visibility.",
+	"confirm_register_scope_folder_private": "Only the creator and administrators can view them. People who can use the share it is in can also view them from that share.",
+	"confirm_register_scope_folder_hidden": "It will not appear in lists. Logged-in people can still view it if they know its URL. People who can use the share it is in can also view it from that share.",
 	"confirm_register_back": "Back",
 	"confirm_register_action": "Register",
 	"archive_axes_fetch_failed": "Failed to load the categories. Please try again later.",
@@ -889,6 +891,7 @@
 	"error_folder_unreachable": "Can't reach the NAS or disk this folder is on. Please try again later.",
 	"error_insufficient_storage": "There is not enough free space on the destination disk.",
 	"error_trash_unavailable": "The trash is not available here.",
+	"error_overwrite_not_trashed": "The existing file does not fit in the trash, so it was not overwritten. If you no longer need it, delete it first and try again.",
 	"error_entry_in_use": "Another app is using this item. Close it and try again.",
 	"error_share_read_only": "This share cannot be written to.",
 	"error_move_source_left": "Items were placed at the destination, but some could not be removed from the original location. Close any apps using them, then delete them there.",
@@ -974,6 +977,56 @@
 	"shares_delete_permanent": "This location has no trash, so deleting is permanent. This can't be undone.",
 	"shares_delete_listed_note": "These content items will no longer open:",
 	"shares_list_on_home_title": "List “{name}” on Home",
+	"shares_list_on_home_leaves_group": [
+		{
+			"declarations": ["input kind", "input group"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "This folder is registered in the hidden group “{group}”. Listing it takes it out of the group and shows it on Home.",
+				"kind=file": "This file is registered in the hidden group “{group}”. Listing it takes it out of the group and shows it on Home."
+			}
+		}
+	],
+	"shares_list_on_home_leaves_unnamed_group": [
+		{
+			"declarations": ["input kind"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "This folder is registered in a hidden group. Listing it takes it out of the group and shows it on Home.",
+				"kind=file": "This file is registered in a hidden group. Listing it takes it out of the group and shows it on Home."
+			}
+		}
+	],
+	"shares_list_on_home_restores": [
+		{
+			"declarations": ["input kind", "input title"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "This folder is registered as the hidden content “{title}”. Listing it shows it on Home.",
+				"kind=file": "This file is registered as the hidden content “{title}”. Listing it shows it on Home."
+			}
+		}
+	],
+	"shares_list_on_home_restores_in_group": [
+		{
+			"declarations": ["input kind", "input title", "input group"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "This folder is registered as the hidden content “{title}”. Listing it shows it in the group “{group}”.",
+				"kind=file": "This file is registered as the hidden content “{title}”. Listing it shows it in the group “{group}”."
+			}
+		}
+	],
+	"shares_list_on_home_restores_in_unnamed_group": [
+		{
+			"declarations": ["input kind", "input title"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "This folder is registered as the hidden content “{title}”. Listing it shows it in the group it is registered in.",
+				"kind=file": "This file is registered as the hidden content “{title}”. Listing it shows it in the group it is registered in."
+			}
+		}
+	],
 	"shares_list_on_home_submit": "List",
 	"shares_jobs_panel_label": "Operations in progress",
 	"shares_job_copy": "Copying “{name}”",
@@ -996,6 +1049,8 @@
 		}
 	],
 	"shares_job_failed_title": "The operation stopped partway",
+	"shares_job_lost_title": "The result is unknown",
+	"shares_job_lost_description": "WebLAV stopped while copying, moving, or deleting, so it is not known whether everything was finished. Check the folder, and try again if something is left.",
 	"shares_job_skipped": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

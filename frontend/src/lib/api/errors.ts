@@ -31,6 +31,8 @@ export const MESSAGES: Record<ErrorCode, () => string> = {
 	folder_unreachable: m.error_folder_unreachable,
 	insufficient_storage: m.error_insufficient_storage,
 	trash_unavailable: m.error_trash_unavailable,
+	overwrite_not_trashed: m.error_overwrite_not_trashed,
+	scan_running: m.error_scan_running,
 	entry_in_use: m.error_entry_in_use,
 	share_read_only: m.error_share_read_only,
 	move_source_left: m.error_move_source_left,

@@ -91,6 +91,8 @@
 			items.every((item) => item.state !== 'waiting' && item.state !== 'uploading')
 	);
 
+	let failed = $derived(items.some((item) => item.state === 'failed'));
+
 	// 開くたびに空から始める。
 	$effect.pre(() => {
 		if (!open) return;
@@ -121,6 +123,17 @@
 	function start() {
 		if (uploading || waiting === 0) return;
 		running = upload().finally(() => (running = null));
+	}
+
+	/** 失敗したものだけを、もう一度送る。 */
+	function retryFailed() {
+		for (const item of items) {
+			if (item.state !== 'failed') continue;
+			item.state = 'waiting';
+			item.progress = 0;
+			item.message = undefined;
+		}
+		start();
 	}
 
 	async function upload() {
@@ -258,6 +271,11 @@
 					{m.action_stop()}
 				</Button>
 				<LoadingButton type="button" loading>{m.shares_upload_submit()}</LoadingButton>
+			{:else if finished && failed}
+				<Button type="button" variant="outline" onclick={() => (open = false)}>
+					{m.action_close()}
+				</Button>
+				<Button type="button" onclick={retryFailed}>{m.action_retry()}</Button>
 			{:else if finished}
 				<Button type="button" onclick={() => (open = false)}>{m.action_close()}</Button>
 			{:else}

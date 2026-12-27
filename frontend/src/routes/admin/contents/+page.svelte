@@ -12,6 +12,7 @@
 	import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
 	import { archiveItemsSummary, contentTypeLabel, visibilityLabel } from '#lib/content-labels.ts';
 	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import { ancestorPath, byIdMap, flattenTree, selfAndAncestors } from '#lib/content-tree.ts';
 	import { contentTypeIcon } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
@@ -96,6 +97,7 @@
 		target: Content | null;
 		loosened: { before: Visibility; after: Visibility };
 	} | null>(null);
+	const shownReparent = keepLast(() => pendingReparent);
 	// 送信内容の組み立てだけに使う (画面には出さない)。
 	const reparentForm = new ContentFormState();
 
@@ -423,18 +425,18 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>{m.contents_edit_loosened_title()}</AlertDialog.Title>
 			<AlertDialog.Description>
-				{#if pendingReparent?.target === null}
+				{#if shownReparent.value?.target === null}
 					{m.contents_reparent_to_root_loosened_description({
-						title: pendingReparent.content.title,
-						before: visibilityLabel(pendingReparent.loosened.before),
-						after: visibilityLabel(pendingReparent.loosened.after)
+						title: shownReparent.value.content.title,
+						before: visibilityLabel(shownReparent.value.loosened.before),
+						after: visibilityLabel(shownReparent.value.loosened.after)
 					})}
-				{:else if pendingReparent}
+				{:else if shownReparent.value}
 					{m.contents_reparent_loosened_description({
-						title: pendingReparent.content.title,
-						group: pendingReparent.target.title,
-						before: visibilityLabel(pendingReparent.loosened.before),
-						after: visibilityLabel(pendingReparent.loosened.after)
+						title: shownReparent.value.content.title,
+						group: shownReparent.value.target.title,
+						before: visibilityLabel(shownReparent.value.loosened.before),
+						after: visibilityLabel(shownReparent.value.loosened.after)
 					})}
 				{/if}
 			</AlertDialog.Description>

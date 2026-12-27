@@ -29,4 +29,14 @@ describe('VideoPlayer', () => {
 
 		expect(document.querySelector('video')?.muted).toBe(true);
 	});
+
+	it('the big play button moves focus to the video so that arrow keys keep seeking', async () => {
+		await render(VideoPlayer, { src: '', onerror: () => {} });
+		// 操作の帯にも同じ名前のボタンがあるので、映像の中央に重ねたほうを選ぶ。
+		const button = document.querySelector<HTMLButtonElement>('button.absolute');
+		if (!button) throw new Error('中央の再生ボタンが無い');
+		await userEvent.click(button);
+
+		expect(document.activeElement).toBe(document.querySelector('video'));
+	});
 });

@@ -26,6 +26,49 @@ async fn recover(app: Router, username: &str, code: &str, new_password: &str) ->
     .await
 }
 
+/// `secure_cookie` を有効にしても、この PC のウィンドウ (HTTP の localhost) には `Secure` の無い Cookie を渡す。
+/// プロキシを通ったものと、ほかの端末からのものには付ける。
+#[sqlx::test]
+async fn secure_cookie_still_lets_the_window_on_this_computer_log_in(pool: SqlitePool) {
+    insert_user(&pool, "alice", "alice-password").await;
+    let mut config = Config::default();
+    config.session.secure_cookie = true;
+    let app = app_in(pool, &config, &next_app_dir()).await;
+    let request = || {
+        build_request(
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(r#"{"username":"alice","password":"alice-password"}"#),
+        )
+    };
+    let mut proxied = from_loopback(request());
+    proxied.headers_mut().insert(
+        "x-forwarded-for",
+        header::HeaderValue::from_static("192.168.1.20"),
+    );
+    for (case, request, secure) in [
+        ("この PC", from_loopback(request()), false),
+        ("プロキシ", proxied, true),
+        (
+            "ほかの端末",
+            with_host(
+                from_peer(request(), "192.168.1.20:50000"),
+                "server.local:8370",
+            ),
+            true,
+        ),
+    ] {
+        let response = send_raw(app.clone(), request).await;
+        assert_eq!(response.status(), StatusCode::OK, "{case}");
+        let cookie = response.headers()[header::SET_COOKIE]
+            .to_str()
+            .expect("Cookie が文字列でない");
+        assert_eq!(cookie.contains("Secure"), secure, "{case}: {cookie}");
+        assert!(cookie.contains("HttpOnly"), "{case}: {cookie}");
+    }
+}
+
 #[sqlx::test]
 async fn deleting_own_account_signs_out_every_session(pool: SqlitePool) {
     insert_user(&pool, "alice", "alice-password").await;

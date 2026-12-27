@@ -79,8 +79,7 @@
 					path: share.path,
 					access: share.access,
 					trash: share.trash,
-					// 上限はこの画面の応答に無いので、超えたものはサーバーが断る。
-					uploadMaxBytes: null
+					uploadMaxBytes: share.uploadMaxBytes ?? null
 				}
 	);
 	const selection = new EntrySelection(() => `${contentId}:${browse.path}`);

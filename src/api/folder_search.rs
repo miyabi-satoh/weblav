@@ -217,19 +217,12 @@ pub(super) async fn search(
             let Ok(sub_path) = super::fs::rel_of(&root, &scope) else {
                 continue;
             };
-            let (entries, cut) = super::fs::walk_entries(&scope, FOLDER_WALK_LIMIT, &hidden);
+            let (entries, cut) =
+                super::fs::walk_entries(&scope, &sub_path, &filter, FOLDER_WALK_LIMIT, &hidden);
             truncated |= cut;
             for mut entry in entries {
                 // 結果のパスは、階層の中からでなく、フォルダーの登録パスからの相対にする。
                 entry.rel_path = super::fs::join_rel(&sub_path, &entry.rel_path);
-                let shown = if entry.is_dir {
-                    filter.allows_dir(&entry.rel_path)
-                } else {
-                    filter.allows_file(&entry.rel_path)
-                };
-                if !shown {
-                    continue;
-                }
                 let name = super::fs::rel_file_name(&entry.rel_path).to_string();
                 let absolute = root.join(&entry.rel_path);
                 if !entry.is_dir && links_file::is_links_file_name(&name) {

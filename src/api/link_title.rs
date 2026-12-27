@@ -926,45 +926,53 @@ fn extract_title(html: &str, lower: &str) -> Option<String> {
     normalize_text(&html[title.inner], MAX_TITLE_CHARS)
 }
 
-/// 主な実体参照と、数値参照 (`&#8211;`・`&#x2013;`) を戻す。
-/// `&amp;` は他の参照を二重に戻さないよう最後にする。
+/// 名前の実体参照 (`&mdash;` など) と、数値参照 (`&#8211;`・`&#x2013;`) を文字に戻す。
+/// 知らない名前と、文字にならない値は、そのまま残す。
+/// 戻した文字は読み直さないので、`&amp;lt;` は `&lt;` になる (二重には戻さない)。
 fn decode_entities(text: &str) -> String {
-    decode_numeric_references(text)
-        .replace("&nbsp;", " ")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-}
-
-/// `&#N;` と `&#xH;` を文字に戻す。文字にならない値は、そのまま残す。
-/// 数字の並びは HTML の仕様 (WHATWG「numeric character reference」) と同じく、先頭の 0 を含めて長さを問わず、
-/// 数字だけを受ける (`+` は受けない)。数字の並びを1回だけ読むので、`;` の無い `&#` が並ぶ細工したページでも
-/// `&#` ごとに残り全部を探さない。
-fn decode_numeric_references(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find("&#") {
+    while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
-        let after = &rest[at + 2..];
-        match numeric_reference(after) {
-            Some((ch, tail)) => {
+        rest = &rest[at..];
+        let decoded = match rest.strip_prefix("&#") {
+            Some(after) => numeric_reference(after).map(|(ch, tail)| {
                 out.push(ch);
-                rest = tail;
-            }
-            None => {
-                out.push_str("&#");
-                rest = after;
-            }
-        }
+                tail
+            }),
+            None => named_reference(rest).map(|(name, tail)| {
+                out.push_str(&name);
+                tail
+            }),
+        };
+        rest = decoded.unwrap_or_else(|| {
+            out.push('&');
+            &rest[1..]
+        });
     }
     out.push_str(rest);
     out
 }
 
+/// 先頭の `&名前;` を読み、文字と残りを返す。知らない名前は `None`。
+fn named_reference(text: &str) -> Option<(std::borrow::Cow<'_, str>, &str)> {
+    /// いちばん長い名前 (`CounterClockwiseContourIntegral`) の長さ。
+    const MAX_NAME: usize = 31;
+    let len = text[1..]
+        .bytes()
+        .take(MAX_NAME + 1)
+        .take_while(u8::is_ascii_alphanumeric)
+        .count();
+    let tail = text[1 + len..].strip_prefix(';')?;
+    let reference = &text[..len + 2];
+    let decoded = html_escape::decode_html_entities(reference);
+    (decoded != reference).then_some((decoded, tail))
+}
+
 /// `&#` の後ろの `N;` か `xH;` を読み、文字と残りを返す。
+/// 数字の並びは HTML の仕様 (WHATWG「numeric character reference」) と同じく、先頭の 0 を含めて長さを問わず、
+/// 数字だけを受ける (`+` は受けない)。数字の並びを1回だけ読むので、`;` の無い `&#` が並ぶ細工したページでも
+/// `&#` ごとに残り全部を探さない。
 fn numeric_reference(after: &str) -> Option<(char, &str)> {
     let (radix, body) = match after.strip_prefix(['x', 'X']) {
         Some(hex) => (16, hex),
@@ -1408,33 +1416,50 @@ mod tests {
         );
     }
 
+    #[test]
+    fn named_references_are_decoded_once() {
+        assert_eq!(
+            decode_entities("A &mdash; B&hellip; &eacute;t&eacute; &laquo;x&raquo; &copy;"),
+            "A — B… été «x» ©"
+        );
+        assert_eq!(
+            decode_entities("&amp;lt; &#38;lt; &quot;&apos;"),
+            "&lt; &lt; \"'"
+        );
+        // 知らない名前と、`;` の無いものはそのまま残す。
+        assert_eq!(
+            decode_entities("R&D &nosuchname; &mdash &; &"),
+            "R&D &nosuchname; &mdash &; &"
+        );
+    }
+
     /// `;` の無い `&#` が並んでも、`&#` ごとに残り全部を探さない。探すと 2MB のページで数十秒かかる。
     /// 上限は、ほかのテストと並べて流して遅くなっても超えず、二乗の時間 (数十秒) とは見分けられる長さにする。
     #[test]
     fn many_unterminated_numeric_references_are_decoded_in_linear_time() {
-        let text = "&#1".repeat(500_000);
+        let text = "&#1&a&".repeat(250_000);
         let started = std::time::Instant::now();
-        assert_eq!(decode_numeric_references(&text), text);
+        assert_eq!(decode_entities(&text), text);
         let elapsed = started.elapsed();
         assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
     }
 
     #[test]
     fn numeric_references_with_leading_zeros_are_decoded() {
-        assert_eq!(decode_numeric_references("&#000065;&#x0001F600;"), "A😀");
+        assert_eq!(decode_entities("&#000065;&#x0001F600;"), "A😀");
     }
 
     #[test]
     fn numeric_references_follow_the_html_replacements() {
         assert_eq!(
-            decode_numeric_references("A&#150;B&#0;&#xD800;&#x110000;"),
+            decode_entities("A&#150;B&#0;&#xD800;&#x110000;"),
             "A\u{2013}B\u{FFFD}\u{FFFD}\u{FFFD}"
         );
     }
 
     #[test]
     fn numeric_references_with_a_sign_are_kept() {
-        assert_eq!(decode_numeric_references("&#+65;&#x+41;"), "&#+65;&#x+41;");
+        assert_eq!(decode_entities("&#+65;&#x+41;"), "&#+65;&#x+41;");
     }
 
     #[test]

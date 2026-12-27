@@ -62,6 +62,10 @@ fs4 = { version = "1.1.0", default-features = false }
 # ウィンドウの使い切りの鍵とバックアップの作業用の名前の乱数に使う (→ src/api/random_hex)。
 # password-hash が同じ版を既に引いているため、依存が増えるわけではない。
 getrandom = "0.4.3"
+# リンクのタイトルの、名前の実体参照 (`&mdash;` など) を文字に戻す (→ src/api/link_title.rs)。
+html-escape = "0.3.1"
+# 断ったアップロードの残りを、溜めずに読み捨てる (→ src/api/shares/write.rs)。axum が既に引いている版。
+http-body = "1.1.0"
 # リンクのカードの情報を覚える期限を、応答の日付のヘッダーから決める (→ src/api/link_preview.rs)。hyper が既に引いている版。
 httpdate = "1.0.3"
 # 検索で、全角と半角を揃えて照らす (NFKC。→ src/api/search.rs)。url が既に引いている版。
@@ -94,8 +98,6 @@ toml = "1.1.5"
 # 管理画面から config.toml を書き換えるとき、手で書いたほかの項目とコメントを残す (→ src/api/server_settings.rs)。
 toml_edit = "0.25.15"
 tower = { version = "0.5.3", features = ["util"] }
-# 共有の中のものを消すとき、OS のごみ箱へ送る (→ src/api/shares/fsops.rs)。
-trash = "5.2.9"
 tower-http = { version = "0.7.1", features = ["compression-gzip", "fs", "set-header", "trace"] }
 tower-sessions = { version = "0.15", default-features = false, features = [
     "axum-core",
@@ -142,7 +144,7 @@ windows = { version = "0.62.2", features = [
     "Win32_Graphics_Gdi",
     "Win32_System_Com",
     "Win32_UI_Shell",
-    # 共有がネットワークのドライブにあるか (ごみ箱を使えるか。→ src/api/shares/fsops.rs)。
+    # 共有がネットワークのドライブにあるか (ごみ箱を使えるか。→ src/api/shares/fsops.rs) と、ディスクの種類 (→ src/api/volume.rs)。
     "Win32_Storage_FileSystem",
 ] }
 # フォルダー選択の窓の持ち主を rfd に渡す (→ src/folder_picker.rs)。
@@ -152,7 +154,7 @@ webview2-com = "0.39.1"
 
 [target."cfg(unix)".dependencies]
 # このコンピューターのユーザーの名前にする OS のログイン名 (→ src/main.rs)。
-# macOS では、共有がこの Mac のディスクにあるか (ごみ箱を使えるか。→ src/api/shares/fsops.rs) にも使う。既に引いている版。
+# ディスクの種類 (→ src/api/volume.rs) を調べるのにも使う。既に引いている版。
 libc = "0.2.189"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -195,6 +197,7 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
 # トレイの表示言語 (→ src/tray/mod.rs の tray_locale)。
 # ログイン項目からの起動の見分け (→ src/tray/embedded.rs の launched_as_login_item)。
 # 共有の security-scoped bookmark (→ src/folder_access.rs)。
+# 共有の中のものを消すとき、ごみ箱へ送る (→ src/api/shares/fsops.rs)。
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
     "NSAppleEventDescriptor",
@@ -203,8 +206,10 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSArray",
     "NSData",
     "NSDate",
+    "NSDictionary",
     "NSDistributedNotificationCenter",
     "NSError",
+    "NSFileManager",
     "NSLocale",
     "NSObjCRuntime",
     "NSRunLoop",
@@ -253,6 +258,8 @@ objc2-system-configuration = { version = "0.3.2", default-features = false, feat
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # mDNS で OS が名乗っている名前を、コンピュータ名から求める (→ src/mdns.rs の os_hostname)。
 gethostname = "1.1.0"
+# 共有の中のものを消すとき、OS のごみ箱へ送る (→ src/api/shares/fsops.rs)。macOS は NSFileManager を直に呼ぶ。
+trash = "5.2.9"
 
 [target."cfg(windows)".build-dependencies]
 winresource = "0.1.31"

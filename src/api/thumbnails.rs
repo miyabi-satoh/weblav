@@ -4,8 +4,9 @@
 //! - 一覧の行に出す縮小画像 (`thumbnail_response`)。作ったものは `Thumbnails::dir` に置いて使い回す。
 //!   画像でないファイル (動画・PDF など) は OS に作らせる (`crate::os_thumbnail`)。
 
+use std::cell::Cell;
 use std::fs::{File, Metadata};
-use std::io::{BufRead, BufReader, Cursor, Read, Seek};
+use std::io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -109,19 +110,19 @@ pub(super) fn file_preview(name: &str, path: &Path, metadata: &Metadata) -> File
 /// スキャンで残す、プレビューの情報と写真の撮影日 (EXIF、Unix 秒)。撮影日は日付の軸が使う
 /// (→ docs/archive.md「軸の定義」)。大きさと同じ先頭のバイトから読み、ファイルを二度読まない。
 /// ブロッキング I/O なので `run_blocking` の中から呼ぶ。
-pub(super) fn scan_preview(
-    name: &str,
-    path: &Path,
-    metadata: &Metadata,
-) -> (FilePreview, Option<i64>) {
+pub(super) fn scan_preview(name: &str, path: &Path, metadata: &Metadata) -> ScannedPreview {
     if super::cloud_files::is_online_only(metadata) {
-        return (unread_preview(), None);
+        return ScannedPreview {
+            preview: unread_preview(),
+            taken_at: None,
+            read_failed: false,
+        };
     }
-    let size = metadata.len();
+    let failed = Cell::new(false);
     let (image, taken_at) = if is_image_file_name(name) {
-        read_image_header(path)
+        read_image_header(path, &failed)
     } else if is_heif_file_name(name) {
-        let taken = File::open(path).ok().and_then(|file| {
+        let taken = open_tracked(path, &failed).and_then(|file| {
             let exif = exif::Reader::new()
                 .read_from_container(&mut BufReader::new(file))
                 .ok()?;
@@ -132,12 +133,73 @@ pub(super) fn scan_preview(
     } else {
         (None, None)
     };
-    let preview = FilePreview {
-        image,
-        is_text: super::text_files::is_text_file(name, path, size),
-        thumbnail: shows_thumbnail(name, image),
-    };
-    (preview, taken_at)
+    let is_text =
+        super::text_files::sniff_text_file(name, path, metadata.len()).unwrap_or_else(|_| {
+            failed.set(true);
+            false
+        });
+    ScannedPreview {
+        preview: FilePreview {
+            image,
+            is_text,
+            thumbnail: shows_thumbnail(name, image),
+        },
+        taken_at,
+        read_failed: failed.get(),
+    }
+}
+
+/// スキャンで読んだもの。
+pub(super) struct ScannedPreview {
+    pub(super) preview: FilePreview,
+    /// 撮影日 (Unix 秒)。
+    pub(super) taken_at: Option<i64>,
+    /// ファイルを読む途中で失敗したか (NAS が切れたなど)。読めたが画像やテキストでなかったものとは分ける。
+    pub(super) read_failed: bool,
+}
+
+/// 読み取りに失敗したことを `failed` に残すファイル。`image`・`exif` のエラーは、壊れた中身と読めなかったことを
+/// 見分けにくいので、読む所で見る。
+struct TrackedFile<'a> {
+    file: File,
+    failed: &'a Cell<bool>,
+}
+
+impl TrackedFile<'_> {
+    fn track<T>(&self, result: io::Result<T>) -> io::Result<T> {
+        if result
+            .as_ref()
+            .is_err_and(|err| err.kind() != io::ErrorKind::Interrupted)
+        {
+            self.failed.set(true);
+        }
+        result
+    }
+}
+
+impl Read for TrackedFile<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let result = self.file.read(buf);
+        self.track(result)
+    }
+}
+
+impl Seek for TrackedFile<'_> {
+    // 壊れた中身が指す変な位置への移動も失敗するので、移動の失敗は読めなかったことに数えない。
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.file.seek(pos)
+    }
+}
+
+/// `path` を開く。開けなければ `failed` に残して `None`。
+fn open_tracked<'a>(path: &Path, failed: &'a Cell<bool>) -> Option<TrackedFile<'a>> {
+    match File::open(path) {
+        Ok(file) => Some(TrackedFile { file, failed }),
+        Err(_) => {
+            failed.set(true);
+            None
+        }
+    }
 }
 
 /// 中身が手元に無いファイル (OneDrive の「オンラインのみ」など) のプレビューの情報。読むとダウンロードが
@@ -164,15 +226,15 @@ pub(super) fn stored_preview(name: &str, image: Option<ImageSize>, is_text: bool
 /// `path` の画像の、表示するときの大きさ。読めないファイルは `None`。
 /// 拡張子は見ないので、呼び出し側が名前で画像かを判定してから呼ぶ。
 fn read_image_size(path: &Path) -> Option<ImageSize> {
-    read_image_header(path).0
+    read_image_header(path, &Cell::new(false)).0
 }
 
-/// `path` の画像の大きさと撮影日。読めないものは `None`。
-fn read_image_header(path: &Path) -> (Option<ImageSize>, Option<i64>) {
+/// `path` の画像の大きさと撮影日。読めないものは `None`。読み取りの失敗は `failed` に残す。
+fn read_image_header(path: &Path, failed: &Cell<bool>) -> (Option<ImageSize>, Option<i64>) {
     let mut prefix = Vec::new();
-    let read =
-        File::open(path).and_then(|file| file.take(HEADER_PREFIX_BYTES).read_to_end(&mut prefix));
-    if read.is_err() {
+    let read = open_tracked(path, failed)
+        .and_then(|file| file.take(HEADER_PREFIX_BYTES).read_to_end(&mut prefix).ok());
+    if read.is_none() {
         return (None, None);
     }
     let truncated = prefix.len() as u64 == HEADER_PREFIX_BYTES;
@@ -180,7 +242,7 @@ fn read_image_header(path: &Path) -> (Option<ImageSize>, Option<i64>) {
     let size = size_from_reader(Cursor::new(prefix)).or_else(|| {
         // 先頭だけでは読めない形式 (EXIF がファイルの後ろにある WebP など) は全体を読む。
         truncated
-            .then(|| size_from_reader(BufReader::new(File::open(path).ok()?)))
+            .then(|| size_from_reader(BufReader::new(open_tracked(path, failed)?)))
             .flatten()
     });
     (size, taken_at)
@@ -571,7 +633,7 @@ fn create_and_store(
             store(&cache_path(dir, key, UNAVAILABLE_EXTENSION), key, &[])?;
             Ok(None)
         }
-        Err(Failure::TimedOut) => Ok(None),
+        Err(Failure::TimedOut | Failure::Unreadable) => Ok(None),
     }
 }
 
@@ -600,15 +662,21 @@ pub(super) fn store(dest: &Path, key: &str, bytes: &[u8]) -> Result<(), AppError
 }
 
 /// 正方形に切り抜いて縮める。行の枠は正方形で、画面側も切り抜いて見せるため。
+///
+/// 元のファイルを読み切れなかったときは `Unavailable` にしない。作れないものとして覚えると、NAS がつながり直しても
+/// アイコンのままになるため。
 fn create_thumbnail(source: &Path, file_name: &str) -> Result<(Vec<u8>, ThumbnailFormat), Failure> {
     let (image, anchor) = if is_image_file_name(file_name) {
-        (
-            decode_image(source).ok_or(Failure::Unavailable)?,
-            CropAnchor::Center,
-        )
+        (decode_image(source)?, CropAnchor::Center)
     } else {
         // 短い辺が縮小画像の一辺に届くよう、収める四角を広めに頼む (OS は長い辺をこの大きさに収める)。
-        let image = crate::os_thumbnail::thumbnail(source, file_name, THUMBNAIL_SIZE * 2)?;
+        // OS は読めなかったことを分けて返さないので、作れなかったときは読めるかを見る。
+        let image = crate::os_thumbnail::thumbnail(source, file_name, THUMBNAIL_SIZE * 2).map_err(
+            |failure| match failure {
+                Failure::Unavailable if !is_readable(source) => Failure::Unreadable,
+                failure => failure,
+            },
+        )?;
         let anchor = if crate::os_thumbnail::is_document(file_name) {
             CropAnchor::Top
         } else {
@@ -642,8 +710,23 @@ fn has_transparency(image: &DynamicImage) -> bool {
     image.color().has_alpha() && image.to_rgba8().pixels().any(|pixel| pixel[3] < u8::MAX)
 }
 
-fn decode_image(source: &Path) -> Option<DynamicImage> {
-    decode(BufReader::new(File::open(source).ok()?))
+fn decode_image(source: &Path) -> Result<DynamicImage, Failure> {
+    let failed = Cell::new(false);
+    open_tracked(source, &failed)
+        .and_then(|file| decode(BufReader::new(file)))
+        .ok_or_else(|| {
+            if failed.get() {
+                Failure::Unreadable
+            } else {
+                Failure::Unavailable
+            }
+        })
+}
+
+fn is_readable(path: &Path) -> bool {
+    File::open(path)
+        .and_then(|mut file| file.read(&mut [0]))
+        .is_ok()
 }
 
 /// メモリの上限を付けて読み、写真の向き (Exif) を直す。
@@ -859,9 +942,10 @@ mod tests {
         assert_eq!(image.image, None);
         assert!(!image.thumbnail);
         let metadata = std::fs::metadata(path("wide.png")).expect("failed to stat file");
-        let (scanned, taken_at) = scan_preview("wide.png", &path("wide.png"), &metadata);
-        assert_eq!(scanned.image, None);
-        assert_eq!(taken_at, None);
+        let scanned = scan_preview("wide.png", &path("wide.png"), &metadata);
+        assert_eq!(scanned.preview.image, None);
+        assert_eq!(scanned.taken_at, None);
+        assert!(!scanned.read_failed);
         assert!(!preview_of("notes.txt", &path("notes.txt")).is_text);
         // 動画などの縮小画像も作らないので、一覧は縮小画像なしと返す (開くたびに作れない縮小画像を頼ませないため)。
         let video = preview_of("clip.mp4", &path("clip.mp4"));
@@ -1001,6 +1085,42 @@ mod tests {
             read_cached(&cache, &key),
             Some(Cached::Unavailable)
         ));
+    }
+
+    /// 読めなかったファイルは、作れないものとして覚えない。読めるようになったら作れるようにするため。
+    #[test]
+    fn create_and_store_does_not_remember_unreadable_files() {
+        let dir = temp_dir("thumbnails-unreadable");
+        let cache = dir.join("thumbnails");
+        // 開けても中を読めないものの代わりに、フォルダーを使う (Windows では開くところで断られる)。
+        let folder = dir.join("folder.png");
+        std::fs::create_dir(&folder).expect("failed to create dir");
+        for (key, source) in [("gone", dir.join("gone.png")), ("folder", folder)] {
+            let created =
+                create_and_store(&cache, key, &source, "photo.png").expect("nothing is stored");
+            assert!(created.is_none(), "{key}");
+            assert!(read_cached(&cache, key).is_none(), "{key}");
+        }
+    }
+
+    /// スキャンは、読めなかったことと、読めたが画像やテキストでなかったことを分ける。
+    #[test]
+    fn scan_preview_tells_a_failed_read_from_a_broken_file() {
+        let dir = temp_dir("thumbnails-scan-failed");
+        let broken = dir.join("broken.jpg");
+        std::fs::write(&broken, b"not an image").expect("failed to write file");
+        let metadata = std::fs::metadata(&broken).expect("failed to stat file");
+        for name in ["broken.jpg", "broken.heic", "broken.txt"] {
+            assert!(
+                !scan_preview(name, &broken, &metadata).read_failed,
+                "{name}"
+            );
+            assert!(
+                scan_preview(name, &dir.join("gone"), &metadata).read_failed,
+                "{name}"
+            );
+        }
+        assert!(!scan_preview("a.mp4", &dir.join("gone"), &metadata).read_failed);
     }
 
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);

@@ -76,6 +76,25 @@ scenario('共有を取り出しても、開くとつなぎ直して見られる'
 	assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
 });
 
+scenario('起動の時に取り出されていた共有も、開くとつなぎ直して見られる', async (ctx) => {
+	let running = await ctx.launch();
+	await running.api.createAdmin();
+	const folder = await nasFolder(ctx);
+	const share = await pickAndAddRoot(running, folder);
+	await quit(running);
+	running = null;
+	await unmount(await smbMountPoint(SMB));
+	running = await ctx.launch({ fresh: false });
+	await running.api.login();
+	const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+		label: 'つなぎ直して見られる',
+		timeout: 60_000,
+		interval: 2000
+	});
+	assert.deepEqual(names(browse), ['hello.txt']);
+	assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
+});
+
 scenario('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async (ctx) => {
 	let running = await ctx.launch();
 	await running.api.createAdmin();

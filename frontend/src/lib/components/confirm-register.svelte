@@ -36,6 +36,8 @@
 		listView?: boolean;
 		/** 編集ページの保存か。作るときの「登録」でなく「保存」の言い方にする。 */
 		editing?: boolean;
+		/** 数えられなくても保存できるか。場所を変えない保存で、NAS などが外れている間も公開範囲を変えられるように渡す。 */
+		countOptional?: boolean;
 		/** 保存処理中か。確認後の送信は呼び出し側が行う。 */
 		saving?: boolean;
 		/** 保存に続くスキャンの進み具合。押したボタンの近くに出す (→ docs/archive.md「スキャン」)。 */
@@ -55,6 +57,7 @@
 		excludePatterns,
 		listView = false,
 		editing = false,
+		countOptional = false,
 		saving = false,
 		progress,
 		oncancelscan,
@@ -73,14 +76,10 @@
 
 	// 開くたびに数え直す。件数は確認のためにその場で数えるだけで保持しない
 	// (→ docs/folders.md「登録前の確認」)。
+	// 前の件数は、数え始めるときに消す。閉じるアニメーションの間に、件数や注意が消えて見えないようにするため。
 	$effect(() => {
 		if (!open) {
 			requests.invalidate();
-			count = null;
-			truncated = false;
-			unreadable = null;
-			loadError = '';
-			loading = false;
 			return;
 		}
 		countFiles(path, includePatterns, excludePatterns);
@@ -137,6 +136,7 @@
 	let scopeMessage = $derived.by(() => {
 		const params = { count: formattedCount };
 		if (visibility === 'public') {
+			if (count === null) return m.confirm_register_scope_folder_public_uncounted();
 			return truncated
 				? m.confirm_register_scope_folder_public_truncated(params)
 				: m.confirm_register_scope_folder_public(params);
@@ -179,6 +179,11 @@
 
 			{#if loadError !== ''}
 				<p class="text-sm text-destructive">{loadError}</p>
+				{#if countOptional}
+					<WarningBand>
+						<p class="text-sm leading-relaxed">{scopeMessage}</p>
+					</WarningBand>
+				{/if}
 			{:else if loading}
 				<Spinner aria-label={m.confirm_register_counting()} />
 			{:else if count !== null}
@@ -216,7 +221,7 @@
 			<LoadingButton
 				type="button"
 				loading={saving}
-				disabled={loadError !== '' || loading}
+				disabled={(loadError !== '' && !countOptional) || loading}
 				onclick={onconfirm}
 			>
 				{editing ? m.action_save() : m.confirm_register_action()}

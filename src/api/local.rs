@@ -6,7 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, header};
+use axum::http::{Extensions, HeaderMap, Uri, header};
 
 use crate::error::AppError;
 
@@ -51,38 +51,41 @@ impl<S: Send + Sync> FromRequestParts<S> for LocalRequest {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        // `ConnectInfo` を載せるのはサーバー本体だけ (→ `server::spawn`)。
-        // 載っていなければ接続元が分からないということなので、通さない。
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(addr)| *addr);
-        // HTTP/1.1 は `Host` ヘッダ、HTTP/2 は `:authority` (hyper が URI に入れる)。
-        let host = parts
-            .uri
-            .authority()
-            .map(|authority| authority.as_str())
-            .or_else(|| {
-                parts
-                    .headers
-                    .get(header::HOST)
-                    .and_then(|value| value.to_str().ok())
-            });
-
-        let own = parts.extensions.get::<OwnAddress>().copied();
-        let is_local = match (peer, host) {
-            (Some(peer), Some(host)) => {
-                (is_loopback(peer) && is_loopback_host(host))
-                    || own.is_some_and(|own| own.is_peer(peer) && own.is_host(host))
-            }
-            _ => false,
-        };
-        if is_local && !is_forwarded(&parts.headers) {
+        if is_local(&parts.uri, &parts.headers, &parts.extensions) {
             Ok(LocalRequest)
         } else {
             Err(AppError::NotFound)
         }
     }
+}
+
+/// この PC の中からの要求か (→ `LocalRequest`)。ログインの Cookie に `Secure` を付けるかの判定にも使う
+/// (→ `session::allow_plain_http_on_this_computer`)。
+pub(crate) fn is_local(uri: &Uri, headers: &HeaderMap, extensions: &Extensions) -> bool {
+    // `ConnectInfo` を載せるのはサーバー本体だけ (→ `server::spawn`)。
+    // 載っていなければ接続元が分からないということなので、通さない。
+    let peer = extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(addr)| *addr);
+    // HTTP/1.1 は `Host` ヘッダ、HTTP/2 は `:authority` (hyper が URI に入れる)。
+    let host = uri
+        .authority()
+        .map(|authority| authority.as_str())
+        .or_else(|| {
+            headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+        });
+
+    let own = extensions.get::<OwnAddress>().copied();
+    let is_local = match (peer, host) {
+        (Some(peer), Some(host)) => {
+            (is_loopback(peer) && is_loopback_host(host))
+                || own.is_some_and(|own| own.is_peer(peer) && own.is_host(host))
+        }
+        _ => false,
+    };
+    is_local && !is_forwarded(headers)
 }
 
 /// プロキシが転送した印があるか。Caddy は既定で `X-Forwarded-For` を付ける。

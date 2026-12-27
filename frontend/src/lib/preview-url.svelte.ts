@@ -60,7 +60,8 @@ function cancelPendingWrite() {
 
 /**
  * ビューアーが `key` を見せ始めた (開いた・前後に移った・相手のビューアーへ渡った)。
- * `key` が無いもの (Markdown のリンクから開いた、一覧に無いファイル) は、URL から外す。
+ * `key` が無いもの (Markdown のリンクから開いた、一覧に無いファイル) は URL に写せない。開いている間に移ったのなら、
+ * リンクのあったファイルの `preview` を残す。外すと、戻るを押しても `preview` の有無が変わらず、ビューアーが閉じないため。
  */
 export function previewShown(key: string | null) {
 	if (!open) {
@@ -73,7 +74,7 @@ export function previewShown(key: string | null) {
 		if (key !== null && key !== wanted) write(key, wanted === null);
 		return;
 	}
-	if (key === shownKey) return;
+	if (key === null || key === shownKey) return;
 	shownKey = key;
 	cancelPendingWrite();
 	pendingWrite = setTimeout(() => {

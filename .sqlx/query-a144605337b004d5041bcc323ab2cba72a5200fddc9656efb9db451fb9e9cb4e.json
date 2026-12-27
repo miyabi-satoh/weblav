@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT rel_path, file_size as \"file_size!\", modified_ns, image_width FROM archive_items\n           WHERE archive_id = ? AND file_size IS NOT NULL AND read_version >= ?",
+  "query": "SELECT rel_path, file_size, modified_ns, image_width, read_version FROM archive_items WHERE archive_id = ?",
   "describe": {
     "columns": [
       {
@@ -15,7 +15,7 @@
         }
       },
       {
-        "name": "file_size!",
+        "name": "file_size",
         "ordinal": 1,
         "type_info": "Integer",
         "origin": {
@@ -46,17 +46,29 @@
             "name": "image_width"
           }
         }
+      },
+      {
+        "name": "read_version",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "archive_items",
+            "name": "read_version"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 1
     },
     "nullable": [
       false,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "66b69b9e40f281a8e7c5765cee8f765d5fe00463caa38cd28508376c365491b5"
+  "hash": "a144605337b004d5041bcc323ab2cba72a5200fddc9656efb9db451fb9e9cb4e"
 }

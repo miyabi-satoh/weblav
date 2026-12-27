@@ -412,7 +412,7 @@ async fn rescan(
     progress.start_listing();
 
     // 排他を取る前の確認の後に公開範囲が変わっていた場合に備え、取り直した値で判定し直す。
-    // 更新は走査中なら409になるので、ここから先は公開範囲と path は変わらない。
+    // `path` の変更は走査中なら409になるので、ここから先は変わらない。
     let archive = load_editable_archive(&state.pool, &user, id).await?;
     let record = OpRecord::new(Op::Rescan, &user).target(id, &archive.title);
 
@@ -542,16 +542,31 @@ fn visible_count<'a>(
 /// 3 は HEIC・HEIF の撮影日も読む版。
 const READ_VERSION: i64 = 3;
 
-/// 前のスキャンで読んだときのファイルの大きさと更新日時。`rel_path` ごと。
-/// 同じなら中身も変わっていないとみなし、読み直さない (→ docs/archive.md「スキャン」)。
-type KnownFiles = HashMap<String, (i64, Option<i64>)>;
+/// 読む途中で失敗した行に付ける版。どの版より古いので、次のスキャンで読み直す。
+const UNREAD_VERSION: i64 = 0;
+
+/// 前のスキャンで残した行の値。`rel_path` ごと。
+type KnownFiles = HashMap<String, KnownFile>;
+
+struct KnownFile {
+    /// `None` なら、まだ中身を読んでいない。
+    size: Option<i64>,
+    modified_ns: Option<i64>,
+    /// 大きさと更新日時が変わっていなくても読み直す行か。
+    stale: bool,
+}
+
+impl KnownFile {
+    /// 前に読んだときから変わっていないか。変わっていなければ読み直さない (→ docs/archive.md「スキャン」)。
+    fn is_current(&self, size: i64, modified_ns: Option<i64>) -> bool {
+        !self.stale && self.size == Some(size) && self.modified_ns == modified_ns
+    }
+}
 
 async fn load_known_files(pool: &sqlx::SqlitePool, id: i64) -> Result<KnownFiles, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT rel_path, file_size as "file_size!", modified_ns, image_width FROM archive_items
-           WHERE archive_id = ? AND file_size IS NOT NULL AND read_version >= ?"#,
-        id,
-        READ_VERSION
+        "SELECT rel_path, file_size, modified_ns, image_width, read_version FROM archive_items WHERE archive_id = ?",
+        id
     )
     .fetch_all(pool)
     .await?;
@@ -559,11 +574,16 @@ async fn load_known_files(pool: &sqlx::SqlitePool, id: i64) -> Result<KnownFiles
     // 一時的に失敗しただけのことがあり、残すと次にファイルが変わるまでプレビューが出ないため。
     Ok(rows
         .into_iter()
-        .filter(|row| {
-            row.image_width.is_some()
-                || !super::thumbnails::is_image_file_name(super::fs::rel_file_name(&row.rel_path))
+        .map(|row| {
+            let unsized_image = row.image_width.is_none()
+                && super::thumbnails::is_image_file_name(super::fs::rel_file_name(&row.rel_path));
+            let known = KnownFile {
+                size: row.file_size,
+                modified_ns: row.modified_ns,
+                stale: row.read_version < READ_VERSION || unsized_image,
+            };
+            (row.rel_path, known)
         })
-        .map(|row| (row.rel_path, (row.file_size, row.modified_ns)))
         .collect())
 }
 
@@ -575,11 +595,28 @@ struct ScannedItem {
 }
 
 struct ScannedFile {
-    size: i64,
+    /// 中身を読んでいないもの (手元に無いファイル) は `None`。
+    size: Option<i64>,
     modified_ns: Option<i64>,
     image: Option<super::thumbnails::ImageSize>,
     is_text: bool,
     taken_at: Option<i64>,
+    read_version: i64,
+}
+
+impl ScannedFile {
+    /// 中身が手元に無いファイル。読まずに、日付で分けるための更新日時だけを残す。大きさまで残すと、
+    /// 手元に戻っても変わっていないとみなし、次のファイルの変更までテキストとして開けないため。
+    fn online_only(modified_ns: Option<i64>) -> Self {
+        Self {
+            size: None,
+            modified_ns,
+            image: None,
+            is_text: false,
+            taken_at: None,
+            read_version: READ_VERSION,
+        }
+    }
 }
 
 /// 見つけたファイルを1つずつ見て、変わったものだけプレビューの情報を読む。
@@ -603,22 +640,27 @@ fn read_items(
             Ok(metadata) => {
                 let size = i64::try_from(metadata.len()).unwrap_or(i64::MAX);
                 let modified_ns = super::fs::modified_ns(&metadata);
-                // 中身が手元に無いものは読まず、読んでいないまま残す。読めなかった値で残すと、手元に
-                // 戻っても大きさと更新日時が変わらず、次のファイルの変更までテキストとして開けないため。
-                if known.get(&rel_path) == Some(&(size, modified_ns))
-                    || super::cloud_files::is_online_only(&metadata)
-                {
+                let known = known.get(&rel_path);
+                if known.is_some_and(|known| known.is_current(size, modified_ns)) {
                     None
+                } else if super::cloud_files::is_online_only(&metadata) {
+                    known
+                        .is_none_or(|known| known.modified_ns != modified_ns)
+                        .then(|| ScannedFile::online_only(modified_ns))
                 } else {
                     let name = super::fs::rel_file_name(&rel_path);
-                    let (preview, taken_at) =
-                        super::thumbnails::scan_preview(name, &path, &metadata);
+                    let scanned = super::thumbnails::scan_preview(name, &path, &metadata);
                     Some(ScannedFile {
-                        size,
+                        size: Some(size),
                         modified_ns,
-                        image: preview.image,
-                        is_text: preview.is_text,
-                        taken_at,
+                        image: scanned.preview.image,
+                        is_text: scanned.preview.is_text,
+                        taken_at: scanned.taken_at,
+                        read_version: if scanned.read_failed {
+                            UNREAD_VERSION
+                        } else {
+                            READ_VERSION
+                        },
                     })
                 }
             }
@@ -847,7 +889,7 @@ async fn write_item(
 ) -> Result<(), AppError> {
     let rel_path = item.rel_path.as_str();
     let file = item.file.as_ref();
-    let size = file.map(|file| file.size);
+    let size = file.and_then(|file| file.size);
     let modified_ns = file.and_then(|file| file.modified_ns);
     let width = file
         .and_then(|file| file.image)
@@ -857,6 +899,22 @@ async fn write_item(
         .map(|image| i64::from(image.height));
     let is_text = file.is_some_and(|file| file.is_text);
     let taken_at = file.and_then(|file| file.taken_at);
+    let read_version = file.map_or(READ_VERSION, |file| file.read_version);
+    if exists && size.is_none() {
+        // 手元に無いまま、ほかの端末で変わったファイル。前に読んだプレビューの情報は残して更新日時だけを書き、
+        // 手元に戻ったら読み直すように、読んでいない版にする。
+        sqlx::query!(
+            "UPDATE archive_items SET modified_ns = ?, read_version = ?
+             WHERE archive_id = ? AND rel_path = ?",
+            modified_ns,
+            UNREAD_VERSION,
+            id,
+            rel_path
+        )
+        .execute(&mut **tx)
+        .await?;
+        return Ok(());
+    }
     if exists {
         sqlx::query!(
             "UPDATE archive_items SET file_size = ?, modified_ns = ?, image_width = ?,
@@ -868,7 +926,7 @@ async fn write_item(
             height,
             is_text,
             taken_at,
-            READ_VERSION,
+            read_version,
             id,
             rel_path
         )
@@ -889,7 +947,7 @@ async fn write_item(
         height,
         is_text,
         taken_at,
-        READ_VERSION
+        read_version
     )
     .execute(&mut **tx)
     .await?;
@@ -957,7 +1015,7 @@ async fn run_due_rescans(
         };
         // 時間間隔の失敗は次の回まで、毎日の失敗は30分待つ。ログを埋めないため。
         // 手で中止したスキャンも試したものとして数える。中止したのは読み方 (パターンなど) を直すためなので、
-        // すぐ裏で同じスキャンを始めると、直した内容の保存が 409 で断られ続けるため。
+        // すぐ裏で、中止したばかりの同じスキャンを始めないため。
         let last = row
             .last_scanned_at
             .map(|at| at / 1000)
@@ -1013,6 +1071,7 @@ fn rescan_due(
 /// 見て、変わったフォルダーは直下を、新しいフォルダーは中ごと読む。NAS でも全体を読み直すより軽く、
 /// 置いたファイルが次の再スキャンを待たずに一覧に出る。ファイルの中身を書き換えただけではフォルダーの
 /// 更新日時は変わらないので、それは再スキャンで拾う。
+/// FAT・exFAT のディスクは更新日時が当てにならないので、索引したフォルダーをすべて読む (→ `volume::stamps_may_stay`)。
 /// 新しく見つけたファイルの大きさと撮影日は、一覧を待たせないよう裏で読む。
 /// スキャンが走っている間・NAS につながらない間は何もしない (一覧は最後のスキャンの中身を出す)。
 pub(super) async fn refresh_changed_dirs(state: &AppState, id: i64, archive: &ArchiveMeta) {
@@ -1056,7 +1115,8 @@ async fn try_refresh_changed_dirs(
     let changes = run_blocking(move || {
         let hidden = rules.resolve();
         let root = super::fs::canonical_dir_within_roots(&scan_root, &roots, &hidden)?;
-        let changes = find_dir_changes(&root, &known, &filter, &hidden);
+        let read_all = super::volume::stamps_may_stay(&root);
+        let changes = find_dir_changes(&root, &known, read_all, &filter, &hidden);
         // 読み直しの途中で外れたなら、消えたと見たフォルダーも当てにならない (→ `scan_and_sync`)。
         if !root.is_dir() {
             return Ok(DirChanges::default());
@@ -1086,8 +1146,10 @@ async fn try_refresh_changed_dirs(
 struct DirChanges {
     /// 消えたフォルダー。中のものも索引から外す。
     removed_dirs: Vec<String>,
-    /// 中身が変わったフォルダーと、その直下の索引対象のファイル・新しい更新日時。
-    changed_dirs: Vec<(String, Option<i64>, Vec<String>)>,
+    /// 直下を読み直したフォルダーと、その直下の索引対象のファイル。
+    read_dirs: Vec<(String, Vec<String>)>,
+    /// 更新日時が変わったフォルダーと、新しい更新日時。
+    stamps: Vec<(String, Option<i64>)>,
     /// 新しく見つかったフォルダーと更新日時。
     new_dirs: Vec<(String, Option<i64>)>,
     /// 新しく見つかったフォルダーの中のファイル。
@@ -1096,7 +1158,7 @@ struct DirChanges {
 
 impl DirChanges {
     fn is_empty(&self) -> bool {
-        self.removed_dirs.is_empty() && self.changed_dirs.is_empty() && self.new_dirs.is_empty()
+        self.removed_dirs.is_empty() && self.read_dirs.is_empty() && self.new_dirs.is_empty()
     }
 }
 
@@ -1112,9 +1174,11 @@ fn group_by_parent<'a>(rels: impl Iterator<Item = &'a str>) -> HashMap<&'a str, 
     by_parent
 }
 
+/// `read_all` なら、更新日時が前と同じフォルダーの直下も読む。
 fn find_dir_changes(
     root: &FsPath,
     known: &HashMap<String, Option<i64>>,
+    read_all: bool,
     filter: &super::file_filter::FileFilter,
     hidden: &super::hidden::Hidden,
 ) -> DirChanges {
@@ -1142,7 +1206,7 @@ fn find_dir_changes(
             Err(_) => continue,
         };
         let now = super::fs::modified_ns(&metadata);
-        if now == *modified_ns {
+        if now == *modified_ns && !read_all {
             continue;
         }
         // 読めなければ、次の回か再スキャンに任せる。
@@ -1198,14 +1262,18 @@ fn find_dir_changes(
                     .map(|file| format!("{subdir}/{file}")),
             );
         }
-        changes.changed_dirs.push((rel.clone(), now, files));
+        changes.read_dirs.push((rel.clone(), files));
+        if now != *modified_ns {
+            changes.stamps.push((rel.clone(), now));
+        }
     }
     // 消えたフォルダーの中を古い綴りで読んだ結果は捨てる。足し直すと、消した行が古い綴りのまま戻るため。
     if !changes.removed_dirs.is_empty() {
         let removed = changes.removed_dirs.clone();
         let outside =
             |rel: &str| !removed.iter().any(|dir| dir == rel) && !is_inside_any(rel, &removed);
-        changes.changed_dirs.retain(|(rel, _, _)| outside(rel));
+        changes.read_dirs.retain(|(rel, _)| outside(rel));
+        changes.stamps.retain(|(rel, _)| outside(rel));
         changes.new_dirs.retain(|(rel, _)| outside(rel));
         changes.new_dir_files.retain(|rel| outside(rel));
     }
@@ -1276,9 +1344,9 @@ async fn write_dir_changes(
         tx.commit().await?;
     }
     // 更新日時は他の書き込みが終わってから残し、中断時は次の読み直しで再試行する。
-    for batch in changes.changed_dirs.chunks(WRITE_BATCH) {
+    for batch in changes.stamps.chunks(WRITE_BATCH) {
         let mut tx = begin_scan_write(pool, id, scanned_path).await?;
-        for (dir, modified_ns, _) in batch {
+        for (dir, modified_ns) in batch {
             sqlx::query!(
                 "UPDATE archive_dirs SET modified_ns = ? WHERE archive_id = ? AND rel_path = ?",
                 modified_ns,
@@ -1293,7 +1361,7 @@ async fn write_dir_changes(
     Ok(added)
 }
 
-/// 中身が変わったフォルダーの直下で消えたファイルと、新しく足すファイル。
+/// 読み直したフォルダーの直下で消えたファイルと、新しく足すファイル。
 fn plan_dir_changes(
     existing: &HashSet<String>,
     changes: &DirChanges,
@@ -1301,7 +1369,7 @@ fn plan_dir_changes(
     let by_parent = group_by_parent(existing.iter().map(String::as_str));
     let mut gone = Vec::new();
     let mut added = Vec::new();
-    for (dir, _, files) in &changes.changed_dirs {
+    for (dir, files) in &changes.read_dirs {
         let found: HashSet<&str> = files.iter().map(String::as_str).collect();
         gone.extend(
             by_parent
@@ -2189,6 +2257,7 @@ mod tests {
         let changes = find_dir_changes(
             root,
             &known,
+            false,
             &super::super::file_filter::FileFilter::default(),
             &hidden,
         );
@@ -2215,11 +2284,12 @@ mod tests {
 
     fn read_file() -> Option<ScannedFile> {
         Some(ScannedFile {
-            size: 1,
+            size: Some(1),
             modified_ns: Some(1),
             image: None,
             is_text: false,
             taken_at: None,
+            read_version: READ_VERSION,
         })
     }
 
@@ -2263,7 +2333,66 @@ mod tests {
         assert!(complete, "読み終えたと返すはず");
     }
 
-    /// 中身が手元に無いファイルは、読んでいないまま残す。手元に戻った後のスキャンで読むため。
+    /// 前のスキャンで読めなかった行と古い版の行は、大きさと更新日時が同じでも読み直す。
+    #[test]
+    fn known_files_are_skipped_only_when_read_and_unchanged() {
+        let known = |size, stale| KnownFile {
+            size,
+            modified_ns: Some(5),
+            stale,
+        };
+        assert!(known(Some(3), false).is_current(3, Some(5)));
+        assert!(!known(Some(3), false).is_current(4, Some(5)));
+        assert!(!known(Some(3), false).is_current(3, Some(6)));
+        assert!(!known(Some(3), true).is_current(3, Some(5)));
+        assert!(!known(None, false).is_current(3, Some(5)));
+    }
+
+    /// 途中で読めなかったファイルは、次のスキャンで読み直す版で残す。
+    #[cfg(unix)]
+    #[test]
+    fn read_items_marks_files_it_could_not_read() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "read-failed");
+        for name in ["ok.txt", "locked.txt"] {
+            std::fs::write(tmp.path().join(name), b"text").expect("ファイルを作れなかった");
+        }
+        let locked = tmp.path().join("locked.txt");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+            .expect("権限を変えられなかった");
+        if std::fs::File::open(&locked).is_ok() {
+            // root で流すと、権限を落としても読める。
+            return;
+        }
+        let scans = std::sync::Arc::new(crate::state::ArchiveScans::default());
+        let guard = scans.acquire(1).expect("走査を始められるはず");
+        let progress = guard.progress();
+        progress.start_listing();
+
+        let (items, _) = read_items(
+            tmp.path(),
+            vec!["ok.txt".to_string(), "locked.txt".to_string()],
+            &KnownFiles::new(),
+            &progress,
+        );
+        let versions: Vec<_> = items
+            .iter()
+            .map(|item| {
+                let file = item.file.as_ref().expect("大きさは見られるはず");
+                (file.size, file.is_text, file.read_version)
+            })
+            .collect();
+        assert_eq!(
+            versions,
+            [
+                (Some(4), true, READ_VERSION),
+                (Some(4), false, UNREAD_VERSION)
+            ]
+        );
+    }
+
+    /// 中身が手元に無いファイルは、更新日時だけを残す。手元に戻った後のスキャンで読むため。
     #[cfg(windows)]
     #[test]
     fn read_items_leaves_online_only_files_unread() {
@@ -2283,7 +2412,28 @@ mod tests {
             &progress,
         );
         assert_eq!(items.len(), 1);
-        assert!(items[0].file.is_none(), "読んだ値を残した");
+        let file = items[0].file.as_ref().expect("更新日時を残すはず");
+        assert_eq!(file.size, None, "読んだ値を残した");
+        assert!(file.modified_ns.is_some());
+
+        // 前に読んだ行は、更新日時が変わったときだけ書く。
+        for (known_modified, writes) in [(file.modified_ns, false), (Some(0), true)] {
+            let known = KnownFiles::from([(
+                "notes.txt".to_string(),
+                KnownFile {
+                    size: Some(1),
+                    modified_ns: known_modified,
+                    stale: false,
+                },
+            )]);
+            let (again, _) = read_items(
+                root.path(),
+                vec!["notes.txt".to_string()],
+                &known,
+                &progress,
+            );
+            assert_eq!(again[0].file.is_some(), writes, "{known_modified:?}");
+        }
         assert_eq!(root.fetches(), 0, "スキャンで中身を取りに来た");
     }
 
@@ -2312,6 +2462,7 @@ mod tests {
         let changes = find_dir_changes(
             &root,
             &known,
+            false,
             &super::super::file_filter::FileFilter::default(),
             &hidden,
         );
@@ -2325,11 +2476,44 @@ mod tests {
         assert_eq!(changes.new_dir_files, vec!["2024/foo/a.mp3".to_string()]);
         assert!(
             changes
-                .changed_dirs
+                .read_dirs
                 .iter()
-                .all(|(dir, _, _)| !dir.starts_with("2024/Foo")),
+                .all(|(dir, _)| !dir.starts_with("2024/Foo")),
             "古い綴りで読んだ結果を残さないはず"
         );
+    }
+
+    /// 更新日時が変わらないディスク (FAT・exFAT) では、前と同じ更新日時のフォルダーも読んで、足したもの・消したものを見つける。
+    #[test]
+    fn find_dir_changes_reads_dirs_whose_stamp_stays_on_fat() {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "fat-stamps");
+        let root = tmp.path().to_path_buf();
+        std::fs::create_dir_all(root.join("a/new")).expect("フォルダーを作れなかった");
+        std::fs::write(root.join("a/added.txt"), b"").expect("ファイルを作れなかった");
+        std::fs::write(root.join("a/new/inner.txt"), b"").expect("ファイルを作れなかった");
+        let stamp = |rel: &str| {
+            std::fs::metadata(root.join(rel))
+                .ok()
+                .as_ref()
+                .and_then(super::super::fs::modified_ns)
+        };
+        let known: HashMap<String, Option<i64>> =
+            [(String::new(), stamp("")), ("a".to_string(), stamp("a"))]
+                .into_iter()
+                .collect();
+        let hidden = super::super::hidden::Hidden::for_test(&[], &[]);
+        let filter = super::super::file_filter::FileFilter::default();
+
+        assert!(find_dir_changes(&root, &known, false, &filter, &hidden).is_empty());
+
+        let changes = find_dir_changes(&root, &known, true, &filter, &hidden);
+        let existing = HashSet::from(["a/gone.txt".to_string()]);
+        let (gone, mut added) = plan_dir_changes(&existing, &changes);
+        added.sort();
+        assert_eq!(gone, ["a/gone.txt"]);
+        assert_eq!(added, ["a/added.txt", "a/new/inner.txt"]);
+        assert_eq!(changes.new_dirs.len(), 1);
+        assert!(changes.stamps.is_empty(), "同じ更新日時は書き直さない");
     }
 
     /// 消したフォルダーの索引を消すとき、大文字・小文字だけが違う隣のフォルダーや、頭が同じ名前のフォルダーは残す。
@@ -2384,6 +2568,59 @@ mod tests {
                 .expect("フォルダーを読めるはず");
         dirs.sort();
         assert_eq!(dirs, ["Foo2", "foo"]);
+    }
+
+    /// 中身が手元に無いまま更新日時が変わったら、前に読んだ値を残して日付だけを変え、手元に戻ったら読み直す。
+    #[sqlx::test]
+    async fn an_online_only_change_updates_only_the_date(pool: sqlx::SqlitePool) {
+        let id = sqlx::query_scalar!(
+            "INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id"
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("フォルダーを作れるはず");
+        let write = |file, existing: HashSet<String>| {
+            let items = [ScannedItem {
+                rel_path: "a.txt".to_string(),
+                file: Some(file),
+            }];
+            let pool = pool.clone();
+            async move {
+                write_items(&pool, id, "/f", &items, &existing)
+                    .await
+                    .expect("書けるはず");
+            }
+        };
+        let read = ScannedFile {
+            size: Some(3),
+            modified_ns: Some(5),
+            image: None,
+            is_text: true,
+            taken_at: Some(7),
+            read_version: READ_VERSION,
+        };
+        write(read, HashSet::new()).await;
+        write(
+            ScannedFile::online_only(Some(6)),
+            HashSet::from(["a.txt".to_string()]),
+        )
+        .await;
+
+        let kept: (Option<i64>, bool, Option<i64>) = sqlx::query_as(
+            "SELECT file_size, is_text, taken_at FROM archive_items WHERE archive_id = ?",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .expect("行を読めるはず");
+        assert_eq!(kept, (Some(3), true, Some(7)), "前に読んだ値を残すはず");
+        let known = load_known_files(&pool, id).await.expect("行を読めるはず");
+        let row = &known["a.txt"];
+        assert_eq!(row.modified_ns, Some(6));
+        assert!(
+            !row.is_current(3, Some(6)),
+            "手元に戻ったら、大きさが同じでも読み直すはず"
+        );
     }
 
     /// 中止したスキャンは、読んだ分だけを足し、読まなかったファイルを消さない (→ docs/archive.md「スキャンの中止」)。

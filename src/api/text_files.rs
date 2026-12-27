@@ -27,21 +27,19 @@ pub(super) const KIND_BY_EXTENSION: [&str; 22] = [
 /// `path` は中身の場所、`size` はその大きさ。読めないファイルは `false`。
 /// ブロッキング I/O なので `run_blocking` の中から呼ぶ。
 pub(super) fn is_text_file(name: &str, path: &Path, size: u64) -> bool {
+    sniff_text_file(name, path, size).unwrap_or(false)
+}
+
+/// `is_text_file` と同じ判定。読めなかったことを、テキストでないことと分けて返す。
+pub(super) fn sniff_text_file(name: &str, path: &Path, size: u64) -> std::io::Result<bool> {
     if size > TEXT_VIEWER_MAX_BYTES || kind_by_extension(name) {
-        return false;
+        return Ok(false);
     }
     let mut prefix = Vec::new();
-    let Ok(file) = File::open(path) else {
-        return false;
-    };
-    if file
+    File::open(path)?
         .take(SNIFF_BYTES as u64)
-        .read_to_end(&mut prefix)
-        .is_err()
-    {
-        return false;
-    }
-    looks_like_text(&prefix)
+        .read_to_end(&mut prefix)?;
+    Ok(looks_like_text(&prefix))
 }
 
 /// 中身がテキストか。先頭の `SNIFF_BYTES` に NUL が無ければテキストとする。

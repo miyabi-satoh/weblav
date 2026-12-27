@@ -85,8 +85,11 @@ scenario(
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { saveDir } = await withShareWindow(ctx, { photo: true });
 
+		// 保存の窓は前の場所で開く。移ったことを見分けられるよう、2回目は別の名前のフォルダーに保存する
 		const dir = path.join(saveDir, 'from-viewer');
+		const photoDir = path.join(saveDir, 'from-photo-viewer');
 		await fs.mkdir(dir, { recursive: true });
+		await fs.mkdir(photoDir, { recursive: true });
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
 		await choosePath(running.pid, dir);
@@ -99,9 +102,9 @@ scenario(
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await press(running.pid, { role: 'AXLink', name: 'photo.png', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
-		await choosePath(running.pid, dir);
+		await choosePath(running.pid, photoDir);
 		await waitFor(
-			() => fs.readdir(dir),
+			() => fs.readdir(photoDir),
 			(names) => names.includes('photo.png'),
 			{ label: '画像も保存される' }
 		);

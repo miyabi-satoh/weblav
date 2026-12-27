@@ -2,6 +2,7 @@ import { client } from '#lib/api/client.ts';
 import { MESSAGES, GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
 import { formatNumber } from '#lib/format.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { readStored, writeStored } from '#lib/stored.ts';
 import type { ShareTarget } from '#lib/share-ops.ts';
 import type { components } from '#lib/api/schema.js';
 
@@ -16,6 +17,12 @@ type JobOp = components['schemas']['JobOp'];
 export const SHOW_AFTER_MS = 1000;
 /** 進み具合を読み直す間隔。1つの数を読むだけの軽い要求なので、動いて見える程度に短くする。 */
 export const POLL_MS = 500;
+
+/** 始めた処理を端末に覚えておく時間。サーバーが終わった処理を残す時間 (`src/api/shares/jobs.rs` の `FINISHED_KEEP`) に合わせる。 */
+const REMEMBER_MS = 24 * 60 * 60 * 1000;
+
+/** 端末に覚えた、結果をまだ知らせていない処理。 */
+type PendingJob = { id: string; startedAt: number };
 
 export type DeleteRetry = {
 	shareId: number;
@@ -85,6 +92,10 @@ export class ShareJobsState {
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 上のとおり
 	#doneCallbacks = new Map<string, () => void | Promise<void>>();
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** 終わったかどうかが分からなくなった処理 (途中で WebLAV が終了した) があったときに呼ぶ。 */
+	onlost: (() => void) | undefined = undefined;
+	/** ログインしている人。端末に覚える処理を、使う人ごとに分ける。 */
+	#userId: number | undefined;
 
 	/** 欄に出す処理。 */
 	get visible(): TrackedJob[] {
@@ -104,6 +115,7 @@ export class ShareJobsState {
 	) {
 		if (this.jobs.some((tracked) => tracked.job.id === jobId)) return;
 		if (ondone) this.#doneCallbacks.set(jobId, ondone);
+		this.#remember(jobId);
 		this.jobs.push({
 			job: {
 				id: jobId,
@@ -129,9 +141,12 @@ export class ShareJobsState {
 
 	/**
 	 * 読み込み直す前から走っている自分の処理を拾う。画面を移っても欄が消えないのは同じレイアウトの中だけなので、
-	 * 読み込み直したときに拾い直す。終わってから少しの間のものも返るが、それは拾わない。
+	 * 読み込み直したときに拾い直す。この端末で始めて、閉じている間に終わったものは、結果をここで知らせる。
 	 */
-	async resume(ondone?: () => void | Promise<void>) {
+	async resume(userId: number, ondone?: () => void | Promise<void>) {
+		this.#userId = userId;
+		// 問い合わせている間に始めた処理を「無くなった」と取り違えないよう、先に控えておく。
+		const before = this.#pending();
 		try {
 			const { data, response } = await client.GET('/api/v1/shares/jobs');
 			if (!response.ok || !data) return;
@@ -139,6 +154,17 @@ export class ShareJobsState {
 				if (job.state !== 'running') continue;
 				this.track(job.id, job.op, jobLabel(job.op), ondone);
 			}
+			// 待つ間に、ほかのタブが知らせたものは除く。
+			const pending = this.#pending().map(({ id }) => id);
+			let lost = false;
+			for (const { id } of before) {
+				if (!pending.includes(id) || this.jobs.some((tracked) => tracked.job.id === id)) continue;
+				this.#forget(id);
+				const job = data.find((candidate) => candidate.id === id);
+				if (job) this.onfinish?.({ job });
+				else lost = true;
+			}
+			if (lost) this.onlost?.();
 		} catch {
 			// 拾えなくても、処理はサーバーで続く。
 		}
@@ -190,7 +216,7 @@ export class ShareJobsState {
 			const { data, response } = await client.GET('/api/v1/shares/jobs/{id}', {
 				params: { path: { id: jobId } }
 			});
-			// 無くなった (サーバーを起動し直した) ものは、追うのをやめる。
+			// 無くなった (サーバーを起動し直した) ものは、結果が分からないと知らせて、追うのをやめる。
 			if (response.status === 404) {
 				this.#finish(jobId, undefined);
 				return;
@@ -216,6 +242,7 @@ export class ShareJobsState {
 	#finish(jobId: string, job: ShareJob | undefined) {
 		const tracked = this.jobs.find((candidate) => candidate.job.id === jobId);
 		this.jobs = this.jobs.filter((candidate) => candidate.job.id !== jobId);
+		this.#forget(jobId);
 		const ondone = this.#doneCallbacks.get(jobId);
 		this.#doneCallbacks.delete(jobId);
 		if (tracked && job)
@@ -223,7 +250,40 @@ export class ShareJobsState {
 				job,
 				...(tracked.deleteRetry && { deleteRetry: tracked.deleteRetry })
 			});
+		else if (tracked) this.onlost?.();
 		void ondone?.();
+	}
+
+	#storageKey(): string | undefined {
+		return this.#userId === undefined ? undefined : `weblav:share-jobs:${this.#userId}`;
+	}
+
+	#pending(): PendingJob[] {
+		const key = this.#storageKey();
+		if (key === undefined) return [];
+		try {
+			const stored: PendingJob[] = JSON.parse(readStored(key) ?? '[]');
+			return stored.filter(({ startedAt }) => Date.now() - startedAt < REMEMBER_MS);
+		} catch {
+			return [];
+		}
+	}
+
+	#writePending(pending: PendingJob[]) {
+		const key = this.#storageKey();
+		if (key !== undefined) writeStored(key, JSON.stringify(pending));
+	}
+
+	#remember(id: string) {
+		const pending = this.#pending();
+		if (pending.some((job) => job.id === id)) return;
+		this.#writePending([...pending, { id, startedAt: Date.now() }]);
+	}
+
+	#forget(id: string) {
+		const pending = this.#pending();
+		if (pending.some((job) => job.id === id))
+			this.#writePending(pending.filter((job) => job.id !== id));
 	}
 }
 

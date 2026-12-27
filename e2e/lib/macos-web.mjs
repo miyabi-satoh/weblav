@@ -1,9 +1,9 @@
 // macOS のアプリのウィンドウ (WKWebView) の中のページを、アクセシビリティから読んで押す。
 // WKWebView はページの中身を、アプリに AXEnhancedUserInterface を立てるまでアクセシビリティに出さない
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
-import { jxa, waitFor } from './macos.mjs';
+import { chooseInDialog, jxa, waitFor } from './macos.mjs';
 import { callWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axGet, BRING_FRONT, GO_TO_PATH, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
+import { AX_IMPORTS, axGet, BRING_FRONT, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
 // 役割 (`q.role`・`q.subrole`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む。`q.pattern` は正規表現) で探す
@@ -196,44 +196,10 @@ export async function panelShown(pid) {
 	return windows.some((w) => w.sheet || w.subrole === 'AXDialog');
 }
 
-/**
- * 出ている保存・ファイル選択の窓で、「場所へ移動」(⌘⇧G) に `location` を打って Return で移り、もう一度 Return で決める。
- * 窓の中身は別のプロセスが描くので、キーで操作する。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落とす。
- * 打つ間だけ英字の入力ソースにする (日本語のままだと変換に入るため)
- */
+/** 保存・ファイル選択の窓が出るのを待ち、`location` を選ぶ。保存の窓では、始めの場所と名前の違うフォルダーを渡す */
 export async function choosePath(pid, location) {
 	await waitFor(() => panelShown(pid), Boolean, { label: '保存・ファイル選択の窓が出る' });
-	await jxa(
-		`ObjC.import('AppKit');
-	ObjC.import('Carbon');
-	const se = Application('System Events');
-${BRING_FRONT}
-	bringFront();
-	delay(0.5);
-	const guard = (step) => { if (!isFront()) throw new Error(step + ': WebLAV が前面でないので打たない'); };
-	const inputSource = $.TISCopyCurrentKeyboardInputSource();
-	try {
-		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
-		delay(0.3);
-${GO_TO_PATH}
-		for (let i = 0; i < args.location.length; i += 8) {
-			guard('場所を打つ前');
-			se.keystroke(args.location.slice(i, i + 8));
-		}
-		delay(0.5);
-		guard('移動する前');
-		se.keyCode(36);
-		delay(1.5);
-		guard('決める前');
-		se.keyCode(36);
-	} finally {
-		$.TISSelectInputSource(inputSource);
-	}`,
-		{ pid, location }
-	);
-	await waitFor(() => panelShown(pid).then((shown) => !shown), Boolean, {
-		label: '保存・ファイル選択の窓が閉じる'
-	});
+	await chooseInDialog(pid, location);
 }
 
 /**

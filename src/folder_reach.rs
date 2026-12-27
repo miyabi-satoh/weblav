@@ -237,7 +237,7 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
         return (Reach::Gone, false);
     };
     // 共有やディスクはつながっていて、フォルダーだけが無い。
-    if access_lost || std::fs::metadata(&volume).is_ok() {
+    if volume_present(&volume, access_lost) {
         return (Reach::Gone, false);
     }
     if !reconnect {
@@ -252,6 +252,17 @@ fn probe(path: &str, reconnect: bool, bookmark: Option<Vec<u8>>) -> (Reach, bool
     match readable(Path::new(path), false) {
         Ok(canonical) => (Reach::Ready(canonical), true),
         Err(_) => (Reach::Unreachable, true),
+    }
+}
+
+/// 共有やディスクそのものはあるか。
+///
+/// `access_lost` (読む許可を戻せなかった) は、起動した時に共有が外れていたときにも起きる。共有ごと無ければ
+/// 無いと答え、つなぎ直しに進ませる。許可が無くて調べられないだけなら、あるものとする。
+fn volume_present(volume: &Path, access_lost: bool) -> bool {
+    match std::fs::metadata(volume) {
+        Ok(_) => true,
+        Err(err) => access_lost && err.kind() != std::io::ErrorKind::NotFound,
     }
 }
 
@@ -327,6 +338,7 @@ fn readable(path: &Path, access_lost: bool) -> std::io::Result<PathBuf> {
 ///
 /// - macOS: `/Volumes/<名前>` (外付けのディスク・マウントした共有)
 /// - Ubuntu: `/run/user/<uid>/gvfs/<共有>` (ファイルで開いた共有)・`/media/<ユーザー>/<名前>` (外付けのディスク)
+/// - Arch・Fedora など: `/run/media/<ユーザー>/<名前>` (外付けのディスク)
 /// - Windows: UNC パスの `\\<サーバー>\<共有>`・ドライブ (`E:\`)
 fn volume_root(path: &str) -> Option<PathBuf> {
     if cfg!(windows) {
@@ -337,6 +349,7 @@ fn volume_root(path: &str) -> Option<PathBuf> {
         ["", "Volumes", name, ..] if !name.is_empty() => 3,
         ["", "run", "user", _, "gvfs", share, ..] if !share.is_empty() => 6,
         ["", "media", _, name, ..] if !name.is_empty() => 4,
+        ["", "run", "media", _, name, ..] if !name.is_empty() => 5,
         _ => return None,
     };
     Some(PathBuf::from(parts[..depth].join("/")))
@@ -532,6 +545,11 @@ mod tests {
             volume_root("/media/taro/USB/photos"),
             Some(PathBuf::from("/media/taro/USB"))
         );
+        assert_eq!(
+            volume_root("/run/media/taro/USB/photos"),
+            Some(PathBuf::from("/run/media/taro/USB"))
+        );
+        assert_eq!(volume_root("/run/media/taro"), None);
         assert_eq!(volume_root("/Users/taro/Pictures"), None);
         assert_eq!(volume_root("/Volumes"), None);
     }
@@ -565,6 +583,17 @@ mod tests {
             None
         );
         assert_eq!(gvfs_smb_url("/Volumes/share"), None);
+    }
+
+    /// 起動した時に共有が外れていると、読む許可も戻せない。そのときも「フォルダーが無い」にせず、つなぎ直しに進む。
+    #[test]
+    fn a_detached_volume_is_absent_even_when_access_was_lost() {
+        let dir = crate::test_support::project_temp_dir("folder-reach-tests", "volume-present");
+        let missing = dir.path().join("detached");
+        assert!(!volume_present(&missing, true));
+        assert!(!volume_present(&missing, false));
+        assert!(volume_present(dir.path(), true));
+        assert!(volume_present(dir.path(), false));
     }
 
     async fn memory_pool() -> SqlitePool {

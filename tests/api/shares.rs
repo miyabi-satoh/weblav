@@ -733,6 +733,154 @@ async fn listing_a_folder_you_hid_brings_that_content_back(pool: SqlitePool) {
     assert_eq!(count, 1, "新しく作らない");
 }
 
+/// 非表示のグループの中のものは、自分の公開範囲によらず掲載中にしない。載せると、新しく作らずにグループの外へ出す。
+/// 載せる前の確かめは、どのコンテンツがどう動くかを返す。
+#[sqlx::test]
+async fn listing_a_folder_in_a_hidden_group_moves_it_out(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-hidden-group").await;
+    std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
+    let taro_id = db_user_id(&pool, "taro").await;
+    let hidden_group = insert_group_under(&pool, "旅行", "hidden", None).await;
+    set_creator(&pool, hidden_group, taro_id).await;
+    // 間のグループは見える公開範囲でも、上が非表示ならホームから辿れない。
+    let inner = insert_group_under(&pool, "2025年", "public", Some(hidden_group)).await;
+    let content = insert_folder_by(
+        &pool,
+        "教材の写真",
+        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
+        "public",
+        Some(taro_id),
+        Some(inner),
+    )
+    .await;
+    let uri = browse_uri(share.id, "教材");
+    let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["listedAs"], serde_json::Value::Null);
+
+    let check = list_check(&share, &share.taro).await;
+    let expected = serde_json::json!({
+        "title": "教材の写真",
+        "place": { "kind": "hiddenGroup", "title": "旅行" }
+    });
+    assert_eq!(check["restores"], expected);
+    assert_eq!(check["restoresAsPrivate"], expected);
+
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &json_uri(share.id, "list-on-home"),
+        &share.taro,
+        r#"{"path":"教材","visibility":"authenticated"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let body = parse_json(&body);
+    assert_eq!(body["id"], content, "新しく作らない");
+    assert_eq!(body["parentId"], serde_json::Value::Null);
+    assert_eq!(body["visibility"], "authenticated");
+    let (_, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+    assert_eq!(parse_json(&body)["listedAs"]["contentId"], content);
+}
+
+/// 見えるグループの中の非表示のものは、そのグループの中のまま戻す。非表示のグループの中のものより先に選ぶ。
+#[sqlx::test]
+async fn a_hidden_content_in_a_visible_group_comes_back_in_place(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-visible-group").await;
+    std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
+    let path = std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった");
+    let taro = db_user_id(&pool, "taro").await;
+    let hidden = insert_group_under(&pool, "しまったもの", "hidden", None).await;
+    let visible = insert_group_under(&pool, "授業", "public", None).await;
+    insert_folder_by(&pool, "古い", &path, "public", Some(taro), Some(hidden)).await;
+    let content =
+        insert_folder_by(&pool, "隠した", &path, "hidden", Some(taro), Some(visible)).await;
+
+    let check = list_check(&share, &share.taro).await;
+    assert_eq!(
+        check["restores"],
+        serde_json::json!({
+            "title": "隠した",
+            "place": { "kind": "group", "title": "授業" }
+        })
+    );
+    let (status, body) = send_json(
+        share.app.clone(),
+        "POST",
+        &json_uri(share.id, "list-on-home"),
+        &share.taro,
+        r#"{"path":"教材","visibility":"public"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let body = parse_json(&body);
+    assert_eq!(body["id"], content);
+    assert_eq!(body["parentId"], visible);
+    assert_eq!(body["visibility"], "public");
+}
+
+async fn set_creator(pool: &SqlitePool, content: i64, user: i64) {
+    sqlx::query("UPDATE contents SET created_by = ? WHERE id = ?")
+        .bind(user)
+        .bind(content)
+        .execute(pool)
+        .await
+        .expect("作成者を変えられなかった");
+}
+
+/// 載せる前の確かめは、戻せない人には、ほかの人の非表示のものがあることも伝えない。
+/// 管理者には伝えるが、「作成者のみ」で載せるときは戻さないので伝えない。
+#[sqlx::test]
+async fn the_check_before_listing_names_only_what_the_viewer_can_bring_back(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-list-check").await;
+    std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
+    let path = std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった");
+    insert_user(&pool, "hanako", "password").await;
+    let hanako = db_user_id(&pool, "hanako").await;
+    insert_folder_by(&pool, "花子の教材", &path, "hidden", Some(hanako), None).await;
+
+    let check = list_check(&share, &share.taro).await;
+    assert_eq!(check["restores"], serde_json::Value::Null);
+    assert_eq!(check["restoresAsPrivate"], serde_json::Value::Null);
+    let check = list_check(&share, &share.admin).await;
+    assert_eq!(
+        check["restores"],
+        serde_json::json!({ "title": "花子の教材", "place": { "kind": "home" } })
+    );
+    assert_eq!(check["restoresAsPrivate"], serde_json::Value::Null);
+
+    // ほかの人の非表示のグループの中にある自分のものは伝えるが、グループの名前は伝えない。
+    let taro = db_user_id(&pool, "taro").await;
+    let group = insert_group_under(&pool, "花子の旅行", "hidden", None).await;
+    set_creator(&pool, group, hanako).await;
+    insert_folder_by(
+        &pool,
+        "太郎の教材",
+        &path,
+        "public",
+        Some(taro),
+        Some(group),
+    )
+    .await;
+    let check = list_check(&share, &share.taro).await;
+    assert_eq!(
+        check["restores"],
+        serde_json::json!({
+            "title": "太郎の教材",
+            "place": { "kind": "hiddenGroup", "title": null }
+        })
+    );
+}
+
+/// 共有の中の「教材」を載せる前の確かめ。
+async fn list_check(share: &ShareFixture, cookie: &str) -> serde_json::Value {
+    let uri = json_uri(share.id, "list-on-home/check");
+    let json = r#"{"path":"教材"}"#;
+    let (status, body) = send_json(share.app.clone(), "POST", &uri, cookie, json).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    parse_json(&body)
+}
+
 /// フォルダーのコンテンツの画面には、見られる共有の中の場所が付く。匿名と、見られない人には付かない。
 #[sqlx::test]
 async fn a_folder_content_points_to_its_share(pool: SqlitePool) {
@@ -768,6 +916,7 @@ async fn a_folder_content_points_to_its_share(pool: SqlitePool) {
             "name": canonical_path_as_api_returns_it(&share.dir),
             "path": "教材/英検",
             "access": "read",
+            "uploadMaxBytes": null,
         })
     );
 
@@ -922,7 +1071,7 @@ async fn an_upload_over_the_limit_is_rejected(pool: SqlitePool) {
 
     let content = vec![b'x'; 1024 * 1024 + 1];
     let request = upload_request(&upload_uri(id, ""), &admin, &[("big.bin", &content)]);
-    let (status, body) = send(app, request).await;
+    let (status, body) = send(app.clone(), request).await;
 
     assert_error(
         status,
@@ -935,6 +1084,32 @@ async fn an_upload_over_the_limit_is_rejected(pool: SqlitePool) {
         .filter_map(|entry| entry.ok())
         .collect();
     assert!(left.is_empty(), "何も残さないはず: {left:?}");
+
+    // 要求の大きさだけで超えると分かるものは、受け取り始める前に断る。
+    let mut request = upload_request(&upload_uri(id, ""), &admin, &[("small.bin", b"x")]);
+    request.headers_mut().insert(
+        header::CONTENT_LENGTH,
+        header::HeaderValue::from(3 * 1024 * 1024),
+    );
+    let (status, body) = send(app.clone(), request).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "file_too_large",
+    );
+    assert!(!dir.join("small.bin").exists());
+
+    // 大きさを名乗らず、区切りも無いものを、際限なくメモリに溜めない。
+    let mut request = upload_request(&upload_uri(id, ""), &admin, &[]);
+    *request.body_mut() = Body::from(vec![b'x'; 3 * 1024 * 1024]);
+    let (status, body) = send(app, request).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "file_too_large",
+    );
 }
 
 /// 上限なし (既定) なら、axum の既定の要求の大きさの上限 (2MB) を超えるファイルも受け取る。
@@ -1593,6 +1768,42 @@ async fn without_a_trash_checks_say_so_and_only_a_permanent_delete_is_accepted(p
     )
     .await;
     assert!(!dir.join("a.pdf").exists());
+}
+
+/// ごみ箱が断ったら上書きをやめ、今あるものも、動かす元も残す。黙って完全に消さない。
+#[sqlx::test]
+async fn overwriting_stops_when_the_trash_refuses(pool: SqlitePool) {
+    register_content_root(&pool).await;
+    let app = AppParts {
+        trash: TrashPolicy::Refusing,
+        ..AppParts::in_dir(&next_app_dir())
+    }
+    .build(pool.clone())
+    .await;
+    let admin = admin_cookie(app.clone(), &pool).await;
+    let dir = root_dir("shares-trash-refuses");
+    register_root(&pool, &dir).await;
+    let id = root_id_of(&pool, &canonical_path_as_api_returns_it(&dir)).await;
+    std::fs::create_dir_all(dir.join("控え")).expect("フォルダーを作れなかった");
+    std::fs::write(dir.join("a.pdf"), b"new").expect("書けなかった");
+    std::fs::write(dir.join("控え").join("a.pdf"), b"old").expect("書けなかった");
+
+    for op in ["copy", "move"] {
+        let json = transfer_json(op, id, &["a.pdf"], id, "控え", Some("overwrite"));
+        let (status, body) = send_json(app.clone(), "POST", TRANSFER_URI, &admin, &json).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        let job = wait_job(app.clone(), &admin, &body).await;
+        assert_eq!(job["state"], "failed", "{op}: {job}");
+        assert_eq!(job["error"], "overwrite_not_trashed", "{op}: {job}");
+        let read = |path: std::path::PathBuf| std::fs::read(path).expect("読めなかった");
+        assert_eq!(read(dir.join("a.pdf")), b"new", "{op}");
+        assert_eq!(read(dir.join("控え").join("a.pdf")), b"old", "{op}");
+        // 用意した新しいものも残さない。
+        let left = std::fs::read_dir(dir.join("控え"))
+            .expect("読めなかった")
+            .count();
+        assert_eq!(left, 1, "{op}");
+    }
 }
 
 /// 処理は始めた人だけが見られ、中止できる。

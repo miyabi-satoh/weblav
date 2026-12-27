@@ -57,6 +57,7 @@
 	"error_database_unavailable": "データベースに接続できません。しばらくしてからもう一度お試しください。",
 	"error_internal_error": "サーバーで問題が発生しました。",
 	"error_conflict": "操作が競合しました。",
+	"error_scan_running": "このフォルダーのファイルを読み込んでいるため、操作できません。読み込みが終わってからもう一度お試しください。",
 	"error_owner_account_locked": "このコンピューターのユーザーには、この操作を行えません。",
 	"error_config_unreadable": "設定ファイル (config.toml) を読み取れません。",
 	"error_generic": "操作を完了できませんでした。",
@@ -115,7 +116,7 @@
 	"admin_roots_fetch_failed": "共有を読み込めませんでした。しばらくしてからもう一度お試しください。",
 	"admin_roots_delete_confirm_title": "この共有を削除しますか？",
 	"admin_roots_delete_confirm_description": "「{name}」はコンテンツに使用できなくなります。",
-	"admin_roots_delete_confirm_contents_note": "この中の {count} 件のコンテンツは表示できなくなります。同じフォルダーを共有に追加し直すと元に戻ります。",
+	"admin_roots_delete_confirm_contents_note": "この中の {count} 件のコンテンツは表示できなくなります。同じフォルダーを共有に追加し直すと、また表示できます。ただし、権限や「表示しないもの」などの共有の設定は、初めて追加したときの状態に戻ります。",
 	"admin_roots_delete_confirm_local_note": "追加し直せるのは、WebLAV を実行しているコンピューターで開いた管理ページからのみです。",
 	"admin_roots_picker_already_open": "フォルダーを選ぶウィンドウがすでに開いています。ほかのウィンドウの後ろに隠れていないか確認してください。",
 	"admin_roots_edit_location_title": "場所",
@@ -463,8 +464,9 @@
 	"confirm_register_scope_folder_public": "LAN 内の誰でも、この {count} 個のファイルすべてを閲覧できます。",
 	"confirm_register_scope_folder_public_truncated": "LAN 内の誰でも、この {count} 個以上のファイルすべてを閲覧できます。",
 	"confirm_register_scope_folder_authenticated": "ログインした人だけが閲覧できます。",
-	"confirm_register_scope_folder_private": "作成者だけが閲覧できます。",
-	"confirm_register_scope_folder_hidden": "閲覧する画面には表示されません。公開範囲を変更するまで、誰も閲覧できません。",
+	"confirm_register_scope_folder_public_uncounted": "LAN 内の誰でも、この場所のファイルすべてを閲覧できます。",
+	"confirm_register_scope_folder_private": "作成者と管理者だけが閲覧できます。この場所の共有を使える人は、共有の画面からも閲覧できます。",
+	"confirm_register_scope_folder_hidden": "一覧には表示されません。ログインした人は、URL を知っていれば閲覧できます。この場所の共有を使える人は、共有の画面からも閲覧できます。",
 	"confirm_register_back": "戻る",
 	"confirm_register_action": "登録",
 	"archive_axes_fetch_failed": "分類を読み込めませんでした。しばらくしてからもう一度お試しください。",
@@ -713,6 +715,7 @@
 	"error_folder_unreachable": "フォルダーのある NAS やディスクにつながりません。しばらくしてからもう一度お試しください。",
 	"error_insufficient_storage": "置き先のディスクの空きが足りません。",
 	"error_trash_unavailable": "この場所ではごみ箱を使えません。",
+	"error_overwrite_not_trashed": "置き換える前のファイルがごみ箱に入らないため、上書きしませんでした。上書きしてよければ、先に元のファイルを削除してください。",
 	"error_entry_in_use": "ほかのアプリが使っているため、操作できません。閉じてからもう一度お試しください。",
 	"error_share_read_only": "この共有には書き込めません。",
 	"error_move_source_left": "移動先へ置けましたが、元の場所から消せなかったものがあります。開いているアプリを閉じてから、元の場所のものを消してください。",
@@ -789,6 +792,56 @@
 	"shares_delete_permanent": "この場所ではごみ箱を使えないため、完全に削除します。元に戻せません。",
 	"shares_delete_listed_note": "次のコンテンツは、開けなくなります。",
 	"shares_list_on_home_title": "「{name}」をホームに載せる",
+	"shares_list_on_home_leaves_group": [
+		{
+			"declarations": ["input kind", "input group"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "このフォルダーは、非表示のグループ「{group}」に登録されています。載せると、グループから外れてホームに表示されます。",
+				"kind=file": "このファイルは、非表示のグループ「{group}」に登録されています。載せると、グループから外れてホームに表示されます。"
+			}
+		}
+	],
+	"shares_list_on_home_leaves_unnamed_group": [
+		{
+			"declarations": ["input kind"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "このフォルダーは、非表示のグループに登録されています。載せると、グループから外れてホームに表示されます。",
+				"kind=file": "このファイルは、非表示のグループに登録されています。載せると、グループから外れてホームに表示されます。"
+			}
+		}
+	],
+	"shares_list_on_home_restores": [
+		{
+			"declarations": ["input kind", "input title"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "このフォルダーは、非表示のコンテンツ「{title}」として登録されています。載せると、ホームに表示されます。",
+				"kind=file": "このファイルは、非表示のコンテンツ「{title}」として登録されています。載せると、ホームに表示されます。"
+			}
+		}
+	],
+	"shares_list_on_home_restores_in_group": [
+		{
+			"declarations": ["input kind", "input title", "input group"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "このフォルダーは、非表示のコンテンツ「{title}」として登録されています。載せると、グループ「{group}」の中に表示されます。",
+				"kind=file": "このファイルは、非表示のコンテンツ「{title}」として登録されています。載せると、グループ「{group}」の中に表示されます。"
+			}
+		}
+	],
+	"shares_list_on_home_restores_in_unnamed_group": [
+		{
+			"declarations": ["input kind", "input title"],
+			"selectors": ["kind"],
+			"match": {
+				"kind=folder": "このフォルダーは、非表示のコンテンツ「{title}」として登録されています。載せると、登録されているグループの中に表示されます。",
+				"kind=file": "このファイルは、非表示のコンテンツ「{title}」として登録されています。載せると、登録されているグループの中に表示されます。"
+			}
+		}
+	],
 	"shares_list_on_home_submit": "載せる",
 	"shares_jobs_panel_label": "進んでいる処理",
 	"shares_job_copy": "「{name}」をコピーしています",
@@ -802,6 +855,8 @@
 	"shares_job_delete_generic": "削除しています",
 	"shares_job_progress": "{done} / {total} 件",
 	"shares_job_failed_title": "処理が途中で止まりました",
+	"shares_job_lost_title": "処理の結果が分かりません",
+	"shares_job_lost_description": "コピー・移動・削除の途中で WebLAV が終了したため、最後まで終わったか分かりません。フォルダーの中を確認して、終わっていなければもう一度操作してください。",
 	"shares_job_skipped": "同じ名前があった {count} 件は飛ばしました。",
 	"hidden_menu_item": "非表示のコンテンツ ({count})",
 	"hidden_title": "非表示のコンテンツ",

@@ -4,7 +4,6 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import {
-		KEY_PAN_STEP,
 		DOUBLE_TAP_ZOOM,
 		FIT_TOLERANCE,
 		MAX_ZOOM,
@@ -12,7 +11,8 @@
 		wheelZoomFactor
 	} from '#lib/viewer-zoom.ts';
 
-	// ADR: legacy は古い iPad にない API を補うので、modern では開けない PDF も開ける。
+	// ADR: legacy を使う。modern は新しいブラウザーにしかない API を補わずに呼び、動作環境の中の少し古いバージョンで開けないことがあるため。
+	// legacy も Safari 17.4 より前は補わないので、それより古い iPad では開けない。
 	let {
 		src,
 		zoom,
@@ -74,12 +74,9 @@
 		}
 	}
 
-	/**
-	 * 矢印キーで表示を動かす (→ file-viewer.svelte)。PDF の枠にフォーカスが無いと、ブラウザーは矢印キーで枠をスクロールしないため。
-	 * 動かす量は、画像のビューアーの PhotoSwipe が矢印キーで動かすのと同じ `KEY_PAN_STEP`。
-	 */
-	export function scrollByKey(dx: number, dy: number) {
-		container.scrollBy({ left: dx * KEY_PAN_STEP, top: dy * KEY_PAN_STEP });
+	/** キーで送る枠 (→ file-viewer.svelte)。 */
+	export function scroller(): HTMLElement {
+		return container;
 	}
 
 	/** z キーで、見えている所の中央を中心に切り替える (→ file-viewer.svelte)。 */

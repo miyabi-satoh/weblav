@@ -255,7 +255,9 @@ pub(super) fn canonical_file_within_roots(
     let Ok(canonical) = std::fs::canonicalize(&input) else {
         return Err(outside_roots());
     };
-    let Some(root) = super::roots::containing_root(roots, &canonical) else {
+    // フォルダー (`is_shown_within_roots`) と同じく、いちばん内側の共有から見る。外側の共有で隠した場所の中に
+    // 設置者が作った共有のファイルも、選べるようにするため。
+    let Some(root) = super::roots::innermost_root(roots, &canonical) else {
         return Err(outside_roots());
     };
     let rel = canonical
@@ -493,6 +495,9 @@ fn slash_separated(rel: &str, backslash_separates: bool) -> String {
     }
 }
 
+/// `walk_entries` が読むエントリの数を、集める数の上限の何倍まで許すか。
+const WALK_SCAN_FACTOR: usize = 10;
+
 /// 検索で辿ったエントリ。`rel_path` は `/` 区切りの、登録先からの相対パス。
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct WalkedEntry {
@@ -503,35 +508,51 @@ pub(super) struct WalkedEntry {
 /// `root` 配下のファイルとディレクトリを、一覧と同じ除外で再帰的に集める (→ docs/search.md「フォルダーの中」)。
 /// `limit` 件を超えたら打ち切り、打ち切ったかを添えて返す。
 ///
+/// `filter` で外れるものは集めず、`limit` にも数えない。外したものが多いフォルダーで、見せるものが探されないまま
+/// 打ち切られないようにするため。外したフォルダーの中は読まない。読むエントリの数は `limit` の `WALK_SCAN_FACTOR` 倍で止める。
+/// `base_rel` は `root` の登録先からの相対パス。パターンは登録先から見るため。
+///
 /// 読めない場所は読み飛ばす。検索は見つかった分だけを出せばよく、索引の同期のように欠けが害にならないため。
 ///
 /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
 pub(super) fn walk_entries(
     root: &FsPath,
+    base_rel: &str,
+    filter: &FileFilter,
     limit: usize,
     hidden: &Hidden,
 ) -> (Vec<WalkedEntry>, bool) {
+    // UTF-8 として扱えないパスは `None`。URL のクエリに載せて開き直せないので、出さない。
+    let rel_path = |entry: &walkdir::DirEntry| {
+        let rel = entry.path().strip_prefix(root).ok()?.to_str()?;
+        Some(normalize_rel_path(rel))
+    };
     let mut entries = Vec::new();
     let walker = WalkDir::new(root)
         .follow_links(false)
         .min_depth(1)
         .into_iter()
-        .filter_entry(|entry| hidden.walkable(entry));
-    for entry in walker.flatten() {
+        .filter_entry(|entry| {
+            hidden.walkable(entry)
+                && (!entry.file_type().is_dir()
+                    || rel_path(entry)
+                        .is_none_or(|rel| filter.allows_dir(&join_rel(base_rel, &rel))))
+        });
+    for (scanned, entry) in walker.flatten().enumerate() {
+        if scanned >= limit.saturating_mul(WALK_SCAN_FACTOR) {
+            return (entries, true);
+        }
+        let Some(rel_path) = rel_path(&entry) else {
+            continue;
+        };
+        let is_dir = entry.file_type().is_dir();
+        if !is_dir && !filter.allows_file(&join_rel(base_rel, &rel_path)) {
+            continue;
+        }
         if entries.len() >= limit {
             return (entries, true);
         }
-        let Ok(rel) = entry.path().strip_prefix(root) else {
-            continue;
-        };
-        // UTF-8 として扱えないパスは出さない。URL のクエリに載せて開き直せないため。
-        let Some(rel) = rel.to_str() else {
-            continue;
-        };
-        entries.push(WalkedEntry {
-            rel_path: normalize_rel_path(rel),
-            is_dir: entry.file_type().is_dir(),
-        });
+        entries.push(WalkedEntry { rel_path, is_dir });
     }
     (entries, false)
 }
@@ -1023,6 +1044,45 @@ mod tests {
         }
     }
 
+    /// 外側の共有で隠した場所の中に作った共有のファイルは、フォルダーと同じく選べる。
+    /// 起点の違いが出るのは隠し属性だけ (名前は、いつもいちばん内側の共有から見る) なので、属性のある OS で確かめる。
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn canonical_file_within_roots_follows_the_innermost_root() {
+        let base = temp_dir("shortcut-inner");
+        let outer = std::fs::canonicalize(base.path()).expect("canonicalize できなかった");
+        let concealed = outer.join("concealed");
+        let inner = concealed.join("shared");
+        std::fs::create_dir_all(&inner).expect("ディレクトリを作れなかった");
+        std::fs::write(inner.join("a.pdf"), b"x").expect("ファイルを作れなかった");
+        // attrib は `\\?\` の付いたパスを見つけられないので、付けずに渡す。
+        let shown = stored_path(&concealed).expect("UTF-8 のパスのはず");
+        let (program, flag) = if cfg!(windows) {
+            ("attrib", "+h")
+        } else {
+            ("chflags", "hidden")
+        };
+        let status = std::process::Command::new(program)
+            .arg(flag)
+            .arg(&shown)
+            .status()
+            .expect("隠し属性を付けるコマンドを動かせなかった");
+        assert!(status.success());
+        let metadata = std::fs::metadata(&concealed).expect("属性を読めなかった");
+        assert!(is_hidden_by_attribute(&metadata), "隠し属性が付いていない");
+        std::fs::write(concealed.join("b.pdf"), b"x").expect("ファイルを作れなかった");
+        let outside = concealed.join("b.pdf");
+        let roots = vec![test_root(&outer), test_root(&inner)];
+        let hidden = Hidden::for_test(&[], &[outer, inner.clone()]);
+        let path = inner.join("a.pdf");
+
+        assert!(canonical_file_within_roots(&path.to_string_lossy(), &roots, &hidden).is_ok());
+        assert!(
+            canonical_file_within_roots(&outside.to_string_lossy(), &roots, &hidden).is_err(),
+            "中の共有の外は隠したまま"
+        );
+    }
+
     /// 登録済みのフォルダーそのものからは、上位の一覧へ戻す (`parent` が空文字列)。
     #[test]
     fn listing_within_roots_returns_the_roots_at_the_top() {
@@ -1127,7 +1187,7 @@ mod tests {
             .expect("リンクを作れなかった");
 
         let (mut entries, truncated) =
-            walk_entries(&dir, COUNT_LIMIT, &Hidden::for_test(&[data_dir], &[]));
+            walk_all(&dir, COUNT_LIMIT, &Hidden::for_test(&[data_dir], &[]));
         entries.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
 
         assert!(!truncated);
@@ -1154,12 +1214,40 @@ mod tests {
             std::fs::write(dir.join(name), b"").expect("ファイルを作れなかった");
         }
 
-        let (entries, truncated) = walk_entries(&dir, 2, &Hidden::for_test(&[], &[]));
+        let (entries, truncated) = walk_all(&dir, 2, &Hidden::for_test(&[], &[]));
         assert_eq!(entries.len(), 2);
         assert!(truncated);
-        let (entries, truncated) = walk_entries(&dir, 3, &Hidden::for_test(&[], &[]));
+        let (entries, truncated) = walk_all(&dir, 3, &Hidden::for_test(&[], &[]));
         assert_eq!(entries.len(), 3);
         assert!(!truncated, "ちょうど上限なら打ち切らない");
+    }
+
+    /// 絞り込みで外したものは、上限に数えず、外したフォルダーの中は読まない。
+    #[test]
+    fn walk_entries_does_not_count_filtered_entries_toward_the_limit() {
+        let tmp = temp_dir("walk-entries-filter");
+        let dir = std::fs::canonicalize(tmp.path()).expect("canonicalize できなかった");
+        let scope = dir.join("2024");
+        std::fs::create_dir_all(scope.join("old")).expect("ディレクトリを作れなかった");
+        for name in ["a.bak", "b.bak", "old/c.pdf", "z.pdf"] {
+            std::fs::write(scope.join(name), b"").expect("ファイルを作れなかった");
+        }
+        let filter =
+            FileFilter::parse(Some("*.pdf"), Some("2024/old/")).expect("正しいパターンのはず");
+
+        let (entries, truncated) =
+            walk_entries(&scope, "2024", &filter, 1, &Hidden::for_test(&[], &[]));
+
+        let paths: Vec<&str> = entries
+            .iter()
+            .map(|entry| entry.rel_path.as_str())
+            .collect();
+        assert_eq!(paths, ["z.pdf"]);
+        assert!(!truncated);
+    }
+
+    fn walk_all(dir: &FsPath, limit: usize, hidden: &Hidden) -> (Vec<WalkedEntry>, bool) {
+        walk_entries(dir, "", &FileFilter::default(), limit, hidden)
     }
 
     /// 登録先がデータ置き場の祖先でも、データ置き場の中は索引しない。
