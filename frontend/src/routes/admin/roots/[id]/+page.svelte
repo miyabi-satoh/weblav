@@ -7,6 +7,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
 	import { SectionSaveState } from '#lib/section-save.svelte.ts';
@@ -87,6 +88,7 @@
 	let deletingRoot = $state<Root | null>(null);
 	/** 確認を出している、選び直した先のパス。 */
 	let movingTo = $state<string | null>(null);
+	const shownMovingTo = keepLast(() => movingTo);
 	let moving = $state(false);
 	const errorDialog = new ErrorDialogState();
 
@@ -473,7 +475,7 @@
 			<AlertDialog.Title>{m.admin_roots_edit_move_confirm_title()}</AlertDialog.Title>
 			<AlertDialog.Description>
 				{m.admin_roots_edit_move_confirm_description({ name: root.name })}
-				<span class="my-1 block text-xs wrap-anywhere">{movingTo ?? ''}</span>
+				<span class="my-1 block text-xs wrap-anywhere">{shownMovingTo.value ?? ''}</span>
 				{#if root.contentCount > 0}
 					{m.admin_roots_edit_move_confirm_contents_note({
 						count: formatNumber(root.contentCount)

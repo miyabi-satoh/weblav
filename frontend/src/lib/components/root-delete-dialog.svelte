@@ -6,6 +6,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { canAddRoots } from '#lib/root-location.ts';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
@@ -25,6 +26,7 @@
 
 	// 追加し直せるのはサーバーの PC からだけなので、ほかの端末ではそう添える。
 	let canAdd = $derived(canAddRoots(page.url.hostname, page.data.user));
+	const shown = keepLast(() => root);
 	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
 
@@ -55,13 +57,13 @@
 	busy={deleting}
 	onconfirm={handleDelete}
 >
-	{m.admin_roots_delete_confirm_description({ name: root?.name ?? '' })}
+	{m.admin_roots_delete_confirm_description({ name: shown.value?.name ?? '' })}
 	<!-- パスは長く、区切り以外に折り返せる場所が無いので、文から分けて小さく出し、どこででも折る
 	     (`break-words` では最小幅が縮まず、狭い幅でダイアログを押し広げる)。 -->
-	<span class="my-1 block text-xs wrap-anywhere">{root?.path ?? ''}</span>
-	{#if root !== null && root.removedContentCount > 0}
+	<span class="my-1 block text-xs wrap-anywhere">{shown.value?.path ?? ''}</span>
+	{#if shown.value !== null && shown.value.removedContentCount > 0}
 		{m.admin_roots_delete_confirm_contents_note({
-			count: formatNumber(root.removedContentCount)
+			count: formatNumber(shown.value.removedContentCount)
 		})}
 	{/if}
 	{#if !canAdd}

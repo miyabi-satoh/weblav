@@ -66,7 +66,7 @@
 	);
 
 	$effect.pre(() => {
-		if (!open) return;
+		if (!open || untrack(() => saving)) return;
 		const text = filterText;
 		const firstTarget = initialTarget;
 		untrack(() => {
@@ -94,9 +94,12 @@
 		const to = target;
 		const source = content;
 		const isCurrent = requests.begin();
+		// 前の結果は開いたときに消す。閉じるときに消すと、閉じるアニメーションの間に別の文が出るため。
+		// 保存した後は、閉じる前に `content` が取り直される。
+		if (!open || saving) return;
 		preview = null;
 		invalid = null;
-		if (!open || candidate === '') {
+		if (candidate === '') {
 			counting = false;
 			return;
 		}

@@ -75,15 +75,11 @@
 	const requests = new LatestRequest();
 
 	// 開くたびに数え直す。件数は確認のためにその場で数えるだけで保持しない
-	// (→ docs/folders.md「登録前の確認」)。
+	// (→ docs/folders.md「登録前の確認」)。前の件数は、数え始めるときに消す。閉じるときに消すと、
+	// 閉じるアニメーションの間に件数や注意が消えて見えるため。
 	$effect(() => {
 		if (!open) {
 			requests.invalidate();
-			count = null;
-			truncated = false;
-			unreadable = null;
-			loadError = '';
-			loading = false;
 			return;
 		}
 		countFiles(path, includePatterns, excludePatterns);

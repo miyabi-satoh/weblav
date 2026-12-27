@@ -10,6 +10,7 @@
 	import { visibilityLabel } from '#lib/content-labels.ts';
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ShareTarget } from '#lib/share-ops.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -37,12 +38,13 @@
 	} = $props();
 
 	let checked = $state.raw<{ target: ShareTarget; result: ListCheck } | null>(null);
+	const shown = keepLast(() => checked);
 	let value = $state<Visibility>('public');
 	let saving = $state(false);
 	const errorDialog = new ErrorDialogState();
 
 	let restored = $derived(
-		value === 'private' ? checked?.result.restoresAsPrivate : checked?.result.restores
+		value === 'private' ? shown.value?.result.restoresAsPrivate : shown.value?.result.restores
 	);
 
 	// 対象が入ったら確かめる。確かめられなければ、理由を出して閉じる。
@@ -120,14 +122,14 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>
-				{m.shares_list_on_home_title({ name: checked?.target.name ?? '' })}
+				{m.shares_list_on_home_title({ name: shown.value?.target.name ?? '' })}
 			</Dialog.Title>
 		</Dialog.Header>
 		<form onsubmit={handleSubmit} class={dialogFormClass}>
 			<Dialog.Body class="flex flex-col gap-2">
-				{#if checked && restored}
+				{#if shown.value && restored}
 					<p class="mb-2 text-sm leading-relaxed wrap-anywhere">
-						{restoreNote(restored, checked.target.isDir)}
+						{restoreNote(restored, shown.value.target.isDir)}
 					</p>
 				{/if}
 				<p id="list-on-home-visibility" class="font-medium">{m.contents_visibility_label()}</p>

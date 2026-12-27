@@ -7,6 +7,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
 	import type { ShareTarget } from '#lib/share-ops.ts';
@@ -34,6 +35,7 @@
 	} = $props();
 
 	let checked = $state<{ targets: ShareTarget[]; result: DeleteCheck } | null>(null);
+	const shown = keepLast(() => checked);
 	let busy = $state(false);
 	const errorDialog = new ErrorDialogState();
 
@@ -104,17 +106,17 @@
 		}
 	}
 	title={
-		checked !== null && checked.targets.length > 1
-			? m.shares_delete_title_many({ count: formatNumber(checked.targets.length) })
-			: m.shares_delete_title({ name: checked?.targets[0]?.name ?? '' })
+		shown.value !== null && shown.value.targets.length > 1
+			? m.shares_delete_title_many({ count: formatNumber(shown.value.targets.length) })
+			: m.shares_delete_title({ name: shown.value?.targets[0]?.name ?? '' })
 	}
 	{busy}
 	onconfirm={confirm}
 >
-	{checked?.result.trash ? m.shares_delete_trash() : m.shares_delete_permanent()}
+	{shown.value?.result.trash ? m.shares_delete_trash() : m.shares_delete_permanent()}
 	{#snippet body()}
-		{#if checked !== null && checked.result.listed.length > 0}
-			<ListedContents note={m.shares_delete_listed_note()} listed={checked.result.listed} />
+		{#if shown.value !== null && shown.value.result.listed.length > 0}
+			<ListedContents note={m.shares_delete_listed_note()} listed={shown.value.result.listed} />
 		{/if}
 	{/snippet}
 </ConfirmDialog>

@@ -121,12 +121,10 @@
 
 	// 開くたびに初期位置から読み直す。閉じている間はリクエストを投げない。
 	// 前回の表示を消してから読むのは、開いた瞬間に古い階層が出るのを防ぐため。
+	// 閉じるときに消さないのは、閉じるアニメーションの間に一覧が消えて見えるため。
 	$effect(() => {
 		if (!open) {
 			requests.invalidate();
-			listing = null;
-			loadError = '';
-			loading = false;
 			return;
 		}
 		listing = null;

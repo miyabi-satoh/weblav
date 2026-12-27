@@ -8,6 +8,7 @@
 	import { visibilityLabel } from '#lib/content-labels.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import { childrenLoosenedByDeletingGroup } from '#lib/visibility.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
@@ -30,12 +31,21 @@
 	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
 
-	// グループの削除でルート直下へ移り、見える範囲が広がる子。公開範囲は書き換えないので知らせる。
-	let loosenedChildren = $derived(
-		content?.type === 'group'
-			? childrenLoosenedByDeletingGroup(content.id, contents, contentById)
-			: []
+	// 消し終えると、閉じる前に一覧が取り直される。消す前のものを出し続ける。
+	const shown = keepLast(() =>
+		content === null || deleting
+			? null
+			: {
+					title: content.title,
+					isGroup: content.type === 'group',
+					// グループの削除でルート直下へ移り、見える範囲が広がる子。公開範囲は書き換えないので知らせる。
+					loosenedChildren:
+						content.type === 'group'
+							? childrenLoosenedByDeletingGroup(content.id, contents, contentById)
+							: []
+				}
 	);
+	let loosenedChildren = $derived(shown.value?.loosenedChildren ?? []);
 	// 子が多いと確定ボタンが画面の外へ押し出されるので、並べるのは先頭の数件にとどめる。
 	const LOOSENED_CHILDREN_SHOWN = 5;
 
@@ -80,8 +90,8 @@
 	busy={deleting}
 	onconfirm={handleDelete}
 >
-	{m.contents_delete_confirm_description({ title: content?.title ?? '' })}
-	{#if content?.type === 'group'}
+	{m.contents_delete_confirm_description({ title: shown.value?.title ?? '' })}
+	{#if shown.value?.isGroup}
 		<br />
 		{m.contents_delete_confirm_group_note()}
 	{/if}

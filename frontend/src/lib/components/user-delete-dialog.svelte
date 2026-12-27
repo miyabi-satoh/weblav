@@ -5,6 +5,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
@@ -21,6 +22,7 @@
 		ondeleted: (deleted: UserListItem) => void | Promise<void>;
 	} = $props();
 
+	const shown = keepLast(() => user);
 	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
 
@@ -51,11 +53,11 @@
 	busy={deleting}
 	onconfirm={handleDelete}
 >
-	{m.admin_users_delete_confirm_description({ username: user?.username ?? '' })}
-	{#if user !== null && user.privateContentCount > 0}
+	{m.admin_users_delete_confirm_description({ username: shown.value?.username ?? '' })}
+	{#if shown.value !== null && shown.value.privateContentCount > 0}
 		<br />
 		{m.admin_users_delete_confirm_private_note({
-			count: formatNumber(user.privateContentCount)
+			count: formatNumber(shown.value.privateContentCount)
 		})}
 	{/if}
 </ConfirmDialog>
