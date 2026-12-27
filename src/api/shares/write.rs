@@ -4,6 +4,7 @@
 //! 見られるが足りないときは 403、見られなければ 404 (→ `browse`)。
 
 use std::path::{Path as FsPath, PathBuf};
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::multipart::MultipartRejection;
@@ -15,7 +16,7 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::contents::{AdminContentResponse, Visibility};
+use crate::api::contents::{AdminContentResponse, RestoredContent, Visibility, find_restorable};
 use crate::api::hidden::HiddenRules;
 use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson, multipart_error_to_app_error, run_blocking};
@@ -34,9 +35,8 @@ use crate::api::operations::{LoggedPlace, Op, OpRecord, record_or_warn};
 /// 拡張子を直すかを決めるのに読む、ファイルの頭の大きさ (→ `fsops::sniff_image`)。
 const SNIFF_BYTES: usize = 64;
 
-/// multipartの受付上限(`DefaultBodyLimit`)は、許したい1つのファイルの大きさに、区切りの文字列などの
-/// 分の余裕を足した値にする。厳密な上限は受け取りながら確かめる (`write_field`) ので、ここは
-/// 話にならないほど大きい要求を早めに切るためのもの。
+/// 要求の大きさ (`Content-Length`) がこの分を足した上限を超えていたら、受け取り始める前に断る。
+/// 区切りの文字列などの分の余裕。厳密な上限は受け取りながら確かめる (`write_field`)。
 const UPLOAD_BODY_OVERHEAD_BYTES: u64 = 1024 * 1024;
 
 /// アップロードの本体。始まったときの上限を、受け取り終えるまで使う。
@@ -50,18 +50,11 @@ struct UploadBody {
 impl FromRequest<AppState> for UploadBody {
     type Rejection = MultipartRejection;
 
-    /// 要求の大きさの上限は、1つのファイルの上限に multipart の区切りの分を足す。
-    /// 上限なしなら、要求の大きさの上限 (axum の既定は 2MB) も外す。
+    /// 要求の大きさの上限 (axum の既定は 2MB) は外す。ファイルごとの上限は `receive_upload` が確かめる。
+    /// 上限で読むのを止められると、断るときに残りを読み捨てられない (→ `discard_rest`)。
     async fn from_request(mut req: Request, state: &AppState) -> Result<Self, Self::Rejection> {
         let max_file_bytes = state.running_settings.upload_max_bytes();
-        let body_limit = match max_file_bytes {
-            Some(max) => DefaultBodyLimit::max(
-                usize::try_from(max.saturating_add(UPLOAD_BODY_OVERHEAD_BYTES))
-                    .unwrap_or(usize::MAX),
-            ),
-            None => DefaultBodyLimit::disable(),
-        };
-        body_limit.apply(&mut req);
+        DefaultBodyLimit::disable().apply(&mut req);
         Ok(Self {
             multipart: Multipart::from_request(req, state).await?,
             max_file_bytes,
@@ -136,7 +129,43 @@ async fn upload_to_share(
         max_file_bytes,
     }: UploadBody,
 ) -> Result<(StatusCode, Json<UploadResponse>), AppError> {
-    let dir = resolve_existing(&state, &user, id, &query.path).await?;
+    let result = receive_upload(
+        &user,
+        &state,
+        id,
+        &query,
+        &headers,
+        &mut multipart,
+        max_file_bytes,
+    )
+    .await;
+    if result.is_err() {
+        discard_rest(&mut multipart).await;
+    }
+    result
+}
+
+/// 断ったアップロードの残りを読み捨てる時間の上限。
+const DISCARD_LIMIT: Duration = Duration::from_secs(30);
+
+/// 断る前に、送られてくる残りを読み捨てる。読まずに応答すると接続が切れ、ブラウザーは断った理由 (大きすぎる・
+/// 空きが無いなど) を受け取れずに、通信の失敗とみなすため。時間を区切るのは、大きなファイルの残りを
+/// 最後まで送らせ続けないため。間に合わなければ、理由は届かない。
+async fn discard_rest(multipart: &mut Multipart) {
+    let rest = async { while let Ok(Some(_)) = multipart.next_field().await {} };
+    let _ = tokio::time::timeout(DISCARD_LIMIT, rest).await;
+}
+
+async fn receive_upload(
+    user: &AuthUser,
+    state: &AppState,
+    id: i64,
+    query: &UploadQuery,
+    headers: &HeaderMap,
+    multipart: &mut Multipart,
+    max_file_bytes: Option<u64>,
+) -> Result<(StatusCode, Json<UploadResponse>), AppError> {
+    let dir = resolve_existing(state, user, id, &query.path).await?;
     require(&dir, ShareAccess::Add)?;
     // 送られてくる大きさは、受け取り始める前に要求の大きさで見積もる (multipart の区切りの分だけ多めになる)。
     let declared = headers
@@ -144,6 +173,9 @@ async fn upload_to_share(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0);
+    if max_file_bytes.is_some_and(|max| declared > max.saturating_add(UPLOAD_BODY_OVERHEAD_BYTES)) {
+        return Err(AppError::FileTooLarge);
+    }
     let path = dir.canonical.clone();
     run_blocking(move || {
         fsops::ensure_dir(&path)?;
@@ -152,7 +184,7 @@ async fn upload_to_share(
     })
     .await??;
 
-    let rules = HiddenRules::load(&state).await?;
+    let rules = HiddenRules::load(state).await?;
     let mut files = Vec::new();
     while let Some(mut field) = multipart
         .next_field()
@@ -168,12 +200,12 @@ async fn upload_to_share(
         let name = validate_name(sent)?;
         ensure_placed_shown(&rules, &dir.canonical, &name, false, None).await?;
         let received = receive_file(&mut field, &dir.canonical, max_file_bytes).await?;
-        let file = place_upload(&state, &dir, &name, received).await?;
+        let file = place_upload(state, &dir, &name, received).await?;
         record_or_warn(
             &state.pool,
             &OpRecord::in_share(
                 Op::Upload,
-                &user,
+                user,
                 dir.root_id,
                 &dir.root_name,
                 vec![join_rel(&dir.rel, &file.0.name)],
@@ -187,7 +219,7 @@ async fn upload_to_share(
         return Err(AppError::Validation("no file was sent".to_string()));
     }
     // 置いたものが、一覧の表示を使うフォルダーの一覧に次の再スキャンを待たずに出るようにする。
-    repoint::refresh_list_views(&state, &dir.canonical, "an upload").await;
+    repoint::refresh_list_views(state, &dir.canonical, "an upload").await;
     Ok((StatusCode::CREATED, Json(UploadResponse { files })))
 }
 
@@ -437,8 +469,53 @@ pub struct ListOnHomeRequest {
     visibility: Option<Visibility>,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListOnHomeCheckRequest {
+    /// 載せるフォルダーかファイルの、共有からの相対パス。空文字列は共有そのもの。
+    #[serde(default)]
+    path: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListOnHomeCheckResponse {
+    /// 「作成者のみ」以外で載せると、新しく作る代わりに戻すコンテンツ。無ければ `null`。
+    restores: Option<RestoredContent>,
+    /// 「作成者のみ」で載せるときの同じもの。管理者では、ほかの人のものを含まない。
+    restores_as_private: Option<RestoredContent>,
+}
+
+/// ホームに載せる前の確かめ。新しく作る代わりに、ホームに出ていないコンテンツを戻すことになるかを返す。何も変えない。
+#[utoipa::path(
+    post,
+    path = "/shares/{id}/list-on-home/check",
+    params(("id" = i64, Path)),
+    request_body = ListOnHomeCheckRequest,
+    responses(
+        (status = OK, body = ListOnHomeCheckResponse, description = "載せる前の確かめ"),
+        (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
+        (status = 404, body = crate::error::ErrorResponse, description = "共有・フォルダー・ファイルが無い、見られない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
+    )
+)]
+async fn check_list_on_home(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    AppJson(payload): AppJson<ListOnHomeCheckRequest>,
+) -> Result<Json<ListOnHomeCheckResponse>, AppError> {
+    let entry = resolve_existing(&state, &user, id, &payload.path).await?;
+    require(&entry, ShareAccess::Read)?;
+    let path = crate::api::fs::path_to_string(entry.canonical)?;
+    Ok(Json(ListOnHomeCheckResponse {
+        restores: find_restorable(&state.pool, &user, &path, false).await?,
+        restores_as_private: find_restorable(&state.pool, &user, &path, true).await?,
+    }))
+}
+
 /// 共有の中のフォルダーかファイルを、それを指すショートカットとしてホームに載せる。タイトルは名前から付ける。
-/// 見られる場所なら載せられる (コンテンツの作成と同じ)。その場所を自分で戻せる非表示のコンテンツがあれば、
+/// 見られる場所なら載せられる (コンテンツの作成と同じ)。ホームに出ていないコンテンツで自分が戻せるものがその場所にあれば、
 /// 新しく作らずにそれを戻す (→ docs/shares.md「ホームに載せる」)。
 #[utoipa::path(
     post,
@@ -480,6 +557,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_share_folder))
         .routes(routes!(rename_share_entry))
+        .routes(routes!(check_list_on_home))
         .routes(routes!(list_on_home))
         .routes(routes!(upload_to_share))
 }

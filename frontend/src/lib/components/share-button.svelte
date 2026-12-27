@@ -25,17 +25,21 @@
 	/** OS の共有シートを呼べるか。HTTPS か localhost で開いたときだけ (Web Share API の制約)。 */
 	let canShare = $state(false);
 
+	/** 渡すページ。ビューアーなどが履歴だけを書き換えても `page.url` は変わらないので、開くときにアドレス欄から読む。 */
+	let shared = $state.raw<URL>();
+
 	onMount(() => {
 		canShare = typeof navigator.share === 'function';
 	});
 
 	// PC の名前と IP のアドレスを候補に足すため。開くたびに読む。ページを開いた後に、ポートを変えられることがあるため。
 	async function loadConnection() {
+		shared = new URL(location.href);
 		// 読み直せなければ、前に読めたものを使う。
 		connection = (await fetchOrNull(client.GET('/api/v1/connection-info'))) ?? connection ?? null;
 	}
 
-	let urls = $derived(shareableUrls(page.url, connection ?? undefined));
+	let urls = $derived(shareableUrls(shared ?? page.url, connection ?? undefined));
 	let storedHost = $state(readStored(HOST_STORAGE_KEY));
 	let url = $derived(pickShareUrl(urls, storedHost));
 

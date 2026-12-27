@@ -102,6 +102,10 @@ pub enum AppError {
     /// `Validation` とは区別する。
     #[error("{0}")]
     Conflict(String),
+    /// ライブラリのファイルを読み込んでいる間に、場所を変えようとした。待てばできることを伝えるため `Conflict` と分ける
+    /// (→ docs/archive.md「スキャン」)。
+    #[error("the library is being scanned")]
+    ScanRunning,
     /// `config.toml` が読めない形になっている場合 (起動した後に手で書き換えた等)。
     /// 管理画面から書き換えると手で書いた内容を消すので、直してもらうよう伝える
     /// (→ `api::server_settings`)。
@@ -124,6 +128,10 @@ pub enum AppError {
     /// 画面は「元に戻せません」と伝えて、完全に消すかを選び直させる。
     #[error("the trash is not available here")]
     TrashUnavailable,
+    /// 上書きで、ごみ箱を使える場所なのに、今あるものをごみ箱へ送れなかった (Windows で、ごみ箱に入らない大きさのものなど)。
+    /// `TrashUnavailable` と分けるのは、先に消せば置けると伝えるため (→ `api::shares::fsops`)。
+    #[error("the existing item could not be moved to the trash")]
+    OverwriteNotTrashed,
     /// ほかのアプリが開いていて、名前の変更・移動・削除ができない (Windows の共有違反など)。
     #[error("the file is in use")]
     EntryInUse,
@@ -160,10 +168,12 @@ pub enum ErrorCode {
     FileTooLarge,
     InternalError,
     Conflict,
+    ScanRunning,
     ConfigUnreadable,
     FolderUnreachable,
     InsufficientStorage,
     TrashUnavailable,
+    OverwriteNotTrashed,
     EntryInUse,
     ShareReadOnly,
     MoveSourceLeft,
@@ -265,6 +275,7 @@ impl AppError {
                 (*status, code)
             }
             Self::Conflict(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
+            Self::ScanRunning => (StatusCode::CONFLICT, ErrorCode::ScanRunning),
             Self::ConfigUnreadable(_) => (StatusCode::CONFLICT, ErrorCode::ConfigUnreadable),
             Self::FileTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::FileTooLarge),
             Self::FolderUnreachable => (
@@ -276,6 +287,7 @@ impl AppError {
                 ErrorCode::InsufficientStorage,
             ),
             Self::TrashUnavailable => (StatusCode::CONFLICT, ErrorCode::TrashUnavailable),
+            Self::OverwriteNotTrashed => (StatusCode::CONFLICT, ErrorCode::OverwriteNotTrashed),
             Self::EntryInUse => (StatusCode::CONFLICT, ErrorCode::EntryInUse),
             Self::ShareReadOnly => (StatusCode::CONFLICT, ErrorCode::ShareReadOnly),
             Self::MoveSourceLeft => (StatusCode::CONFLICT, ErrorCode::MoveSourceLeft),

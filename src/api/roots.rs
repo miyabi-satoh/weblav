@@ -141,14 +141,15 @@ async fn list_roots(
     _admin: AdminUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<RootResponse>>, AppError> {
-    let rows = sqlx::query_as!(
+    let mut rows = sqlx::query_as!(
         RootRow,
         r#"SELECT id as "id!", name, path, editor_access as "editor_access: ShareAccess", exclude_patterns,
                   on_home as "on_home: bool"
-           FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
+           FROM roots WHERE deleted_at IS NULL"#
     )
     .fetch_all(&state.pool)
     .await?;
+    rows.sort_by(|a, b| super::sort::title_cmp(&a.name, &b.name));
     let counts = ContentCounts::load(&state.pool).await?;
     let mut user_access = load_user_access(&state.pool).await?;
     // 管理者が様子を見る画面なので、眠っている NAS が起きるまで待つ。
@@ -207,13 +208,22 @@ async fn create_root(
         None => free_name(&mut tx, &folder_name, None).await?,
     };
 
-    // 削除済みの同じパスがあれば、その行を戻す (`path` は UNIQUE)。
+    // 削除済みの同じパスがあれば (`path` は UNIQUE)、番号だけを引き継いで作り直す。ブックマークした共有の画面がまた開く。
+    // ADR: 行を戻さずに作り直すのは、設定 (権限・例外・表示しないもの・ホームに表示) を新しく追加したときと同じ既定値に
+    // するため。前の設定は画面のどこにも出ないので、残すと、追加した人の知らない設定で始まる。
+    // 例外は外部キーで一緒に消え、列を足しても既定値から始まる。
+    let previous_id = sqlx::query_scalar!(
+        r#"DELETE FROM roots WHERE path = ? AND deleted_at IS NOT NULL RETURNING id as "id!""#,
+        path
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
     let row = sqlx::query_as!(
         RootRow,
-        r#"INSERT INTO roots (name, path) VALUES (?, ?)
-           ON CONFLICT (path) DO UPDATE SET name = excluded.name, deleted_at = NULL
+        r#"INSERT INTO roots (id, name, path) VALUES (?, ?, ?)
            RETURNING id as "id!", name, path, editor_access as "editor_access: ShareAccess",
                      exclude_patterns as "exclude_patterns?", on_home as "on_home: bool""#,
+        previous_id,
         name,
         path
     )
@@ -228,7 +238,6 @@ async fn create_root(
     // 0件とは限らない。削除したフォルダーを登録し直すと、その中のコンテンツが戻る
     // (コンテンツの登録は削除時に消していない)。
     let counts = ContentCounts::load(&state.pool).await?;
-    // 登録し直した共有では、前の権限・除外・ホームに並べるかの設定が残っている。
     let mut user_access = load_user_access(&state.pool).await?;
     // 今 canonicalize できたフォルダーなので、つながるかは確かめない。
     let root = row.into_response(&counts, &mut user_access, RootStatus::Ready);
@@ -954,7 +963,7 @@ pub(super) fn is_shown_within_roots(
 }
 
 /// `canonical` を含む登録済みのフォルダーのうち、いちばん内側のもの。
-fn innermost_root<'a>(roots: &'a [Root], canonical: &FsPath) -> Option<&'a Root> {
+pub(super) fn innermost_root<'a>(roots: &'a [Root], canonical: &FsPath) -> Option<&'a Root> {
     roots
         .iter()
         .filter(|root| canonical.starts_with(&root.path))

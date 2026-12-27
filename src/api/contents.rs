@@ -1279,7 +1279,155 @@ async fn create_path_content(
     admin_response(&state.pool, row).await
 }
 
-/// 共有の中のフォルダーかファイルをホームに載せる。閲覧者が戻せる非表示のコンテンツがその場所にあれば、それを戻す。
+/// グループの親子と公開範囲。中のものがホームから辿れるかを見る。
+pub(super) struct GroupTree(HashMap<i64, GroupNode>);
+
+struct GroupNode {
+    parent_id: Option<i64>,
+    title: String,
+    visibility: Visibility,
+    created_by: Option<i64>,
+}
+
+impl GroupNode {
+    /// 名前を `user` に伝えてよければ返す。ほかの人の「作成者のみ」と「非表示」は、名前も伝えない。
+    fn title_for(&self, user: &AuthUser) -> Option<String> {
+        let open = matches!(
+            self.visibility,
+            Visibility::Public | Visibility::Authenticated
+        );
+        (open || is_creator_or_admin(user, self.created_by)).then(|| self.title.clone())
+    }
+}
+
+impl GroupTree {
+    pub(super) async fn load(pool: &sqlx::SqlitePool) -> Result<Self, AppError> {
+        let rows = sqlx::query!(
+            r#"SELECT id as "id!", parent_id, title, visibility as "visibility: Visibility", created_by
+               FROM contents WHERE type = 'group'"#
+        )
+        .fetch_all(pool)
+        .await?;
+        Ok(Self(
+            rows.into_iter()
+                .map(|row| {
+                    let node = GroupNode {
+                        parent_id: row.parent_id,
+                        title: row.title,
+                        visibility: row.visibility,
+                        created_by: row.created_by,
+                    };
+                    (row.id, node)
+                })
+                .collect(),
+        ))
+    }
+
+    /// `parent_id` から上へ辿って、いちばん近い非表示のグループ。あれば、中のものは自分の公開範囲によらずホームから辿れない。
+    fn hidden_above(&self, parent_id: Option<i64>) -> Option<&GroupNode> {
+        let mut next = parent_id;
+        // 親子が輪になっていても止まるよう、グループの数までで打ち切る。
+        for _ in 0..self.0.len() {
+            let node = self.0.get(&next?)?;
+            if node.visibility == Visibility::Hidden {
+                return Some(node);
+            }
+            next = node.parent_id;
+        }
+        None
+    }
+
+    /// 公開範囲とグループから見て、ホームのどこにも出ないか。
+    pub(super) fn off_home(&self, visibility: Visibility, parent_id: Option<i64>) -> bool {
+        visibility == Visibility::Hidden || self.hidden_above(parent_id).is_some()
+    }
+}
+
+/// ホームに載せると、新しく作る代わりに戻すコンテンツ (→ docs/shares.md「ホームに載せる」)。
+/// 本人が決めた「非表示」を変えることになるので、画面は載せる前に伝える。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RestoredContent {
+    #[serde(skip)]
+    id: i64,
+    title: String,
+    place: RestoredPlace,
+}
+
+/// 戻すコンテンツが今ある場所。グループの名前は、伝えてよいときだけ添える。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum RestoredPlace {
+    /// ホームのいちばん上。
+    Home,
+    /// 見えるグループの中。載せても、そのグループの中のままにする。
+    #[serde(rename_all = "camelCase")]
+    Group { title: Option<String> },
+    /// 非表示のグループの中 (途中のグループが非表示のときも)。載せると、ホームのいちばん上へ出す。
+    #[serde(rename_all = "camelCase")]
+    HiddenGroup { title: Option<String> },
+}
+
+/// `path` をホームに載せるときに、新しく作る代わりに戻すコンテンツ。無ければ `None`。
+///
+/// 戻すのは、ホームに出ていないもののうち、`user` が作成者か管理者のもの。
+/// 管理者が「作成者のみ」で載せるとき (`as_private`) は、自分のものに限る。他人のものを戻すと、
+/// 管理者の閲覧の場の一覧に並ばず、載せたことにならないため。
+pub(super) async fn find_restorable(
+    pool: &sqlx::SqlitePool,
+    user: &AuthUser,
+    path: &str,
+    as_private: bool,
+) -> Result<Option<RestoredContent>, AppError> {
+    let content_type = path_content_type(path).await?;
+    let any_creator = user.is_admin() && !as_private;
+    let rows = sqlx::query!(
+        r#"SELECT id as "id!", parent_id, title, visibility as "visibility: Visibility" FROM contents
+           WHERE type = ? AND path = ? AND (created_by = ? OR (? AND visibility != 'private'))
+           ORDER BY id"#,
+        content_type,
+        path,
+        user.id,
+        any_creator,
+    )
+    .fetch_all(pool)
+    .await?;
+    let groups = GroupTree::load(pool).await?;
+    // 置き場所を変えずに戻せるものを先に選ぶ。
+    Ok(rows
+        .into_iter()
+        .filter(|row| groups.off_home(row.visibility, row.parent_id))
+        .min_by_key(|row| (groups.hidden_above(row.parent_id).is_some(), row.id))
+        .map(|row| RestoredContent {
+            id: row.id,
+            title: row.title,
+            place: if let Some(hidden) = groups.hidden_above(row.parent_id) {
+                RestoredPlace::HiddenGroup {
+                    title: hidden.title_for(user),
+                }
+            } else if let Some(parent_id) = row.parent_id {
+                RestoredPlace::Group {
+                    title: groups
+                        .0
+                        .get(&parent_id)
+                        .and_then(|group| group.title_for(user)),
+                }
+            } else {
+                RestoredPlace::Home
+            },
+        }))
+}
+
+/// その場所を載せるコンテンツの種類。ファイルならショートカット、フォルダーならフォルダー。
+async fn path_content_type(path: &str) -> Result<ContentType, AppError> {
+    Ok(if path_is_file(FsPath::new(path)).await? {
+        ContentType::Shortcut
+    } else {
+        ContentType::Folder
+    })
+}
+
+/// 共有の中のフォルダーかファイルをホームに載せる。戻せるコンテンツがその場所にあれば、それを戻す (→ `find_restorable`)。
 /// 新しく作ると、対象と除外のパターンが空の2つ目のコンテンツができ、外していたファイルが見えてしまうため。
 /// 作るか戻すかしたら、応答を組み立てる前に `record` を残す (組み立てに失敗しても、変えたことは残す)。
 pub(super) async fn list_path_on_home(
@@ -1289,35 +1437,41 @@ pub(super) async fn list_path_on_home(
     visibility: Option<Visibility>,
     record: &OpRecord,
 ) -> Result<AdminContentResponse, AppError> {
-    let content_type = if path_is_file(FsPath::new(&path)).await? {
-        ContentType::Shortcut
-    } else {
-        ContentType::Folder
-    };
-    // 管理者が「作成者のみ」で載せるときは、自分のコンテンツを新しく作る。他人のものを戻すと、
-    // 管理者の閲覧の場の一覧に並ばず、載せたことにならないため。
-    let any_creator =
-        user.is_admin() && visibility.is_some_and(|visibility| visibility != Visibility::Private);
-    let hidden = sqlx::query_scalar!(
-        r#"SELECT id as "id!" FROM contents
-           WHERE type = ? AND path = ? AND visibility = ? AND (? OR created_by = ?)
-           ORDER BY id LIMIT 1"#,
-        content_type,
-        path,
-        Visibility::Hidden,
-        any_creator,
-        user.id,
-    )
-    .fetch_optional(&state.pool)
-    .await?;
-    let Some(id) = hidden else {
+    let as_private = visibility.is_none_or(|visibility| visibility == Visibility::Private);
+    let Some(RestoredContent { id, .. }) =
+        find_restorable(&state.pool, user, &path, as_private).await?
+    else {
+        let content_type = path_content_type(&path).await?;
         return create_path_content(state, user, content_type, path, visibility, record).await;
     };
     {
         let _write_guard = state.contents_write_lock.lock().await;
-        let existing = fetch_visibility_state(&state.pool, id).await?;
-        let target = visibility.unwrap_or(restore_target(existing.visibility_before_hidden));
+        let mut existing = fetch_visibility_state(&state.pool, id).await?;
+        let target = visibility.unwrap_or(if existing.visibility == Visibility::Hidden {
+            restore_target(existing.visibility_before_hidden)
+        } else {
+            existing.visibility
+        });
+        // 鍵を取る前に見たグループは変わっていることがあるので、ここで見直す。
+        let leaves_group = GroupTree::load(&state.pool)
+            .await?
+            .hidden_above(existing.parent_id)
+            .is_some();
+        if leaves_group {
+            // 公開範囲は、出した先のホームに合うかで確かめる。
+            existing.parent_id = None;
+        }
         change_visibility(&state.pool, user, id, &existing, target).await?;
+        if leaves_group {
+            sqlx::query!(
+                r#"UPDATE contents SET parent_id = NULL,
+                       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE id = ?"#,
+                id,
+            )
+            .execute(&state.pool)
+            .await?;
+        }
     }
     record_or_warn(&state.pool, record).await;
     let row = sqlx::query_as!(
@@ -1505,7 +1659,9 @@ async fn update_content(
     )?;
     // 走査中の `path` 変更を防ぐ (→ docs/archive.md「スキャン」)。取れなければ 409 を返し、
     // 待たない。待つと走査が終わるまで `contents_write_lock` を握り続けることになる。
-    let _scan_guard = (existing_type == ContentType::Folder)
+    // 場所を変えない保存は、走査と重なっても索引に影響しないので断らない。大きいフォルダーの走査は長く、
+    // その間タイトルも直せなくなるため。
+    let _scan_guard = (existing_type == ContentType::Folder && payload.path != existing.path)
         .then(|| state.archive_scans.acquire(id))
         .transpose()?;
 
@@ -2931,7 +3087,11 @@ pub(super) fn is_inline_allowed(mime: &mime_guess::Mime) -> bool {
 /// `Content-Disposition` ヘッダーの値を組み立てる。ファイル名は日本語等の非ASCII文字を
 /// 含み得るため、ASCII近似のフォールバック(`filename=`)と RFC 5987 のパーセントエンコード
 /// (`filename*=UTF-8''...`)の両方を付与する(モダンなブラウザーは後者を優先する)。
+///
+/// 名前は NFC に揃える。macOS に保存した名前は濁点が別の文字のことがあり (NFD)、そのまま渡すと、Windows で
+/// 濁点の離れた名前のファイルになるため。
 pub(super) fn content_disposition_header(disposition: &str, file_name: &str) -> HeaderValue {
+    let file_name = &*super::file_filter::nfc(file_name);
     let ascii_fallback: String = file_name
         .chars()
         .map(|c| {
@@ -2947,6 +3107,45 @@ pub(super) fn content_disposition_header(disposition: &str, file_name: &str) -> 
     HeaderValue::from_str(&value).unwrap_or_else(|_| HeaderValue::from_static("attachment"))
 }
 
+/// 文字コードを調べるのに読む、先頭のバイト数。
+const CHARSET_SNIFF_BYTES: u64 = 64 * 1024;
+
+/// UTF-8 と分かるテキストには `charset` を付ける。付けないと、ブラウザーは PC の言語の文字コード (日本語なら
+/// Shift_JIS) と見立てて、直接開いたときに文字化けする。UTF-8 と分からないものは、今までどおりブラウザーに任せる。
+async fn with_text_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_guess::Mime {
+    if mime.essence_str() != mime_guess::mime::TEXT_PLAIN.essence_str() {
+        return mime;
+    }
+    let path = target.to_path_buf();
+    let is_utf8 = run_blocking(move || {
+        use std::io::Read;
+
+        let mut head = Vec::new();
+        std::fs::File::open(&path)
+            .and_then(|file| file.take(CHARSET_SNIFF_BYTES).read_to_end(&mut head))
+            .is_ok()
+            && looks_like_utf8(&head)
+    })
+    .await
+    .unwrap_or(false);
+    if is_utf8 {
+        mime_guess::mime::TEXT_PLAIN_UTF_8
+    } else {
+        mime
+    }
+}
+
+/// ASCII でない文字を含む、正しい UTF-8 か。ASCII だけなら、続きの文字コードが分からないので `false`。
+/// 先頭だけを読んだときに末尾で切れた1文字は、誤りに数えない。
+fn looks_like_utf8(head: &[u8]) -> bool {
+    let valid = match std::str::from_utf8(head) {
+        Ok(_) => head,
+        Err(err) if err.error_len().is_none() => &head[..err.valid_up_to()],
+        Err(_) => return false,
+    };
+    !valid.is_ascii()
+}
+
 /// `target`を`ServeFile`(ストリーミング・Rangeリクエスト対応)で配信し、
 /// `Content-Disposition`をホワイトリスト方式で上書きしたレスポンスを組み立てる。
 /// `mime`は呼び出し側が決める。
@@ -2956,6 +3155,7 @@ async fn serve_file_response(
     mime: mime_guess::Mime,
     request: Request,
 ) -> Response {
+    let mime = with_text_charset(target, mime).await;
     // `ServeFile::call` は `Infallible`(常に成功、エラーはレスポンス自体に変換される)。
     let mut response = ServeFile::new_with_mime(target, &mime)
         .oneshot(request)
@@ -3352,6 +3552,18 @@ mod tests {
     }
 
     #[test]
+    fn only_text_known_to_be_utf8_gets_a_charset() {
+        assert!(looks_like_utf8("日本語".as_bytes()));
+        assert!(looks_like_utf8("\u{FEFF}abc".as_bytes()));
+        // 先頭だけを読んで、最後の1文字が途中で切れたもの。
+        assert!(looks_like_utf8(&"日本語".as_bytes()[..8]));
+        assert!(!looks_like_utf8(b"plain ascii"));
+        // Shift_JIS と UTF-16。
+        assert!(!looks_like_utf8(b"\x83\x65\x83\x4c\x83\x58\x83\x67"));
+        assert!(!looks_like_utf8(b"\xff\xfea\x00"));
+    }
+
+    #[test]
     fn restore_target_uses_previous_visibility_or_authenticated() {
         assert_eq!(restore_target(Some(Visibility::Public)), Visibility::Public);
         assert_eq!(
@@ -3362,10 +3574,18 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn edit_and_delete_folder_conflict_during_scan(pool: sqlx::SqlitePool) {
-        use axum::response::IntoResponse;
+    async fn moving_and_deleting_a_folder_conflict_during_scan(pool: sqlx::SqlitePool) {
         let tmp = crate::test_support::project_temp_dir("contents-tests", "scan-conflict");
-        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id").fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        let shared = std::fs::canonicalize(tmp.path()).expect("canonicalize できなかった");
+        let folder = shared.join("f");
+        std::fs::create_dir(&folder).expect("フォルダーを作れなかった");
+        let path = folder.to_str().expect("UTF-8 のはず").to_string();
+        sqlx::query("INSERT INTO roots (name, path) VALUES ('共有', ?)")
+            .bind(shared.to_str().expect("UTF-8 のはず"))
+            .execute(&pool)
+            .await
+            .expect("共有を作れなかった");
+        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', ?, 'public', 1) RETURNING id").bind(&path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
         let state = crate::state::test_state(pool, tmp.path());
         let _guard = state
             .archive_scans
@@ -3378,20 +3598,18 @@ mod tests {
             user.window_session = true;
             user
         };
-        let payload: UpdateContentRequest =
-            serde_json::from_str(r#"{"title":"f"}"#).expect("入力を作れなかった");
-        let result = update_content(user(), State(state.clone()), Path(id), AppJson(payload)).await;
-        let error = match result {
-            Err(error) => error,
-            Ok(_) => panic!("変更を拒むはず"),
+        let update = |title: &str, path: &str| {
+            let payload: UpdateContentRequest =
+                serde_json::from_value(serde_json::json!({ "title": title, "path": path }))
+                    .expect("入力を作れなかった");
+            update_content(user(), State(state.clone()), Path(id), AppJson(payload))
         };
-        assert_eq!(error.into_response().status(), StatusCode::CONFLICT);
-        let result = delete_content(user(), State(state), Path(id)).await;
-        let error = match result {
-            Err(error) => error,
-            Ok(_) => panic!("削除を拒むはず"),
-        };
-        assert_eq!(error.into_response().status(), StatusCode::CONFLICT);
+        // 場所を変えない保存は、走査を待たせない。
+        assert!(update("新しい題", &path).await.is_ok());
+        let moved = update("f", shared.to_str().expect("UTF-8 のはず")).await;
+        assert!(matches!(moved, Err(AppError::ScanRunning)));
+        let deleted = delete_content(user(), State(state.clone()), Path(id)).await;
+        assert!(matches!(deleted, Err(AppError::ScanRunning)));
     }
 
     fn is_validation<T>(result: &Result<T, AppError>) -> bool {

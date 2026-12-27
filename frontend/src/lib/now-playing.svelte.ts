@@ -83,6 +83,8 @@ let ordered: { queue: Track[]; source: TrackSource | null } | null = null;
 let paused = $state(true);
 /** 今の曲を読み込めなかった。曲を替えるまで、プレイヤーは再生位置の代わりに案内を出す。 */
 let failed = $state(false);
+/** 鳴らしている (鳴らそうとしている) 間に読み込みに失敗した。前・次の曲へ移ったら、止めずに鳴らす。 */
+let failedWhilePlaying = false;
 
 // ADR: `<audio>` は1つだけ置いて使い回し、曲の差し替えと play() は押された操作の中で同期的に行う。
 // Safari は、操作の後に作り直した要素や、非同期に呼んだ play() を利用者の操作と見なさず再生を拒むため。
@@ -149,6 +151,9 @@ function resume() {
 			paused = target.paused;
 			return;
 		}
+		// 読み込めずに拒まれたのが、error のイベントより先に届くことがある。
+		if (error instanceof DOMException && error.name === 'NotSupportedError')
+			failedWhilePlaying = true;
 		// FIX: WebKit は読み込みに失敗して拒んでも `paused` を false のまま残し、pause も送らない。
 		paused = true;
 	});
@@ -239,6 +244,7 @@ function load() {
 	prefetch();
 	if (!element) return;
 	failed = false;
+	failedWhilePlaying = false;
 	const track = queue[index];
 	if (!track) {
 		element.pause();
@@ -316,6 +322,7 @@ export const nowPlaying = {
 		// 曲を外したとき (`load()` で src を外す) に届くものは、曲の失敗ではない。
 		if (!queue[index]) return;
 		failed = true;
+		if (!paused) failedWhilePlaying = true;
 		paused = true;
 	},
 	/**
@@ -356,6 +363,7 @@ export const nowPlaying = {
 		if (index > 0) index -= 1;
 		else if (index === 0 && wraps() && queue.length > 1) index = queue.length - 1;
 		else return;
+		if (failedWhilePlaying) paused = false;
 		load();
 	},
 	/** `play` なら、止めていても次の曲を鳴らす (曲が終わって次へ進むとき)。 */
@@ -372,7 +380,7 @@ export const nowPlaying = {
 			}
 			index = 0;
 		} else return;
-		if (play) paused = false;
+		if (play || failedWhilePlaying) paused = false;
 		load();
 	},
 	/** 要素の ended イベントで、曲が終わったときの動き (`repeat`) に従う。`one` は要素が繰り返すので届かない。 */

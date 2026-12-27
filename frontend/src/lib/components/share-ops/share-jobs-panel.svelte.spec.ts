@@ -13,7 +13,7 @@ afterEach(() => post.mockReset());
 it('offers permanent deletion for what is left of a job rejected by the trash', async () => {
 	post.mockResolvedValueOnce({ data: { trash: true, listed: [] }, response: new Response() });
 	post.mockResolvedValueOnce({ data: { jobId: 'retry' }, response: new Response() });
-	await render(ShareJobsPanel, { props: { loggedIn: false, bottomOffset: 0 } });
+	await render(ShareJobsPanel, { props: { userId: undefined, bottomOffset: 0 } });
 	shareJobs.onfinish?.({
 		job: {
 			id: 'j1',
@@ -50,7 +50,7 @@ it('keeps the error visible when the permanent deletion fails', async () => {
 		error: { error: { code: 'not_found', message: 'not found' } },
 		response: new Response(null, { status: 404 })
 	});
-	await render(ShareJobsPanel, { props: { loggedIn: false, bottomOffset: 0 } });
+	await render(ShareJobsPanel, { props: { userId: undefined, bottomOffset: 0 } });
 	shareJobs.onfinish?.({
 		job: {
 			id: 'j2',

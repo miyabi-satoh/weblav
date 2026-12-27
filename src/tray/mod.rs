@@ -285,7 +285,8 @@ fn open_addr(addr: SocketAddr) -> SocketAddr {
 ///
 /// ループバックは `127.0.0.1` ではなく `localhost` と書く。`session.secure_cookie` を有効にすると、
 /// Edge・Chrome は HTTP の `127.0.0.1` ではログインの Cookie を受け取らず、`localhost` だけを
-/// 例外にするため (→ docs/architecture.md「LAN からの到達性」)。`127.0.0.2` のようなほかのループバックは、
+/// 例外にするため。WebKit のための扱いは `session::allow_plain_http_on_this_computer` にある
+/// (→ docs/architecture.md「LAN からの到達性」)。`127.0.0.2` のようなほかのループバックは、
 /// `localhost` では届かないのでそのまま書く。
 fn browser_origin(addr: SocketAddr) -> String {
     let addr = open_addr(addr);

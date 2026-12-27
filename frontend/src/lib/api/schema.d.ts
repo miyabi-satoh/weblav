@@ -1854,10 +1854,27 @@ export interface paths {
         put?: never;
         /**
          * 共有の中のフォルダーかファイルを、それを指すショートカットとしてホームに載せる。タイトルは名前から付ける。
-         *     見られる場所なら載せられる (コンテンツの作成と同じ)。その場所を自分で戻せる非表示のコンテンツがあれば、
+         *     見られる場所なら載せられる (コンテンツの作成と同じ)。ホームに出ていないコンテンツで自分が戻せるものがその場所にあれば、
          *     新しく作らずにそれを戻す (→ docs/shares.md「ホームに載せる」)。
          */
         post: operations["list_on_home"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/{id}/list-on-home/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ホームに載せる前の確かめ。新しく作る代わりに、ホームに出ていないコンテンツを戻すことになるかを返す。何も変えない。 */
+        post: operations["check_list_on_home"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2466,7 +2483,7 @@ export interface components {
          * @description API エラーの機械可読なコード。frontend はこの値で表示文言を選ぶ。
          * @enum {string}
          */
-        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "internal_error" | "conflict" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
+        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "internal_error" | "conflict" | "scan_running" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "overwrite_not_trashed" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
         /**
          * @description レスポンスボディの共通envelope。`code` が機械可読な契約(frontendはこちらでi18nする)、
          *     `message` は英語のデバッグ用の説明文で、画面には出さない。
@@ -2580,6 +2597,11 @@ export interface components {
             path: string;
             /** @description 消したものを OS のごみ箱へ送れる場所か。偽なら、消すと元に戻せない。 */
             trash: boolean;
+            /**
+             * Format: int64
+             * @description アップロードするファイル1つの大きさの上限 (バイト)。`None` は上限なし。
+             */
+            uploadMaxBytes?: number | null;
         };
         GroupAncestor: {
             /** Format: int64 */
@@ -2770,6 +2792,14 @@ export interface components {
             /** @description ファイルに書かれた `title`。省かれているか読めなければファイル名。 */
             title: string;
             visibility: components["schemas"]["HeadingVisibility"];
+        };
+        ListOnHomeCheckRequest: {
+            /** @description 載せるフォルダーかファイルの、共有からの相対パス。空文字列は共有そのもの。 */
+            path?: string;
+        };
+        ListOnHomeCheckResponse: {
+            restores?: components["schemas"]["RestoredContent"] | null;
+            restoresAsPrivate?: components["schemas"]["RestoredContent"] | null;
         };
         ListOnHomeRequest: {
             /** @description 載せるフォルダーかファイルの、共有からの相対パス。空文字列は共有そのもの。 */
@@ -3042,6 +3072,27 @@ export interface components {
         RestoreBackupRequest: {
             /** @description 受け取ったときに返した id。 */
             id: string;
+        };
+        /**
+         * @description ホームに載せると、新しく作る代わりに戻すコンテンツ (→ docs/shares.md「ホームに載せる」)。
+         *     本人が決めた「非表示」を変えることになるので、画面は載せる前に伝える。
+         */
+        RestoredContent: {
+            place: components["schemas"]["RestoredPlace"];
+            title: string;
+        };
+        /** @description 戻すコンテンツが今ある場所。グループの名前は、伝えてよいときだけ添える。 */
+        RestoredPlace: {
+            /** @enum {string} */
+            kind: "home";
+        } | {
+            /** @enum {string} */
+            kind: "group";
+            title?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "hiddenGroup";
+            title?: string | null;
         };
         /**
          * @description ユーザーの権限。管理者向け機能(コンテンツ管理等)の土台。
@@ -9379,6 +9430,59 @@ export interface operations {
             };
             /** @description 公開範囲が合わない */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有のある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_list_on_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListOnHomeCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description 載せる前の確かめ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOnHomeCheckResponse"];
+                };
+            };
+            /** @description 未ログイン */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 共有・フォルダー・ファイルが無い、見られない */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

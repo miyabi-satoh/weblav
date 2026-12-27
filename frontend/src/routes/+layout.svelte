@@ -236,7 +236,7 @@
 
 <FileViewer />
 <LinkDetailDialog />
-<ShareJobsPanel loggedIn={!!page.data.user} bottomOffset={bottomBars.total} />
+<ShareJobsPanel userId={page.data.user?.id} bottomOffset={bottomBars.total} />
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
 <PasswordConfirmationDialog />

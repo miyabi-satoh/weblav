@@ -274,10 +274,10 @@ fn write_saved(path: &Path, settings: &ServerSettings) -> Result<(), AppError> {
 /// 該当する項目だけを書き換える。表 (`[server]` など) が無ければ足す。
 fn apply(doc: &mut toml_edit::DocumentMut, settings: &ServerSettings) -> Result<(), String> {
     config::set_value(doc, "server", "port", i64::from(settings.port))?;
-    // 上限は `validate` で i64 に収まる範囲に絞ってある。上限なしは、項目を消して既定 (上限なし) に任せる。
+    // 上限は `validate` で i64 に収まる範囲に絞ってある。上限なしは 0 と書く。項目が無ければ既定 (上限なし) に任せる。
     match settings.upload_max_size_mb {
         Some(mb) => config::set_value(doc, "upload", "max_size_mb", mb as i64)?,
-        None => config::remove_value(doc, "upload", "max_size_mb"),
+        None => config::reset_value(doc, "upload", "max_size_mb", 0),
     }
     config::set_value(doc, "session", "expiry_days", settings.session_expiry_days)
 }
@@ -319,6 +319,26 @@ mod tests {
         assert_eq!(config.server.bind.to_string(), "127.0.0.1");
     }
 
+    /// 書き換える項目そのものに付けたコメントも残す。
+    #[test]
+    fn apply_keeps_comments_of_the_changed_items() {
+        let text = "[server]\n# 上のコメント\nport = 8370 # 右のコメント\n\n[upload]\n# 上限のコメント\nmax_size_mb = 100 # 上限の右\n";
+        let updated = apply_to(text, &SETTINGS).expect("書き換えられなかった");
+        assert_eq!(
+            updated,
+            "[server]\n# 上のコメント\nport = 3100 # 右のコメント\n\n[upload]\n# 上限のコメント\nmax_size_mb = 500 # 上限の右\n\n[session]\nexpiry_days = 30\n"
+        );
+        let unlimited = ServerSettings {
+            upload_max_size_mb: None,
+            ..SETTINGS
+        };
+        let updated = apply_to(text, &unlimited).expect("書き換えられなかった");
+        assert!(
+            updated.contains("# 上限のコメント\nmax_size_mb = 0 # 上限の右\n"),
+            "{updated}"
+        );
+    }
+
     #[test]
     fn apply_to_empty_file_adds_tables() {
         let updated = apply_to("", &SETTINGS).expect("書き換えられなかった");
@@ -327,17 +347,18 @@ mod tests {
     }
 
     #[test]
-    fn apply_removes_the_upload_cap_when_unlimited() {
+    fn apply_lifts_the_upload_cap_when_unlimited() {
         let text = "[upload]\nmax_size_mb = 100\n";
         let unlimited = ServerSettings {
             upload_max_size_mb: None,
             ..SETTINGS
         };
         let updated = apply_to(text, &unlimited).expect("書き換えられなかった");
-        assert!(!updated.contains("max_size_mb"), "{updated}");
         let config: Config = toml::from_str(&updated).expect("書き換えた結果が読めない");
         assert_eq!(ServerSettings::from_config(&config), unlimited);
         assert!(validate(&unlimited).is_ok());
+        let updated = apply_to("", &unlimited).expect("書き換えられなかった");
+        assert!(!updated.contains("max_size_mb"), "{updated}");
     }
 
     #[test]

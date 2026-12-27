@@ -111,8 +111,13 @@
 
 <!-- パンくずは実際の高さを 44px にする (→ docs/ui.md「UI 全般」)。 -->
 <nav aria-label={m.dir_picker_breadcrumb_label()} class={pickerNavClass}>
-	{#if listing === null}
+	{#if listing === null && loadError === ''}
 		<span class="text-xs text-muted-foreground">{m.shares_heading()}</span>
+	{:else if listing === null}
+		<!-- 初めの場所を開けなかった (NAS が外れているなど)。ほかの共有を選べるよう、一覧に戻れるようにする。 -->
+		<button type="button" class={pickerCrumbButtonClass} onclick={showShares}>
+			{m.shares_heading()}
+		</button>
 	{:else}
 		{const share = $derived(listing.share)}
 		<button type="button" class={pickerCrumbButtonClass} onclick={showShares}>

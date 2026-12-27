@@ -729,17 +729,25 @@ async fn replace_axis_values(
 /// 全部を入れ替えると、外している間にほかの値を直して保存しただけで、その値の表示名と並び順が消えるため。
 /// 残す行は、前の並びで直前にあった (送られてきたか残した) 行の後ろに置き、前と同じ並びを保つ。
 /// 値は画面から消せない (アイテムに現れる限り並ぶ) ので、送られてこない行を消す意図とは読まない。
+///
+/// 値は、導出 (`archive::DirLevelDict`) と同じく NFC に揃えて比べる。画面が送るのは NFC なので、濁点の分かれた形 (NFD) で
+/// 保存した前の行をそのまま比べると、同じ値の古い行が残り、導出でそちらの表示名が効くことがある。
 fn keep_unsent_rows(before: &[AxisDictRow], sent: &[AxisDictRow]) -> Vec<AxisDictRow> {
-    let sent_values: HashSet<&str> = sent.iter().map(|row| row.raw_value.as_str()).collect();
+    let nfc = super::file_filter::nfc;
+    let sent_values: HashSet<_> = sent.iter().map(|row| nfc(&row.raw_value)).collect();
     let mut merged: Vec<AxisDictRow> = sent.to_vec();
     let mut before = before.to_vec();
     before.sort_by_key(|row| row.position);
     // 前の並びで直前にあった行の生の値。
     let mut previous: Option<&str> = None;
     for row in &before {
-        if !sent_values.contains(row.raw_value.as_str()) {
+        if !sent_values.contains(&nfc(&row.raw_value)) {
             let at = previous
-                .and_then(|previous| merged.iter().position(|kept| kept.raw_value == previous))
+                .and_then(|previous| {
+                    merged
+                        .iter()
+                        .position(|kept| nfc(&kept.raw_value) == nfc(previous))
+                })
                 .map_or(0, |index| index + 1);
             merged.insert(at, row.clone());
         }
@@ -1307,14 +1315,36 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn keep_unsent_rows_keeps_hidden_values_where_they_were() {
-        let row = |raw_value: &str, display_name: Option<&str>, position: i64| AxisDictRow {
+    fn dict_row(raw_value: &str, display_name: Option<&str>, position: i64) -> AxisDictRow {
+        AxisDictRow {
             raw_value: raw_value.to_string(),
             display_name: display_name.map(str::to_string),
             position,
             match_position: AxisMatchPosition::Anywhere,
-        };
+        }
+    }
+
+    /// 濁点の分かれた形で保存してある前の行は、送られてきた同じ値の行に置き換わる。
+    #[test]
+    fn keep_unsent_rows_replaces_a_decomposed_row_with_the_sent_one() {
+        let before = vec![
+            dict_row("\u{304B}\u{3099}", Some("古い名前"), 0),
+            dict_row("外した値", None, 1),
+        ];
+        let sent = vec![dict_row("\u{304C}", Some("新しい名前"), 0)];
+
+        let merged = keep_unsent_rows(&before, &sent);
+
+        let got: Vec<_> = merged
+            .iter()
+            .map(|row| (row.raw_value.as_str(), row.display_name.as_deref()))
+            .collect();
+        assert_eq!(got, [("\u{304C}", Some("新しい名前")), ("外した値", None)]);
+    }
+
+    #[test]
+    fn keep_unsent_rows_keeps_hidden_values_where_they_were() {
+        let row = dict_row;
         let before = vec![
             row("2022", None, 0),
             row("2023", Some("令和5年度"), 1),

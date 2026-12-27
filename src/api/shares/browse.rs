@@ -253,6 +253,7 @@ pub(super) async fn resolve_readable(
 /// 場所を指して登録してあるコンテンツ (フォルダーとショートカット) の1件。
 pub(super) struct Registered {
     pub(super) path: String,
+    parent_id: Option<i64>,
     visibility: Visibility,
     pub(super) listed_as: ListedAs,
 }
@@ -264,7 +265,7 @@ pub(super) async fn load_registered(
     user: &AuthUser,
 ) -> Result<Vec<Registered>, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT id as "id!", title, path as "path!", visibility as "visibility: Visibility", created_by
+        r#"SELECT id as "id!", title, parent_id, path as "path!", visibility as "visibility: Visibility", created_by
            FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id"#
     )
     .fetch_all(pool)
@@ -274,6 +275,7 @@ pub(super) async fn load_registered(
         .filter(|row| contents::can_see_in_admin_list(user, row.visibility, row.created_by))
         .map(|row| Registered {
             path: row.path,
+            parent_id: row.parent_id,
             visibility: row.visibility,
             listed_as: ListedAs {
                 content_id: row.id,
@@ -283,16 +285,17 @@ pub(super) async fn load_registered(
         .collect())
 }
 
-/// 載せている場所と、そのコンテンツ (→ `load_registered`)。ホームに出ない「非表示」は数えない。
-/// 同じ場所をいくつも載せていれば、先に作ったものを採る。「非表示」しか無い場所は、載せ直せる
+/// 載せている場所と、そのコンテンツ (→ `load_registered`)。ホームに出ない「非表示」と、「非表示」のグループの中のものは数えない。
+/// 同じ場所をいくつも載せていれば、先に作ったものを採る。ホームに出ないものしか無い場所は、載せ直せる
 /// (同じ場所の登録は断らない)。
 struct ListedPaths(HashMap<String, ListedAs>);
 
 impl ListedPaths {
     async fn load(pool: &sqlx::SqlitePool, user: &AuthUser) -> Result<Self, AppError> {
         let mut listed = HashMap::new();
+        let groups = contents::GroupTree::load(pool).await?;
         for row in load_registered(pool, user).await? {
-            if row.visibility != Visibility::Hidden {
+            if !groups.off_home(row.visibility, row.parent_id) {
                 listed.entry(row.path).or_insert(row.listed_as);
             }
         }

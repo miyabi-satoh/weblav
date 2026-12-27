@@ -119,6 +119,8 @@ pub(in crate::api) async fn walk(
             let places = [normalize(&root.name)];
             let (entries, cut) = crate::api::fs::walk_entries(
                 &root.path.join(&root.sub_path),
+                "",
+                &crate::api::file_filter::FileFilter::default(),
                 FOLDER_WALK_LIMIT,
                 &hidden,
             );

@@ -56,7 +56,7 @@ You can do this in shares with “Add only” or “Full access”.
 2. Select the area to choose files, or drop them there. You can choose any number of files. On a phone, you can also choose from your photos.
 3. Select “Upload”.
 
-Progress appears for each file. If you select “Stop” partway, files already sent are kept.
+Progress appears for each file. If you select “Stop” partway, files already sent are kept. If a file fails, the reason appears. Select “Retry” to send only the failed files again.
 
 - If a file with the same name exists, the new file is not overwritten but saved with a number, such as `photo (1).jpg`. The saved name is shown.
 - If a photo's contents do not match its extension (for example, an iPhone photo arrives as JPEG with a `.HEIC` name), the extension is corrected when it is saved.
@@ -99,6 +99,8 @@ You can move in shares with “Full access”, and copy from any share you can s
 >
 > NAS and network drives, for example, have no trash. In that case, the confirmation screen says so.
 
+Even where there is a trash, WebLAV stops instead of overwriting a file that is too large for the trash. If you do want to replace it, delete the existing file first, then try again.
+
 If what you are overwriting, or something inside it, is listed on Home, it appears on the confirmation screen. Overwriting makes that content show different files or stop opening.
 
 A share itself, and folders that contain another share or WebLAV's data, cannot be moved or overwritten. Folders that contain WebLAV's data cannot be copied either.
@@ -133,7 +135,7 @@ This shows a folder or file in a share on Home as a shortcut. You can do this in
 
 The title is the folder or file name. To change it, open the edit page with “Edit” in the “⋮” at the right end of the row on Home (→ [Register content](06-register-content.md)).
 
-If a place has hidden content and its creator or an admin lists it, that content comes back with the visibility chosen instead of a new one being created. Its title and its patterns for what to show stay the same. When someone who is neither its creator nor an admin lists it, or an admin lists someone else's content as “Creator only”, it becomes separate content.
+If a place has hidden content and its creator or an admin lists it, that content comes back with the visibility chosen instead of a new one being created. Its title and its patterns for what to show stay the same. Content inside a hidden group is taken out of the group and shown on Home. In both cases, the screen where you choose the visibility says so. When someone who is neither its creator nor an admin lists it, or an admin lists someone else's content as “Creator only”, it becomes separate content.
 
 Items listed on Home show “Listed”. When you open a listed folder, “Listed on Home as “title”” appears below the heading.
 

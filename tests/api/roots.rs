@@ -202,9 +202,9 @@ async fn a_deleted_root_is_left_out_of_every_check(pool: SqlitePool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
 
-/// 削除済みのパスを登録し直すと、同じ行が戻り、新しい名前になる。
+/// 削除済みのパスを登録し直すと、番号は同じで、名前と設定は新しく登録したときと同じになる。
 #[sqlx::test]
-async fn re_registering_a_deleted_root_restores_the_same_row(pool: SqlitePool) {
+async fn re_registering_a_deleted_root_starts_from_the_defaults(pool: SqlitePool) {
     let (app, cookie) = admin_app(&pool).await;
     let dir = root_dir("roots-restore");
     let path = canonical_path_as_api_returns_it(&dir);
@@ -217,6 +217,21 @@ async fn re_registering_a_deleted_root_restores_the_same_row(pool: SqlitePool) {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = extract_id(&created);
+    insert_user(&pool, "taro", "password").await;
+    let taro = db_user_id(&pool, "taro").await;
+    sqlx::query(
+        "UPDATE roots SET editor_access = 'none', exclude_patterns = '*.bak', on_home = 0 WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .expect("共有の設定を変えられなかった");
+    sqlx::query("INSERT INTO root_user_access (root_id, user_id, access) VALUES (?, ?, 'all')")
+        .bind(id)
+        .bind(taro)
+        .execute(&pool)
+        .await
+        .expect("例外を足せなかった");
     let (status, deleted) = send(
         app.clone(),
         roots_request("DELETE", &format!("{ROOTS_URI}/{id}"), &cookie, None),
@@ -230,8 +245,9 @@ async fn re_registering_a_deleted_root_restores_the_same_row(pool: SqlitePool) {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{restored}");
-    assert_eq!(extract_id(&restored), id);
-    assert!(restored.contains(r#""name":"新しい名前""#), "{restored}");
+    let mut expected = parse_json(&created);
+    expected["name"] = "新しい名前".into();
+    assert_eq!(parse_json(&restored), expected);
 }
 
 const ROOTS_PICK_URI: &str = "/api/v1/admin/roots/pick";

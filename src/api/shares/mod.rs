@@ -170,12 +170,14 @@ async fn list_shares(
     user: AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ShareResponse>>, AppError> {
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"SELECT id as "id!", name, path, on_home as "on_home: bool"
-           FROM roots WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE"#
+           FROM roots WHERE deleted_at IS NULL"#
     )
     .fetch_all(&state.pool)
     .await?;
+    // 「共有2」が「共有10」より先に来るよう、ほかの一覧と同じ比べ方で並べる。
+    rows.sort_by(|a, b| crate::api::sort::title_cmp(&a.name, &b.name));
     let access = AccessMap::load(&state.pool, &user).await?;
     let shares = rows
         .iter()
@@ -209,6 +211,8 @@ pub struct FolderShare {
     pub access: ShareAccess,
     /// 消したものを OS のごみ箱へ送れる場所か。偽なら、消すと元に戻せない。
     pub trash: bool,
+    /// アップロードするファイル1つの大きさの上限 (バイト)。`None` は上限なし。
+    pub upload_max_bytes: Option<u64>,
 }
 
 /// 実体のパス `canonical` (フォルダーのコンテンツの中で見ている場所) を、`user` が見られる共有の中の
@@ -241,6 +245,7 @@ pub(super) async fn folder_share(
         path: super::fs::rel_of(&root.path, canonical)?,
         access: at,
         trash,
+        upload_max_bytes: state.running_settings.upload_max_bytes(),
     }))
 }
 

@@ -9,6 +9,8 @@ use gtk::gdk;
 use gtk::glib;
 use gtk::glib::translate::IntoGlib;
 use gtk::prelude::*;
+use tao::dpi::{PhysicalPosition, PhysicalSize};
+use tao::monitor::MonitorHandle;
 use tao::platform::unix::WindowExtUnix;
 use tao::window::{Window, WindowBuilder};
 use webkit2gtk::{
@@ -47,6 +49,11 @@ thread_local! {
 
 pub fn webview_builder(context: &mut WindowContext) -> WebViewBuilder<'_> {
     WebViewBuilder::new_with_web_context(&mut context.web)
+}
+
+/// ウィンドウを置ける範囲。バーや Dock の分は OS が避けるので、画面の全体を返す。
+pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    (monitor.position(), monitor.size())
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {

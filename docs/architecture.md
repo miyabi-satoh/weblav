@@ -107,14 +107,14 @@ API のエラーは共通の envelope で返す。
 - インターネットには公開しない。閉じたネットワーク (LAN) での運用を前提にする。
   HTTPS 終端を前段に置く構成 (上記) を採った運用者は、`session.secure_cookie` を自分で有効にする。
   **アプリのウィンドウが開くのは `http://localhost:<port>`** (`127.0.0.1` ではなく)。
-  `secure_cookie` を有効にすると、Edge・Chrome は HTTP の `127.0.0.1` ではログインの Cookie を受け取らず、`localhost` だけを例外にするため (実測)。PC の前での管理 (→ folders.md「共有」) が HTTPS 化の後も続けられる。
+  `secure_cookie` を有効にすると、Edge・Chrome は HTTP の `127.0.0.1` ではログインの Cookie を受け取らず、`localhost` だけを例外にするため (実測)。WebKit (macOS・Linux のウィンドウ) は `localhost` も例外にしないので、この PC の中から直に届いた要求への応答では、Cookie から `Secure` を外す (`session::allow_plain_http_on_this_computer`)。プロキシを通った要求には付けたままにする。PC の前での管理 (→ folders.md「共有」) が HTTPS 化の後も続けられる。
   非ループバックで待ち受けながら無効のままであることは起動時に記録するが、
   **既定の構成で必ず通るので `warn` にはしない** (推奨どおり設置した管理者が毎回警告を見ることになり、ログ全体を無視させるため)。
 - **サーバーのアドレスはシステムトレイのメニューにもツールチップにも出さない**。
   代わりに、共通ヘッダーの「このページを共有」のボタン (→ ui.md「ページの共有」) で、`localhost` で開いているときに mDNS のホスト名を案内する。
   - **DHCP で変わる IP アドレスではなく、変わらない名前を既定で案内する**。
     ブックマークした URL が DHCP の再割り当てで壊れる問題を避けるため。
-    - 名前を引けない端末がある (Wi-Fi でマルチキャストが通らない・名前が IPv6 だけに解決される など) ので、LAN の IPv4 アドレスも選べるようにする。プライベートのアドレスに限り、Docker・仮想マシン・VPN の仮想の LAN のものはインターフェースの名前で除く (`src/api/connection_info.rs`)。
+    - 名前を引けない端末がある (Wi-Fi でマルチキャストが通らない・名前が IPv6 だけに解決される など) ので、LAN の IPv4 アドレスも選べるようにする。プライベートのアドレスに限り、Docker・仮想マシン・VPN の仮想の LAN のものはインターフェースの名前で除く (`src/api/connection_info.rs`)。名前で除けなかったものが先に出ないよう、外へつながる回線のアドレスを先頭にする。
   - **OS が mDNS で名乗っている名前を案内し、WebLAV 自身は名乗らない** (`src/mdns.rs`)。
     macOS (mDNSResponder)・Windows・Linux (Avahi) は、すでに PC の名前で `<名前>.local` に応えている。
     WebLAV が同じ名前を重ねて名乗ると、OS は LAN の別の機器との衝突とみなして PC の名前を付け直す

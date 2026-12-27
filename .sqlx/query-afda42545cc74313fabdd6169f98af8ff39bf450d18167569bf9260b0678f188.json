@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", title, path as \"path!\", visibility as \"visibility: Visibility\", created_by\n           FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id",
+  "query": "SELECT id as \"id!\", title, parent_id, path as \"path!\", visibility as \"visibility: Visibility\", created_by\n           FROM contents WHERE type IN ('folder', 'shortcut') AND path IS NOT NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -26,8 +26,19 @@
         }
       },
       {
-        "name": "path!",
+        "name": "parent_id",
         "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "name": "path!",
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "visibility: Visibility",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "created_by",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -66,9 +77,10 @@
       false,
       false,
       true,
+      true,
       false,
       true
     ]
   },
-  "hash": "213000945acad208b15d643af9efc0c8147d01e70cebb75d7de9b74495fe7a7b"
+  "hash": "afda42545cc74313fabdd6169f98af8ff39bf450d18167569bf9260b0678f188"
 }

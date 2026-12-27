@@ -412,7 +412,7 @@ async fn rescan(
     progress.start_listing();
 
     // 排他を取る前の確認の後に公開範囲が変わっていた場合に備え、取り直した値で判定し直す。
-    // 更新は走査中なら409になるので、ここから先は公開範囲と path は変わらない。
+    // `path` の変更は走査中なら409になるので、ここから先は変わらない。
     let archive = load_editable_archive(&state.pool, &user, id).await?;
     let record = OpRecord::new(Op::Rescan, &user).target(id, &archive.title);
 
@@ -542,16 +542,36 @@ fn visible_count<'a>(
 /// 3 は HEIC・HEIF の撮影日も読む版。
 const READ_VERSION: i64 = 3;
 
-/// 前のスキャンで読んだときのファイルの大きさと更新日時。`rel_path` ごと。
-/// 同じなら中身も変わっていないとみなし、読み直さない (→ docs/archive.md「スキャン」)。
-type KnownFiles = HashMap<String, (i64, Option<i64>)>;
+/// 読む途中で失敗した行に付ける版。どの版より古いので、次のスキャンで読み直す。
+const UNREAD_VERSION: i64 = 0;
+
+/// 前のスキャンで残した行の値。`rel_path` ごと。
+type KnownFiles = HashMap<String, KnownFile>;
+
+struct KnownFile {
+    /// `None` なら、まだ中身を読んでいない。
+    size: Option<i64>,
+    modified_ns: Option<i64>,
+    /// 大きさと更新日時が変わっていなくても読み直す行か。
+    stale: bool,
+}
+
+impl KnownFile {
+    /// 前に読んだときから変わっていないか。変わっていなければ読み直さない (→ docs/archive.md「スキャン」)。
+    fn is_current(&self, size: i64, modified_ns: Option<i64>) -> bool {
+        !self.stale && self.size == Some(size) && self.modified_ns == modified_ns
+    }
+
+    /// 中身が手元に無いファイルの行として、書き直さなくてよいか。前に読んだ値がある行は、それを残す。
+    fn keeps_online_only(&self, modified_ns: Option<i64>) -> bool {
+        self.size.is_some() || self.modified_ns == modified_ns
+    }
+}
 
 async fn load_known_files(pool: &sqlx::SqlitePool, id: i64) -> Result<KnownFiles, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT rel_path, file_size as "file_size!", modified_ns, image_width FROM archive_items
-           WHERE archive_id = ? AND file_size IS NOT NULL AND read_version >= ?"#,
-        id,
-        READ_VERSION
+        "SELECT rel_path, file_size, modified_ns, image_width, read_version FROM archive_items WHERE archive_id = ?",
+        id
     )
     .fetch_all(pool)
     .await?;
@@ -559,11 +579,16 @@ async fn load_known_files(pool: &sqlx::SqlitePool, id: i64) -> Result<KnownFiles
     // 一時的に失敗しただけのことがあり、残すと次にファイルが変わるまでプレビューが出ないため。
     Ok(rows
         .into_iter()
-        .filter(|row| {
-            row.image_width.is_some()
-                || !super::thumbnails::is_image_file_name(super::fs::rel_file_name(&row.rel_path))
+        .map(|row| {
+            let unsized_image = row.image_width.is_none()
+                && super::thumbnails::is_image_file_name(super::fs::rel_file_name(&row.rel_path));
+            let known = KnownFile {
+                size: row.file_size,
+                modified_ns: row.modified_ns,
+                stale: row.read_version < READ_VERSION || unsized_image,
+            };
+            (row.rel_path, known)
         })
-        .map(|row| (row.rel_path, (row.file_size, row.modified_ns)))
         .collect())
 }
 
@@ -575,11 +600,13 @@ struct ScannedItem {
 }
 
 struct ScannedFile {
-    size: i64,
+    /// 中身を読んでいないもの (手元に無いファイル) は `None`。
+    size: Option<i64>,
     modified_ns: Option<i64>,
     image: Option<super::thumbnails::ImageSize>,
     is_text: bool,
     taken_at: Option<i64>,
+    read_version: i64,
 }
 
 /// 見つけたファイルを1つずつ見て、変わったものだけプレビューの情報を読む。
@@ -603,22 +630,36 @@ fn read_items(
             Ok(metadata) => {
                 let size = i64::try_from(metadata.len()).unwrap_or(i64::MAX);
                 let modified_ns = super::fs::modified_ns(&metadata);
-                // 中身が手元に無いものは読まず、読んでいないまま残す。読めなかった値で残すと、手元に
-                // 戻っても大きさと更新日時が変わらず、次のファイルの変更までテキストとして開けないため。
-                if known.get(&rel_path) == Some(&(size, modified_ns))
-                    || super::cloud_files::is_online_only(&metadata)
-                {
+                let known = known.get(&rel_path);
+                if known.is_some_and(|known| known.is_current(size, modified_ns)) {
                     None
+                } else if super::cloud_files::is_online_only(&metadata) {
+                    // 中身が手元に無いものは読まず、日付で分けるための更新日時だけを残す。大きさまで残すと、
+                    // 手元に戻っても変わっていないとみなし、次のファイルの変更までテキストとして開けないため。
+                    (!known.is_some_and(|known| known.keeps_online_only(modified_ns))).then_some(
+                        ScannedFile {
+                            size: None,
+                            modified_ns,
+                            image: None,
+                            is_text: false,
+                            taken_at: None,
+                            read_version: READ_VERSION,
+                        },
+                    )
                 } else {
                     let name = super::fs::rel_file_name(&rel_path);
-                    let (preview, taken_at) =
-                        super::thumbnails::scan_preview(name, &path, &metadata);
+                    let scanned = super::thumbnails::scan_preview(name, &path, &metadata);
                     Some(ScannedFile {
-                        size,
+                        size: Some(size),
                         modified_ns,
-                        image: preview.image,
-                        is_text: preview.is_text,
-                        taken_at,
+                        image: scanned.preview.image,
+                        is_text: scanned.preview.is_text,
+                        taken_at: scanned.taken_at,
+                        read_version: if scanned.read_failed {
+                            UNREAD_VERSION
+                        } else {
+                            READ_VERSION
+                        },
                     })
                 }
             }
@@ -847,7 +888,7 @@ async fn write_item(
 ) -> Result<(), AppError> {
     let rel_path = item.rel_path.as_str();
     let file = item.file.as_ref();
-    let size = file.map(|file| file.size);
+    let size = file.and_then(|file| file.size);
     let modified_ns = file.and_then(|file| file.modified_ns);
     let width = file
         .and_then(|file| file.image)
@@ -857,6 +898,7 @@ async fn write_item(
         .map(|image| i64::from(image.height));
     let is_text = file.is_some_and(|file| file.is_text);
     let taken_at = file.and_then(|file| file.taken_at);
+    let read_version = file.map_or(READ_VERSION, |file| file.read_version);
     if exists {
         sqlx::query!(
             "UPDATE archive_items SET file_size = ?, modified_ns = ?, image_width = ?,
@@ -868,7 +910,7 @@ async fn write_item(
             height,
             is_text,
             taken_at,
-            READ_VERSION,
+            read_version,
             id,
             rel_path
         )
@@ -889,7 +931,7 @@ async fn write_item(
         height,
         is_text,
         taken_at,
-        READ_VERSION
+        read_version
     )
     .execute(&mut **tx)
     .await?;
@@ -957,7 +999,7 @@ async fn run_due_rescans(
         };
         // 時間間隔の失敗は次の回まで、毎日の失敗は30分待つ。ログを埋めないため。
         // 手で中止したスキャンも試したものとして数える。中止したのは読み方 (パターンなど) を直すためなので、
-        // すぐ裏で同じスキャンを始めると、直した内容の保存が 409 で断られ続けるため。
+        // すぐ裏で、中止したばかりの同じスキャンを始めないため。
         let last = row
             .last_scanned_at
             .map(|at| at / 1000)
@@ -2215,11 +2257,12 @@ mod tests {
 
     fn read_file() -> Option<ScannedFile> {
         Some(ScannedFile {
-            size: 1,
+            size: Some(1),
             modified_ns: Some(1),
             image: None,
             is_text: false,
             taken_at: None,
+            read_version: READ_VERSION,
         })
     }
 
@@ -2263,7 +2306,70 @@ mod tests {
         assert!(complete, "読み終えたと返すはず");
     }
 
-    /// 中身が手元に無いファイルは、読んでいないまま残す。手元に戻った後のスキャンで読むため。
+    /// 前のスキャンで読めなかった行と古い版の行は、大きさと更新日時が同じでも読み直す。
+    #[test]
+    fn known_files_are_skipped_only_when_read_and_unchanged() {
+        let known = |size, stale| KnownFile {
+            size,
+            modified_ns: Some(5),
+            stale,
+        };
+        assert!(known(Some(3), false).is_current(3, Some(5)));
+        assert!(!known(Some(3), false).is_current(4, Some(5)));
+        assert!(!known(Some(3), false).is_current(3, Some(6)));
+        assert!(!known(Some(3), true).is_current(3, Some(5)));
+        assert!(!known(None, false).is_current(3, Some(5)));
+        // 手元に無くなっても、前に読んだ値は残す。読んでいない行は、更新日時が変わったときだけ書く。
+        assert!(known(Some(3), true).keeps_online_only(Some(6)));
+        assert!(known(None, false).keeps_online_only(Some(5)));
+        assert!(!known(None, false).keeps_online_only(Some(6)));
+    }
+
+    /// 途中で読めなかったファイルは、次のスキャンで読み直す版で残す。
+    #[cfg(unix)]
+    #[test]
+    fn read_items_marks_files_it_could_not_read() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "read-failed");
+        for name in ["ok.txt", "locked.txt"] {
+            std::fs::write(tmp.path().join(name), b"text").expect("ファイルを作れなかった");
+        }
+        let locked = tmp.path().join("locked.txt");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+            .expect("権限を変えられなかった");
+        if std::fs::File::open(&locked).is_ok() {
+            // root で流すと、権限を落としても読める。
+            return;
+        }
+        let scans = std::sync::Arc::new(crate::state::ArchiveScans::default());
+        let guard = scans.acquire(1).expect("走査を始められるはず");
+        let progress = guard.progress();
+        progress.start_listing();
+
+        let (items, _) = read_items(
+            tmp.path(),
+            vec!["ok.txt".to_string(), "locked.txt".to_string()],
+            &KnownFiles::new(),
+            &progress,
+        );
+        let versions: Vec<_> = items
+            .iter()
+            .map(|item| {
+                let file = item.file.as_ref().expect("大きさは見られるはず");
+                (file.size, file.is_text, file.read_version)
+            })
+            .collect();
+        assert_eq!(
+            versions,
+            [
+                (Some(4), true, READ_VERSION),
+                (Some(4), false, UNREAD_VERSION)
+            ]
+        );
+    }
+
+    /// 中身が手元に無いファイルは、更新日時だけを残す。手元に戻った後のスキャンで読むため。
     #[cfg(windows)]
     #[test]
     fn read_items_leaves_online_only_files_unread() {
@@ -2283,7 +2389,9 @@ mod tests {
             &progress,
         );
         assert_eq!(items.len(), 1);
-        assert!(items[0].file.is_none(), "読んだ値を残した");
+        let file = items[0].file.as_ref().expect("更新日時を残すはず");
+        assert_eq!(file.size, None, "読んだ値を残した");
+        assert!(file.modified_ns.is_some());
         assert_eq!(root.fetches(), 0, "スキャンで中身を取りに来た");
     }
 

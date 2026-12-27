@@ -15,8 +15,9 @@ use crate::error::{AppError, ErrorCode};
 
 use super::fsops::TransferProgress;
 
-/// 終わった処理を残しておく時間。画面を閉じて開き直しても、結果を出せる長さ。
-const FINISHED_KEEP: Duration = Duration::from_secs(10 * 60);
+/// 終わった処理を残しておく時間。スマートフォンで始めて画面を閉じ、後で開き直しても、失敗を知らせられる長さ。
+/// 覚えるのは結果と件数だけなので、残しても重くならない (画面の側は `share-jobs.svelte.ts` の `REMEMBER_MS`)。
+const FINISHED_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// 処理の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]

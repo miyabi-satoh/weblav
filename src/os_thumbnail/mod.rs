@@ -40,13 +40,15 @@ pub fn is_document(file_name: &str) -> bool {
     has_extension_in(file_name, &DOCUMENT_EXTENSIONS)
 }
 
-/// OS が縮小画像を返さなかった理由。
+/// 縮小画像を作れなかった理由。
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
     /// 作れなかった。同じファイルで頼み直しても作れない。
     Unavailable,
     /// 時間内に返らなかった。混んでいただけのこともあるので、次に見たときに頼み直す。
     TimedOut,
+    /// 元のファイルを読み切れなかった (NAS が途中で切れたなど)。次に見たときに頼み直す。
+    Unreadable,
 }
 
 /// `path` の縮小画像を、`size` px の四角に収まる大きさで作る。

@@ -23,11 +23,11 @@
 	 * ルートのレイアウトに置き、画面を移っても出し続ける。1秒たっても終わらないものだけを出す。
 	 */
 	let {
-		loggedIn,
+		userId,
 		bottomOffset
 	}: {
-		/** ログインしている間だけ、読み込み直す前から走っている処理を拾う。 */
-		loggedIn: boolean;
+		/** ログインしている人。ログインしている間だけ、読み込み直す前から走っている処理を拾う。 */
+		userId: number | undefined;
 		/** 画面の下に固定した帯の高さ。欄をその上に出す。 */
 		bottomOffset: number;
 	} = $props();
@@ -65,14 +65,17 @@
 				toast.success(m.shares_job_skipped({ count: formatNumber(job.skipped) }));
 			}
 		};
+		shareJobs.onlost = () =>
+			errorDialog.show(m.shares_job_lost_description(), m.shares_job_lost_title());
 		return () => {
 			shareJobs.onfinish = undefined;
+			shareJobs.onlost = undefined;
 		};
 	});
 
 	// ログインしたら拾う。拾ったものは誰が始めたか分からないので、終わったら今の画面を取り直す。
 	$effect(() => {
-		if (loggedIn) void shareJobs.resume(() => refreshAll());
+		if (userId !== undefined) void shareJobs.resume(userId, () => refreshAll());
 	});
 </script>
 

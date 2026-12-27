@@ -36,6 +36,12 @@
 	/** これより大きいファイルはページに読み込まない。ログのような巨大なファイルで画面を固めないため。 */
 	const MAX_BYTES = 2 * 1024 * 1024;
 
+	let container: HTMLDivElement;
+	/** キーで送る枠 (→ file-viewer.svelte)。 */
+	export function scroller(): HTMLElement {
+		return container;
+	}
+
 	let text = $state<string>();
 	/** 色を付けた HTML。付けないファイルと、付け終わるまでは `undefined`。 */
 	let highlighted = $state<string>();
@@ -146,7 +152,7 @@
 	}
 </script>
 
-<div class="size-full overflow-auto p-4">
+<div class="size-full overflow-auto p-4" bind:this={container}>
 	{#if text === undefined || (showPreview && preview === undefined)}
 		<div class="flex size-full items-center justify-center">
 			<Spinner class="size-8 text-white" aria-label={m.common_loading()} />

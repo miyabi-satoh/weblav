@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use axum::extract::{Request, State};
+use axum::http::{HeaderValue, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use base64::Engine as _;
@@ -248,6 +249,48 @@ pub fn layer(store: Store, key: Key, config: &SessionConfig) -> SessionLayer {
         .with_signed(key)
 }
 
+/// `secure_cookie` を有効にしていても、この PC の中からの要求には、`Secure` の付かないログインの Cookie を返す。
+///
+/// アプリのウィンドウは HTTP の `localhost` を開く。Edge・Chrome は `localhost` を例外にして `Secure` の Cookie を
+/// 受け取るが、macOS と Linux の WebKit は受け取らず、ウィンドウからログインできなくなるため。この PC の中で
+/// 完結する通信なので、`Secure` が無くてもネットワークには流れない (→ docs/architecture.md「LAN からの到達性」)。
+pub async fn allow_plain_http_on_this_computer(request: Request, next: Next) -> Response {
+    let local = crate::api::local::is_local(request.uri(), request.headers(), request.extensions());
+    let mut response = next.run(request).await;
+    if local {
+        let cookies: Vec<HeaderValue> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(without_secure)
+            .collect();
+        response.headers_mut().remove(header::SET_COOKIE);
+        for cookie in cookies {
+            response.headers_mut().append(header::SET_COOKIE, cookie);
+        }
+    }
+    response
+}
+
+/// ログインの Cookie なら、`Secure` を外す。
+fn without_secure(cookie: &HeaderValue) -> HeaderValue {
+    let Ok(text) = cookie.to_str() else {
+        return cookie.clone();
+    };
+    if !text
+        .strip_prefix(SESSION_COOKIE_NAME)
+        .is_some_and(|rest| rest.starts_with('='))
+    {
+        return cookie.clone();
+    }
+    let plain = text
+        .split(';')
+        .filter(|part| !part.trim().eq_ignore_ascii_case("secure"))
+        .collect::<Vec<_>>()
+        .join(";");
+    HeaderValue::from_str(&plain).unwrap_or_else(|_| cookie.clone())
+}
+
 /// 記録の中のセッションの世代。ログインしていない記録には無い。
 fn generation(record: &Record) -> Option<i64> {
     record
@@ -260,6 +303,25 @@ fn generation(record: &Record) -> Option<i64> {
 mod tests {
     use super::*;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn only_the_login_cookie_loses_secure() {
+        for (cookie, expected) in [
+            (
+                "weblav_session=a%3Db; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=5",
+                "weblav_session=a%3Db; HttpOnly; SameSite=Strict; Path=/; Max-Age=5",
+            ),
+            ("weblav_session=secure; secure", "weblav_session=secure"),
+            ("weblav_session_x=1; Secure", "weblav_session_x=1; Secure"),
+            ("other=1; Secure", "other=1; Secure"),
+        ] {
+            assert_eq!(
+                without_secure(&HeaderValue::from_static(cookie)),
+                expected,
+                "{cookie}"
+            );
+        }
+    }
 
     async fn store(pool: sqlx::SqlitePool) -> Store {
         let store = Store::new(pool);

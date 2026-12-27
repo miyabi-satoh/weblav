@@ -147,14 +147,12 @@ impl ArchiveScans {
             .contains_key(&id)
     }
 
-    /// `id` の走査を開始する。既に走査中なら `Conflict`。
+    /// `id` の走査を開始する。既に走査中なら `ScanRunning`。
     /// 返り値を保持している間だけ排他が有効で、drop すると解放される。
     pub fn acquire(self: &Arc<Self>, id: i64) -> Result<ArchiveScanGuard, crate::error::AppError> {
         let mut running = self.running.lock().expect("archive_scans lock poisoned");
         if running.contains_key(&id) {
-            return Err(crate::error::AppError::Conflict(
-                "this archive is already being scanned".to_string(),
-            ));
+            return Err(crate::error::AppError::ScanRunning);
         }
         let progress = Arc::new(ScanProgress::new());
         running.insert(id, Arc::clone(&progress));

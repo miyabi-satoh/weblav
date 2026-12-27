@@ -5,7 +5,7 @@
 //! そもそも開けないアドレスであり秘密ではないため、認証は掛けない(共通ヘッダーから
 //! 誰でも参照できる)。
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 
 use axum::Json;
 use axum::extract::State;
@@ -65,7 +65,7 @@ fn lan_ipv4_addresses() -> Vec<Ipv4Addr> {
     let Ok(interfaces) = if_addrs::get_if_addrs() else {
         return Vec::new();
     };
-    let mut addresses: Vec<Ipv4Addr> = interfaces
+    let addresses = interfaces
         .into_iter()
         .filter(|interface| interface.is_oper_up() && !interface.is_p2p())
         .filter_map(|interface| match interface.addr {
@@ -73,9 +73,26 @@ fn lan_ipv4_addresses() -> Vec<Ipv4Addr> {
             _ => None,
         })
         .collect();
-    addresses.sort();
+    default_route_first(addresses, default_route_address())
+}
+
+/// ほかの端末と同じ LAN にいる見込みの高い、既定の経路 (インターネットへ出る側) のアドレスを先頭にする。
+/// 画面は先頭のアドレスを最初に選ぶため。残りは数字の順。
+fn default_route_first(mut addresses: Vec<Ipv4Addr>, default: Option<Ipv4Addr>) -> Vec<Ipv4Addr> {
+    addresses.sort_by_key(|ip| (Some(*ip) != default, *ip));
     addresses.dedup();
     addresses
+}
+
+/// 既定の経路で使うアドレス。UDP の `connect` は宛先を決めて経路を引くだけで、何も送らない。
+/// 宛先は、どこにも割り当てられない説明用のアドレス (RFC 5737)。インターネットへの経路が無ければ `None`。
+fn default_route_address() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    }
 }
 
 /// ほかの端末に案内してよい LAN のアドレスか。
@@ -128,6 +145,26 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_address_of_the_default_route_comes_first() {
+        let [wired, wifi, other] = [
+            Ipv4Addr::new(10, 0, 0, 5),
+            Ipv4Addr::new(192, 168, 1, 13),
+            Ipv4Addr::new(172, 20, 1, 2),
+        ];
+        let addresses = || vec![wifi, other, wired, wifi];
+        assert_eq!(
+            default_route_first(addresses(), Some(wifi)),
+            [wifi, wired, other]
+        );
+        // 案内しないアドレス (VPN など) が既定の経路でも、足さない。
+        assert_eq!(
+            default_route_first(addresses(), Some(Ipv4Addr::new(100, 101, 1, 2))),
+            [wired, other, wifi]
+        );
+        assert_eq!(default_route_first(addresses(), None), [wired, other, wifi]);
+    }
 
     #[test]
     fn a_private_address_on_a_real_interface_is_offered() {

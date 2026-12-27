@@ -86,7 +86,10 @@ WebLAV を動かしているコンピューターが、そのフォルダーの�
 <!-- os: linux -->
 ## WebLAV のウィンドウで動画や音声を再生できない
 
-ターミナルで `sudo apt install gstreamer1.0-libav` と打ち、WebLAV を起動し直します。
+ターミナルで次のコマンドを打ち、WebLAV を起動し直します。
+
+- Ubuntu・Debian: `sudo apt install gstreamer1.0-libav`
+- Arch Linux: `sudo pacman -S gst-plugins-good gst-libav`
 <!-- /os -->
 
 ## WebLAV が起動しない

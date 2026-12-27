@@ -23,7 +23,14 @@
 	import { viewerButtonClass } from '#lib/viewer-button.ts';
 	import { hasMouse, viewerBars } from '#lib/viewer-bars.svelte.ts';
 	import { viewerSwipe } from '#lib/viewer-swipe.ts';
-	import { MAX_ZOOM, nextZoomStep, ZOOM_EPSILON, ZOOM_STEPS } from '#lib/viewer-zoom.ts';
+	import { verticalScrollDelta } from '#lib/viewer-scroll.ts';
+	import {
+		KEY_PAN_STEP,
+		MAX_ZOOM,
+		nextZoomStep,
+		ZOOM_EPSILON,
+		ZOOM_STEPS
+	} from '#lib/viewer-zoom.ts';
 	import { followPreviewUrl, previewClosed, previewLeaving } from '#lib/preview-url.svelte.ts';
 	import { closeViewers, openLinkedPath, openViewerAt } from '#lib/viewer-items.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -35,6 +42,7 @@
 	let scale = $state(1);
 	let fitScale = $state(1);
 	let pdfView = $state<ReturnType<typeof PdfView>>();
+	let textView = $state<ReturnType<typeof TextView>>();
 	let content = $state<HTMLElement | null>(null);
 	function changeZoom(direction: 1 | -1) {
 		zoom = nextZoomStep(scale, direction);
@@ -116,21 +124,26 @@
 			event.preventDefault();
 			return;
 		}
-		// PDF の上下キーと、拡大した PDF の左右キーは、表示を動かす (画像のビューアーと同じ)。
-		if (current?.kind === 'pdf' && !event.altKey && !event.ctrlKey && !event.metaKey) {
-			const zoomed = scale > fitScale + ZOOM_EPSILON;
-			const [dx, dy] =
-				event.key === 'ArrowUp'
-					? [0, -1]
-					: event.key === 'ArrowDown'
-						? [0, 1]
-						: zoomed && event.key === 'ArrowLeft'
-							? [-1, 0]
-							: zoomed && event.key === 'ArrowRight'
-								? [1, 0]
-								: [0, 0];
-			if (dx || dy) {
-				pdfView?.scrollByKey(dx, dy);
+		// テキストと PDF は、上下キー・スペース・Page Up / Down・Home / End で縦に送る。拡大した PDF は、左右キーでも表示を動かす
+		// (画像のビューアーと同じ)。
+		const box = failed ? undefined : (pdfView ?? textView)?.scroller();
+		if (box) {
+			const top = verticalScrollDelta(event, box);
+			const left =
+				top === null &&
+				current?.kind === 'pdf' &&
+				scale > fitScale + ZOOM_EPSILON &&
+				!event.altKey &&
+				!event.ctrlKey &&
+				!event.metaKey
+					? event.key === 'ArrowLeft'
+						? -KEY_PAN_STEP
+						: event.key === 'ArrowRight'
+							? KEY_PAN_STEP
+							: 0
+					: 0;
+			if (top !== null || left !== 0) {
+				box.scrollBy({ top: top ?? 0, left });
 				event.preventDefault();
 				return;
 			}
@@ -155,6 +168,11 @@
 		<DialogPrimitive.Content
 			bind:ref={content}
 			class="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
+			onOpenAutoFocus={(event) => {
+				// 初めのボタン (PDF では縮小) に置くと、スペースで送るつもりで押してしまうため、ビューアーそのものに置く。
+				event.preventDefault();
+				content?.focus({ preventScroll: true });
+			}}
 			onpointerdown={(event) => {
 				if (event.pointerType === 'mouse') showArrows = true;
 			}}
@@ -351,6 +369,7 @@
 								/>
 							{:else if current.kind === 'text'}
 								<TextView
+									bind:this={textView}
 									src={current.src}
 									fileName={current.fileName}
 									source={markdownSource}

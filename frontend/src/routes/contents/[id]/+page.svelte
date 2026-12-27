@@ -500,6 +500,7 @@
 	}
 	listView={confirmSpecific ? form.listView : content.listView}
 	editing
+	countOptional={!confirmSpecific}
 	{saving}
 	progress={scanProgress}
 	oncancelscan={() => cancelScan(content.id)}

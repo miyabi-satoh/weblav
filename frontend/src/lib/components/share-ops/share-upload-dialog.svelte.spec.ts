@@ -84,6 +84,31 @@ describe('ShareUploadDialog', () => {
 		expect(event.defaultPrevented).toBe(true);
 	});
 
+	it('sends only the failed files again', async () => {
+		uploadShareFile.mockImplementation(async (_url: string, file: File) =>
+			file.name === 'b.txt'
+				? { ok: false, message: '保存先の空きが足りません。', aborted: false }
+				: { ok: true, file: { name: file.name, renamed: false, extensionFixed: false } }
+		);
+		await renderDialog();
+		drop(dropzone(), [
+			{ file: new File(['x'], 'a.txt'), isDirectory: false },
+			{ file: new File(['y'], 'b.txt'), isDirectory: false }
+		]);
+		await page.getByRole('button', { name: 'アップロード' }).click();
+		await expect.element(page.getByText('保存先の空きが足りません。')).toBeVisible();
+
+		uploadShareFile.mockReset();
+		uploadShareFile.mockResolvedValue({
+			ok: true,
+			file: { name: 'b.txt', renamed: false, extensionFixed: false }
+		});
+		await page.getByRole('button', { name: '再試行' }).click();
+		await expect.element(page.getByRole('button', { name: '再試行' })).not.toBeInTheDocument();
+		expect(uploadShareFile.mock.calls.map(([, file]) => file.name)).toEqual(['b.txt']);
+		await expect.element(page.getByText('保存先の空きが足りません。')).not.toBeInTheDocument();
+	});
+
 	it('asks before leaving during an upload and stops the rest when leaving', async () => {
 		let signal: AbortSignal | undefined;
 		uploadShareFile.mockImplementation(
