@@ -889,7 +889,7 @@ try {
 }
 
 /** `since` (ISO の時刻) から後に、weblav.exe が落ちたときに OS が残した記録 (アプリケーションのイベントログ) */
-async function crashEvents(since) {
+export async function crashEvents(since) {
 	const stdout = await runPowerShell(
 		`
 $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting', 'Application Hang'); StartTime = [datetime]::Parse($args[0]) } -ErrorAction SilentlyContinue |

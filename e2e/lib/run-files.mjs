@@ -42,9 +42,17 @@ function signalTree(child, force) {
 
 /**
  * 落ちたファイルは流し直し、通れば成功として数えて、最後に `⚠ Flaky test` の行を出す。
+ * `countCrashes` は、流し始めてから WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
  * `stopCode` で終わったファイルがあれば、流し直さず、残りも流さずにその終了コードを返す (続けても通らないと分かったとき)
  */
-export async function runFiles({ files, cwd, failureDir, label, stopCode }) {
+export async function runFiles({
+	files,
+	cwd,
+	failureDir,
+	label,
+	stopCode,
+	countCrashes = async () => 0
+}) {
 	failureDir = path.resolve(failureDir);
 	await fs.rm(failureDir, { recursive: true, force: true });
 	await fs.mkdir(failureDir, { recursive: true });
@@ -101,6 +109,19 @@ export async function runFiles({ files, cwd, failureDir, label, stopCode }) {
 		child = undefined;
 		return { code, output: stripVTControlCharacters(Buffer.concat(chunks).toString('utf8')) };
 	};
+	let knownCrashes = 0;
+	/** 前に見てから WebLAV が落ちたか。数えられないときは、落ちたとみる */
+	const crashed = async () => {
+		try {
+			const count = await countCrashes();
+			const more = count > knownCrashes;
+			knownCrashes = count;
+			return more;
+		} catch (error) {
+			console.error(`[${label}] WebLAV が落ちたかを調べられません: ${error.message}`);
+			return true;
+		}
+	};
 	const results = [];
 	let stopped = false;
 	/** 流し直しても通らなかったファイルの数 */
@@ -130,8 +151,13 @@ export async function runFiles({ files, cwd, failureDir, label, stopCode }) {
 				await fs.writeFile(path.join(dir, 'test-output.log'), output);
 				failures.push(dir);
 				if (interrupted || stopped) break;
-				if (attempt < attempts)
-					console.log(`[${label}] 落ちたので流し直します (${attempt + 1} 回目): ${file}`);
+				if (attempt === attempts) break;
+				if (await crashed()) {
+					console.error(`[${label}] WebLAV が落ちたので流し直しません: ${file}`);
+					break;
+				}
+				if (interrupted) break;
+				console.log(`[${label}] 落ちたので流し直します (${attempt + 1} 回目): ${file}`);
 			}
 			if (!passed) brokenFiles++;
 			results.push({ file, passed, failures });
