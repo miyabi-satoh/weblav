@@ -241,14 +241,63 @@ export function activateFinder() {
 	);
 }
 
+// フォルダー選択の窓が閉じなかったときに、原因をたどるための記録。`panelState()` は、ウィンドウ・フォーカス・
+// 「フォルダへ移動」のシート・今の場所 (AXPopUpButton)・ボタンの有効を1行にする。ファイルの一覧は長いので読まない。
+// 記録を取ることで確認を落とさないよう、読めなければその旨を返し、1秒で打ち切る
+const PANEL_STATE = `
+	const brief = (el) => {
+		if (!el) return 'none';
+		const name = axStr(el, 'AXTitle') || axStr(el, 'AXDescription') || '';
+		const subrole = axStr(el, 'AXSubrole');
+		const value = axStr(el, 'AXValue');
+		return axStr(el, 'AXRole') + (subrole ? '/' + subrole : '') + '[' + name + ']' + (value === null ? '' : '=' + value) + (axBool(el, 'AXEnabled') === false ? '(disabled)' : '');
+	};
+	const panelState = () => {
+		const started = Date.now();
+		const parts = [];
+		let cut = false;
+		const walk = (el, depth) => {
+			for (const kid of axKids(el)) {
+				if (Date.now() - started > 1000) { cut = true; return; }
+				const role = axStr(kid, 'AXRole');
+				if (['AXSheet', 'AXPopUpButton', 'AXTextField', 'AXComboBox', 'AXButton'].includes(role)) parts.push(brief(kid));
+				if (depth < 6 && !['AXBrowser', 'AXOutline', 'AXTable', 'AXList', 'AXScrollArea'].includes(role)) walk(kid, depth + 1);
+			}
+		};
+		try {
+			// キーを受けるのはシステム全体のフォーカスの先。WebLAV の中のフォーカスとずれることがあるので両方残す
+			const system = $.AXUIElementCreateSystemWide();
+			parts.push('front=' + frontPid(), 'systemFocus=' + brief(axGet(system, 'AXFocusedApplication')) + '>' + brief(axGet(system, 'AXFocusedUIElement')));
+			parts.push('appFocus=' + brief(axGet(app, 'AXFocusedWindow')) + '>' + brief(axGet(app, 'AXFocusedUIElement')));
+			const windows = axGet(app, 'AXWindows');
+			for (let i = 0; windows && i < windows.count; i++) {
+				const w = windows.objectAtIndex(i);
+				parts.push('window ' + brief(w));
+				if (axStr(w, 'AXSubrole') !== 'AXStandardWindow') walk(w, 0);
+			}
+		} catch (error) {
+			parts.push('読めない: ' + error);
+		}
+		return parts.join(', ') + (cut ? ' (途中まで)' : '') + ' (read ' + (Date.now() - started) + 'ms)';
+	};
+	// seconds だけ待ち、その終わりの0.2秒で状態を読む。読むのがそれより長くかかると、その分だけ次のキーが遅れる (かかった時間は read に残る)
+	const waitWithState = (seconds) => {
+		const until = Date.now() + seconds * 1000;
+		delay(Math.max(0, seconds - 0.2));
+		const state = panelState();
+		delay(Math.max(0, (until - Date.now()) / 1000));
+		return state;
+	};
+`;
+
 /**
  * 出ているフォルダー選択の窓で、場所を打って選ぶ (「フォルダへ移動」の Cmd+Shift+G)。
- * 窓の中身は別のプロセス (openAndSavePanelService) が描くのでボタンは読めず、キーで操作する。
+ * 窓の中身は別のプロセス (openAndSavePanelService) が描く。利用者と同じ経路になるよう、キーで操作する。
  * キーがほかのアプリへ入らないよう、打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落とす
  */
 export function chooseInDialog(pid, folder) {
 	return jxa(
-		`${AX}
+		`${AX}${PANEL_STATE}
 	const se = Application('System Events');
 	if (!dialog()) throw new Error('フォルダー選択の窓が無い');
 	bringDialogFront();
@@ -256,6 +305,9 @@ export function chooseInDialog(pid, folder) {
 	if (!dialogReady()) throw new Error('フォルダー選択の窓が前面にならないので打たない (' + focusState() + ')');
 	// 日本語の入力ソースのままだと、打った場所が変換に入って移れない。打つ間だけ英字にして、落ちても戻す
 	ObjC.import('Carbon');
+	let beforeNavigate;
+	let beforeChoose;
+	let navigated;
 	const inputSource = $.TISCopyCurrentKeyboardInputSource();
 	try {
 		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
@@ -274,17 +326,18 @@ ${GO_TO_PATH}
 			guard('場所を打つ前');
 			se.keystroke(args.folder.slice(i, i + 8));
 		}
-		delay(0.5);
+		beforeNavigate = waitWithState(0.5);
 		guard('移動する前');
 		se.keyCode(36);
-		delay(1);
+		navigated = Date.now();
+		beforeChoose = waitWithState(1) + ' at ' + (Date.now() - navigated) + 'ms';
 		guard('選ぶ前');
 		se.keyCode(36);
 	} finally {
 		$.TISSelectInputSource(inputSource);
 	}
 	for (let i = 0; i < 50 && dialog(); i++) delay(0.1);
-	if (dialog()) throw new Error('窓が閉じない');
+	if (dialog()) throw new Error('窓が閉じない\\n移動する前: ' + beforeNavigate + '\\n選ぶ前: ' + beforeChoose + '\\n待った後: ' + panelState() + ' at ' + (Date.now() - navigated) + 'ms');
 `,
 		{ pid, folder }
 	);
