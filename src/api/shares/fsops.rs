@@ -1095,16 +1095,31 @@ fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
 }
 
 /// GLib の失敗を、画面が直し方を伝えられる形にする。
+///
+/// ごみ箱に添える情報 (`.trashinfo`) の書き込みの失敗だけは、`IOErrorEnum` でなく `FileError` で返る。
+/// ディスクがいっぱいのときは、ふつうこちらになる。
 #[cfg(all(unix, not(target_os = "macos")))]
 fn gio_trash_error(err: &gtk::glib::Error) -> AppError {
     use gtk::gio::IOErrorEnum;
+    use gtk::glib::FileError;
 
+    match err.kind::<FileError>() {
+        Some(FileError::Nospc) => return AppError::InsufficientStorage,
+        Some(FileError::Acces | FileError::Perm | FileError::Rofs) => {
+            return AppError::ShareReadOnly;
+        }
+        // `.trashinfo` を付けると長すぎる名前は、ごみ箱に置けない。
+        Some(FileError::Nametoolong) => return AppError::TrashUnavailable,
+        _ => {}
+    }
     match err.kind::<IOErrorEnum>() {
         Some(IOErrorEnum::NotFound) => AppError::NotFound,
         Some(IOErrorEnum::PermissionDenied | IOErrorEnum::ReadOnly) => AppError::ShareReadOnly,
         Some(IOErrorEnum::NoSpace) => AppError::InsufficientStorage,
         Some(IOErrorEnum::Busy) => AppError::EntryInUse,
-        Some(IOErrorEnum::NotSupported) => AppError::TrashUnavailable,
+        Some(IOErrorEnum::NotSupported | IOErrorEnum::FilenameTooLong) => {
+            AppError::TrashUnavailable
+        }
         _ => AppError::Io(io::Error::other(err.to_string())),
     }
 }
@@ -1115,8 +1130,9 @@ fn gio_trash_error(err: &gtk::glib::Error) -> AppError {
 /// - Windows: この PC に据え付けたドライブ (`DRIVE_FIXED`) なら送れる。USB メモリーや SD カード (`DRIVE_REMOVABLE`)・
 ///   ネットワーク上の場所 (UNC・ネットワークのドライブ) は、ごみ箱を持たないことがある
 /// - macOS: この Mac のディスク (`MNT_LOCAL`) なら送れる
-/// - そのほか (Linux など): ホームフォルダーと同じディスクなら送れる。ほかのディスクのごみ箱
-///   (`.Trash-<uid>`) は、作れるか・デスクトップから見えるかがディスクによって違うため
+/// - そのほか (Linux など): ホームフォルダーとごみ箱 (`$XDG_DATA_HOME/Trash`) の両方と同じディスクなら送れる。
+///   GLib は、ホームと同じディスクのものをごみ箱へ動かし、ごみ箱が別のディスクにあると断るため。ほかのディスクの
+///   ごみ箱 (`.Trash-<uid>`) は、作れるか・デスクトップから見えるかがディスクによって違うので使わない
 fn trash_available(path: &Path) -> bool {
     platform_trash_available(path)
 }
@@ -1160,10 +1176,25 @@ fn platform_trash_available(path: &Path) -> bool {
     let Some(home) = std::env::var_os("HOME") else {
         return false;
     };
-    match (fs::metadata(path), fs::metadata(home)) {
-        (Ok(path), Ok(home)) => path.dev() == home.dev(),
+    let trash = gtk::glib::user_data_dir().join("Trash");
+    match (
+        fs::metadata(path),
+        fs::metadata(home),
+        future_device(&trash),
+    ) {
+        (Ok(path), Ok(home), Some(trash)) => path.dev() == home.dev() && path.dev() == trash,
         _ => false,
     }
+}
+
+/// `path` のあるディスク。まだ無ければ、作ったときに置かれるディスク (今ある一番近い親のもの)。
+#[cfg(all(unix, not(target_os = "macos")))]
+fn future_device(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+
+    path.ancestors()
+        .find_map(|dir| fs::metadata(dir).ok())
+        .map(|metadata| metadata.dev())
 }
 
 #[cfg(test)]
@@ -1816,11 +1847,46 @@ mod tests {
             AppError::InsufficientStorage
         ));
         assert!(matches!(mapped(IOErrorEnum::Busy), AppError::EntryInUse));
+        for kind in [IOErrorEnum::NotSupported, IOErrorEnum::FilenameTooLong] {
+            assert!(
+                matches!(mapped(kind), AppError::TrashUnavailable),
+                "{kind:?}"
+            );
+        }
+        assert!(matches!(mapped(IOErrorEnum::Failed), AppError::Io(_)));
+    }
+
+    /// `.trashinfo` の書き込みの失敗は、別の種類 (`FileError`) で返る。
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn glib_file_errors_are_mapped_to_what_the_screen_can_act_on() {
+        use gtk::glib::FileError;
+
+        let mapped = |kind| gio_trash_error(&gtk::glib::Error::new(kind, "failed"));
         assert!(matches!(
-            mapped(IOErrorEnum::NotSupported),
+            mapped(FileError::Nospc),
+            AppError::InsufficientStorage
+        ));
+        for kind in [FileError::Acces, FileError::Perm, FileError::Rofs] {
+            assert!(matches!(mapped(kind), AppError::ShareReadOnly), "{kind:?}");
+        }
+        assert!(matches!(
+            mapped(FileError::Nametoolong),
             AppError::TrashUnavailable
         ));
-        assert!(matches!(mapped(IOErrorEnum::Failed), AppError::Io(_)));
+        assert!(matches!(mapped(FileError::Failed), AppError::Io(_)));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn a_missing_folder_is_on_the_disk_of_its_nearest_parent() {
+        use std::os::unix::fs::MetadataExt;
+
+        let dir = temp_dir("future-device");
+        let disk = fs::metadata(&*dir).expect("読めなかった").dev();
+        assert_eq!(future_device(&dir.join("まだ無い/Trash")), Some(disk));
+        // /proc は、どのディスクとも別のもの。
+        assert_ne!(future_device(Path::new("/proc/none/Trash")), Some(disk));
     }
 
     #[test]

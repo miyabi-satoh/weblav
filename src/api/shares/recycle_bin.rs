@@ -4,6 +4,7 @@
 //! ごみ箱へ送れないものを完全に消すので使わない。`RecycleItem` は、送れないものを元の場所に残して理由を返す。
 
 use std::ffi::OsStr;
+use std::fs;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -20,7 +21,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{HRESULT, HSTRING};
 
-use super::fsops::{exists, map_io_error};
+use super::fsops::map_io_error;
 use crate::error::AppError;
 
 /// `paths` をごみ箱へ送る。
@@ -64,15 +65,13 @@ fn recycle(path: &Path, item: &IShellItem, bin: &IShellItem) -> Result<(), AppEr
         Ok(_) => Ok(()),
         // 成功しても、ごみ箱の中の項目を返さないことがある。windows クレートはそれを、コードが成功のままの `Err` にする。
         // 送らずに飛ばしたときも成功のコードなので、元の場所から無くなったかで見分ける。
-        Err(err) if err.code().is_ok() => {
-            if exists(path) {
-                Err(AppError::Io(io::Error::other(
-                    "the shell reported success but left the item in place",
-                )))
-            } else {
-                Ok(())
-            }
-        }
+        Err(err) if err.code().is_ok() => match fs::symlink_metadata(path) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+            // 残っているか、無くなったと言い切れない。
+            _ => Err(AppError::Io(io::Error::other(
+                "the shell reported success but may have left the item in place",
+            ))),
+        },
         Err(err) => Err(shell_error(err.code())),
     }
 }
@@ -188,7 +187,7 @@ fn shell_error(code: HRESULT) -> AppError {
 // ここで見るのは、断られるものと、送る前に決まるものだけ。
 #[cfg(test)]
 mod tests {
-    use std::fs::{self, File};
+    use std::fs::File;
     use std::process::Command;
     use std::sync::mpsc;
     use std::time::Duration;
