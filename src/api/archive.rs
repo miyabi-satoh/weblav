@@ -644,7 +644,8 @@ fn read_items(
                 if known.is_some_and(|known| known.is_current(size, modified_ns)) {
                     None
                 } else if super::cloud_files::is_online_only(&metadata) {
-                    (!known.is_some_and(|known| known.modified_ns == modified_ns))
+                    known
+                        .is_none_or(|known| known.modified_ns != modified_ns)
                         .then(|| ScannedFile::online_only(modified_ns))
                 } else {
                     let name = super::fs::rel_file_name(&rel_path);
@@ -2414,6 +2415,25 @@ mod tests {
         let file = items[0].file.as_ref().expect("更新日時を残すはず");
         assert_eq!(file.size, None, "読んだ値を残した");
         assert!(file.modified_ns.is_some());
+
+        // 前に読んだ行は、更新日時が変わったときだけ書く。
+        for (known_modified, writes) in [(file.modified_ns, false), (Some(0), true)] {
+            let known = KnownFiles::from([(
+                "notes.txt".to_string(),
+                KnownFile {
+                    size: Some(1),
+                    modified_ns: known_modified,
+                    stale: false,
+                },
+            )]);
+            let (again, _) = read_items(
+                root.path(),
+                vec!["notes.txt".to_string()],
+                &known,
+                &progress,
+            );
+            assert_eq!(again[0].file.is_some(), writes, "{known_modified:?}");
+        }
         assert_eq!(root.fetches(), 0, "スキャンで中身を取りに来た");
     }
 
