@@ -1002,8 +1002,8 @@ fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
         let is_dir = fs::symlink_metadata(path).map_err(map_io_error)?.is_dir();
         let pointer = NonNull::new(bytes.as_ptr().cast_mut())
             .ok_or_else(|| AppError::Io(io::Error::other("null path")))?;
-        // Foundation が中で作る一時的なものを、1つ送るごとに放す。処理用のスレッドには autorelease pool が無く、
-        // 囲まないと、たくさん消したときにスレッドが終わるまで溜まるため。
+        // Foundation が中で作る一時的なものを、1つ送るごとに放す。
+        // 処理用のスレッドには autorelease pool が無く、囲まないとスレッドが終わるまで溜まるため。
         autoreleasepool(|_| {
             // 文字列からでなくバイト列から作る。文字列からだと、名前の濁点の分け方が変わることがあるため。
             // SAFETY: `pointer` は、呼び出しの間生きている NUL で終わる文字列を指す。
