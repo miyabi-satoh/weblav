@@ -73,6 +73,8 @@ export default defineConfig({
 						}),
 						instances: [{ browser: 'chromium', headless: true }]
 					},
+					// 落ちた回に、ページが止まっていた時間を残す。
+					setupFiles: ['./scripts/vitest-page-stalls.ts'],
 					include: ['src/**/*.svelte.{test,spec}.{js,ts}'],
 					exclude: ['src/lib/server/**']
 				}
