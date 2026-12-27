@@ -13,9 +13,14 @@ pub(super) fn stamps_may_stay(path: &Path) -> bool {
 
 #[cfg(windows)]
 fn platform_is_fat(path: &Path) -> Option<bool> {
-    let name = file_system_name(path)?;
-    // `FAT`・`FAT32`・`exFAT`。
-    Some(name.to_ascii_uppercase().contains("FAT"))
+    Some(is_fat_name(&file_system_name(path)?))
+}
+
+/// Windows の `FAT`・`FAT32`・`exFAT` と、macOS の `msdos`・`exfat`。
+#[cfg(any(windows, target_os = "macos", test))]
+fn is_fat_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.contains("fat") || name == "msdos"
 }
 
 #[cfg(windows)]
@@ -56,7 +61,7 @@ fn platform_is_fat(path: &Path) -> Option<bool> {
         .take_while(|&&unit| unit != 0)
         .map(|&unit| unit as u8)
         .collect();
-    Some(name == b"msdos" || name == b"exfat")
+    Some(is_fat_name(&String::from_utf8_lossy(&name)))
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -95,5 +100,15 @@ mod tests {
         let path = std::fs::canonicalize(tmp.path()).expect("canonicalize できなかった");
         assert_eq!(platform_is_fat(&path), Some(false));
         assert!(!stamps_may_stay(&path.join("missing")));
+    }
+
+    #[test]
+    fn fat_is_told_by_the_name_of_the_file_system() {
+        for name in ["FAT", "FAT32", "exFAT", "exfat", "msdos"] {
+            assert!(is_fat_name(name), "{name}");
+        }
+        for name in ["NTFS", "ReFS", "apfs", "hfs", "smbfs", ""] {
+            assert!(!is_fat_name(name), "{name}");
+        }
     }
 }
