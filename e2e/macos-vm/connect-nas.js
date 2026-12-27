@@ -111,6 +111,7 @@ function connectAndSave() {
 		save.click();
 		return false;
 	});
+	step = 'パスワードの入力';
 	se.processes.byName('NetAuthAgent').frontmost = true;
 	delay(0.5);
 	se.keystroke('admin');
@@ -118,6 +119,7 @@ function connectAndSave() {
 	useElement('AXSecureTextField', undefined, '打ったパスワード', (field) => field.value());
 	connect('接続のボタン', mounted);
 	waitFor(mounted, 30, 'SMB 共有');
+	step = '共有の取り出し';
 	app.doShellScript('diskutil unmount /Volumes/weblav-e2e');
 	mount();
 	waitFor(
@@ -128,6 +130,7 @@ function connectAndSave() {
 		20,
 		'SMB 共有の再接続'
 	);
+	step = '共有の取り出し';
 	app.doShellScript('diskutil unmount /Volumes/weblav-e2e');
 }
 
