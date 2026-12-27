@@ -241,52 +241,113 @@ export function activateFinder() {
 	);
 }
 
-// フォルダー選択の窓が閉じなかったときに、原因をたどるための記録。`panelState()` は、ウィンドウ・フォーカス・
-// 「フォルダへ移動」のシート・今の場所 (AXPopUpButton)・ボタンの有効を1行にする。ファイルの一覧は長いので読まない。
-// 記録を取ることで確認を落とさないよう、読めなければその旨を返し、1秒で打ち切る
+// フォルダー選択の窓が閉じなかったときに、原因をたどるための記録 (`chooseInDialog` の中で使う)。
+// 記録のために次のキーが遅れないよう、読む時間に上限 (`limit`、ミリ秒) を付ける。要素の属性を1つ読むごとに見て、過ぎたら残りを読まずに
+// 「読めず」と書く。`dialog()` と `frontPid()` は途中では打ち切らず、かかった時間だけを上限に数える。
+// ADR: 1回の呼び出しを短く打ち切る設定 (AXUIElementSetMessagingTimeout) は使わない。全体や app に付けると、窓が閉じたかを見る dialog() も
+// 短く打ち切られて null を返し、「閉じた」と取り違えやすくなる。要素ごとに付けるなら、読む要素のすべてに要る。
+// このため、1回の呼び出しが長くかかると、その分は上限を超える
 const PANEL_STATE = `
-	const brief = (el) => {
-		if (!el) return 'none';
-		const name = axStr(el, 'AXTitle') || axStr(el, 'AXDescription') || '';
-		const subrole = axStr(el, 'AXSubrole');
-		const value = axStr(el, 'AXValue');
-		return axStr(el, 'AXRole') + (subrole ? '/' + subrole : '') + '[' + name + ']' + (value === null ? '' : '=' + value) + (axBool(el, 'AXEnabled') === false ? '(disabled)' : '');
-	};
-	const panelState = () => {
+	// Return を打ち始めた時刻と、打つ呼び出しが戻るまでの時間 (ミリ秒)
+	const sent = { navigate: null, choose: null };
+	const took = { navigate: null, choose: null };
+	const since = (time) => [['移動', sent.navigate], ['選ぶ', sent.choose]].filter(([, at]) => at !== null).map(([name, at]) => name + 'の Return から ' + (time - at) + 'ms').join('、') || 'Return の前';
+	const reader = (limit) => {
 		const started = Date.now();
-		const parts = [];
 		let cut = false;
+		const within = (read, otherwise) => {
+			if (!cut && Date.now() - started > limit) cut = true;
+			return cut ? otherwise : read();
+		};
+		return {
+			started,
+			isCut: () => cut,
+			get: (el, name) => within(() => axGet(el, name), null),
+			str: (el, name) => within(() => axStr(el, name), null),
+			bool: (el, name) => within(() => axBool(el, name), null),
+			kids: (el) => within(() => axKids(el), [])
+		};
+	};
+	// 「フォルダへ移動」のシートが出ているかと、窓の今の場所 (AXPopUpButton)。シートは窓の直下、場所は窓の直下か1つ下にある
+	const place = (r, panel) => {
+		const kids = r.kids(panel).map((el) => ({ el, role: r.str(el, 'AXRole') }));
+		const sheet = kids.some(({ role }) => role === 'AXSheet') ? 'あり' : r.isCut() ? '読めず' : 'なし';
+		const isPopUp = (el) => r.str(el, 'AXRole') === 'AXPopUpButton';
+		let popUp = kids.find(({ role }) => role === 'AXPopUpButton')?.el;
+		for (const { el, role } of kids) if (!popUp && role !== 'AXSheet') popUp = r.kids(el).find(isPopUp);
+		const location = popUp ? r.str(popUp, 'AXValue') : null;
+		return 'シート=' + sheet + ' 場所=' + (location ?? (r.isCut() ? '読めず' : '不明'));
+	};
+	const brief = (r, el) => {
+		if (!el) return r.isCut() ? '読めず' : 'none';
+		const role = r.str(el, 'AXRole');
+		const subrole = r.str(el, 'AXSubrole');
+		const name = r.str(el, 'AXTitle') || r.str(el, 'AXDescription') || '';
+		const value = r.str(el, 'AXValue');
+		const enabled = r.bool(el, 'AXEnabled');
+		if (r.isCut()) return '読めず';
+		return role + (subrole ? '/' + subrole : '') + '[' + name + ']' + (value === null ? '' : '=' + value) + (enabled === false ? '(disabled)' : '');
+	};
+	// 窓の状態を1行にする。途中で打ち切っても残るよう、シートと場所を先に読む。ファイルの一覧は長いので読まない
+	const panelState = (limit) => {
+		const r = reader(limit);
+		const parts = [];
 		const walk = (el, depth) => {
-			for (const kid of axKids(el)) {
-				if (Date.now() - started > 1000) { cut = true; return; }
-				const role = axStr(kid, 'AXRole');
-				if (['AXSheet', 'AXPopUpButton', 'AXTextField', 'AXComboBox', 'AXButton'].includes(role)) parts.push(brief(kid));
+			for (const kid of r.kids(el)) {
+				if (r.isCut()) return;
+				const role = r.str(kid, 'AXRole');
+				if (['AXSheet', 'AXTextField', 'AXComboBox', 'AXButton'].includes(role)) parts.push(brief(r, kid));
 				if (depth < 6 && !['AXBrowser', 'AXOutline', 'AXTable', 'AXList', 'AXScrollArea'].includes(role)) walk(kid, depth + 1);
 			}
 		};
 		try {
+			const panel = dialog();
+			parts.push(panel ? place(r, panel) : '窓なし');
 			// キーを受けるのはシステム全体のフォーカスの先。WebLAV の中のフォーカスとずれることがあるので両方残す
 			const system = $.AXUIElementCreateSystemWide();
-			parts.push('front=' + frontPid(), 'systemFocus=' + brief(axGet(system, 'AXFocusedApplication')) + '>' + brief(axGet(system, 'AXFocusedUIElement')));
-			parts.push('appFocus=' + brief(axGet(app, 'AXFocusedWindow')) + '>' + brief(axGet(app, 'AXFocusedUIElement')));
-			const windows = axGet(app, 'AXWindows');
-			for (let i = 0; windows && i < windows.count; i++) {
-				const w = windows.objectAtIndex(i);
-				parts.push('window ' + brief(w));
-				if (axStr(w, 'AXSubrole') !== 'AXStandardWindow') walk(w, 0);
-			}
+			parts.push('front=' + frontPid());
+			parts.push('systemFocus=' + brief(r, r.get(system, 'AXFocusedApplication')) + '>' + brief(r, r.get(system, 'AXFocusedUIElement')));
+			parts.push('appFocus=' + brief(r, r.get(app, 'AXFocusedWindow')) + '>' + brief(r, r.get(app, 'AXFocusedUIElement')));
+			if (panel) walk(panel, 0);
 		} catch (error) {
 			parts.push('読めない: ' + error);
 		}
-		return parts.join(', ') + (cut ? ' (途中まで)' : '') + ' (read ' + (Date.now() - started) + 'ms)';
+		return '[' + since(r.started) + '] ' + parts.join(', ') + (r.isCut() ? ' (途中まで)' : '') + ' (読むのに ' + (Date.now() - r.started) + 'ms)';
 	};
-	// seconds だけ待ち、その終わりの0.2秒で状態を読む。読むのがそれより長くかかると、その分だけ次のキーが遅れる (かかった時間は read に残る)
+	// seconds だけ待ち、その終わりの0.2秒で状態を読む
 	const waitWithState = (seconds) => {
 		const until = Date.now() + seconds * 1000;
 		delay(Math.max(0, seconds - 0.2));
-		const state = panelState();
+		const state = panelState(200);
 		delay(Math.max(0, (until - Date.now()) / 1000));
 		return state;
+	};
+	// 窓が閉じるのを待ち、その間にシートと場所が替わった時刻を残す。キーを打ち終えた後なので、読んでもキーは遅れない。
+	// 変化は、前に読めた回の読み始め (なければ「選ぶ前」の読み始め) と、その行を読み終えた時刻の間に起きている。窓がキーを処理している間は
+	// 読み取りが待たされ、読み始めが Return の直後でも、処理が終わった後の状態が返ることがある。待たされても読めるよう、上限は長くする
+	const waitClosed = () => {
+		const changes = [];
+		let last = null;
+		let readBefore = null;
+		for (let i = 0; i < 50 && Date.now() - sent.choose < 10000; i++) {
+			const r = reader(2000);
+			const panel = dialog();
+			if (!panel) break;
+			let now;
+			let complete = false;
+			try {
+				now = place(r, panel);
+				complete = !r.isCut();
+			} catch (error) {
+				// 閉じる途中の要素は読めないことがある。閉じたかは dialog() で見る
+				now = '読めず (' + error + ')';
+			}
+			if (now !== last) changes.push('[' + since(r.started) + (readBefore === null ? '' : '。前に読めたのは ' + (r.started - readBefore) + 'ms 前') + '] ' + now + ' (読むのに ' + (Date.now() - r.started) + 'ms)');
+			last = now;
+			if (complete) readBefore = r.started;
+			delay(0.1);
+		}
+		return changes;
 	};
 `;
 
@@ -307,7 +368,6 @@ export function chooseInDialog(pid, folder) {
 	ObjC.import('Carbon');
 	let beforeNavigate;
 	let beforeChoose;
-	let navigated;
 	const inputSource = $.TISCopyCurrentKeyboardInputSource();
 	try {
 		$.TISSelectInputSource($.TISCopyCurrentASCIICapableKeyboardInputSource());
@@ -328,16 +388,19 @@ ${GO_TO_PATH}
 		}
 		beforeNavigate = waitWithState(0.5);
 		guard('移動する前');
+		sent.navigate = Date.now();
 		se.keyCode(36);
-		navigated = Date.now();
-		beforeChoose = waitWithState(1) + ' at ' + (Date.now() - navigated) + 'ms';
+		took.navigate = Date.now() - sent.navigate;
+		beforeChoose = waitWithState(1);
 		guard('選ぶ前');
+		sent.choose = Date.now();
 		se.keyCode(36);
+		took.choose = Date.now() - sent.choose;
 	} finally {
 		$.TISSelectInputSource(inputSource);
 	}
-	for (let i = 0; i < 50 && dialog(); i++) delay(0.1);
-	if (dialog()) throw new Error('窓が閉じない\\n移動する前: ' + beforeNavigate + '\\n選ぶ前: ' + beforeChoose + '\\n待った後: ' + panelState() + ' at ' + (Date.now() - navigated) + 'ms');
+	const changes = waitClosed();
+	if (dialog()) throw new Error(['窓が閉じない', '移動する前: ' + beforeNavigate, '選ぶ前: ' + beforeChoose, '選んだ後の変化: ' + changes.join(' → '), '待った後: ' + panelState(1000), 'Return を打つのにかかった時間: 移動 ' + took.navigate + 'ms、選ぶ ' + took.choose + 'ms'].join('\\n'));
 `,
 		{ pid, folder }
 	);
