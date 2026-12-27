@@ -439,8 +439,8 @@ function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
 }
 
 const CRASH_SIGNALS = ['SIGABRT', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGSEGV', 'SIGSYS', 'SIGTRAP'];
-/** WebLAV が落ちるたびに1行足す記録。テストのファイルごとに別のプロセスなので、ファイルで渡す */
-export const CRASH_LOG = path.join(os.homedir(), 'weblav-e2e-crashes.txt');
+/** WebLAV が落ちるたびに1行足す記録。テストのファイルごとに別のプロセスなので、ファイルで渡す。置き場は linux-run.mjs が作る確かめ用の一時フォルダー */
+export const CRASH_LOG = path.join(os.tmpdir(), 'crashes.txt');
 
 /** 記録を消してから後に、起動した WebLAV が落ちた回数 (run-files.mjs の countCrashes) */
 export async function countCrashes() {

@@ -47,7 +47,6 @@ try {
 		await platform.stopLeftover();
 	} finally {
 		fs.rmSync(HOME, { recursive: true, force: true });
-		fs.rmSync(CRASH_LOG, { force: true });
 		fs.rmSync(tmpDir, { recursive: true, force: true });
 	}
 }
