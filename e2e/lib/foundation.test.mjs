@@ -108,6 +108,26 @@ test('通ったテストの途中で WebLAV が落ちたら全体を失敗にし
 	assert.deepEqual((await fs.readdir(evidence)).sort(), ['plain', 'plain-2', 'plain-3']);
 });
 
+test('最後に WebLAV が落ちたかを調べられなければ、テストが通っても全体を失敗にする', async (t) => {
+	const dir = await tempDir(t, 'weblav-run-crash-unknown-');
+	const passing = path.join(dir, 'passing.test.mjs');
+	await fs.writeFile(passing, "import test from 'node:test'; test('通る', () => {});\n");
+	const errors = [];
+	t.mock.method(console, 'error', (line) => errors.push(line));
+	const code = await runFiles({
+		files: [passing],
+		cwd: dir,
+		failureDir: path.join(dir, 'failures'),
+		label: '確認',
+		crashesSince: async () => {
+			throw new Error('読めない');
+		}
+	});
+	t.mock.restoreAll();
+	assert.equal(code, 1);
+	assert.match(errors.at(-1), /落ちていないことを確かめられない/);
+});
+
 test('アプリのログに panic が残った回は流し直さない', async (t) => {
 	const dir = await tempDir(t, 'weblav-run-panic-');
 	const evidence = path.join(dir, 'failures');

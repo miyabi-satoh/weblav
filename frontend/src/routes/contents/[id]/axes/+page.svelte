@@ -16,6 +16,7 @@
 	} from '#lib/axis-value-assist.ts';
 	import { formatList, formatNumber } from '#lib/format.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import { moveItem } from '#lib/reorder.ts';
 	import { SORTABLE_FLIP_DURATION_MS, SortableZone } from '#lib/sortable-zone.svelte.ts';
@@ -72,7 +73,7 @@
 	let sortedAxes = $derived([...axes].sort(byPosition));
 
 	// 軸のリネームでサーバー側の`title_template`が書き換わりうるため、常に最新の
-	// contentを保持する。テンプレート保存もこの値を土台にする。
+	// contentを保持する。
 	let currentContent = $derived(data.content);
 
 	/** 軸ではない予約プレースホルダー。サーバーの `archive::FILE_NAME_PLACEHOLDER` と揃える。 */
@@ -196,7 +197,7 @@
 
 	function dirLevelSamplesText(summary: DirLevelSummary): string {
 		const samples = formatList(summary.samples.map((sample) => sample.value));
-		const params = { samples, count: String(summary.valueCount) };
+		const params = { samples, count: formatNumber(summary.valueCount) };
 		return summary.valueCount > summary.samples.length
 			? m.archive_axes_dialog_dir_level_option_samples_more(params)
 			: m.archive_axes_dialog_dir_level_option_samples(params);
@@ -293,7 +294,8 @@
 						const draft = !templateForm.dirty
 							? null
 							: previousName !== undefined && previousName !== updated.name
-								? titleTemplateInput.replaceAll(`{${previousName}}`, `{${updated.name}}`)
+								? // 文字列で渡すと、名前の中の `$$` や `$&` が置き換えの記法として読まれるため、関数で渡す。
+									titleTemplateInput.replaceAll(`{${previousName}}`, () => `{${updated.name}}`)
 								: titleTemplateInput;
 						await refreshAll();
 						if (draft !== null) titleTemplateInput = draft;
@@ -914,24 +916,15 @@
 	/** テンプレートを保存する。失敗したらエラーを出して false を返す。 */
 	async function putTemplate(value: string): Promise<boolean> {
 		const titleTemplate = value.trim() === '' ? null : value;
-		const {
-			data: updated,
-			error,
-			response
-		} = await client.PUT('/api/v1/contents/{id}', {
-			params: { path: { id: data.contentId } },
-			body: {
-				description: currentContent.description ?? null,
-				excludePatterns: currentContent.excludePatterns ?? null,
-				includePatterns: currentContent.includePatterns ?? null,
-				parentId: currentContent.parentId ?? null,
-				path: currentContent.path ?? null,
-				title: currentContent.title,
-				titleTemplate,
-				url: currentContent.url ?? null,
-				visibility: currentContent.visibility
-			}
-		});
+		const latest = await fetchFreshContent(data.contentId);
+		if ('error' in latest) {
+			errorDialog.showError(latest.error);
+			return false;
+		}
+		const form = new ContentFormState();
+		form.loadFrom(latest.content, false);
+		form.titleTemplate = titleTemplate;
+		const { data: updated, error, response } = await form.replace(data.contentId);
 		if (!response.ok || !updated) {
 			errorDialog.showError(error);
 			return false;

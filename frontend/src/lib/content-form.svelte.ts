@@ -325,14 +325,33 @@ export class ContentFormState {
 	}
 
 	/**
-	 * 区画の項目だけをフォームの値にし、ほかは保存済みの `saved` のまま `id` を置き換える。
-	 * 更新の API は全項目の置き換えなので、もう一方の区画の書きかけを一緒に送らないため。
+	 * 区画の項目のうち、開いた (または保存した) 時点から変えたものと、その今の値。
+	 * 自動の再スキャンの3つは組で意味を持つので、どれかを変えたら3つとも含める。
 	 */
-	replacePart(id: number, part: ContentFormPart, saved: Content) {
+	partEdits(part: ContentFormPart): Partial<FormSnapshot> {
+		const { pristine } = part === 'common' ? this.#commonDirtyState : this.#specificDirtyState;
+		const { autoRescanMode, autoRescanHours, autoRescanTime, ...fields } = this.partSnapshot(part);
+		const changed = (values: Partial<FormSnapshot>) =>
+			Object.entries(values).filter(
+				([key, value]) => pristine?.[key as keyof FormSnapshot] !== value
+			);
+		const autoRescan = { autoRescanMode, autoRescanHours, autoRescanTime };
+		return {
+			...Object.fromEntries(changed(fields)),
+			...(changed(autoRescan).length > 0 ? autoRescan : {})
+		};
+	}
+
+	/**
+	 * 保存済みの `saved` に、変えた項目 (`partEdits`) だけを当てたフォーム。
+	 * 更新の API は全項目の置き換えなので、もう一方の区画の書きかけや、開いた後に別の人が変えた項目の古い値を
+	 * 一緒に送らないため。`saved` には、送る直前に取り直した値 (`fetchFreshContent`) を渡す。
+	 */
+	static withEdits(saved: Content, edits: Partial<FormSnapshot>): ContentFormState {
 		const draft = new ContentFormState();
 		draft.loadFrom(saved, false);
-		draft.copyPartFrom(this, part);
-		return draft.replace(id);
+		Object.assign(draft, edits);
+		return draft;
 	}
 
 	private copyPartFrom(source: ContentFormState, part: ContentFormPart): void {
@@ -365,6 +384,17 @@ export class ContentFormState {
 		this.titleTemplate = loaded.titleTemplate;
 		if (part === 'common') this.resetRefetchState();
 		(part === 'common' ? this.#commonDirtyState : this.#specificDirtyState).markPristine();
+	}
+
+	/**
+	 * 保存していない方の区画を、保存の応答に合わせて読み直す。別の人が変えた項目を、
+	 * 古い値のまま見せないため。書きかけがあるときと、題や説明を取り直している間は、それを残して読み直さない。
+	 */
+	loadUneditedPart(content: Content, canSeeFullPath: boolean, part: ContentFormPart): void {
+		const refetching =
+			this.titleRefetchStatus === 'loading' || this.descriptionRefetchStatus === 'loading';
+		if (this.partDirty(part) || (part === 'common' && refetching)) return;
+		this.loadPart(content, canSeeFullPath, part);
 	}
 
 	/**
@@ -445,12 +475,14 @@ export function contentFormEffectiveVisibility(
 
 /**
  * 送る直前に、そのコンテンツの今の値を取り直す。更新の API は全項目の置き換えなので、
- * 一覧を読み込んだ後に別の人が変えた項目を古い値で戻さないため。取れなければ API のエラーを返す。
+ * 一覧を読み込んだ後に別の人が変えた項目を古い値で戻さないため。取れなければ API のエラーを、
+ * 一覧から無くなっていれば更新の API と同じ `not_found` を返す。
  */
 export async function fetchFreshContent(
 	id: number
 ): Promise<{ content: Content } | { error: unknown }> {
 	const latest = await client.GET('/api/v1/contents/manage');
 	const content = latest.data?.find((item) => item.id === id);
-	return latest.response.ok && content ? { content } : { error: latest.error };
+	if (!latest.response.ok) return { error: latest.error };
+	return content ? { content } : { error: { error: { code: 'not_found', message: '' } } };
 }

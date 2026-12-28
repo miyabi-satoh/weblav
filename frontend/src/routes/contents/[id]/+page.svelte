@@ -20,7 +20,8 @@
 		ContentFormState,
 		contentFormEffectiveVisibility,
 		contentFormVisibilityError,
-		contentFormVisibilityNote
+		contentFormVisibilityNote,
+		fetchFreshContent
 	} from '#lib/content-form.svelte.ts';
 	import { ancestorPath, byIdMap, selfAndAncestors } from '#lib/content-tree.ts';
 	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
@@ -148,7 +149,9 @@
 	// 戻すのは、切り替えたときと同じコンテンツの同じ保存済みの状態のまま編集を続けているときだけ。
 	// 保存した後や別のコンテンツへ移った後に、前の値を持ち込まないため。
 	let beforePrivateParent: { id: number; saved: Visibility; visibility: Visibility } | null = null;
+	// 保存中は、保存した値を先にフォームへ入れ、選択肢を決める一覧は後から取り直すので、揃うまで切り替えない。
 	$effect(() => {
+		if (saving) return;
 		if (!visibilityOptions.includes(form.visibility)) {
 			beforePrivateParent = {
 				id: content.id,
@@ -313,19 +316,35 @@
 		const section = (part === 'common' ? m.contents_edit_basic_title() : specificTitle) ?? '';
 
 		try {
+			// 作成者だけを保存してから止まらないよう、最初に取り直す。
+			let saved = content;
+			// 取り直している間に変えた項目は、確認を通っていないので送らない。
+			const edited = form.partDirty(part);
+			const edits = form.partEdits(part);
+			if (edited) {
+				const latest = await fetchFreshContent(content.id);
+				if ('error' in latest) {
+					closeConfirms();
+					errorDialog.showError(latest.error);
+					return;
+				}
+				saved = latest.content;
+			}
+			const draft = ContentFormState.withEdits(saved, edits);
 			// 場所を変えると索引が空になり、一覧の表示を使い始めたときは索引がまだ無いので、
 			// 保存に続けてスキャンする (→ docs/archive.md「スキャン」)。パターンの変更は読むときに効くのでスキャンしない。
 			const rescansAfterSave =
 				part === 'specific' &&
-				form.partDirty('specific') &&
+				edited &&
 				content.type === 'folder' &&
-				form.listView &&
-				(content.path !== form.path || !content.listView);
+				draft.listView &&
+				(saved.path !== draft.path || !saved.listView);
 			// 「作成者のみ」のグループは中身と作成者が揃っている必要があるので、そこから外すときは公開範囲を先に保存する。
-			const creatorLast = content.visibility === 'private' && form.visibility !== 'private';
+			const creatorLast = saved.visibility === 'private' && draft.visibility !== 'private';
 			if (part === 'common' && creatorChanged && !creatorLast && !(await saveCreator())) return;
-			if (form.partDirty(part)) {
-				const result = await form.replacePart(content.id, part, content);
+			let updated: typeof content | null = null;
+			if (edited) {
+				const result = await draft.replace(content.id);
 				if (!result.response.ok || !result.data) {
 					closeConfirms();
 					errorDialog.showError(result.error);
@@ -333,7 +352,8 @@
 					await refreshAll();
 					return;
 				}
-				form.loadPart(result.data, canSeeFullPath, part);
+				updated = result.data;
+				form.loadPart(updated, canSeeFullPath, part);
 			}
 			if (part === 'common' && creatorChanged && creatorLast && !(await saveCreator())) {
 				// 公開範囲は保存できているので、見出しと一覧は取り直す。
@@ -368,6 +388,10 @@
 			}
 			// 見出しのタイトルと、公開範囲の判定に使う一覧を取り直す。
 			await refreshAll();
+			// もう一方の区画は、選べる公開範囲が新しい一覧で決まってから合わせる。先に入れると、古い選択肢に合わせて公開範囲が変わるため。
+			if (updated !== null) {
+				form.loadUneditedPart(updated, canSeeFullPath, part === 'common' ? 'specific' : 'common');
+			}
 		} catch {
 			closeConfirms();
 			errorDialog.show(GENERIC_ERROR_MESSAGE());
