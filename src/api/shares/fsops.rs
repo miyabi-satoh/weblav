@@ -985,7 +985,6 @@ pub(super) fn delete(
 
 /// macOS は、許可の要らない NSFileManager で送る。Finder に頼む形は、ほかのアプリを操作する許可を求めるダイアログを出す。
 /// サーバーとして動く WebLAV では、PC の前に誰もいないことがあるため。
-/// trash クレートを通さないのは、失敗の理由を文の形でしか返さず、使用中・権限・ごみ箱なしを見分けられないため。
 #[cfg(target_os = "macos")]
 fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
     use std::ffi::CString;
@@ -1076,55 +1075,53 @@ fn cocoa_trash_error(code: isize) -> Option<AppError> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
-    trash::delete_all(paths).map_err(trash_error)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn trash_error(err: trash::Error) -> AppError {
-    match err {
-        #[cfg(unix)]
-        trash::Error::FileSystem { source, .. } => map_io_error(source),
-        trash::Error::Os { code, .. } => trash_os_error(code),
-        trash::Error::CouldNotAccess { .. } => AppError::NotFound,
-        err => AppError::Io(io::Error::other(err.to_string())),
-    }
-}
-
-/// Windows の trash は、シェルのファイル操作の HRESULT を返す。Win32 のエラー番号ではないので、
-/// そのまま読むと、ほかのアプリが開いているファイルを上書きしたときに「使用中」と見分けられない。
 #[cfg(windows)]
-fn trash_os_error(code: i32) -> AppError {
-    /// `FACILITY_WIN32` の HRESULT (`0x8007xxxx`)。下の16ビットが Win32 のエラー番号。
-    const FACILITY_WIN32: u32 = 7;
-    /// `COPYENGINE_E_SHARING_VIOLATION_SRC`・`_DEST` (sherrors.h)。この定数のためだけに Win32_UI_Shell を足さない。
-    const COPYENGINE_SHARING_VIOLATIONS: [u32; 2] = [0x8027_0027, 0x8027_0028];
-    /// `COPYENGINE_E_RECYCLE_FORCE_NUKE`・`_SIZE_TOO_BIG`・`_PATH_TOO_LONG`・`_BIN_NOT_FOUND`。
-    /// ごみ箱へは送れないので、画面は「元に戻せません」の確かめに切り替える。
-    const COPYENGINE_RECYCLE_UNAVAILABLE: [u32; 4] =
-        [0x8027_0036, 0x8027_0037, 0x8027_0038, 0x8027_003A];
-    /// `COPYENGINE_E_ACCESS_DENIED_SRC`・`_DEST`・`COPYENGINE_E_ACCESSDENIED_READONLY`。
-    const COPYENGINE_ACCESS_DENIED: [u32; 3] = [0x8027_0021, 0x8027_0022, 0x8027_003F];
-
-    let hresult = code as u32;
-    if COPYENGINE_SHARING_VIOLATIONS.contains(&hresult) {
-        AppError::EntryInUse
-    } else if COPYENGINE_RECYCLE_UNAVAILABLE.contains(&hresult) {
-        AppError::TrashUnavailable
-    } else if COPYENGINE_ACCESS_DENIED.contains(&hresult) {
-        AppError::ShareReadOnly
-    } else if (hresult >> 16) & 0x1FFF == FACILITY_WIN32 {
-        map_io_error(io::Error::from_raw_os_error((hresult & 0xFFFF) as i32))
-    } else {
-        AppError::Io(io::Error::other(format!("windows error {hresult:#010x}")))
-    }
+fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
+    super::recycle_bin::send(paths)
 }
 
-/// Linux の trash は、errno を返す。
+/// Linux は、GNOME のファイルや `gio trash` と同じ GLib の実装で送る。送れないものは、消さずに理由を返す。
 #[cfg(all(unix, not(target_os = "macos")))]
-fn trash_os_error(code: i32) -> AppError {
-    map_io_error(io::Error::from_raw_os_error(code))
+fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
+    use gtk::gio;
+    use gtk::prelude::FileExt;
+
+    for path in paths {
+        gio::File::for_path(path)
+            .trash(gio::Cancellable::NONE)
+            .map_err(|err| gio_trash_error(&err))?;
+    }
+    Ok(())
+}
+
+/// GLib の失敗を、画面が直し方を伝えられる形にする。
+///
+/// ごみ箱に添える情報 (`.trashinfo`) の書き込みの失敗だけは、`IOErrorEnum` でなく `FileError` で返る。
+/// ディスクがいっぱいのときは、ふつうこちらになる。
+#[cfg(all(unix, not(target_os = "macos")))]
+fn gio_trash_error(err: &gtk::glib::Error) -> AppError {
+    use gtk::gio::IOErrorEnum;
+    use gtk::glib::FileError;
+
+    match err.kind::<FileError>() {
+        Some(FileError::Nospc) => return AppError::InsufficientStorage,
+        Some(FileError::Acces | FileError::Perm | FileError::Rofs) => {
+            return AppError::ShareReadOnly;
+        }
+        // `.trashinfo` を付けると長すぎる名前は、ごみ箱に置けない。
+        Some(FileError::Nametoolong) => return AppError::TrashUnavailable,
+        _ => {}
+    }
+    match err.kind::<IOErrorEnum>() {
+        Some(IOErrorEnum::NotFound) => AppError::NotFound,
+        Some(IOErrorEnum::PermissionDenied | IOErrorEnum::ReadOnly) => AppError::ShareReadOnly,
+        Some(IOErrorEnum::NoSpace) => AppError::InsufficientStorage,
+        Some(IOErrorEnum::Busy) => AppError::EntryInUse,
+        Some(IOErrorEnum::NotSupported | IOErrorEnum::FilenameTooLong) => {
+            AppError::TrashUnavailable
+        }
+        _ => AppError::Io(io::Error::other(err.to_string())),
+    }
 }
 
 /// `path` のある場所で、ごみ箱へ送れるか。確かに送れると分かる場所だけ真にする。
@@ -1133,8 +1130,9 @@ fn trash_os_error(code: i32) -> AppError {
 /// - Windows: この PC に据え付けたドライブ (`DRIVE_FIXED`) なら送れる。USB メモリーや SD カード (`DRIVE_REMOVABLE`)・
 ///   ネットワーク上の場所 (UNC・ネットワークのドライブ) は、ごみ箱を持たないことがある
 /// - macOS: この Mac のディスク (`MNT_LOCAL`) なら送れる
-/// - そのほか (Linux など): ホームフォルダーと同じディスクなら送れる。ほかのディスクのごみ箱
-///   (`.Trash-<uid>`) は、作れるか・デスクトップから見えるかがディスクによって違うため
+/// - そのほか (Linux など): ホームフォルダーとごみ箱 (`$XDG_DATA_HOME/Trash`) の両方と同じディスクなら送れる。
+///   GLib は、ホームと同じディスクのものをごみ箱へ動かし、ごみ箱が別のディスクにあると断るため。ほかのディスクの
+///   ごみ箱 (`.Trash-<uid>`) は、作れるか・デスクトップから見えるかがディスクによって違うので使わない
 fn trash_available(path: &Path) -> bool {
     platform_trash_available(path)
 }
@@ -1178,10 +1176,25 @@ fn platform_trash_available(path: &Path) -> bool {
     let Some(home) = std::env::var_os("HOME") else {
         return false;
     };
-    match (fs::metadata(path), fs::metadata(home)) {
-        (Ok(path), Ok(home)) => path.dev() == home.dev(),
+    let trash = gtk::glib::user_data_dir().join("Trash");
+    match (
+        fs::metadata(path),
+        fs::metadata(home),
+        future_device(&trash),
+    ) {
+        (Ok(path), Ok(home), Some(trash)) => path.dev() == home.dev() && path.dev() == trash,
         _ => false,
     }
+}
+
+/// `path` のあるディスク。まだ無ければ、作ったときに置かれるディスク (今ある一番近い親のもの)。
+#[cfg(all(unix, not(target_os = "macos")))]
+fn future_device(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+
+    path.ancestors()
+        .find_map(|dir| fs::metadata(dir).ok())
+        .map(|metadata| metadata.dev())
 }
 
 #[cfg(test)]
@@ -1579,33 +1592,6 @@ mod tests {
         assert!(!exists(&single));
     }
 
-    /// シェルのファイル操作の HRESULT を、画面が次の手を示せる種類に写す。値は windows クレートの
-    /// `Win32::UI::Shell` の `COPYENGINE_E_*` と同じ。
-    #[cfg(windows)]
-    #[test]
-    fn shell_errors_are_mapped_to_what_the_screen_can_act_on() {
-        for code in [0x8027_0036u32, 0x8027_0037, 0x8027_0038, 0x8027_003A] {
-            assert!(
-                matches!(trash_os_error(code as i32), AppError::TrashUnavailable),
-                "{code:#x}"
-            );
-        }
-        // 0x8007_0005 は、Win32 の ERROR_ACCESS_DENIED を包んだ HRESULT。
-        for code in [0x8027_0021u32, 0x8027_0022, 0x8027_003F, 0x8007_0005] {
-            assert!(
-                matches!(trash_os_error(code as i32), AppError::ShareReadOnly),
-                "{code:#x}"
-            );
-        }
-        // シェルのファイル操作の「使用中」と、Win32 の ERROR_SHARING_VIOLATION を包んだ HRESULT。
-        for code in [0x8027_0027u32, 0x8027_0028, 0x8007_0020] {
-            assert!(
-                matches!(trash_os_error(code as i32), AppError::EntryInUse),
-                "{code:#x}"
-            );
-        }
-    }
-
     /// 写した後に元を消し切れなければ、ふつうの失敗でなく `MoveSourceLeft` にする。
     #[cfg(unix)]
     #[test]
@@ -1844,6 +1830,63 @@ mod tests {
     fn the_home_folder_has_a_trash() {
         let home = std::env::var_os("HOME").expect("HOME があるはず");
         assert!(trash_available(Path::new(&home)));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn glib_errors_are_mapped_to_what_the_screen_can_act_on() {
+        use gtk::gio::IOErrorEnum;
+
+        let mapped = |kind| gio_trash_error(&gtk::glib::Error::new(kind, "failed"));
+        assert!(matches!(mapped(IOErrorEnum::NotFound), AppError::NotFound));
+        for kind in [IOErrorEnum::PermissionDenied, IOErrorEnum::ReadOnly] {
+            assert!(matches!(mapped(kind), AppError::ShareReadOnly), "{kind:?}");
+        }
+        assert!(matches!(
+            mapped(IOErrorEnum::NoSpace),
+            AppError::InsufficientStorage
+        ));
+        assert!(matches!(mapped(IOErrorEnum::Busy), AppError::EntryInUse));
+        for kind in [IOErrorEnum::NotSupported, IOErrorEnum::FilenameTooLong] {
+            assert!(
+                matches!(mapped(kind), AppError::TrashUnavailable),
+                "{kind:?}"
+            );
+        }
+        assert!(matches!(mapped(IOErrorEnum::Failed), AppError::Io(_)));
+    }
+
+    /// `.trashinfo` の書き込みの失敗は、別の種類 (`FileError`) で返る。
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn glib_file_errors_are_mapped_to_what_the_screen_can_act_on() {
+        use gtk::glib::FileError;
+
+        let mapped = |kind| gio_trash_error(&gtk::glib::Error::new(kind, "failed"));
+        assert!(matches!(
+            mapped(FileError::Nospc),
+            AppError::InsufficientStorage
+        ));
+        for kind in [FileError::Acces, FileError::Perm, FileError::Rofs] {
+            assert!(matches!(mapped(kind), AppError::ShareReadOnly), "{kind:?}");
+        }
+        assert!(matches!(
+            mapped(FileError::Nametoolong),
+            AppError::TrashUnavailable
+        ));
+        assert!(matches!(mapped(FileError::Failed), AppError::Io(_)));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn a_missing_folder_is_on_the_disk_of_its_nearest_parent() {
+        use std::os::unix::fs::MetadataExt;
+
+        let dir = temp_dir("future-device");
+        let disk = fs::metadata(&*dir).expect("読めなかった").dev();
+        assert_eq!(future_device(&dir.join("まだ無い/Trash")), Some(disk));
+        // /proc は、どのディスクとも別のもの。
+        assert_ne!(future_device(Path::new("/proc/none/Trash")), Some(disk));
     }
 
     #[test]

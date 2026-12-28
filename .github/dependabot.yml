@@ -36,7 +36,7 @@ updates:
       - dependency-name: "tower-sessions-sqlx-store"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # Windows のウィンドウ (src/tray/app_window/windows.rs) は、webview2-com の型と windows の型を受け渡す。
-      # webview2-com・wry・tao・trash はどれも windows ^0.62 を要求するので、windows だけを上げると型が合わない。
+      # webview2-com・wry・tao はどれも windows ^0.62 を要求するので、windows だけを上げると型が合わない。
       # webview2-com が新しい版に移ったら、wry・tao と揃えて手で上げる。
       - dependency-name: "windows"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]

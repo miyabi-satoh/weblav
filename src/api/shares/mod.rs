@@ -10,6 +10,8 @@ mod fsops;
 mod jobs;
 mod links;
 mod paths;
+#[cfg(windows)]
+mod recycle_bin;
 pub(super) mod repoint;
 pub(super) mod search;
 mod transfer;
