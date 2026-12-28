@@ -133,8 +133,13 @@ worktree で `cargo check` などを直に実行するときは `SQLX_OFFLINE=tr
 ```sh
 just test        # テスト実行 (cargo test + vitest)
 just e2e-local   # E2E を実行する。テストごとに使い捨ての backend (一時 WEBLAV_HOME・空きポート) を起動する。開発用 DB は使わない
-just ci          # frontend-build → fmt-check → lint → check → api-types-check → test → build → e2e-local を一括実行 (CI が流す)
+just ci-check    # frontend-build → fmt-check → lint → check → api-types-check → test
+just ci-app      # frontend-build → build → e2e-local
+just ci          # ci-check → ci-app を一括実行 (CI が流す)
 ```
+
+`just ci` が 15 分を超える機械 (Nano の Windows) では、`just ci-check` と `just ci-app` を別々に実行する。
+どちらかが落ちたときに、もう一方をやり直さずに済み、間にほかの重い処理を挟めるため。両方が通れば、`just ci` が通ったのと同じ。
 
 vitest と Playwright は、落ちたテストを2回まで実行し直す。
 実行し直して通ったテストは最後に出る (vitest は `⚠ Flaky test` の行、Playwright は集計の `N flaky`。GitHub Actions では注記にもなり、vitest は警告、Playwright は落ちた回のエラーと集計の flaky の数)。

@@ -281,12 +281,21 @@ test: ensure-frontend-build
     pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
-# e2e は build の後に置き、その時点のフロントで流す。
 # 先に frontend-build を流すのは、残っている frontend/build で ensure-frontend-build が飛ばされ、
-# Paraglide の生成物が古いまま型検査に進まないようにするため (just は同じレシピを1回しか流さないので、build の分と重ならない)。
+# Paraglide の生成物が古いまま型検査に進まないようにするため (just は同じレシピを1回しか流さないので、ci の中では重ならない)。
+# `just ci` の前半: 配るビルドをせずに分かるもの (フォーマット→lint→型検査→生成物→test)
+[group('検査')]
+ci-check: frontend-build fmt-check lint check api-types-check test
+
+# e2e は build の後に置き、その時点のフロントで流す。
+# `just ci` の後半: 配る形のビルドと、画面の E2E (build→e2e)
+[group('検査')]
+ci-app: build e2e-local
+
+# 1回が長くなる機械では、ci-check と ci-app に分けて流す (→ DEVELOPMENT.md「テスト」)。
 # 一連の品質チェック (フォーマット→lint→型検査→生成物→test→build→e2e)。CI (GitHub Actions) が PR ごとに流す
 [group('検査')]
-ci: frontend-build fmt-check lint check api-types-check test build e2e-local
+ci: ci-check ci-app
 
 # ビルド成果物を削除する
 [group('開発')]
