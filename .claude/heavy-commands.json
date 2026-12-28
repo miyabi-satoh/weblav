@@ -2,6 +2,8 @@
 	"defaults": true,
 	"heavy": [
 		"just ci",
+		"just ci-check",
+		"just ci-app",
 		"just msix",
 		"just bundle-mac",
 		"just install-mac",
