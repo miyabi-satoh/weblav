@@ -236,31 +236,39 @@
 			return false;
 		} finally {
 			savingPart = null;
-			// 取り直す間に止めた移動は持ち越さない。確認で取り消した後の保存で、急に移ってしまうため。
-			await resumeNavigationAfterSave();
 		}
 	}
 
 	async function handleSubmit(e: SubmitEvent, part: ContentFormPart) {
 		e.preventDefault();
-		if (saving || !(await syncWithLatest(part))) return;
+		if (saving) return;
+		if (!(await syncWithLatest(part))) {
+			await resumeNavigationAfterSave();
+			return;
+		}
 		// 公開範囲の切り替え (上の `$effect`) を、確認の前に済ませる。
 		await tick();
 		confirmingPart = part;
 		if (part === 'common') {
-			if (visibilityError !== null) return;
+			// 取り直す間に止めた移動は、そのまま保存するときだけ保存の後に続ける。確認で取り消した後の保存で、急に移らせないため。
+			if (visibilityError !== null) {
+				await resumeNavigationAfterSave();
+				return;
+			}
 			if (loosened !== null) {
+				await resumeNavigationAfterSave();
 				loosenedNotice = loosened;
 				confirmLoosenedOpen = true;
 				return;
 			}
 		}
-		confirmRegisterOrSave();
+		await confirmRegisterOrSave();
 	}
 
-	function confirmRegisterOrSave() {
+	async function confirmRegisterOrSave() {
 		// 対象ファイル数と実効的な閲覧範囲を見せてから送る (→ docs/folders.md「登録前の確認」)。
 		if (needsRegisterConfirm(confirmingPart)) {
+			await resumeNavigationAfterSave();
 			confirmLoosenedOpen = false;
 			confirmRegisterOpen = true;
 			return;

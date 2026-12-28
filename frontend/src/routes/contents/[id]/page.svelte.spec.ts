@@ -101,7 +101,7 @@ it('一覧表示を有効にした後のスキャンに失敗しても保存を�
 
 it('片方の区画の保存で、開いた後に別の所で変わったもう一方の区画の値を戻さない', async () => {
 	const folder = { ...content, type: 'folder', path: '/srv/教材', listView: false };
-	const latest = { ...folder, title: '新しい題', visibility: 'authenticated', listView: true };
+	const latest = { ...folder, title: '新しい題', visibility: 'authenticated' };
 	put.mockImplementation(async (_url: string, options: { body: object }) =>
 		ok({ ...latest, ...options.body })
 	);
@@ -167,4 +167,21 @@ it('ほかの人が変えた公開範囲は、確認の窓を出さず、戻さ�
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	expect(put.mock.calls[0][1].body).toMatchObject({ title: '新しい題', visibility: 'private' });
 	await expect.poll(() => navigateAway(beforeNavigate).mock.calls.length).toBe(0);
+});
+
+it('取り直している間に始めた移動は、保存の後に続ける', async () => {
+	await showPage();
+	const latest = Promise.withResolvers<unknown>();
+	get.mockReturnValue(latest.promise);
+	put.mockImplementation(async (_url: string, options: { body: object }) =>
+		ok({ ...content, ...options.body })
+	);
+	await userEvent.fill(field('content-title'), '新しい題');
+	await page.getByRole('form', { name: '基本情報' }).getByRole('button', { name: '保存' }).click();
+	await expect.poll(() => get.mock.calls.length).toBe(1);
+	const cancel = navigateAway(beforeNavigate);
+	expect(cancel).toHaveBeenCalledOnce();
+	latest.resolve(ok([content]));
+	await expect.poll(() => goto.mock.calls.length).toBe(1);
+	expect(put).toHaveBeenCalledOnce();
 });
