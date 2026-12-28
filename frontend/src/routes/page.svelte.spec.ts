@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import HomePage from './+page.svelte';
@@ -10,10 +10,25 @@ vi.mock('$app/navigation', () => ({
 	pushState: vi.fn(),
 	replaceState: vi.fn()
 }));
+const { state } = vi.hoisted(() => ({
+	state: {
+		params: {},
+		data: { user: null } as { user: object | null },
+		state: {},
+		url: new URL('http://localhost/')
+	}
+}));
 vi.mock('$app/state', () => ({
-	page: { params: {}, data: { user: null }, state: {}, url: new URL('http://localhost/') },
+	page: state,
 	navigating: { to: null }
 }));
+
+const EMPTY_TEXT = '表示できるコンテンツはありません。';
+
+afterEach(() => {
+	state.data = { user: null };
+	state.url = new URL('http://localhost/');
+});
 
 it('サイト設定のサイト名とホームの見出しを表示する', async () => {
 	await render(HomePage, {
@@ -59,7 +74,54 @@ it.each([
 			if (rows.includes(name)) await row.toBeVisible();
 			else await row.not.toBeInTheDocument();
 		}
+		const empty = expect.element(page.getByText(EMPTY_TEXT));
+		if (rows.length > 0) await empty.not.toBeInTheDocument();
+		else await empty.toBeVisible();
 		// 並べない共有があっても、一覧への入口は置かない。
 		expect(document.querySelector('a[href="/shares"]')).toBeNull();
+	}
+);
+
+it.each([
+	{
+		who: 'このパソコンで開いた管理者',
+		role: 'admin',
+		host: 'localhost',
+		shares: [],
+		offered: true
+	},
+	{ who: 'ほかの端末の管理者', role: 'admin', host: '192.168.1.5', shares: [], offered: false },
+	{ who: '一般ユーザー', role: 'user', host: 'localhost', shares: [], offered: false },
+	{
+		who: '共有を取得できない管理者',
+		role: 'admin',
+		host: 'localhost',
+		shares: null,
+		offered: false
+	}
+])(
+	'共有が無いホームで、追加できる人にだけ「共有を追加...」を出す ($who)',
+	async ({ role, host, shares, offered }) => {
+		state.data = { user: { id: 1, role, windowSession: false } };
+		state.url = new URL(`http://${host}/`);
+		await render(HomePage, {
+			params: {},
+			data: {
+				siteSettings: { siteName: '学習室', homeHeading: '' },
+				contents: [],
+				shares,
+				sort: 'default'
+			} as never
+		});
+		await expect.element(page.getByText('学習室')).toBeVisible();
+		const button = expect.element(page.getByRole('button', { name: '共有を追加...' }));
+		const empty = expect.element(page.getByText(EMPTY_TEXT));
+		if (offered) {
+			await button.toBeVisible();
+			await empty.not.toBeInTheDocument();
+		} else {
+			await button.not.toBeInTheDocument();
+			await empty.toBeVisible();
+		}
 	}
 );

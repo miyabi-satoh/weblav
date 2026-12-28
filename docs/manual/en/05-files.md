@@ -56,6 +56,8 @@ You can do this in shares with “Add only” or “Full access”.
 2. Select the area to choose files, or drop them there. You can choose any number of files. On a phone, you can also choose from your photos.
 3. Select “Upload”.
 
+On a computer, you can also drop files straight onto the list of the open folder. The upload dialog opens with them selected.
+
 Progress appears for each file. If you select “Stop” partway, files already sent are kept. If a file fails, the reason appears. Select “Retry” to send only the failed files again.
 
 - If a file with the same name exists, the new file is not overwritten but saved with a number, such as `photo (1).jpg`. The saved name is shown.

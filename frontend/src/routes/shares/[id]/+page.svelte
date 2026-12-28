@@ -21,6 +21,7 @@
 	import FolderEntryList, { type FolderEntryRow } from '#lib/components/folder-entry-list.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import ShareAddItems from '#lib/components/share-ops/share-add-items.svelte';
+	import ShareDropArea from '#lib/components/share-ops/share-drop-area.svelte';
 	import ShareOpsHost from '#lib/components/share-ops/share-ops-host.svelte';
 	import ShareRowMenuItems from '#lib/components/share-ops/share-row-menu-items.svelte';
 	import ShareSelectionActions from '#lib/components/share-ops/share-selection-actions.svelte';
@@ -121,7 +122,7 @@
 	<title>{pageTitle(currentName)}</title>
 </svelte:head>
 
-<div class="py-6">
+<div class="flex flex-1 flex-col py-6">
 	<div class={browseGutterClass}>
 		<!-- ホーム / 共有 / 共有の名前 / … (→ docs/ui.md「共有の中の画面」)。 -->
 		<BrowseBreadcrumb ancestors={[]}>
@@ -161,19 +162,21 @@
 		{/if}
 	</div>
 
-	{#if browse.entries.length === 0}
-		<p class={pageEmptyTextClass}>{m.folder_browse_empty()}</p>
-	{:else}
-		<FolderEntryList
-			count
-			{rows}
-			dirHref={(row) => browseHref(row.path)}
-			linksHref={() => undefined}
-			trailing={rowMenu}
-			{selection}
-			{selectionActions}
-		/>
-	{/if}
+	<ShareDropArea {ops} {dir}>
+		{#if browse.entries.length === 0}
+			<p class={pageEmptyTextClass}>{m.folder_browse_empty()}</p>
+		{:else}
+			<FolderEntryList
+				count
+				{rows}
+				dirHref={(row) => browseHref(row.path)}
+				linksHref={() => undefined}
+				trailing={rowMenu}
+				{selection}
+				{selectionActions}
+			/>
+		{/if}
+	</ShareDropArea>
 </div>
 
 <ShareOpsHost {ops} />

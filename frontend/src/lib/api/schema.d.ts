@@ -3216,6 +3216,8 @@ export interface components {
             sharesIncomplete: boolean;
             /** @description `shares` を打ち切ったか。 */
             sharesTruncated: boolean;
+            /** @description 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。どれもつながらなければ 503 にする。 */
+            sharesUnreachable: boolean;
         };
         SearchShareHit: {
             entry: components["schemas"]["FolderEntry"];
@@ -8696,7 +8698,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 範囲の共有のある NAS やディスクにつながらない */
+            /** @description 範囲がどれも、つながらない NAS やディスクの共有 */
             503: {
                 headers: {
                     [name: string]: unknown;

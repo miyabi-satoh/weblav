@@ -62,6 +62,7 @@
 		path,
 		folderName,
 		maxBytes,
+		initialFiles,
 		ondone
 	}: {
 		open: boolean;
@@ -72,6 +73,8 @@
 		folderName: string;
 		/** 1ファイルの上限 (バイト)。無ければ `null`。 */
 		maxBytes: number | null;
+		/** 開いたときに選んでおくファイル。 */
+		initialFiles?: FileList;
 		/** 1つでも置いたら、送り終えた後に画面を取り直す。 */
 		ondone: () => void | Promise<void>;
 	} = $props();
@@ -93,11 +96,11 @@
 
 	let failed = $derived(items.some((item) => item.state === 'failed'));
 
-	// 開くたびに空から始める。
+	// 開くたびに、渡されたファイルか空から始める。
 	$effect.pre(() => {
 		if (!open) return;
 		untrack(() => {
-			picked = undefined;
+			picked = initialFiles;
 			items = [];
 		});
 	});
@@ -183,24 +186,6 @@
 
 	// 移る以外で窓ごと無くなっても、見えないまま送り続けない。
 	onDestroy(stop);
-
-	// 窓を開いている間は、ドロップの場所の外に落としたファイルをブラウザーに開かせない。開くと画面ごと移り、送っていれば残りが止まる。
-	// 送っている間はドロップの場所が無いので、窓のどこに落としても受けない。ドロップの場所 (`FileDropzone`) が受けたものは、
-	// そちらが先に止めているので触らない。
-	$effect(() => {
-		if (!open) return;
-		function refuse(event: DragEvent) {
-			if (event.defaultPrevented) return;
-			event.preventDefault();
-			if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
-		}
-		window.addEventListener('dragover', refuse);
-		window.addEventListener('drop', refuse);
-		return () => {
-			window.removeEventListener('dragover', refuse);
-			window.removeEventListener('drop', refuse);
-		};
-	});
 </script>
 
 <Dialog.Root bind:open>

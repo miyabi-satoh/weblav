@@ -6,17 +6,18 @@ import {
 	searchScopesFromQuery,
 	type SearchScope
 } from '#lib/search-scope.ts';
+import type { components } from '#lib/api/schema.js';
 import type { PageLoad } from './$types';
 
 // 語と範囲は URL に持つ (→ docs/search.md)。打ちながら探すので、取れなくても画面ごとエラーにはせず、
 // 結果の場所に理由を出す。`from` は検索を開く前にいた場所で、そのチップを外しても「＋ 場所」の一覧に出すため。
 export const load: PageLoad = async ({ parent, url }) => {
-	await parent();
+	const { user } = await parent();
 	const q = url.searchParams.get('q') ?? '';
 	let scopes = searchScopesFromQuery(url);
 	const from = decodeSearchScope(url.searchParams.get('from') ?? '');
 	if (q.trim() === '' && scopes.length === 0) {
-		return { q, scopes, from, scopeTitles: [], result: null, failed: false };
+		return { q, scopes, from, scopeTitles: [], result: null, failed: false, shareScopes: [] };
 	}
 	// 語が空でも範囲があれば問い合わせる。チップに出す名前が要るため。
 	let response = await fetchOrNull(searchRequest(q, scopes));
@@ -37,15 +38,30 @@ export const load: PageLoad = async ({ parent, url }) => {
 			scopeTitles = response?.scopeTitles ?? scopeTitles;
 		}
 	}
+	const result = q.trim() === '' ? null : response;
 	return {
 		q,
 		scopes,
 		from,
 		scopeTitles,
-		result: q.trim() === '' ? null : response,
-		failed: q.trim() !== '' && response === null
+		result,
+		failed: q.trim() !== '' && response === null,
+		shareScopes: user && scopes.length === 0 && result && !hasHits(result) ? await allShares() : []
 	};
 };
+
+/** どの区画にも当たりがあるか。 */
+function hasHits(result: components['schemas']['SearchResponse']): boolean {
+	return (
+		result.contents.length + result.files.length + result.shares.length + result.links.length > 0
+	);
+}
+
+/** 見られる共有のすべて。範囲なしで見つからなかったときの「共有の中も探す」で、範囲に足す (→ docs/search.md「範囲」)。 */
+async function allShares(): Promise<SearchScope[]> {
+	const shares = await fetchOrNull(client.GET('/api/v1/shares'));
+	return (shares ?? []).map(({ id }) => ({ kind: 'share', id: String(id), path: '' }));
+}
 
 function searchRequest(q: string, scopes: SearchScope[]) {
 	return client.GET('/api/v1/search', {

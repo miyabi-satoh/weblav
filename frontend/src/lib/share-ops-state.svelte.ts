@@ -11,7 +11,8 @@ type TransferOp = components['schemas']['TransferOp'];
 
 /** 開いているダイアログ。1度に1つだけ開く。 */
 type ShareDialog =
-	| { kind: 'upload' }
+	/** `files` は一覧に落とされたもの。選び終えた状態で開く。 */
+	| { kind: 'upload'; files?: FileList }
 	| { kind: 'newFolder' }
 	| { kind: 'rename'; target: ShareTarget }
 	| { kind: 'transfer'; op: TransferOp; targets: ShareTarget[] }
@@ -34,7 +35,7 @@ export class ShareOpsState {
 	/** いくつか選んで操作するときの選択。操作を始めたら終える。 */
 	readonly selection: EntrySelection;
 	/** ダウンロードを始められなかった理由。`share-ops-host.svelte` が出す。 */
-	readonly errorDialog = new ErrorDialogState();
+	readonly errorDialog = new ErrorDialogState(() => this.onchanged());
 	#downloading = false;
 
 	constructor(

@@ -1542,7 +1542,7 @@ async fn overwriting_a_listed_folder_warns_clears_the_index_and_records_the_dele
     std::fs::create_dir_all(share.dir.join("新").join("教材")).expect("フォルダーを作れなかった");
     std::fs::write(share.dir.join("新").join("教材").join("a.pdf"), b"new").expect("書けなかった");
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
-    std::fs::write(share.dir.join("教材").join("a.pdf"), b"old").expect("書けなかった");
+    std::fs::write(share.dir.join("教材").join("a.pdf"), b"old one").expect("書けなかった");
     let listed = insert_folder_by(
         &pool,
         "英検",
@@ -1591,8 +1591,8 @@ async fn overwriting_a_listed_folder_warns_clears_the_index_and_records_the_dele
         .await
         .expect("索引を読めなかった");
     assert!(rels.is_empty(), "{rels:?}");
-    let logged: Vec<(String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT op, paths, item_count FROM operations WHERE root_id IS NOT NULL ORDER BY id",
+    let logged: Vec<(String, String, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT op, paths, item_count, byte_count FROM operations WHERE root_id IS NOT NULL ORDER BY id",
     )
     .fetch_all(&pool)
     .await
@@ -1600,8 +1600,18 @@ async fn overwriting_a_listed_folder_warns_clears_the_index_and_records_the_dele
     assert_eq!(
         logged,
         vec![
-            ("copy".to_string(), r#"["新/教材"]"#.to_string(), Some(2)),
-            ("delete".to_string(), r#"["教材"]"#.to_string(), Some(1)),
+            (
+                "copy".to_string(),
+                r#"["新/教材"]"#.to_string(),
+                Some(2),
+                Some(3)
+            ),
+            (
+                "delete".to_string(),
+                r#"["教材"]"#.to_string(),
+                Some(1),
+                Some(7)
+            ),
         ]
     );
 }
@@ -1661,6 +1671,8 @@ async fn deleting_reports_listed_folders_and_sends_entries_to_the_trash(pool: Sq
     let share = share_fixture(&pool, "shares-delete").await;
     std::fs::create_dir_all(share.dir.join("教材").join("英検")).expect("フォルダーを作れなかった");
     std::fs::write(share.dir.join("memo.txt"), b"memo").expect("書けなかった");
+    std::fs::write(share.dir.join("教材").join("英検").join("a.mp3"), b"audio")
+        .expect("書けなかった");
     let listed = insert_folder_by(
         &pool,
         "英検",
@@ -1691,6 +1703,13 @@ async fn deleting_reports_listed_folders_and_sends_entries_to_the_trash(pool: Sq
     assert_eq!(job["doneItems"], 2);
     assert!(!share.dir.join("教材").exists());
     assert!(!share.dir.join("memo.txt").exists());
+    let logged: (i64, i64) =
+        sqlx::query_as("SELECT item_count, byte_count FROM operations WHERE op = 'delete'")
+            .fetch_one(&pool)
+            .await
+            .expect("記録を読めなかった");
+    // 選んだものの数と、フォルダーの中も合わせた大きさ。
+    assert_eq!(logged, (2, 9));
     // 登録先を消しても、コンテンツは残す (ごみ箱から戻せば開ける)。
     let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM contents WHERE id = ?")
         .bind(listed)

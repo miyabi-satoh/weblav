@@ -54,4 +54,26 @@ describe('検索画面の読み込み', () => {
 		expect(result.scopeTitles).toEqual(['', '']);
 		expect(get).toHaveBeenCalledTimes(3);
 	});
+
+	it.each([
+		{ name: '見つからない', user: {}, scope: '', files: [], shareScopes: ['1', '2'] },
+		{ name: '見つかった', user: {}, scope: '', files: [{}], shareScopes: [] },
+		{ name: '範囲を選んでいる', user: {}, scope: '&scope=c1', files: [], shareScopes: [] },
+		{ name: '未ログイン', user: null, scope: '', files: [], shareScopes: [] }
+	])('範囲なしで見つからないときだけ、見られる共有を返す ($name)', async (given) => {
+		get.mockImplementation(async (url: string) => ({
+			response: new Response(null, { status: 200 }),
+			data:
+				url === '/api/v1/shares'
+					? [{ id: 1 }, { id: 2 }]
+					: { scopeTitles: [], contents: [], files: given.files, shares: [], links: [] }
+		}));
+		const result = await (
+			load as unknown as (event: unknown) => Promise<{ shareScopes: { id: string }[] }>
+		)({
+			url: new URL(`http://localhost/search?q=test${given.scope}`),
+			parent: async () => ({ user: given.user })
+		});
+		expect(result.shareScopes.map(({ id }) => id)).toEqual(given.shareScopes);
+	});
 });

@@ -458,6 +458,55 @@ async fn search_within_a_share_walks_only_below_it(pool: SqlitePool) {
     assert_error(status, &body, StatusCode::UNAUTHORIZED, "unauthorized");
 }
 
+/// 範囲につながらない共有が混じっていても、つながる共有を探し、飛ばしたことを伝える。どれもつながらなければ 503。
+/// Windows では `/Volumes/...` が外れたボリュームの形にならないので外す。
+#[cfg(not(windows))]
+#[sqlx::test]
+async fn search_skips_unreachable_shares_in_the_scope(pool: SqlitePool) {
+    let share = temp_root_dir("search-share-unreachable");
+    std::fs::write(share.join("夜の高速.mp3"), b"").expect("ファイルを作れなかった");
+    let (share_id, share_name) = register_search_share(&pool, &share).await;
+    let nas: i64 = sqlx::query_scalar(
+        "INSERT INTO roots (name, path) VALUES ('nas', '/Volumes/weblav-test-disconnected/search') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("共有を登録できなかった");
+    let (app, cookie) = admin_app(&pool).await;
+
+    let (status, body) = send_empty(
+        app.clone(),
+        "GET",
+        &search_uri("高速", &format!("scope=s{nas}&scope=s{share_id}")),
+        &cookie,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let found = parse_json(&body);
+    assert_eq!(found["shares"][0]["path"], "夜の高速.mp3", "{found}");
+    assert_eq!(found["sharesUnreachable"], true, "{found}");
+    assert_eq!(
+        found["scopeTitles"],
+        serde_json::json!(["nas", share_name]),
+        "{found}"
+    );
+
+    let (status, body) = send_empty(
+        app,
+        "GET",
+        &search_uri("高速", &format!("scope=s{nas}")),
+        &cookie,
+    )
+    .await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "folder_unreachable",
+    );
+}
+
 /// 共有を登録し、id と名前を返す。
 async fn register_search_share(pool: &SqlitePool, dir: &std::path::Path) -> (i64, String) {
     let canonical = std::fs::canonicalize(dir).expect("canonicalize できなかった");

@@ -135,28 +135,26 @@ scenario(
 	}
 );
 
-scenario('Finder からアップロードの窓へドラッグしたファイルを、共有に上げる', async (ctx) => {
-	const running = await ctx.launch({ openWindowOnLaunch: true });
-	const { folder, shareName } = await withShareWindow(ctx);
-
+/**
+ * dropped.txt を Finder から WebLAV の `query` に合う要素へドラッグし、アップロードの窓に並んだら、共有の `folder` に上げる。
+ * `landsOn` は、落とす点の要素の並び (`pointInfo` の `chain`) が狙った所かを見る
+ */
+async function dropFromFinderAndUpload(ctx, { running, folder, query, landsOn }) {
 	// 掴む行を取り違えないよう、dropped.txt だけを置いたフォルダーを Finder で開く
 	const dropDir = await ctx.work('ops-drop');
 	const source = path.join(dropDir, 'dropped.txt');
 	await fs.writeFile(source, 'dropped from Finder');
-	await press(running.pid, { role: 'AXPopUpButton', name: `${shareName} の操作` });
-	await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
-	await waitElement(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
 	// Finder を Dock とメニューバーを除いた範囲の左上に、WebLAV をその右に、重ならずに置く
 	const area = await visibleArea();
 	await moveFrontWindow(running.pid, area.left + 500, area.top + 20);
-	const target = await elementCenter(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
+	const target = await elementCenter(running.pid, query);
 	const item = await revealInFinder(source, { x: area.left + 20, y: area.top + 20 });
 	ctx.defer(() => closeFinderWindow(item.window));
 	ctx.defer(() =>
 		press(running.pid, { role: 'AXButton', name: 'キャンセル' }, { timeout: 2000 }).catch(() => {})
 	);
 	// 掴む点と落とす点が画面の中にあり、それぞれ Finder の dropped.txt の行のアイコン (フォルダーには dropped.txt だけ) と、
-	// WebLAV のアップロードの窓に当たるかを先に見る
+	// WebLAV の狙った所に当たるかを先に見る
 	const finderPid = Number(
 		(await execFileAsync('pgrep', ['-x', 'Finder'])).stdout.trim().split('\n')[0]
 	);
@@ -171,15 +169,7 @@ scenario('Finder からアップロードの窓へドラッグしたファイル
 			from.chain.at(-1) === `AXWindow ${item.window}`,
 		`掴む点: ${at}`
 	);
-	assert.ok(
-		to.onScreen &&
-			to.pid === running.pid &&
-			to.chain.some(
-				(line) =>
-					line.includes('ファイルを選ぶか、ここにドロップ') || line.includes('ファイル未選択')
-			),
-		`落とす点: ${at}`
-	);
+	assert.ok(to.onScreen && to.pid === running.pid && landsOn(to.chain), `落とす点: ${at}`);
 	// 合成のドラッグは続けて送ると始まらないことがあるので、届かなければ1回だけ送り直す (haruka と同じ)
 	const dropped = { role: 'AXStaticText', name: 'dropped.txt' };
 	await drag(item, target);
@@ -189,7 +179,8 @@ scenario('Finder からアップロードの窓へドラッグしたファイル
 			timeout: 5000
 		}).catch(() => false))
 	) {
-		await drag(item, target);
+		// 一覧に落とした後にアップロードの窓が開いていれば、送り直すと窓の方に落ちて、空で開く不具合を見逃す
+		if (landsOn((await pointInfo(target)).chain)) await drag(item, target);
 		await waitElement(running.pid, dropped, { label: '落としたファイルが並ぶ' });
 	}
 	await press(running.pid, { role: 'AXButton', name: 'アップロード' });
@@ -199,7 +190,44 @@ scenario('Finder からアップロードの窓へドラッグしたファイル
 		{ label: '共有のフォルダーに上がる', timeout: 20_000 }
 	);
 	await press(running.pid, { role: 'AXButton', name: '閉じる' });
+}
+
+scenario('Finder からアップロードの窓へドラッグしたファイルを、共有に上げる', async (ctx) => {
+	const running = await ctx.launch({ openWindowOnLaunch: true });
+	const { folder, shareName } = await withShareWindow(ctx);
+
+	await press(running.pid, { role: 'AXPopUpButton', name: `${shareName} の操作` });
+	await press(running.pid, { role: 'AXMenuItem', name: 'アップロード...' });
+	const query = { role: 'AXButton', name: 'ファイル未選択' };
+	await waitElement(running.pid, query);
+	await dropFromFinderAndUpload(ctx, {
+		running,
+		folder,
+		query,
+		landsOn: (chain) =>
+			chain.some(
+				(line) =>
+					line.includes('ファイルを選ぶか、ここにドロップ') || line.includes('ファイル未選択')
+			)
+	});
 });
+
+scenario(
+	'Finder から共有の一覧へドラッグしたファイルを、アップロードの窓に入れて共有に上げる',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder } = await withShareWindow(ctx);
+
+		const query = { role: 'AXLink', name: 'note.txt', contains: true };
+		await waitElement(running.pid, query);
+		await dropFromFinderAndUpload(ctx, {
+			running,
+			folder,
+			query,
+			landsOn: (chain) => chain.some((line) => line.includes('note.txt'))
+		});
+	}
+);
 
 scenario('QR コードの窓の「コピー」で、共有するアドレスがクリップボードに入る', async (ctx) => {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
