@@ -161,9 +161,7 @@ describe('AudioPlayerBar', () => {
 		await pauseAt(0.5);
 		(await loadedAudio()).play();
 
-		await expect
-			.poll(() => document.querySelector('audio')?.src, { timeout: 5000 })
-			.toBe(second.src);
+		await expect.poll(() => document.querySelector('audio')?.src).toBe(second.src);
 		await expect.poll(async () => (await loadedAudio()).paused).toBe(false);
 		await expect.element(page.getByRole('button', { name: /^(一時停止|Pause)$/ })).toBeVisible();
 	});

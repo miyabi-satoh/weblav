@@ -23,6 +23,8 @@ pub mod state;
 pub mod static_files;
 mod sync;
 #[cfg(test)]
+mod test_sqlite;
+#[cfg(test)]
 #[path = "test_support.rs"]
 mod test_support;
 

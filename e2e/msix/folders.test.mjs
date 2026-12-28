@@ -32,7 +32,8 @@ async function openExplorer(folder) {
 				(w) => !before.has(w.hwnd) && w.className === 'CabinetWClass'
 			) ?? null,
 		Boolean,
-		{ label: 'エクスプローラーの窓が開く' }
+		// 起動してから初めて開くエクスプローラーは、混んだ機械の VM では10秒を超えることがある
+		{ label: 'エクスプローラーの窓が開く', timeout: 30_000 }
 	);
 }
 

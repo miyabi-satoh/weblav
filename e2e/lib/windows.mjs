@@ -16,6 +16,7 @@ import {
 	readAddrFile,
 	waitAddr,
 	waitApi,
+	sleep,
 	waitFor,
 	withTimeout
 } from './common.mjs';
@@ -221,9 +222,50 @@ $log | ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.Id + ' ' + $_.Me
 	);
 }
 
-/** 確かめ用のパッケージを外す。入っていなければ何もしない */
+/**
+ * WebLAV が終わった後に残っている WebView2 のプロセスの番号。動いている WebLAV (手元で確かめるときの常用の版) の下のものは入れない。
+ * WebView2 は、自分を起動したアプリの exe の名前をコマンドラインに持つ
+ */
+async function leftoverWebViews() {
+	const stdout = await runPowerShell(`
+$all = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' OR Name = 'weblav.exe'")
+$inUse = @($all | Where-Object Name -eq 'weblav.exe' | ForEach-Object { $_.ProcessId })
+do {
+    $before = $inUse.Count
+    $inUse += @($all | Where-Object { $_.ProcessId -notin $inUse -and $_.ParentProcessId -in $inUse } | ForEach-Object { $_.ProcessId })
+} while ($inUse.Count -gt $before)
+ConvertTo-Json -Compress -InputObject @($all | Where-Object { $_.ProcessId -notin $inUse -and $_.CommandLine -match 'weblav' } | ForEach-Object { $_.ProcessId })
+`);
+	return JSON.parse(stdout);
+}
+
+/** 待っても終わらなかった WebView2 の番号 */
+const givenUpWebViews = new Set();
+
+/**
+ * 残っている WebView2 が終わるのを待ってから、確かめ用のパッケージを外す。入っていなければ、待つだけで何も外さない。
+ *
+ * FIX: WebLAV が終わっても、WebView2 のプロセスは少し後まで残り、データのファイルを開いている (混んだ機械では30秒を超えることがある)。
+ * その間に外して入れ直すと、Windows が前のデータを消せずに 0x80073D05 で失敗するので、終わるのを待ってから外す。
+ * 待っても終わらなければ、警告を出して外すところまで進み (後片付けで、確かめ用のパッケージを PC に残さないため)、
+ * そのプロセスは次から待たない (シナリオのたびに待って、VM の確認の時間の上限に届かないようにするため)
+ */
 export async function removePackage() {
-	await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
+	try {
+		const deadline = Date.now() + 60_000;
+		for (;;) {
+			const left = (await leftoverWebViews()).filter((pid) => !givenUpWebViews.has(pid));
+			if (left.length === 0) break;
+			if (Date.now() > deadline) {
+				console.warn(`⚠ WebLAV の WebView2 のプロセスが60秒たっても終わらない: ${left.join(', ')}`);
+				for (const pid of left) givenUpWebViews.add(pid);
+				break;
+			}
+			await sleep(200);
+		}
+	} finally {
+		await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
+	}
 }
 
 /** 前のテストが残したものを外してから、今の版を入れる */

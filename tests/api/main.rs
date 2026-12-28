@@ -55,6 +55,9 @@ mod users;
 #[path = "../../src/test_support.rs"]
 mod test_support;
 
+#[path = "../../src/test_sqlite.rs"]
+mod test_sqlite;
+
 async fn insert_user(pool: &SqlitePool, username: &str, password: &str) {
     let hash = auth::hash_password(password).expect("failed to hash password");
     sqlx::query("INSERT INTO users (username, password_hash) VALUES (?, ?)")
