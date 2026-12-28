@@ -173,9 +173,7 @@ it('取り直している間に始めた移動は、保存の後に続ける', a
 	await showPage();
 	const latest = Promise.withResolvers<unknown>();
 	get.mockReturnValue(latest.promise);
-	put.mockImplementation(async (_url: string, options: { body: object }) =>
-		ok({ ...content, ...options.body })
-	);
+	put.mockResolvedValue(ok({ ...content, title: '新しい題' }));
 	await userEvent.fill(field('content-title'), '新しい題');
 	await page.getByRole('form', { name: '基本情報' }).getByRole('button', { name: '保存' }).click();
 	await expect.poll(() => get.mock.calls.length).toBe(1);
