@@ -6,6 +6,7 @@
 //
 // 確かめ用の WebLAV は、データの置き場 (`WEBLAV_HOME`) とポートを分けて動かす。
 import { execFile, spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -428,8 +429,26 @@ function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
 		detached: true,
 		env
 	});
+	child.once('exit', (code, signal) => {
+		// 止めるときの合図は落ちたうちに入れない。101 は Rust の panic
+		if (code === 101 || CRASH_SIGNALS.includes(signal))
+			appendFileSync(CRASH_LOG, `${new Date().toISOString()} ${child.pid} ${signal ?? code}\n`);
+	});
 	child.unref();
 	return child.pid;
+}
+
+const CRASH_SIGNALS = ['SIGABRT', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGSEGV', 'SIGSYS', 'SIGTRAP'];
+/** WebLAV が落ちるたびに1行足す記録。テストのファイルごとに別のプロセスなので、ファイルで渡す。置き場は linux-run.mjs が作る確かめ用の一時フォルダー */
+export const CRASH_LOG = path.join(os.tmpdir(), 'crashes.txt');
+
+/** 記録を消してから後に、起動した WebLAV が落ちた回数 (run-files.mjs の countCrashes) */
+export async function countCrashes() {
+	const log = await fs.readFile(CRASH_LOG, 'utf8').catch((error) => {
+		if (error.code === 'ENOENT') return '';
+		throw error;
+	});
+	return log.split('\n').filter(Boolean).length;
 }
 
 /** もう一度起動し、2つ目が終わるまで待つ */

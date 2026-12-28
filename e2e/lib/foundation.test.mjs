@@ -29,6 +29,93 @@ test('ファイルごとの結果と失敗時の出力を残し、失敗の次�
 		/failure/
 	);
 	await assert.rejects(fs.access(path.join(evidence, 'passed')));
+	// 流し直した回の記録も、別の名前で残る
+	for (const name of ['failed-2', 'failed-3'])
+		await fs.access(path.join(evidence, name, 'test-output.log'));
+	await assert.rejects(fs.access(path.join(evidence, 'failed-4')));
+});
+
+test('落ちたファイルを流し直して通ると、成功にして、落ちた回の記録と警告を残す', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-flaky-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const marker = path.join(dir, 'ran');
+	const flaky = path.join(dir, 'flaky.test.mjs');
+	await fs.writeFile(
+		flaky,
+		`import fs from 'node:fs'; import test from 'node:test'; test('1回だけ落ちる', () => { if (fs.existsSync(${JSON.stringify(marker)})) return; fs.writeFileSync(${JSON.stringify(marker)}, ''); throw new Error('first'); });\n`
+	);
+	const evidence = path.join(dir, 'failures');
+	const lines = [];
+	t.mock.method(console, 'log', (line) => lines.push(line));
+	const code = await runFiles({ files: [flaky], cwd: dir, failureDir: evidence, label: '確認' });
+	t.mock.restoreAll();
+	assert.equal(code, 0);
+	assert.match(lines.at(-1), /^⚠ Flaky test: .*flaky\.test\.mjs/);
+	assert.match(await fs.readFile(path.join(evidence, 'flaky', 'test-output.log'), 'utf8'), /first/);
+	await assert.rejects(fs.access(path.join(evidence, 'flaky-2')));
+});
+
+test('WebLAV が落ちた回と、落ちたかを調べられない回は流し直さない', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-crashed-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const files = ['crashed', 'plain', 'unknown'].map((name) => path.join(dir, `${name}.test.mjs`));
+	for (const file of files) await fs.writeFile(file, 'process.exit(1);\n');
+	const evidence = path.join(dir, 'failures');
+	// crashed の1回目で1件増え、plain の間は増えず、unknown では数えられない
+	const counts = [1, 1, 1];
+	const countCrashes = async () => {
+		if (counts.length === 0) throw new Error('読めない');
+		return counts.shift();
+	};
+	const options = { files, cwd: dir, failureDir: evidence, label: '確認', countCrashes };
+	assert.equal(await runFiles(options), 1);
+	assert.deepEqual((await fs.readdir(evidence)).sort(), [
+		'crashed',
+		'plain',
+		'plain-2',
+		'plain-3',
+		'unknown'
+	]);
+});
+
+test('アプリのログに panic が残った回は流し直さない', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-panic-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const evidence = path.join(dir, 'failures');
+	const file = path.join(dir, 'panic.test.mjs');
+	const logs = path.join(evidence, 'panic', 'シナリオ', 'app-logs');
+	await fs.writeFile(
+		file,
+		`import fs from 'node:fs';
+fs.mkdirSync(${JSON.stringify(logs)}, { recursive: true });
+fs.writeFileSync(${JSON.stringify(path.join(logs, 'weblav.log'))}, 'ERROR a panic occurred');
+process.exit(1);
+`
+	);
+	const code = await runFiles({ files: [file], cwd: dir, failureDir: evidence, label: '確認' });
+	assert.equal(code, 1);
+	assert.deepEqual(await fs.readdir(evidence), ['panic']);
+});
+
+test('流し直しても通らないファイルが続いたら、その後のファイルは流し直さない', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-broken-'));
+	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const files = ['a', 'b', 'c', 'd'].map((name) => path.join(dir, `${name}.test.mjs`));
+	for (const file of files) await fs.writeFile(file, 'process.exit(1);\n');
+	const evidence = path.join(dir, 'failures');
+	assert.equal(await runFiles({ files, cwd: dir, failureDir: evidence, label: '確認' }), 1);
+	assert.deepEqual((await fs.readdir(evidence)).sort(), [
+		'a',
+		'a-2',
+		'a-3',
+		'b',
+		'b-2',
+		'b-3',
+		'c',
+		'c-2',
+		'c-3',
+		'd'
+	]);
 });
 
 test('画面が止まった終了コードで終わると、残りのファイルを流さずにそのコードを返す', async (t) => {

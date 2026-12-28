@@ -14,7 +14,7 @@ use objc2::{
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSApplicationActivationPolicy,
     NSAutoresizingMaskOptions, NSEvent, NSMenu, NSTextFinder, NSTextFinderAction,
-    NSTextFinderBarContainer, NSView, NSWindow,
+    NSTextFinderBarContainer, NSView, NSWindow, NSWindowCollectionBehavior,
 };
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
@@ -95,11 +95,21 @@ pub struct Native {
 impl Native {
     pub fn attach(
         webview: &WebView,
-        _window: &Rc<Window>,
+        window: &Rc<Window>,
         _context: &WindowContext,
         _hooks: &Hooks,
         _locale: TrayLocale,
     ) -> wry::Result<Self> {
+        // FIX: 全画面にできるかの指定が無いウィンドウでは、AppKit が読むたびに計算し、Dock に出す・戻す (`activate`・
+        // `set_menu_bar_only`) と答えが変わる。変わった後の最初の読み取りが、タイトルバーのビューを順に見ている途中に当たると、
+        // その場で全画面のボタンが足されて例外で落ちる。Dock に出ている間の答えと同じ値を、出す前に指定する。
+        let native = ns_window(window);
+        // 全画面の指定は1つだけ。計算した答えに別の指定が入っていても重ねない
+        let others = NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::FullScreenNone;
+        native.setCollectionBehavior(
+            (native.collectionBehavior() - others) | NSWindowCollectionBehavior::FullScreenPrimary,
+        );
         // FIX: セーフブラウジングの確認を切る。サンドボックスの中では確認を待ったまま、サーバーのファイルの
         // ダウンロードが始まらないため (→ docs/architecture.md「アプリのウィンドウ」)。
         // SAFETY: メインスレッドで、作ったばかりの WebView の設定を変える。

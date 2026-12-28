@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanUp } from './common.mjs';
+import { attemptName } from './run-files.mjs';
 
 const defaultFailureDir = fileURLToPath(new URL('../failures/', import.meta.url));
 
@@ -59,7 +60,6 @@ export function defineScenarios(platform) {
 		if (typeof options === 'function') [fn, options] = [options, {}];
 		const file = callerFile();
 		if (!file) throw new Error('シナリオのファイル名を取得できません');
-		const base = path.basename(file).replace(/\.test\.mjs$/, '');
 		const safeTitle = title.replace(/[\\/\x00-\x1f<>:"|?*]/g, '_').replace(/^\.+$/, '_');
 		return test(title, options, async (t) => {
 			const apps = [];
@@ -108,7 +108,11 @@ export function defineScenarios(platform) {
 				if (captured) return;
 				captured = true;
 				ctx.error = error;
-				const dir = path.join(process.env.E2E_FAILURE_DIR || defaultFailureDir, base, safeTitle);
+				const dir = path.join(
+					process.env.E2E_FAILURE_DIR || defaultFailureDir,
+					attemptName(file, Number(process.env.E2E_ATTEMPT || 1)),
+					safeTitle
+				);
 				try {
 					await fs.mkdir(dir, { recursive: true });
 					await platform.captureEvidence(dir, ctx);

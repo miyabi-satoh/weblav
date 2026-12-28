@@ -889,10 +889,17 @@ try {
 }
 
 /** `since` (ISO の時刻) から後に、weblav.exe が落ちたときに OS が残した記録 (アプリケーションのイベントログ) */
-async function crashEvents(since) {
+export async function crashEvents(since) {
 	const stdout = await runPowerShell(
 		`
-$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting', 'Application Hang'); StartTime = [datetime]::Parse($args[0]) } -ErrorAction SilentlyContinue |
+try {
+    $found = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting', 'Application Hang'); StartTime = [datetime]::Parse($args[0]) } -ErrorAction Stop)
+} catch {
+    # 1件も無いときもエラーになる
+    if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
+    $found = @()
+}
+$events = @($found |
     Where-Object { $_.Message -match 'weblav' } |
     ForEach-Object { [ordered]@{ time = $_.TimeCreated.ToString('o'); provider = $_.ProviderName; id = $_.Id; message = $_.Message } })
 ConvertTo-Json -Depth 3 -Compress -InputObject $events
@@ -956,6 +963,9 @@ export const platform = {
 		}
 		// 外したパッケージのログは、データごと消えている
 		const pkgs = new Map(ctx.apps.map((app) => [app.pkg.familyName, app.pkg]));
+		// 応答する前に落ちた回は、ctx.apps にまだ入っていない
+		const installed = await attempt('package', () => readPackage());
+		if (installed) pkgs.set(installed.familyName, installed);
 		for (const pkg of pkgs.values())
 			await attempt('app-logs', () =>
 				copyIfExists(path.join(appDirs(pkg).data, 'logs'), 'app-logs')
