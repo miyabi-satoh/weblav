@@ -96,6 +96,12 @@ install-mac: bundle-mac stop-weblav
     rm -rf /Applications/WebLAV.app
     cp -R target/release/bundle/WebLAV.app /Applications/
 
+# macos-check-vm が VM に送る、確かめ用の WebLAV Check を作る。作った後は macos-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
+[group('検査')]
+[macos]
+macos-check-build: build
+    node scripts/bundle-mac.mjs --check
+
 # vm-checks の流し手で macOS の VM を起こし、確かめ用の WebLAV Check を送って、OS とつながる所 (メニューバー・アプリのウィンドウ・
 # フォルダー選択の窓・ログイン項目・ごみ箱・NAS など) を見る。手元の画面と入力は使わない。
 # 例: just macos-check-vm macos-27 menu-bar。--no-build で作り直さない。詳細は e2e/README.md の「macOS の確認」
@@ -118,6 +124,12 @@ macos-capture-vm vm *args:
 [windows]
 msix-check *args:
     cd e2e && node msix-run.mjs {{ args }}
+
+# msix-check-vm が VM に入れる、確かめ用の MSIX を作る。作った後は msix-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
+[group('検査')]
+[windows]
+msix-check-build: build
+    node e2e/msix-build.mjs
 
 # MSIX 版の確認のうち、画面・トレイ・マウスを使うもの (パッケージ・トレイ・アプリのウィンドウ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS) を、
 # Hyper-V の VM の中で、vm-checks の流し手で流す。手元の画面と入力は使わない。

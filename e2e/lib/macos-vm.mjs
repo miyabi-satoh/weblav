@@ -57,24 +57,13 @@ async function makeMedia() {
 }
 
 /**
- * アプリを用意し、テストと一緒に1つの tar に固めてから、VM を起こして `script` を --in-vm で流させる。返すのは終了コード。
+ * アプリを `recipe` (just のレシピ) で用意し、テストと一緒に1つの tar に固めてから、VM を起こして `script` を --in-vm で流させる。返すのは終了コード。
  * ビルドを VM より先に済ませるのは、メモリを分け合って両方が遅くなるのを避けるため
  */
-export async function runOnHost({
-	vm,
-	build,
-	bundleArgs,
-	app,
-	staging,
-	minutes,
-	out,
-	script,
-	args
-}) {
+export async function runOnHost({ vm, build, recipe, app, staging, minutes, out, script, args }) {
 	const runner = await vmChecksRunner('macos', 'vm.sh');
 	if (build) {
-		hostRun('just', ['build']);
-		hostRun(process.execPath, ['scripts/bundle-mac.mjs', ...bundleArgs]);
+		hostRun('just', [recipe]);
 	}
 	await fs.access(path.join(repoRoot, app)).catch(() => {
 		throw new Error(`${app} がありません。--no-build を外して作ってください`);

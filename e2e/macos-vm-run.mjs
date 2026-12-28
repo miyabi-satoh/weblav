@@ -69,7 +69,7 @@ async function onHost(args) {
 	const code = await runOnHost({
 		vm,
 		build: !flags.includes('--no-build'),
-		bundleArgs: ['--check'],
+		recipe: 'macos-check-build',
 		app: APP,
 		minutes: 60,
 		out,

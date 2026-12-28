@@ -44,7 +44,7 @@ async function onHost(args) {
 	const code = await runOnHost({
 		vm,
 		build: !rest.includes('--no-build'),
-		bundleArgs: [],
+		recipe: 'bundle-mac',
 		app: APP,
 		staging: true,
 		minutes: 30,
