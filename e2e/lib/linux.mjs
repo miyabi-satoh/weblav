@@ -437,13 +437,13 @@ const CRASH_SIGNALS = ['SIGABRT', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGSEGV', 'SIGS
 /** WebLAV が落ちるたびに1行足す記録。テストのファイルごとに別のプロセスなので、ファイルで渡す。置き場は linux-run.mjs が作る確かめ用の一時フォルダー */
 export const CRASH_LOG = path.join(os.tmpdir(), 'crashes.txt');
 
-/** 記録を消してから後に、起動した WebLAV が落ちた回数 (run-files.mjs の countCrashes) */
-export async function countCrashes() {
+/** `since` (ms) から後に、起動した WebLAV が落ちた回数 (run-files.mjs の crashesSince) */
+export async function crashesSince(since) {
 	const log = await fs.readFile(CRASH_LOG, 'utf8').catch((error) => {
 		if (error.code === 'ENOENT') return '';
 		throw error;
 	});
-	return log.split('\n').filter(Boolean).length;
+	return log.split('\n').filter((line) => line && Date.parse(line.split(' ')[0]) >= since).length;
 }
 
 /** もう一度起動し、2つ目が終わるまで待つ */

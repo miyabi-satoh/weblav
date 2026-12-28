@@ -103,6 +103,15 @@ function layout(version, store, { e2e = false, revision } = {}) {
 }
 
 function main() {
+	// 打ち間違えたフラグを黙って捨てると、違う版を作ってしまうため
+	const unknown = process.argv
+		.slice(2)
+		.filter((arg) => !/^--(store|e2e|install|revision=.*)$/.test(arg));
+	if (unknown.length > 0) {
+		throw new Error(
+			`知らない引数です: ${unknown.join(' ')} (使えるのは --store・--install・--e2e・--revision=<数字>)`
+		);
+	}
 	const store = process.argv.includes('--store');
 	const e2e = process.argv.includes('--e2e');
 	const revision = process.argv

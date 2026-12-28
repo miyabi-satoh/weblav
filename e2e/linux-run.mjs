@@ -19,7 +19,7 @@ const e2eDir = import.meta.dirname;
 const tmpDir = path.join(os.homedir(), 'weblav-e2e-tmp');
 fs.mkdirSync(tmpDir, { recursive: true });
 process.env.TMPDIR = tmpDir;
-const { CRASH_LOG, HOME, assertEnvironment, countCrashes, platform } =
+const { CRASH_LOG, HOME, assertEnvironment, crashesSince, platform } =
 	await import('./lib/linux.mjs');
 try {
 	await assertEnvironment();
@@ -40,7 +40,7 @@ try {
 		cwd: e2eDir,
 		failureDir: path.join(e2eDir, 'failures', 'linux'),
 		label: 'linux-check',
-		countCrashes
+		crashesSince
 	});
 } finally {
 	try {

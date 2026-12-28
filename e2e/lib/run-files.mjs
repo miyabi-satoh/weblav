@@ -53,7 +53,8 @@ function signalTree(child, force) {
 
 /**
  * 落ちたファイルは流し直し、通れば成功として数えて、最後に `⚠ Flaky test` の行を出す。
- * `countCrashes` は、流し始めてから OS の記録で WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
+ * `crashesSince` は、渡した時刻 (ms) から後に、OS の記録で WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
+ * 通ったテストの途中で落ちていても、最後に数えて、全体を失敗にする。
  * `stopCode` で終わったファイルがあれば、流し直さず、残りも流さずにその終了コードを返す (続けても通らないと分かったとき)
  */
 export async function runFiles({
@@ -62,7 +63,7 @@ export async function runFiles({
 	failureDir,
 	label,
 	stopCode,
-	countCrashes = async () => 0
+	crashesSince = async () => 0
 }) {
 	failureDir = path.resolve(failureDir);
 	await fs.rm(failureDir, { recursive: true, force: true });
@@ -120,27 +121,28 @@ export async function runFiles({
 		child = undefined;
 		return { code, output: stripVTControlCharacters(Buffer.concat(chunks).toString('utf8')) };
 	};
-	let knownCrashes = 0;
+	/** `since` から後に WebLAV が落ちた回数。調べられなければ `undefined` */
+	const countCrashes = (since) =>
+		crashesSince(since).catch((error) => {
+			console.error(`[${label}] WebLAV が落ちたかを調べられません: ${error.message}`);
+		});
 	/**
-	 * 落ちた回の間に WebLAV が落ちたか。調べられないときは、落ちたとみる。
+	 * `since` に始めて落ちた回の間に、WebLAV が落ちたか。調べられないときは、落ちたとみる。
 	 * メインスレッドの panic は巻き戻して普通に終わり、OS のクラッシュの記録に残らないので、アプリのログでも見る
 	 */
-	const crashed = async (dir) => {
-		try {
-			if (await panicked(dir)) return true;
-			const count = await countCrashes();
-			const more = count > knownCrashes;
-			knownCrashes = count;
-			return more;
-		} catch (error) {
-			console.error(`[${label}] WebLAV が落ちたかを調べられません: ${error.message}`);
+	const crashed = async (dir, since) => {
+		const inLog = await panicked(dir).catch((error) => {
+			console.error(`[${label}] アプリのログを読めません: ${error.message}`);
 			return true;
-		}
+		});
+		return inLog || (await countCrashes(since)) !== 0;
 	};
+	const startedAt = Date.now();
 	const results = [];
 	let stopped = false;
 	/** 流し直しても通らなかったファイルの数 */
 	let brokenFiles = 0;
+	let crashes;
 	try {
 		for (const file of files) {
 			if (interrupted || stopped) break;
@@ -153,6 +155,7 @@ export async function runFiles({
 				const dir = path.join(failureDir, attemptName(file, attempt));
 				await fs.mkdir(dir, { recursive: true });
 				if (interrupted) break;
+				const attemptAt = Date.now();
 				const { code, output } = await runFile(file, attempt);
 				passed = code === 0 && !interrupted;
 				stopped = stopCode !== undefined && code === stopCode;
@@ -167,7 +170,7 @@ export async function runFiles({
 				failures.push(dir);
 				if (interrupted || stopped) break;
 				if (attempt === attempts) break;
-				if (await crashed(dir)) {
+				if (await crashed(dir, attemptAt)) {
 					console.error(`[${label}] WebLAV が落ちたので流し直しません: ${file}`);
 					break;
 				}
@@ -177,6 +180,8 @@ export async function runFiles({
 			if (!passed) brokenFiles++;
 			results.push({ file, passed, failures });
 		}
+		// 通ったテストの途中で落ちていても、アプリの不具合なので成功にしない
+		if (!interrupted && !stopped) crashes = await countCrashes(startedAt);
 	} finally {
 		clearTimeout(timer);
 		for (const signal of signals) process.removeListener(signal, interrupt);
@@ -192,5 +197,9 @@ export async function runFiles({
 		if (passed && failures.length) console.log(`⚠ Flaky test: ${file}`);
 	if (interrupted) return interrupted;
 	if (stopped) return stopCode;
+	if (crashes > 0) {
+		console.error(`[${label}] 実行中に WebLAV が落ちました (${crashes} 回)`);
+		return 1;
+	}
 	return results.every((result) => result.passed) ? 0 : 1;
 }
