@@ -615,8 +615,8 @@ async function launch({
 }
 
 /**
- * 速さの絞り (macos-vm/prepare.sh) と WebLAV のポートの状態。絞りがポートを通さず、API が応えないことがまれにあるので、
- * 失敗の記録に残す。取れなければ、その理由を返す
+ * 速さの絞り (macos-vm/limit-speed.sh) と WebLAV のポートの状態。API が応えないとき、絞りで止まったのか、
+ * アプリの側なのかを決めるために、失敗の記録に残す。取れなければ、その理由を返す
  */
 async function networkState() {
 	try {
@@ -624,7 +624,7 @@ async function networkState() {
 			'/bin/bash',
 			[
 				'-c',
-				`echo admin | sudo -S -p '' bash -c 'dnctl show; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep ${PORT}' 2>&1 || true`
+				`echo admin | sudo -S -p '' bash -c 'dnctl show; sysctl net.inet.ip.dummynet; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep ${PORT}' 2>&1 || true`
 			],
 			{ timeout: 15_000 }
 		);

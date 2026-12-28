@@ -44,7 +44,7 @@ const { scenario } = defineScenarios(platform);
 
 /**
  * 終わる前に閉じて終了するのに、落とすのに時間がかかる大きさ。中身の無いファイルにするので、共有の側では場所を取らない。
- * VM の中では送る速さを絞ってあるので (macos-vm/prepare.sh)、保存の側にも書き切れないほどは溜まらない
+ * VM の中では送る速さを絞ってあるので (macos-vm/limit-speed.sh)、保存の側にも書き切れないほどは溜まらない
  */
 const BIG_SIZE = 6 * 1024 ** 3;
 
