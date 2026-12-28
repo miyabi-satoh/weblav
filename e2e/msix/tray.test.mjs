@@ -6,7 +6,6 @@ import {
 	closeWindow,
 	occupyPort,
 	openApp,
-	packagePids,
 	platform,
 	quit,
 	readLog,
@@ -14,7 +13,9 @@ import {
 	sleep,
 	uiLanguageId,
 	waitFor,
+	waitPackageExit,
 	waitRestarted,
+	waitSecondExit,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
 import { changePortWhileRunning } from '../lib/common.mjs';
@@ -188,11 +189,7 @@ scenario('動いている間にもう一度起動しても、プロセスもア�
 		(text) => count(text, SHOWN) > shownBefore,
 		{ label: '2つ目が、動いているほうにウィンドウを出させる', timeout: 30_000 }
 	);
-	await waitFor(
-		() => packagePids(pkg),
-		(pids) => pids.length === 1 && pids[0] === running.pid,
-		{ label: '2つ目が終わり、動いているほうは残る' }
-	);
+	await waitSecondExit(running);
 	// 終わったあとにアイコンが残らないことも見る
 	await sleep(1000);
 	await assertOneIcon();
@@ -229,9 +226,5 @@ scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const { labels, running } = await launchTray(ctx);
 	const { hwnd } = await openTrayMenu(running.pid);
 	await clickTrayMenuItem(hwnd, labels.quit);
-	await waitFor(
-		() => packagePids(running.pkg),
-		(pids) => pids.length === 0,
-		{ label: '終了', timeout: 20_000 }
-	);
+	await waitPackageExit(running.pkg, { timeout: 20_000 });
 });

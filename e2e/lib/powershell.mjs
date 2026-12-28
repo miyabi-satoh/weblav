@@ -157,5 +157,3 @@ export function killPowerShell() {
 	host = null;
 	current.child.kill();
 }
-
-/** OS のグローバルホットキーとして Ctrl+Shift+Space を送る (SendKeys 経由。RegisterHotKey はフォーカスに関係なく反応する) */

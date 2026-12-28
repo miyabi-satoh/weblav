@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { entryNames, platform, quit, setRootPath, workDir } from '../lib/windows.mjs';
+import { entryNames, platform, quit, relaunch, setRootPath, workDir } from '../lib/windows.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 // 電源の切れた NAS の共有 (src/folder_reach.rs)。返事をしない宛先の UNC パスは、Windows のファイル操作が長く戻らない。
@@ -24,20 +24,16 @@ const { scenario } = defineScenarios(platform);
 
 /** 手元のフォルダーと、返事をしない NAS を指す共有を作り、起動し直してログインした状態にする */
 async function withOfflineShares(ctx) {
-	const local = await workDir('local');
-	ctx.deferAfterStop(() => fs.rm(local, { recursive: true, force: true }));
-	const nas = await workDir('offline');
-	ctx.deferAfterStop(() => fs.rm(nas, { recursive: true, force: true }));
+	const local = await workDir(ctx, 'local');
+	const nas = await workDir(ctx, 'offline');
 	await fs.writeFile(path.join(local, 'hello'), 'hello');
-	let running = await ctx.launch();
-	await running.api.createAdmin();
-	const localShare = await running.api.addRoot(local);
-	const nasShare = await running.api.addRoot(nas);
-	await quit(running);
-	await setRootPath(running.pkg, nasShare.id, OFFLINE_PATH);
-	running = await ctx.launch({ fresh: false });
-	await running.api.login();
-	return { running, localShare, nasShare };
+	const before = await ctx.launch();
+	await before.api.createAdmin();
+	const localShare = await before.api.addRoot(local);
+	const nasShare = await before.api.addRoot(nas);
+	await quit(before);
+	await setRootPath(before.pkg, nasShare.id, OFFLINE_PATH);
+	return { running: await relaunch(ctx), localShare, nasShare };
 }
 
 scenario(

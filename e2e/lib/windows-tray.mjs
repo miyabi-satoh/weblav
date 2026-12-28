@@ -15,7 +15,7 @@ import { runPowerShell } from './powershell.mjs';
 // キーボード (↓・Enter) でも選べるが、使えなくなっている項目 (問題の知らせ) は矢印で飛ばされないため、
 // 数え方が項目の並びに左右される。位置を読んで押す方が、並びが変わっても効く。
 //
-// ここのスクリプトは、立ち上げたままの PowerShell (`os.mjs` の runPowerShell) の中で
+// ここのスクリプトは、立ち上げたままの PowerShell (`powershell.mjs` の runPowerShell) の中で
 // スクリプトブロックとして動く。`exit` を書くとホストごと終わってしまうので、`return` で返すこと
 
 /** トレイのアイコンの名前 (ツールチップ。src/tray/mod.rs の TRAY_TOOLTIP。揃っていることは foundation.test.mjs が見る) */
@@ -265,12 +265,12 @@ public static class E2ETrayRect {
  * GUID で引いたアイコンの状態。`visible` (見えていて、`rect` に位置がある)・`hidden` (「非表示のアイコン」の中)・
  * `missing` (登録されていない) のどれか
  */
-async function locateTrayIcon(guid = ICON_GUID) {
+async function locateTrayIcon() {
 	const value = (
 		await runPowerShell(
 			`${ICON_RECT_TYPE}
 [E2ETrayRect]::Locate($args[0])`,
-			[guid]
+			[ICON_GUID]
 		)
 	).trim();
 	const [hr, left, top, right, bottom] = value.split(' ').map(Number);
@@ -358,7 +358,7 @@ const MF_BYPOSITION = '0x0400';
  * タスクバーと「非表示のアイコン」の中を見て、アイコンがあれば押す。
  * 押した場所 (`taskbar` か `overflow`) を返す。どちらにも無ければ `null`
  */
-async function invokeTrayIcon(name) {
+async function invokeTrayIcon() {
 	const stdout = await runPowerShell(
 		`${UIA_PRELUDE}
 $name = $args[0]
@@ -370,13 +370,13 @@ foreach ($class in @(${OVERFLOW_CLASSES.map((c) => `'${c}'`).join(', ')})) {
 }
 return ''
 `,
-		[name]
+		[ICON_NAME]
 	);
 	const found = stdout.trim();
 	if (found) return found;
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で引いた位置を本物のマウスで押す (ICON_RECT_TYPE の FIX)。
 	// 「非表示のアイコン」の中に隠れているときは押せないので、見つからないとする
-	if (!TASKBAR_WITHOUT_UIA || name !== ICON_NAME) return null;
+	if (!TASKBAR_WITHOUT_UIA) return null;
 	const icon = await locateTrayIcon();
 	if (icon.state !== 'visible') return null;
 	const x = Math.round((icon.rect.left + icon.rect.right) / 2);
@@ -389,8 +389,8 @@ return ''
 	return 'taskbar';
 }
 
-/** タスクバーと、開いている「非表示のアイコン」の中にある、名前が `name` のアイコンの数 */
-async function countVisibleTrayIcons(name) {
+/** タスクバーと、開いている「非表示のアイコン」の中にある、名前が `ICON_NAME` のアイコンの数 */
+async function countVisibleTrayIcons() {
 	const stdout = await runPowerShell(
 		`${UIA_PRELUDE}
 $name = $args[0]
@@ -403,23 +403,23 @@ foreach ($class in @('Shell_TrayWnd', ${OVERFLOW_CLASSES.map((c) => `'${c}'`).jo
 }
 [string]$count
 `,
-		[name]
+		[ICON_NAME]
 	);
 	return Number(stdout.trim());
 }
 
 /**
- * トレイに出ている、名前が `name` のアイコンの数。タスクバーに常設のものと「非表示のアイコン」の中のものを合わせて数える。
+ * トレイに出ている、名前が `ICON_NAME` のアイコンの数。タスクバーに常設のものと「非表示のアイコン」の中のものを合わせて数える。
  * 「非表示のアイコン」は、開くまで UI Automation の木に中身が出ないので、開いて数えてから閉じる
  * (はじめから開いていても閉じて終える)。アイコンを押さないので、メニューは出ない
  */
-export async function countTrayIcons(name = ICON_NAME) {
+export async function countTrayIcons() {
 	let count;
-	if (!(await hasTrayOverflowChevron())) count = await countVisibleTrayIcons(name);
+	if (!(await hasTrayOverflowChevron())) count = await countVisibleTrayIcons();
 	else {
 		await setTrayOverflowOpen(true);
 		try {
-			count = await countVisibleTrayIcons(name);
+			count = await countVisibleTrayIcons();
 		} finally {
 			await closeTrayOverflow();
 		}
@@ -427,7 +427,7 @@ export async function countTrayIcons(name = ICON_NAME) {
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で登録を引く (ICON_RECT_TYPE の FIX)。
 	// 同じ GUID のアイコンは1つしか登録できないので、数は 0 か 1 になる。WebLAV が動いていなければ、
 	// 引けても強制終了したものの残り (SWEEP_TYPE) なので数えない
-	if (count > 0 || !TASKBAR_WITHOUT_UIA || name !== ICON_NAME) return count;
+	if (count > 0 || !TASKBAR_WITHOUT_UIA) return count;
 	if ((await locateTrayIcon()).state === 'missing') return 0;
 	const running = (
 		await runPowerShell('[string]@(Get-Process -Name weblav -ErrorAction SilentlyContinue).Count')
@@ -458,7 +458,7 @@ return 'yes'`)
  *
  * `pid` は、メニューを出すアプリのプロセス ID。ほかのアプリのメニューを取り違えないために渡す
  */
-export async function openTrayMenu(pid, name = ICON_NAME) {
+export async function openTrayMenu(pid) {
 	const before = await listTrayMenuWindows(pid);
 	if (before.length > 0) {
 		throw new Error(`トレイのメニューを出す前に、すでにメニューが出ています: ${before.join(', ')}`);
@@ -475,7 +475,7 @@ export async function openTrayMenu(pid, name = ICON_NAME) {
 		where = await waitFor(
 			async () => {
 				try {
-					const found = await invokeTrayIcon(name);
+					const found = await invokeTrayIcon();
 					if (found !== null) return found;
 					// フライアウトはフォーカスを失うと自分で閉じるので、閉じていれば開け直す。
 					// シェブロンを押すのは setTrayOverflowOpen だけで、開く側と閉じる側で作法が分かれない
@@ -484,7 +484,7 @@ export async function openTrayMenu(pid, name = ICON_NAME) {
 					await setTrayOverflowOpen(true);
 					// 開け直しに押し直しが要ると数秒かかる。次の周に回すと、その間に下の期限が
 					// 切れて、中を一度も見ないまま落ちるので、開けた同じ周で探す
-					return await invokeTrayIcon(name);
+					return await invokeTrayIcon();
 				} catch (error) {
 					// 読む側の失敗 (開けられない、状態を読めない、シェブロンが消えた) は、
 					// 下で「見つかりません」に包み替えない。包むと、本当の原因が cause にしか残らない
@@ -493,7 +493,7 @@ export async function openTrayMenu(pid, name = ICON_NAME) {
 				}
 			},
 			(found) => found !== null,
-			{ label: `トレイのアイコン「${name}」を押す` }
+			{ label: `トレイのアイコン「${ICON_NAME}」を押す` }
 		);
 	} catch (error) {
 		if (error === failedWhileReading) throw error;
@@ -506,7 +506,7 @@ export async function openTrayMenu(pid, name = ICON_NAME) {
 			() => '読めなかった'
 		);
 		throw new Error(
-			`トレイのアイコン「${name}」が見つかりません (最後に見たとき、` +
+			`トレイのアイコン「${ICON_NAME}」が見つかりません (最後に見たとき、` +
 				`「非表示のアイコンを表示する」は${chevron === undefined ? '見ていない' : chevron ? 'あった' : 'なかった'}、` +
 				`「非表示のアイコン」は${overflow}、GUID で引いたアイコンは ${byGuid}。例えば、まだ登録されていない、Shell_TrayWnd を` +
 				'読めていない、シェブロンの名前が日本語でも英語でもない、など)',
@@ -538,9 +538,9 @@ async function listTrayMenuWindows(pid) {
 
 /**
  * 出ているメニューの項目を読む。`text` は項目名、`accelerator` は右端に添えたキー (なければ空)、
- * `separator` は区切り線、`enabled` は選べるか。`rect` は画面での位置 (物理ピクセル)
+ * `separator` は区切り線、`enabled` は選べるか、`checked` はチェックが付いているか。`rect` は画面での位置 (物理ピクセル)
  *
- * @returns {Promise<Array<{ text: string, accelerator: string, separator: boolean, enabled: boolean, rect: { left: number, top: number, right: number, bottom: number } }>>}
+ * @returns {Promise<Array<{ text: string, accelerator: string, separator: boolean, checked: boolean, enabled: boolean, rect: { left: number, top: number, right: number, bottom: number } }>>}
  */
 export async function readTrayMenu(menuHwnd) {
 	const stdout = await runPowerShell(

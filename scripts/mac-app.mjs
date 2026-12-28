@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderSvg } from './icon-render.mjs';
+import { commitCount } from './release-source.mjs';
 
 export const BUNDLE_ID = 'com.amiiby.weblav';
 export const APP_NAME = 'WebLAV';
@@ -21,7 +22,7 @@ export const ENTITLEMENTS = 'installer/macos/weblav.entitlements';
  * 同じ数え方 (コミットの数) にし、Info.plist の CFBundleVersion に入れる。
  */
 export function readBuildNumber() {
-	return execFileSync('git', ['rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim();
+	return commitCount();
 }
 
 /**

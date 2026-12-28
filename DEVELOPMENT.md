@@ -131,7 +131,7 @@ worktree で `cargo check` などを直に実行するときは `SQLX_OFFLINE=tr
 ## テスト
 
 ```sh
-just test        # テスト実行 (cargo test + vitest)
+just test        # テスト実行 (cargo test + node --test + vitest)
 just e2e-local   # E2E を実行する。テストごとに使い捨ての backend (一時 WEBLAV_HOME・空きポート) を起動する。開発用 DB は使わない
 just ci          # frontend-build → fmt-check → lint → check → api-types-check → test → build → e2e-local を一括実行 (CI が流す)
 ```
@@ -230,7 +230,7 @@ just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの�
   (`[package.metadata.winresource]`、`Cargo.toml`)。
 - アイコンの絵 (`assets/icon.svg`、macOS のメニューバー用は `assets/tray-icon-mac.svg`) を直したら `just generate-icon` で
   `assets/icon.ico`・`assets/tray-icon-64.rgba`・`assets/tray-icon-mac-64.rgba`・`assets/msix/*.png`・
-  `frontend/src/lib/assets/favicon.svg` を作成し直してコミットする
+  `frontend/src/lib/assets/favicon.svg`・`frontend/static/` の `apple-touch-icon.png` と `icon-*.png` を作成し直してコミットする
   (Node製のスクリプトなので Mac でも実行できる)。
 - ダブルクリック起動 (システムトレイに常駐) はコンソールを出さない (`windows_subsystem = "windows"`、リリースビルドのみ)。
   そのためコマンドプロンプトからは CLI として使えず、CLI はコンソール用の別 exe `weblav-cli` に分けてある (全 OS 共通)。

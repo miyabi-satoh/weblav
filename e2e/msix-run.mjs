@@ -12,7 +12,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { sleep } from './lib/common.mjs';
-import { HOST_TESTS, VM_TESTS, inVm, testName } from './lib/msix-places.mjs';
+import { HOST_TESTS, VM_TESTS, inVm, parseCheckArgs, testName } from './lib/msix-places.mjs';
 import { runInherited } from './lib/vm-runner.mjs';
 
 if (process.platform !== 'win32') {
@@ -35,16 +35,10 @@ const {
 const { powerShellArgs, stopPowerShell } = await import('./lib/powershell.mjs');
 const { runFiles } = await import('./lib/run-files.mjs');
 
-let build = true;
-const names = [];
-for (const arg of process.argv.slice(2)) {
-	if (arg === '--no-build') build = false;
-	else if (arg.startsWith('--')) {
-		// 打ち間違えたフラグを黙って捨てると、作り直しから全部を流してしまうため
-		console.error('使い方: just msix-check [--no-build] [テスト名...]');
-		process.exit(2);
-	} else names.push(arg);
-}
+const { build, names } = parseCheckArgs(process.argv.slice(2), () => {
+	console.error('使い方: just msix-check [--no-build] [テスト名...]');
+	process.exit(2);
+});
 // 手元では HOST_TESTS だけ、VM の中では VM_TESTS だけを流す (lib/msix-places.mjs)。もう一方のものを選んだら止める
 const here = inVm() ? VM_TESTS : HOST_TESTS;
 const elsewhere = names.filter((name) => !here.includes(testName(name)));

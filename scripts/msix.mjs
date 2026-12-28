@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readVersion } from './cargo-version.mjs';
-import { checkReleaseSource } from './release-source.mjs';
+import { checkReleaseSource, commitCount } from './release-source.mjs';
 
 // 試しに入れるときの発行元。installer/msix/new-test-cert.ps1 が作る証明書の Subject と揃える。
 export const TEST_PUBLISHER = 'CN=WebLAV Test';
@@ -41,12 +41,8 @@ function msixVersion(version, store, revisionOverride) {
 	if (!match) {
 		throw new Error(`MSIX にできないバージョンです (${version})。x.y.z の形にしてください`);
 	}
-	const revision = revisionOverride ?? (store ? '0' : String(commitCount()));
+	const revision = revisionOverride ?? (store ? '0' : commitCount());
 	return `${match[1]}.${match[2]}.${match[3]}.${revision}`;
-}
-
-function commitCount() {
-	return Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim());
 }
 
 // Windows SDK の中で、いちばん新しい版の x64 のツールを探す。別の場所なら環境変数 (MAKEAPPX・SIGNTOOL) で指定する。
@@ -156,7 +152,7 @@ function main() {
 // この PC に入れる版の最後の番号。ふだんはコミットの数で、今入っている版と同じならその次にする。
 // Windows は、同じ版の番号で中身の違うパッケージを上から入れるのを断る (コミット前の直しを入れ直すときに起きる)。
 function installRevision() {
-	const commits = commitCount();
+	const commits = Number(commitCount());
 	const installed = execFileSync(
 		'pwsh',
 		[

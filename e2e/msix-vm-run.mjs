@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NEW_REVISION, OLD_REVISION, buildTestPackages, msixPath } from './lib/windows.mjs';
-import { VM_TESTS, testName } from './lib/msix-places.mjs';
+import { VM_TESTS, parseCheckArgs, testName } from './lib/msix-places.mjs';
 import { runInherited, runInVm, runOutDir, windowsRunner } from './lib/vm-runner.mjs';
 import { TEST_PUBLISHER } from '../scripts/msix.mjs';
 
@@ -24,16 +24,12 @@ if (process.platform !== 'win32') fail('Windows で回してください');
 const e2eDir = import.meta.dirname;
 const repoRoot = path.resolve(e2eDir, '..');
 
-let build = true;
-const positional = [];
-for (const arg of process.argv.slice(2)) {
-	if (arg === '--no-build') build = false;
-	else if (arg.startsWith('--'))
-		fail('使い方: just msix-check-vm <VM> [--no-build] [テスト名...]', 2);
-	else positional.push(arg);
-}
-const [vm, ...names] = positional;
-if (!vm) fail('使い方: just msix-check-vm <VM> [--no-build] [テスト名...]', 2);
+const failUsage = () => fail('使い方: just msix-check-vm <VM> [--no-build] [テスト名...]', 2);
+const {
+	build,
+	names: [vm, ...names]
+} = parseCheckArgs(process.argv.slice(2), failUsage);
+if (!vm) failUsage();
 const tests = names.length > 0 ? names.map(testName) : VM_TESTS;
 const outside = tests.filter((name) => !VM_TESTS.includes(name));
 if (outside.length > 0)

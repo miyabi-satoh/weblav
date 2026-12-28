@@ -125,7 +125,7 @@ scenario(
 		const releasing = block;
 		block = null;
 		await releasing.release();
-		const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+		const browse = await running.api.waitBrowse(share.id, {
 			label: '届くようになると、また見られる',
 			timeout: 60_000,
 			interval: 1000
