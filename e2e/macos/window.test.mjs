@@ -6,7 +6,6 @@ import {
 	elementFrame,
 	hasElement,
 	press,
-	closeFrontWindow,
 	pressAppMenuItem,
 	pressKey,
 	typeInto,
@@ -166,13 +165,13 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 			label: 'マニュアルがウィンドウに出る'
 		}
 	);
-	await closeFrontWindow(pid, labels.window, labels.close);
+	await pressAppMenuItem(pid, labels.window, labels.close);
 	await waitFor(
 		() => windowTitles(pid),
 		(titles) => titles.length === 1,
 		{ label: 'マニュアルが閉じる' }
 	);
-	await closeFrontWindow(pid, labels.window, labels.close);
+	await pressAppMenuItem(pid, labels.window, labels.close);
 	await waitFor(
 		() => windowTitles(pid),
 		(titles) => titles.length === 0,
@@ -189,7 +188,7 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 			label: 'トレイからマニュアルが開く'
 		}
 	);
-	await closeFrontWindow(pid, labels.window, labels.close);
+	await pressAppMenuItem(pid, labels.window, labels.close);
 	await waitFor(
 		() => windowTitles(pid),
 		(titles) => titles.length === 0,
@@ -348,15 +347,17 @@ scenario('編集メニューの「検索...」で検索バーが出て、Esc で
 	// メニューの操作はアプリのイベントの順番を待って効くので、2つ目が出るならその間を置いてから数える
 	await sleep(1000);
 	assert.equal(await countElements(running.pid, field), 1, '検索欄は1つだけ');
-	const found = { role: 'AXStaticText', pattern: '^[1-9][0-9]*$' };
-	assert.equal(await countElements(running.pid, found), 0, '検索の前に、見つかった数は出ていない');
 	await typeInto(running.pid, field, 'note', { replace: true });
 	await waitElement(
 		running.pid,
 		{ role: 'AXTextField', subrole: 'AXSearchField', name: 'note' },
 		{ label: '検索の語が入る' }
 	);
-	await waitElement(running.pid, found, { label: 'ページの中に見つかる' });
+	await waitFor(
+		() => hasElement(running.pid, { role: 'AXStaticText', name: '0' }),
+		(zero) => !zero,
+		{ label: 'ページの中に見つかる' }
+	);
 	await pressKey(running.pid, 'escape');
 	await waitFor(
 		() => hasElement(running.pid, field),

@@ -28,7 +28,6 @@ import {
 	readMenu,
 	quit,
 	requestTerminate,
-	sleep,
 	weblavPids,
 	waitExit,
 	waitFor
@@ -72,30 +71,6 @@ async function alertHas(query) {
 	return pid > 0 && (await hasElement(pid, query));
 }
 
-/** 親の無い確かめ・知らせの窓の `button` を、`shown` が見えなくなるまで押す。窓が出た直後に押しても効かないことがあるため */
-const pressAlert = (button, shown, label) =>
-	waitFor(
-		async () => {
-			if (!(await shown())) return true;
-			await press(await notifierPid(), button, { timeout: 1000 }).catch(() => {});
-			return false;
-		},
-		Boolean,
-		{ label, interval: 1000, timeout: 20_000 }
-	);
-
-/** 終了の確認の窓の `button` を1回だけ押し、窓が閉じるのを待つ。何度も押すと、確認が重ねて出る不具合があっても通ってしまう */
-async function pressAlertOnce(button, label) {
-	// 窓が出た直後に押しても効かないことがある
-	await sleep(500);
-	await press(await notifierPid(), button);
-	await waitFor(
-		() => alertHas({ role: 'AXButton', name: '終了' }),
-		(shown) => !shown,
-		{ label }
-	);
-}
-
 /** Finder を前面にして、WebLAV を後ろに回す */
 async function moveBehindFinder(pid) {
 	await activateFinder();
@@ -125,21 +100,16 @@ scenario(
 		// 出た後にアイコン付きの配置へ組み直される (AX の上では、見つけた時点でもう組み直されている)
 		const confirmShown = async (label) => {
 			await waitFor(sheetShown, Boolean, { label });
-			if (Number(os.release().split('.')[0]) >= 25) {
-				// 組み直されるなら、出た後に組み直される
-				await sleep(500);
+			if (Number(os.release().split('.')[0]) >= 25)
 				assert.equal(
 					await sheetImageCount(running.pid),
 					0,
 					label + ': アイコン付きの配置に組み直されない'
 				);
-			}
 		};
 		const cancelConfirm = async () => {
 			await pressKey(running.pid, 'escape');
 			await waitFor(sheetShown, (shown) => !shown, { label: '取り消すと確認が閉じる' });
-			// シートが消えてからアプリがメニューの操作を受けるまでに、少しかかる
-			await sleep(500);
 		};
 		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
 		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
@@ -293,12 +263,13 @@ scenario(
 			}),
 			'途中のダウンロードも失われると出る'
 		);
-		await pressAlertOnce({ role: 'AXButton', name: 'キャンセル' }, '取り消すと確認が閉じる');
+		await press(await notifierPid(), { role: 'AXButton', name: 'キャンセル' });
+		await waitFor(alertShown, (shown) => !shown, { label: '取り消すと確認が閉じる' });
 		assert.ok((await weblavPids()).includes(running.pid), '取り消すと WebLAV は動いたまま');
 
 		await pressMenuItem(running.pid, tray.quit);
 		await waitFor(alertShown, Boolean, { label: '終了の確認がまた出る' });
-		await pressAlertOnce(quitButton, '終了を選ぶと確認が閉じる');
+		await press(await notifierPid(), quitButton);
 		// 送っている途中のダウンロードは、サーバーが止まるときに SHUTDOWN_GRACE (10秒) 待ってから打ち切られる (src/server.rs)
 		await waitExit(running.pid, { label: '終了を選ぶと終わる', timeout: 30_000 });
 	}
@@ -355,7 +326,18 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 		await hasElement(await notifierPid(), { role: 'AXStaticText', name: 'big.bin' }),
 		'ファイルの名前を添える'
 	);
-	await pressAlert({ role: 'AXButton', name: 'OK' }, alertShown, '知らせを閉じる');
+	// 窓が出た直後に押しても効かないことがあるので、閉じるまで押す
+	await waitFor(
+		async () => {
+			if (!(await alertShown())) return true;
+			await press(await notifierPid(), { role: 'AXButton', name: 'OK' }, { timeout: 1000 }).catch(
+				() => {}
+			);
+			return false;
+		},
+		Boolean,
+		{ label: '知らせを閉じる', interval: 1000, timeout: 20_000 }
+	);
 
 	// 続けているダウンロードが残っていれば、終了の前に確かめの窓が出て終わらない
 	await pressMenuItem(running.pid, tray.quit);

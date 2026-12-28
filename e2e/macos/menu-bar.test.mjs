@@ -11,7 +11,6 @@ import {
 	pressSubmenuItem,
 	readMenu,
 	readSubmenu,
-	sleep,
 	waitFor
 } from '../lib/macos.mjs';
 import { changePortWhileRunning } from '../lib/common.mjs';
@@ -96,18 +95,21 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 		(items) => titles(items).includes(chosen.quit),
 		{ label: '選んだ言語でメニューが出る' }
 	);
-	const checkedLanguages = async () =>
-		(await readSubmenu(running.pid, chosen.language))
-			.filter((item) => item.checked)
-			.map((item) => item.title);
-	const onlyChosen = (checked) => checked.length === 1 && checked[0] === LANGUAGE_NAMES[other];
-	await waitFor(checkedLanguages, onlyChosen, { label: '選んだ言語だけに印が付く' });
+	const sub = await readSubmenu(running.pid, chosen.language);
+	assert.deepEqual(
+		sub.filter((item) => item.checked).map((item) => item.title),
+		[LANGUAGE_NAMES[other]]
+	);
 	await pressSubmenuItem(running.pid, chosen.language, LANGUAGE_NAMES[other]);
-	// 押した印はメニューが先に付け外しし、アプリが後から付け直す。押した直後に、前の印のまま読んで通らないよう間を置く
-	await sleep(1000);
-	await waitFor(checkedLanguages, onlyChosen, {
-		label: '選んである言語を押し直しても、その言語だけに印がある'
-	});
+	// 押した印はメニューが先に付け外しし、アプリが後から付け直すので、落ち着くまで待つ
+	await waitFor(
+		async () =>
+			(await readSubmenu(running.pid, chosen.language))
+				.filter((item) => item.checked)
+				.map((item) => item.title),
+		(checked) => checked.length === 1 && checked[0] === LANGUAGE_NAMES[other],
+		{ label: '選んである言語を押し直しても、その言語だけに印がある' }
+	);
 	await waitFor(
 		() => fs.readFile(path.join(HOME, 'config.toml'), 'utf8'),
 		(text) =>

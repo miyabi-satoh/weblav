@@ -1,13 +1,7 @@
 // ウィンドウ内の動画再生と全画面表示を確認する。
 import assert from 'node:assert/strict';
 import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
-import {
-	describeWindow,
-	press,
-	pressAppMenuItem,
-	settleWindowSize,
-	waitElement
-} from '../lib/macos-web.mjs';
+import { describeWindow, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import {
 	platform,
 	jxa,
@@ -50,14 +44,12 @@ scenario('動画は再生でき、全画面表示に入って戻れる', async (
 		{ role: 'AXButton', name: '全画面表示を終了' },
 		{ label: '全画面表示に入る' }
 	);
-	await settleWindowSize(running.pid);
 	await press(running.pid, { role: 'AXButton', name: '全画面表示を終了' });
 	await waitElement(
 		running.pid,
 		{ role: 'AXButton', name: '全画面表示' },
 		{ label: '全画面表示から戻る' }
 	);
-	await settleWindowSize(running.pid);
 	await press(running.pid, { role: 'AXButton', name: '閉じる' });
 	await waitElement(running.pid, { role: 'AXHeading', name: shareName });
 });

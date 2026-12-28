@@ -10,15 +10,8 @@ export function axGet(name) {
 	return `	const ${name} = (el, attribute) => { const ref = Ref(); return el && $.AXUIElementCopyAttributeValue(el, $(attribute), ref) === 0 ? ObjC.castRefToObject(ref[0]) : null; };`;
 }
 
-/**
- * 前面のアプリ (NSRunningApplication) を読む `frontApp()` を定める。NSWorkspace が覚えている前面のアプリは、OS からの通知を
- * 実行ループが受けて新しくなる。立ち上げたままの osascript (macos-jxa-host.mjs) では、読む前に実行ループを少し回す
- */
-export const FRONT_APP = `	const frontApp = () => { $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02)); return $.NSWorkspace.sharedWorkspace.frontmostApplication; };`;
-
 /** `args.pid` のアプリを前面にして、前面になるのを3秒まで待つ `bringFront()` 、前面かを読む `isFront()`、前面のアプリのプロセス番号を読む `frontPid()` を定める (AppKit を読み込んだ中で使う) */
-export const BRING_FRONT = `${FRONT_APP}
-	const frontPid = () => frontApp().processIdentifier;
+export const BRING_FRONT = `	const frontPid = () => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
 	const isFront = () => frontPid() === args.pid;
 	const activate = () => $.NSRunningApplication.runningApplicationWithProcessIdentifier(args.pid).activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
 	const bringFront = () => { activate(); for (let i = 0; i < 30 && !isFront(); i++) delay(0.1); };`;

@@ -11,8 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { callWithLimit, jxaWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axGet, BRING_FRONT, FRONT_APP, OPEN_WITH, WINDOW_LIST } from './macos-jxa.mjs';
+import { callWithLimit } from './macos-call.mjs';
+import { AX_IMPORTS, axGet, BRING_FRONT, OPEN_WITH, WINDOW_LIST } from './macos-jxa.mjs';
 
 import {
 	runSql as runSqlOn,
@@ -71,10 +71,19 @@ export async function workDir(name) {
 
 /**
  * JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める。
- * `timeout` を過ぎると、画面が止まっていないかを確かめる。`checkScreen: false` なら確かめずに落とす (→ macos-call.mjs)
+ * `run` は `osascript` の呼び方。ふつうは上限を過ぎると画面が止まっていないかを確かめる (`callWithLimit`)
  */
-export function jxa(body, args = {}, { timeout, checkScreen } = {}) {
-	return jxaWithLimit(body, args, { timeout, checkScreen });
+export async function jxa(body, args = {}, { timeout, run = callWithLimit } = {}) {
+	const script = `function run(argv) { const args = JSON.parse(argv[0]); const result = (() => { ${body} })(); return JSON.stringify(result === undefined ? null : result); }`;
+	const { stdout } = await run(
+		'osascript',
+		['-l', 'JavaScript', '-e', script, JSON.stringify(args)],
+		{
+			maxBuffer: 16 * 1024 * 1024,
+			timeout
+		}
+	);
+	return JSON.parse(stdout.trim() || 'null');
 }
 
 // アクセシビリティの API の読み書き。値の型ごとに読み分ける
@@ -222,11 +231,7 @@ export function frontState(pid) {
  */
 export function activateFinder() {
 	return jxa(
-		`const finder = Application('System Events').processes.byName('Finder');
-	if (finder.frontmost()) return true;
-	finder.frontmost = true;
-	delay(0.5);
-	return true;`
+		`Application('System Events').processes.byName('Finder').frontmost = true; delay(0.5); return true;`
 	);
 }
 
@@ -856,9 +861,8 @@ async function desktopState() {
 	return jxa(
 		`
 		ObjC.import('AppKit');
-${FRONT_APP}
 ${WINDOW_LIST}
-		const front = frontApp();
+		const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
 		const screens = $.NSScreen.screens;
 		const displays = [];
 		for (let i = 0; i < screens.count; i++) {
@@ -1030,7 +1034,7 @@ ${WINDOW_LIST}
 				{ owners: SYSTEM_DIALOG_OWNERS },
 				// 止まった読みを待ち続けると、テストの後で見張りを止められず、確認の全体が終わらない。
 				// 画面が止まっていないかは、テストの側の呼び出しが確かめる
-				{ timeout: 10_000, checkScreen: false }
+				{ timeout: 10_000, run: execFileAsync }
 			);
 			if (stopped) return;
 			const current = new Set();

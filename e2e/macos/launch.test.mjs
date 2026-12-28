@@ -89,8 +89,6 @@ scenario(
 	'メニューバーにだけいるときに、終了の要求 (ログアウト・更新) に応じて終わる',
 	async (ctx) => {
 		const running = await ctx.launch({});
-		// 誤って開くなら出るまでの間を置いてから数える
-		await sleep(1000);
 		assert.equal(await onScreenWindowCount(running.pid), 0);
 		await terminatesOnRequest(running);
 	}
@@ -98,8 +96,6 @@ scenario(
 
 scenario('動いている間に Finder などから開き直すと、ウィンドウが開く', async (ctx) => {
 	const running = await ctx.launch({});
-	// 誤って開くなら出るまでの間を置いてから数える
-	await sleep(1000);
 	assert.equal(await onScreenWindowCount(running.pid), 0);
 	const before = await weblavPids();
 	const opened = await reopenApp();

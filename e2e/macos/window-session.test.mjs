@@ -1,6 +1,6 @@
 // ウィンドウ内のログインの再取得を確認する。
 import assert from 'node:assert/strict';
-import { hasElement, reloadPage, waitElement } from '../lib/macos-web.mjs';
+import { hasElement, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import {
 	logCount,
 	platform,
@@ -21,7 +21,7 @@ const { scenario } = defineScenarios(platform);
 
 const LOGIN_BUTTON = { role: 'AXButton', name: 'ログイン' };
 const shareHeading = (shareName) => ({ role: 'AXHeading', name: shareName });
-const reload = (running) => reloadPage(running.pid);
+const reload = (running) => pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 /** このコンピューターのユーザーのログインを切る */
 const expireOwnerSessions = () =>
 	runSql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');

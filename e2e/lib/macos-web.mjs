@@ -31,19 +31,15 @@ ${BRING_FRONT}
 		}
 		return null;
 	};
-	const enabled = (el) => { const v = get(el, 'AXEnabled'); return !v || !v.isKindOfClass($.NSNumber) || v.boolValue; };
-	// 操作する要素。全画面に切り替わる間などは、一度出た要素がしばらく見つからないことがあるので、少し待って探し直す。
-	// ページの処理が終わるまで押せないボタン (ファイルを選んだ後の「アップロード」など) は、押せるようになるまで待つ
+	// 操作する要素。全画面に切り替わる間などは、一度出た要素がしばらく見つからないことがあるので、少し待って探し直す
 	const need = (q) => {
 		const until = Date.now() + 5000;
-		let disabled = false;
 		do {
 			const el = find(q);
-			if (el && enabled(el)) return el;
-			disabled = el !== null;
+			if (el) return el;
 			delay(0.1);
 		} while (Date.now() < until);
-		throw new Error((disabled ? '要素が押せないまま: ' : '要素が無い: ') + JSON.stringify(q));
+		throw new Error('要素が無い: ' + JSON.stringify(q));
 	};
 	const count = (q, root = front()) => {
 		const stack = root ? [root] : [];
@@ -71,20 +67,6 @@ ${BRING_FRONT}
 		if (role !== 'AXGroup' || label) out.push('  '.repeat(Math.min(depth, 14)) + role + (label ? ' ' + label : ''));
 		for (const k of kids(root)) describe(k, depth + 1, out);
 		return out;
-	};
-`;
-
-// 出ているシートや独立した窓がキーを受ける状態になるまで待つ `waitKeyTarget()`。窓は、アクセシビリティに出てからキーを受けるまでに
-// 少しかかり、その間に送ったキーは届かない。どちらも出ていなければ待たない。
-// 別のプロセスが描く窓 (保存・ファイル選択) では、キーを受ける要素から窓までたどれないことがあるので、待つのは 1.5 秒まで
-const KEY_TARGET = `
-	const waitKeyTarget = () => {
-		const inPanel = (el) => { for (let depth = 0; el && depth < 40; depth++) { if (str(el, 'AXRole') === 'AXSheet' || str(el, 'AXSubrole') === 'AXDialog') return true; el = get(el, 'AXParent'); } return false; };
-		for (let i = 0; i < 15; i++) {
-			const open = windows().some((w) => str(w, 'AXSubrole') === 'AXDialog' || kids(w).some((k) => str(k, 'AXRole') === 'AXSheet'));
-			if (!open || inPanel(get(app, 'AXFocusedUIElement')) || inPanel(get(app, 'AXFocusedWindow'))) return;
-			delay(0.1);
-		}
 	};
 `;
 
@@ -197,49 +179,6 @@ export function pressAppMenuItem(pid, menu, title) {
 	);
 }
 
-/**
- * アプリのメニューの `menu` の `title` で前面のウィンドウを閉じる。閉じるのはキーを受けているウィンドウなので、
- * 新しいウィンドウが出た直後やほかのウィンドウが閉じた直後は、それが落ち着く (0.5 秒変わらない) まで待ってから選ぶ
- */
-export function closeFrontWindow(pid, menu, title) {
-	return jxa(
-		`${WEB}
-${MAIN_MENU_PROCESS}
-	const same = (a, b) => a !== null && b !== null && a.isEqual(b);
-	let current = get(app, 'AXFocusedWindow');
-	for (let i = 0, stable = 0; i < 50 && stable < 5; i++) {
-		delay(0.1);
-		const now = get(app, 'AXFocusedWindow');
-		stable = same(current, now) ? stable + 1 : 0;
-		current = now;
-		if (i === 49 && stable < 5) throw new Error('閉じるウィンドウが落ち着かない');
-	}
-	process.menuBars[0].menuBarItems.byName(args.menu).menus[0].menuItems.byName(args.title).click();`,
-		{ pid, menu, title }
-	);
-}
-
-/**
- * アプリのメニューからページを読み込み直し、前のページが無くなるまで待つ。読み込み直しはメニューを選んだ後に非同期で始まるので、
- * 待たないと、前のページの要素を見たり押したりする。確認の窓が出るときは使わない
- */
-export function reloadPage(pid) {
-	return jxa(
-		`${WEB}
-${MAIN_MENU_PROCESS}
-	const page = need({ role: 'AXWebArea' });
-	process.menuBars[0].menuBarItems.byName('表示').menus[0].menuItems.byName('ページを再読み込み').click();
-	// 前のページの要素は、ページが替わると読めなくなる。混んでいて一度だけ読めないことがあるので、続けて読めないことを見る
-	for (let i = 0, gone = 0; i < 100; i++) {
-		gone = str(page, 'AXRole') === null ? gone + 1 : 0;
-		if (gone === 3) return;
-		delay(0.1);
-	}
-	throw new Error('ページが読み込み直されない');`,
-		{ pid }
-	);
-}
-
 /** ウィンドウに出ているシートの中の画像 (AXImage) の数。シートが無ければ null */
 export function sheetImageCount(pid) {
 	return jxa(
@@ -310,9 +249,9 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 /** Return か Esc を WebLAV に送る (確認の窓の既定のボタンか、取り消し)。WebLAV が前面でなければ送らない */
 export function pressKey(pid, key) {
 	return jxa(
-		`${WEB}${KEY_TARGET}
+		`ObjC.import('AppKit');
+${BRING_FRONT}
 	bringFront();
-	waitKeyTarget();
 	delay(0.3);
 	if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
 	Application('System Events').keyCode(args.key === 'return' ? 36 : 53);`,
@@ -415,24 +354,6 @@ export function closeFinderWindow(name) {
 	const w = finder.windows.whose({ name: args.name })[0];
 	if (w.exists()) w.buttons.whose({ subrole: 'AXCloseButton' })[0].click();`,
 		{ name }
-	);
-}
-
-/** 前面のウィンドウの大きさが落ち着く (1秒変わらない) まで待つ。全画面表示に切り替わる途中の操作は効かないことがあるため */
-export function settleWindowSize(pid) {
-	return jxa(
-		`${WEB}
-	// 切り替わる途中は、ウィンドウが入れ替わって読めないことがある
-	const read = () => { try { const w = front(); return w ? size(w).join('x') : ''; } catch { return ''; } };
-	let current = read();
-	for (let i = 0, stable = 0; i < 100 && stable < 10; i++) {
-		delay(0.1);
-		const now = read();
-		stable = now !== '' && now === current ? stable + 1 : 0;
-		current = now;
-		if (i === 99 && stable < 10) throw new Error('ウィンドウの大きさが落ち着かない');
-	}`,
-		{ pid }
 	);
 }
 

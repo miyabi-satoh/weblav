@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { appWindows, closeFrontWindow, press, reloadPage, waitElement } from '../lib/macos-web.mjs';
+import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import { cancelDialog, CONTAINER, jxa, waitFor, weblavPids } from '../lib/macos.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -105,7 +105,7 @@ export async function openShare(running, shareName) {
 export function windowActions(running, shareName) {
 	return {
 		windowCount: () => windowCount(running),
-		closeFront: () => closeFrontWindow(running.pid, CLOSE_WINDOW.ja.window, CLOSE_WINDOW.ja.close),
+		closeFront: () => pressAppMenuItem(running.pid, CLOSE_WINDOW.ja.window, CLOSE_WINDOW.ja.close),
 		openShare: () => openShare(running, shareName)
 	};
 }
@@ -116,7 +116,7 @@ export async function withShareWindow(ctx, files) {
 	await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
 	const state = await withShare(ctx, { 'note.txt': 'hello from weblav e2e' });
 	await mediaFixtures(state.folder, files);
-	await reloadPage(running.pid);
+	await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
 	await openShare(running, state.shareName);
 	return { ...state, saveDir: await ctx.work('save') };
 }
