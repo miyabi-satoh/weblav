@@ -16,6 +16,7 @@ import {
 	readAddrFile,
 	waitAddr,
 	waitApi,
+	sleep,
 	waitFor,
 	withTimeout
 } from './common.mjs';
@@ -247,23 +248,33 @@ ConvertTo-Json -Compress -InputObject @($all | Where-Object { $_.ProcessId -noti
 	return JSON.parse(stdout);
 }
 
+/** 待っても終わらなかった WebView2 の番号 */
+const givenUpWebViews = new Set();
+
 /**
  * 残っている WebView2 が終わるのを待ってから、確かめ用のパッケージを外す。入っていなければ、待つだけで何も外さない。
  *
  * FIX: WebLAV が終わっても、WebView2 のプロセスは少し後まで残り、データのファイルを開いている (混んだ機械では30秒を超えることがある)。
  * その間に外して入れ直すと、Windows が前のデータを消せずに 0x80073D05 で失敗するので、終わるのを待ってから外す。
- * 待っても終わらなければ、警告を出して外すところまで進む (後片付けで、確かめ用のパッケージを PC に残さないため)
+ * 待っても終わらなければ、警告を出して外すところまで進み (後片付けで、確かめ用のパッケージを PC に残さないため)、
+ * そのプロセスは次から待たない (シナリオのたびに待って、VM の確認の時間の上限に届かないようにするため)
  */
 export async function removePackage() {
 	try {
-		await waitFor(leftoverWebViews, (pids) => pids.length === 0, {
-			label: 'WebLAV の WebView2 のプロセスが終わる',
-			timeout: 60_000
-		});
-	} catch (error) {
-		console.warn(`⚠ ${error.message}`);
+		const deadline = Date.now() + 60_000;
+		for (;;) {
+			const left = (await leftoverWebViews()).filter((pid) => !givenUpWebViews.has(pid));
+			if (left.length === 0) break;
+			if (Date.now() > deadline) {
+				console.warn(`⚠ WebLAV の WebView2 のプロセスが60秒たっても終わらない: ${left.join(', ')}`);
+				for (const pid of left) givenUpWebViews.add(pid);
+				break;
+			}
+			await sleep(200);
+		}
+	} finally {
+		await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
 	}
-	await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
 }
 
 /** 前のテストが残したものを外してから、今の版を入れる */
