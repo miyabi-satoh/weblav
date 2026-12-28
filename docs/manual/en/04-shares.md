@@ -24,7 +24,7 @@ To show something on the viewer's screen (Home), register a folder or file in a 
 
    ![The Shares tab](images/roots-page.webp)
 
-While you have no shares yet, “Add share...” also appears on the home page.
+While you have no content or shares yet, “Add share...” also appears on the home page.
 
 ## Add one
 

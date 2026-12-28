@@ -366,6 +366,9 @@ async fn search(
                     scopes.push(scope);
                 }
                 "s" => {
+                    if !matches!(viewer, Viewer::User(_)) {
+                        return Err(AppError::Unauthorized);
+                    }
                     share_targets.push((scope_titles.len(), id, path.to_owned()));
                     scope_titles.push(String::new());
                 }
@@ -374,10 +377,7 @@ async fn search(
         }
     }
     let mut share_scopes = Vec::new();
-    if !share_targets.is_empty() {
-        let Viewer::User(user) = &viewer else {
-            return Err(AppError::Unauthorized);
-        };
+    if let Viewer::User(user) = &viewer {
         for (index, scope) in share_search::scopes(&state, user, share_targets).await? {
             scope_titles[index] = scope.title().to_owned();
             share_scopes.push(scope);
