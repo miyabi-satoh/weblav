@@ -61,6 +61,8 @@
 	let canAddShare = $derived(
 		isAdmin(page.data.user) && canAddRoots(page.url.hostname, page.data.user)
 	);
+	// フォルダー選択の窓が出ている間に閉じると、失敗の理由を出す所が無くなるので、外側のクリックと Esc では閉じない。
+	let addingShare = $state(false);
 	let contentById = $derived(byIdMap(contents));
 
 	let open = $state(false);
@@ -152,12 +154,12 @@
 	}
 </script>
 
-{#snippet addShare()}<RootAddButton />{/snippet}
+{#snippet addShare()}<RootAddButton bind:adding={addingShare} />{/snippet}
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		interactOutsideBehavior={form.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={form.dirty ? 'ignore' : 'close'}
+		interactOutsideBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
+		escapeKeydownBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>

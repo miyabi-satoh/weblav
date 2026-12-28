@@ -22,11 +22,14 @@ async function renderArea(access: ShareDir['access']) {
 }
 
 /** ファイルを運ぶドラッグの出来事を、一覧の上で起こす。 */
-function drag(type: 'dragenter' | 'dragover' | 'dragleave' | 'drop') {
+function drag(
+	type: 'dragenter' | 'dragover' | 'dragleave' | 'drop',
+	target: Element = page.getByText('一覧').element()
+) {
 	const transfer = new DataTransfer();
 	transfer.items.add(new File(['x'], 'a.txt'));
 	const event = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer });
-	page.getByText('一覧').element().dispatchEvent(event);
+	target.dispatchEvent(event);
 	return event;
 }
 
@@ -50,6 +53,19 @@ describe('ShareDropArea', () => {
 		expect(open).toHaveBeenCalledOnce();
 		expect(open.mock.calls[0][0].kind).toBe('upload');
 		expect(open.mock.calls[0][0].files[0].name).toBe('a.txt');
+	});
+
+	it('clears the mark after a row under the pointer went away during the drag', async () => {
+		await renderArea('add');
+		const row = document.createElement('p');
+		page.getByText('一覧').element().parentElement?.append(row);
+		drag('dragenter', row);
+		row.remove();
+		drag('dragleave', row);
+		drag('dragenter');
+		await expect.element(page.getByText(NOTE)).toBeVisible();
+		drag('dragleave');
+		await expect.element(page.getByText(NOTE)).not.toBeInTheDocument();
 	});
 
 	it.each(['read-only share', 'open dialog', 'item of this page'])(

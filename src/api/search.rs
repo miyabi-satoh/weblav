@@ -20,7 +20,7 @@ use crate::state::AppState;
 use super::archive_items;
 use super::contents::{self, ContentResponse, GroupAncestor};
 use super::folder_search::{self, SearchFileHit, SearchLinkHit};
-use super::shares::search::{self as share_search, SearchShareHit, ShareWalk};
+use super::shares::search::{self as share_search, SearchShareHit, ShareScope, ShareWalk};
 use super::sort::title_cmp;
 
 /// ADR: 区画ごとに返す件数の上限 (→ docs/search.md「結果の並びと上限」)。
@@ -298,6 +298,8 @@ struct SearchResponse {
     /// 大きな共有を途中までしか辿っていないか (1つの共有で 20,000 件まで)。
     /// フォルダーと分けるのは、NAS 全体のような共有では、どの語でも打ち切りになり、何が途中までかを伝え分けるため。
     shares_incomplete: bool,
+    /// 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。どれもつながらなければ 503 にする。
+    shares_unreachable: bool,
 }
 
 impl SearchResponse {
@@ -314,6 +316,7 @@ impl SearchResponse {
             shares: Vec::new(),
             shares_truncated: false,
             shares_incomplete: false,
+            shares_unreachable: false,
         }
     }
 }
@@ -329,7 +332,7 @@ impl SearchResponse {
         (status = OK, body = SearchResponse, description = "区画ごとの検索結果"),
         (status = 401, body = crate::error::ErrorResponse, description = "範囲の場所を開くにはログインが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "範囲の場所が無いか、開けないか、グループ・フォルダー・アーカイブ・共有の中のフォルダーでない"),
-        (status = 503, body = crate::error::ErrorResponse, description = "範囲の共有のある NAS やディスクにつながらない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "範囲がどれも、つながらない NAS やディスクの共有"),
     )
 )]
 async fn search(
@@ -340,7 +343,7 @@ async fn search(
     let mut q = String::new();
     let mut seen = HashSet::new();
     let mut scopes = Vec::new();
-    let mut share_scopes = Vec::new();
+    let mut share_targets = Vec::new();
     let mut scope_titles = Vec::new();
     for (key, value) in query {
         if key == "q" {
@@ -363,19 +366,37 @@ async fn search(
                     scopes.push(scope);
                 }
                 "s" => {
-                    let Viewer::User(user) = &viewer else {
-                        return Err(AppError::Unauthorized);
-                    };
-                    let scope = share_search::scope(&state, user, id, path).await?;
-                    scope_titles.push(scope.title().to_owned());
-                    share_scopes.push(scope);
+                    share_targets.push((scope_titles.len(), id, path.to_owned()));
+                    scope_titles.push(String::new());
                 }
                 _ => return Err(AppError::NotFound),
             }
         }
     }
+    let mut share_scopes = Vec::new();
+    if !share_targets.is_empty() {
+        let Viewer::User(user) = &viewer else {
+            return Err(AppError::Unauthorized);
+        };
+        for (index, scope) in share_search::scopes(&state, user, share_targets).await? {
+            scope_titles[index] = scope.title().to_owned();
+            share_scopes.push(scope);
+        }
+    }
+    // 1つでも探せる場所があれば、つながらない共有を飛ばして探す。NAS が1つ眠っているだけで、ほかの場所の検索まで
+    // 失敗させないため。
+    let shares_unreachable = share_scopes.iter().any(|scope| !scope.reachable());
+    if scopes.is_empty()
+        && !share_scopes.is_empty()
+        && !share_scopes.iter().any(ShareScope::reachable)
+    {
+        return Err(AppError::FolderUnreachable);
+    }
     let Some(terms) = Terms::parse(limit_query(&q)) else {
-        return Ok(Json(SearchResponse::empty(scope_titles)));
+        return Ok(Json(SearchResponse {
+            shares_unreachable,
+            ..SearchResponse::empty(scope_titles)
+        }));
     };
     let search_contents = scopes.len() + share_scopes.len() == 0 || !scopes.is_empty();
     let walk_shares = async {
@@ -416,6 +437,7 @@ async fn search(
         shares: in_shares.hits,
         shares_truncated: in_shares.truncated,
         shares_incomplete: in_shares.incomplete,
+        shares_unreachable,
     }))
 }
 

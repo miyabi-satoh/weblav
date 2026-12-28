@@ -14,8 +14,8 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 
-	// 窓を開いてから、選ばれたフォルダーを登録し終えるまで。
-	let adding = $state(false);
+	/** `adding` は、窓を開いてから、選ばれたフォルダーを登録し終えるまで。 */
+	let { adding = $bindable(false) }: { adding?: boolean } = $props();
 	const errorDialog = new ErrorDialogState();
 
 	async function handleAdd() {

@@ -21,33 +21,70 @@ use super::paths::{ensure_dir_exists, resolve_existing};
 
 /// 共有の中を範囲にした検索の、確かめ済みの場所。
 pub(in crate::api) struct ShareScope {
-    root: WalkRoot,
+    title: String,
+    /// つながらない NAS やディスクの共有なら `None`。
+    root: Option<WalkRoot>,
 }
 
 impl ShareScope {
     /// 切り替えに出す範囲の名前。階層は画面が URL から足す。
     pub(in crate::api) fn title(&self) -> &str {
-        &self.root.name
+        &self.title
+    }
+
+    pub(in crate::api) fn reachable(&self) -> bool {
+        self.root.is_some()
     }
 }
 
+/// 範囲にする共有の中の場所 (呼び出し側の添え字・共有の id・パス) を確かめ、渡された順に返す。
+/// 並べて確かめるのは、つながらない NAS の共有がいくつもあるとき、その数だけ待たせないため。
+pub(in crate::api) async fn scopes(
+    state: &AppState,
+    user: &AuthUser,
+    targets: Vec<(usize, i64, String)>,
+) -> Result<Vec<(usize, ShareScope)>, AppError> {
+    let mut checks = tokio::task::JoinSet::new();
+    for (index, root_id, rel) in targets {
+        let state = state.clone();
+        let user = user.clone();
+        checks.spawn(async move { (index, scope(&state, &user, root_id, &rel).await) });
+    }
+    let mut checked = checks.join_all().await;
+    checked.sort_by_key(|(index, _)| *index);
+    checked
+        .into_iter()
+        .map(|(index, scope)| Ok((index, scope?)))
+        .collect()
+}
+
 /// 範囲にする共有の中の場所を確かめる。見られない・フォルダーでなければ 404。
-pub(in crate::api) async fn scope(
+async fn scope(
     state: &AppState,
     user: &AuthUser,
     root_id: i64,
     rel: &str,
 ) -> Result<ShareScope, AppError> {
     // 見られなければ、ここで 404 になる。
-    let resolved = resolve_existing(state, user, root_id, rel).await?;
+    let resolved = match resolve_existing(state, user, root_id, rel).await {
+        Err(AppError::FolderUnreachable) => {
+            let title = sqlx::query_scalar!("SELECT name FROM roots WHERE id = ?", root_id)
+                .fetch_optional(&state.pool)
+                .await?
+                .ok_or(AppError::NotFound)?;
+            return Ok(ShareScope { title, root: None });
+        }
+        resolved => resolved?,
+    };
     ensure_dir_exists(&resolved).await?;
     Ok(ShareScope {
-        root: WalkRoot {
+        title: resolved.root_name.clone(),
+        root: Some(WalkRoot {
             id: resolved.root_id,
             name: resolved.root_name,
             path: resolved.root_path,
             sub_path: resolved.rel,
-        },
+        }),
     })
 }
 
@@ -96,13 +133,13 @@ impl ShareWalk {
     }
 }
 
-/// `user` が見られる共有の中のファイル・ディレクトリを名前で照らす。`scope` があれば、その中だけを辿る。
+/// `user` が見られる共有の中のファイル・ディレクトリを名前で照らす。辿るのは `scopes` の中だけで、つながらないものは飛ばす。
 pub(in crate::api) async fn walk(
     state: &AppState,
     scopes: Vec<ShareScope>,
     terms: &Terms,
 ) -> Result<ShareWalk, AppError> {
-    let walk_roots = outermost(scopes.into_iter().map(|scope| scope.root).collect());
+    let walk_roots = outermost(scopes.into_iter().filter_map(|scope| scope.root).collect());
     let rules = HiddenRules::load(state).await?;
     let mut terms = terms.clone();
     let shares = walk_roots

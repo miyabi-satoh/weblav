@@ -48,9 +48,39 @@ it('見つからないとき、共有のすべてを範囲に足して探し直�
 			user: { id: 1 }
 		} as never
 	});
+	await expect.element(page.getByText('つながっていない共有')).not.toBeInTheDocument();
 	await page.getByRole('button', { name: '共有の中も探す' }).click();
 	await expect.poll(() => goto.mock.calls.length).toBe(1);
 	const url = new URL(goto.mock.calls[0][0], 'http://localhost');
 	expect(url.searchParams.get('q')).toBe('高速');
 	expect(url.searchParams.getAll('scope')).toEqual(['s1', 's2']);
+});
+
+it('つながらない共有を飛ばしたことを、見つからないときにも伝える', async () => {
+	await render(SearchPage, {
+		params: {},
+		data: {
+			q: '高速',
+			scopes: [
+				{ kind: 'share', id: '1', path: '' },
+				{ kind: 'share', id: '2', path: '' }
+			],
+			from: null,
+			scopeTitles: ['NAS', '音楽'],
+			result: {
+				contents: [],
+				files: [],
+				shares: [],
+				links: [],
+				scopeTitles: ['NAS', '音楽'],
+				sharesUnreachable: true
+			},
+			failed: false,
+			shareScopes: [],
+			user: { id: 1 }
+		} as never
+	});
+	await expect
+		.element(page.getByText('つながっていない共有は検索されませんでした。'))
+		.toBeVisible();
 });

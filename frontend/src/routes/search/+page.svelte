@@ -405,6 +405,16 @@
 			{m.search_shares_incomplete()}
 		</p>
 	{/if}
+	{#if result?.sharesUnreachable}
+		<p
+			class={[
+				result.foldersIncomplete || result.sharesIncomplete ? 'mt-2' : margin,
+				pageEmptyTextClass
+			]}
+		>
+			{m.search_shares_unreachable()}
+		</p>
+	{/if}
 {/snippet}
 
 <div class="py-6">

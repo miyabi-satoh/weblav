@@ -709,6 +709,7 @@
 	"search_truncated": "最初の {count} 件を表示しています。語句を増やして絞り込んでください。",
 	"search_folders_incomplete": "大きなフォルダーは途中までしか検索されませんでした。",
 	"search_shares_incomplete": "大きな共有は途中までしか検索されませんでした。",
+	"search_shares_unreachable": "つながっていない共有は検索されませんでした。",
 	"search_shares_too_button": "共有の中も探す",
 	"search_fetch_failed": "検索に失敗しました。しばらくしてからもう一度お試しください。",
 	"search_section_count_truncated": "{count} 件以上",

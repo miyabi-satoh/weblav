@@ -16,9 +16,10 @@
 	let folderName = $derived(
 		dir !== null && canAddTo(dir.access) ? lastSegment(dir.path, dir.shareName) : null
 	);
-	// 子要素への出入りでも発火するので、入った数を数え、0に戻ったら外へ出たとする (`file-dropzone.svelte` と同じ)。
-	let dragDepth = $state(0);
-	let dragging = $derived(dragDepth > 0 && folderName !== null);
+	// 最後に入った要素。子要素への出入りでも発火し、次に入るのは前から出るより先なので、ここから出たときだけ外へ出たとする。
+	// 入った数を数えると、重ねている間に行が消えたとき (出た通知が届かない) に、枠が残り続ける。
+	let dragTarget = $state.raw<EventTarget | null>(null);
+	let dragging = $derived(dragTarget !== null && folderName !== null);
 	/** この画面の中のもの (行の画像など) を引いているか。画像のドラッグもファイルとして届くため。
 	 * 引いている間に行が消えると `dragend` が届かないので、次に押したときにも戻す。 */
 	let fromPage = false;
@@ -34,7 +35,7 @@
 	}
 
 	function handleDragEnter(event: DragEvent) {
-		if (accepts(event)) dragDepth++;
+		if (accepts(event)) dragTarget = event.target;
 	}
 
 	function handleDragOver(event: DragEvent) {
@@ -43,12 +44,12 @@
 		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
 	}
 
-	function handleDragLeave() {
-		dragDepth = Math.max(0, dragDepth - 1);
+	function handleDragLeave(event: DragEvent) {
+		if (event.target === dragTarget) dragTarget = null;
 	}
 
 	function handleDrop(event: DragEvent) {
-		dragDepth = 0;
+		dragTarget = null;
 		if (!accepts(event) || !event.dataTransfer) return;
 		event.preventDefault();
 		if (event.dataTransfer.files.length === 0) return;

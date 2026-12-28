@@ -53,6 +53,22 @@ it('共有がないとショートカットを選べず、理由と共有を追�
 	await expect.element(page.getByRole('button', { name: '共有を追加...' })).toBeVisible();
 });
 
+it('フォルダー選択の窓が出ている間は、Esc で閉じず、失敗の理由を出す', async () => {
+	const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+	post.mockReturnValue(promise);
+	const { component } = await render(ContentCreateDialog, {
+		contents: [],
+		hasSharedFolders: false
+	});
+	component.start(null);
+	await page.getByRole('button', { name: '共有を追加...' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
+	answer({ error: undefined, response: new Response(null, { status: 409 }) });
+	await expect.element(page.getByRole('alertdialog')).toBeVisible();
+});
+
 it('空白のタイトルを断られても入力したダイアログを残す', async () => {
 	post.mockResolvedValue({
 		error: { error: { code: 'invalid_request_body', message: '' } },

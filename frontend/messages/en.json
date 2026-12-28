@@ -885,6 +885,7 @@
 	"search_truncated": "Showing the first {count}. Add more words to narrow it down.",
 	"search_folders_incomplete": "Large folders were searched only partway.",
 	"search_shares_incomplete": "Large shares were searched only partway.",
+	"search_shares_unreachable": "Shares that aren't connected were not searched.",
 	"search_shares_too_button": "Search shares too",
 	"search_fetch_failed": "Search failed. Please try again later.",
 	"search_section_count_truncated": "{count}+ items",
