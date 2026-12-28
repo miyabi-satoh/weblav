@@ -6,7 +6,15 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { pdfjsAssets } from './scripts/pdfjs-assets.ts';
 import { thirdPartyLicenses } from './scripts/third-party-licenses.ts';
+import { machineName } from './scripts/machine-name.ts';
 import { flakyAnnotations } from './scripts/vitest-flaky-annotations.ts';
+
+/**
+ * vitest が同時に開くページの数を、機械ごとに測って決めたもの (→ DEVELOPMENT.md「vitest の並列の数」)。表に無い機械は vitest の既定。
+ * ADR: 既定 (論理 CPU の数 - 1) は Nano では多すぎ、全体が遅くなるうえに、混んでいるときはページが数秒止まる。
+ * 最初のクリックに10秒を超えてかかることもあり、actionTimeout (10秒) に届いて時々落ちた。
+ */
+const MEASURED_TEST_WORKERS = new Map([['x1-nano-g1', 2]]);
 
 export default defineConfig({
 	plugins: [
@@ -40,10 +48,14 @@ export default defineConfig({
 		}
 	},
 	test: {
-		expect: { requireAssertions: true },
+		// expect.poll と expect.element は、クリックなどの操作 (actionTimeout) と同じ10秒まで待つ。
+		// ADR: 既定の1秒では、混んでいるときに時々落ちる。部品の最初の読み込みが1秒を超えることや、
+		// 待っている間にページが止まることがある (Nano で7秒の記録がある)。
+		expect: { requireAssertions: true, poll: { timeout: 10_000 } },
 		// 落ちたテストを2回まで流し直す (e2e の Playwright と同じ回数)。機械が詰まって時々落ちるテストで、CI や手元の検査が止まらないようにする。
 		// 流し直して通ったテストは flakyAnnotations が最後に警告で出すので、埋もれずに直す相手として見える。
 		retry: 2,
+		maxWorkers: MEASURED_TEST_WORKERS.get(machineName()),
 		// 場所を出せば、警告から行へ飛べる。
 		includeTaskLocation: true,
 		// reporters を書くと既定が置き換わるので、既定 (エージェントでは minimal、GitHub Actions では github-actions も) に足す。
@@ -62,11 +74,12 @@ export default defineConfig({
 				},
 				test: {
 					name: 'client',
+					// 操作 (actionTimeout) と expect.poll の10秒より十分に長くする。テストのほうが先に切れると、
+					// 何を待っていたか (要素が隠れている・動いているなど) の記録が出ない。
+					testTimeout: 30_000,
 					browser: {
 						enabled: true,
 						// 表示言語はブラウザーの言語で決まるので、実行する PC の言語で結果が変わらないよう固定する。
-						// クリックなどの操作は、テストの時間切れ (15秒) より先に打ち切る。テストのほうが先に切れると、
-						// 何を待っていたか (要素が隠れている・動いているなど) の Playwright の記録が出ない。
 						provider: playwright({
 							contextOptions: { locale: 'ja-JP' },
 							actionTimeout: 10_000

@@ -15,19 +15,31 @@ const publishFolder = (api: APIRequestContext, path: string) =>
 	createContent(api, { type: 'folder', title: 'Week 1', path, visibility: 'public' });
 
 /**
- * ダブルタップする。
- * FIX: 1回目の応答を待ってから2回目を送ると、CPU が混んでいるときに間が空き、2回の別のタップになる
- * (ダブルタップとみなすのは 300ms まで。→ pdf-view.svelte の `DOUBLE_TAP_MS`)。応答を待たずに続けて送る。
+ * ダブルタップする。`recordTapEvents` と `page.clock.install()` をしたページで使う。
+ * FIX: ダブルタップとみなす間隔 (300ms まで。→ pdf-view.svelte の `DOUBLE_TAP_MS`) は、click の時刻の差で決まる。
+ * Firefox の Playwright は click の時刻をページで処理するときに付けるので、2回を続けて送っても、間でページが詰まると別々のタップになる。
+ * 2回とも同じ時刻になるよう、ページの時計を止めて送る。
  */
 async function doubleTap(page: Page, x: number, y: number): Promise<void> {
-	await Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)]);
+	const now = () => page.evaluate(() => Date.now());
+	const clicks = () =>
+		page.evaluate(() => (window.tapEvents ?? []).filter(({ type }) => type === 'click').length);
+	const before = await clicks();
+	// 時計は先の時刻でしか止められないので、止めるまでにかかる時間より長く進める。
+	const stopAt = (await now()) + 10_000;
+	await page.clock.pauseAt(stopAt);
+	// Chromium と WebKit では、止まる前や click が届く前に次へ進むことがあるので、どちらも待つ。
+	await expect.poll(now).toBe(stopAt);
+	await page.touchscreen.tap(x, y);
+	await page.touchscreen.tap(x, y);
+	await expect.poll(clicks).toBe(before + 2);
+	await page.clock.resume();
 }
 
-/** ページに届いたタップのイベント1件。時刻はどちらもページの時計 (ms) で、`timeStamp` は起きた時刻、`handledAt` は処理した時刻。 */
+/** ページに届いたタップのイベント1件。`page.clock` が時計を差し替えるので、`timeStamp` は、ページが最初に読んだときの時刻 (ms) になる。 */
 type TapEvent = {
 	type: string;
 	timeStamp: number;
-	handledAt: number;
 	x: number | undefined;
 	y: number | undefined;
 	pointerType: string | undefined;
@@ -66,7 +78,6 @@ async function recordTapEvents(page: Page): Promise<void> {
 					events.push({
 						type,
 						timeStamp: event.timeStamp,
-						handledAt: performance.now(),
 						x: touch?.clientX ?? clientX,
 						y: touch?.clientY ?? clientY,
 						pointerType,
@@ -178,7 +189,10 @@ test('フォルダーのテキスト・PDF・画像を一覧の上に重ねて�
 test.describe('スマートフォンの幅', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-	test.beforeEach(({ page }) => recordTapEvents(page));
+	test.beforeEach(async ({ page }) => {
+		await page.clock.install();
+		await recordTapEvents(page);
+	});
 
 	// 落ちたテストの記録 (test-results/) に、届いたタップのイベントを残す。
 	test.afterEach(async ({ page }, testInfo) => {

@@ -150,6 +150,27 @@ CI では、落ちたときの画面と trace を成果物 `test-failure-records
 `just e2e-local` は、Playwright の WebKit が求めるライブラリの無いマシン (Arch Linux など) では WebKit を外して流し、最後に `⚠ WebKit は流していない` と出す。
 そのときの WebKit は PR の CI で見る。CI では外さない。
 
+Windows の `just` は、cargo を `scripts/cargo-retry.mjs` から実行する。
+C++ のコンパイラが書いた `.o` を、ほかのプロセスが読んでいるとまれに失敗する (C1056) ので、そのときだけ2回までやり直し、`⚠ Flaky test` の行を出す。
+
+### vitest の並列の数
+
+vitest は、画面のテストのファイルごとにページを開き、既定では論理 CPU の数より1つ少ない数まで同時に開く。
+Nano ではそれが多すぎるので、測った数を `frontend/vite.config.ts` の `MEASURED_TEST_WORKERS` に書いて使う。表に無い機械は既定のまま。
+待ちの時間切れや flaky が出たら、`pnpm exec vitest run --project client --maxWorkers <数>` で測って表に足す。
+
+Nano (Core i5-1130G7、4 コア・8 論理 CPU) で測った結果 (2026-12-28):
+
+| 同時に開く数 | すべてのテストの秒 (回ごと) | 最初のクリックの ms (中央値 / 最大) |
+| -----------: | --------------------------: | ----------------------------------: |
+|     7 (既定) |                     68 / 39 |                          680 / 4201 |
+|            4 |                     40 / 30 |                           236 / 840 |
+|            3 |                     37 / 27 |                        測っていない |
+|            2 |                     32 / 30 |                           111 / 289 |
+
+最初のクリックは、音声のプレイヤーを出して押すだけのテストを 80 ファイル並べて、2回測ったうちの大きいほう。
+ほかの重い処理と重なると、既定の数では最大 10.6 秒かかり、`actionTimeout` (10 秒) に届く。
+
 ### e2e の並列の数
 
 Playwright のワーカーの数は、機械ごとに測った数を `frontend/playwright.config.ts` の `MEASURED_WORKERS` に書いて使う。
