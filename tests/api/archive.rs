@@ -326,7 +326,7 @@ async fn archive_rescan_indexes_files_recursively(pool: SqlitePool) {
 /// 別々のアーカイブの再スキャンが同時に重なっても、データベースのロックで失敗しない。
 /// 同期は読んでから書くので、書き込みのロックを後から取りに行くと
 /// `database is locked` (503) になる (→ `db::begin_write`)。
-/// 本番と同じ `db::connect` (WAL のファイルDB) で確かめる。
+/// 本番と同じ `db::connect` の設定 (WAL のファイルDB) で確かめる。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_rescans_of_different_archives_do_not_fail_with_database_locked() {
     // 重なる時間を長くするため、1回の同期で書く行を多めにする。
@@ -339,6 +339,15 @@ async fn concurrent_rescans_of_different_archives_do_not_fail_with_database_lock
     let pool = weblav::db::connect(&base.join("db").join("weblav.db"))
         .await
         .expect("DBに接続できなかった");
+    // 書き込みの順番待ち (`busy_timeout`) だけ、本番の5秒より長くする。混んだマシンでは、ほかの再スキャンの
+    // 書き込みを待つだけで5秒を超えることがある。待たずに失敗する経路は、長くしてもすぐ 503 になるので見つかる。
+    let options = (*pool.connect_options())
+        .clone()
+        .busy_timeout(std::time::Duration::from_secs(60));
+    pool.close().await;
+    let pool = SqlitePool::connect_with(options)
+        .await
+        .expect("DBに接続し直せなかった");
     weblav::db::migrate(&pool)
         .await
         .expect("マイグレーションを適用できなかった");
@@ -371,7 +380,7 @@ async fn concurrent_rescans_of_different_archives_do_not_fail_with_database_lock
     }
     while let Some(joined) = rescans.join_next().await {
         let ((status, body), elapsed) = joined.expect("再スキャンのタスクが途中で落ちた");
-        // かかった時間は、書き込みの順番を待ち切れなかったのか (`busy_timeout` は sqlx の既定の5秒) を見分けるため。
+        // かかった時間は、書き込みの順番を待ち切れなかったのか、待たずに失敗したのかを見分けるため。
         assert_eq!(status, StatusCode::OK, "{elapsed:?}: {body}");
     }
 

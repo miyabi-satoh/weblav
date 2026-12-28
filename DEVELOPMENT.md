@@ -141,6 +141,9 @@ vitest と Playwright は、落ちたテストを2回まで実行し直す。
 時々落ちているので、出たら原因を調べて直す。
 CI では、落ちたときの画面と trace を成果物 `test-failure-records` に上げる。
 
+Windows の `just` は、cargo を `scripts/cargo-retry.mjs` から実行する。
+C++ のコンパイラが書いた `.o` を、ほかのプロセスが読んでいるとまれに失敗する (C1056) ので、そのときだけ2回までやり直し、`⚠ Flaky test` の行を出す。
+
 ### e2e の並列の数
 
 Playwright のワーカーの数は、機械ごとに測った数を `frontend/playwright.config.ts` の `MEASURED_WORKERS` に書いて使う。

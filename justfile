@@ -12,6 +12,8 @@ export DATABASE_URL := "sqlite:" + dev_db
 # 呼び出し側 (CI など) が渡した値はそのまま使う
 export SQLX_OFFLINE := env("SQLX_OFFLINE", if path_exists(dev_db) == "true" { "false" } else { "true" })
 bin_name := "weblav"
+# Windows では、まれな C1056 のときだけビルドをやり直す (→ scripts/cargo-retry.mjs)
+cargo := if os() == "windows" { "node scripts/cargo-retry.mjs cargo" } else { "cargo" }
 # e2e/ と scripts/ も frontend の設定で整形する。oxfmt は `..` を含むパスを受け付けないので、リポジトリの直下から実行する
 oxfmt := "node " + frontend_dir + "/node_modules/oxfmt/bin/oxfmt -c " + frontend_dir + "/.oxfmtrc.jsonc " + frontend_dir + " e2e scripts"
 
@@ -34,7 +36,7 @@ frontend-build:
 # frontend をビルドしてから release バイナリをビルド
 [private]
 build: frontend-build
-    cargo build --release
+    {{ cargo }} build --release
 
 # assets/icon.svg・tray-icon-mac.svg から exe・システムトレイ・メニューバー・MSIX・ブラウザーのタブ用の画像 (assets/icon.ico・tray-icon-64.rgba・tray-icon-mac-64.rgba・msix/*.png・frontend の favicon) を再生成する
 [group('生成')]
@@ -177,7 +179,7 @@ dev-cli *args: ensure-frontend-build
 # E2Eブラウザーテストを実行する。テストごとに使い捨てのbackend (一時WEBLAV_HOME・空きポート) を起動する
 [group('検査')]
 e2e-local: ensure-frontend-build
-    cargo build --bin weblav-service
+    {{ cargo }} build --bin weblav-service
     cd {{ frontend_dir }} && node scripts/run-e2e.ts
 
 # pull・rebase の後に lefthook (post-merge・post-rewrite) が流す。
@@ -190,7 +192,7 @@ dev-db-migrate:
 # sqlx::query! 系マクロのオフラインキャッシュ(.sqlx/)を再生成する (クエリ変更時に実行してコミットする)
 [group('生成')]
 sqlx-prepare: ensure-frontend-build
-    cargo sqlx prepare -- --all-targets
+    {{ cargo }} sqlx prepare -- --all-targets
 
 # .sqlx/ が最新か確認する (再生成して差分・未追跡ファイルが無いことを見る)。pre-commit hook から呼ばれる
 [group('検査')]
@@ -200,7 +202,7 @@ sqlx-prepare-check: sqlx-prepare
 # OpenAPI仕様(openapi.json)をサーバー起動なしで生成する
 [private]
 openapi: ensure-frontend-build
-    cargo run --quiet --bin weblav-cli -- --openapi > openapi.json
+    {{ cargo }} run --quiet --bin weblav-cli -- --openapi > openapi.json
 
 # openapi.json から frontend 用の TypeScript 型を生成する
 [group('生成')]
@@ -223,14 +225,14 @@ licenses:
 # マニュアルの画像のうち、画面と仕組みの図を、使い捨ての backend で日本語と英語の両方で撮り直す (→ docs/help.md)。名前を渡すとその画像だけ、--lang=en でその言語だけを撮る (例: just manual-shots --lang=en roots-page settings-page)
 [group('生成')]
 manual-shots *names: frontend-build
-    cargo build --bin weblav-service
+    {{ cargo }} build --bin weblav-service
     cd {{ frontend_dir }} && node scripts/manual-shots.ts {{ names }}
 
 # 名前を渡すと、その筋書きだけを撮る (例: just flip-videos browse admin。筋書きは frontend/scripts/flip-stories.ts)。
 # 画面の操作を1つずつ撮り、1秒に1コマで切り替わる動画と、全コマを並べた一覧の画像 (.sheet.png) にする (要: ffmpeg。出力は docs/generated/flip/)
 [group('生成')]
 flip-videos *names: frontend-build
-    cargo build --bin weblav-service
+    {{ cargo }} build --bin weblav-service
     cd {{ frontend_dir }} && node scripts/flip-videos.ts {{ names }}
 
 # ビルドより前に、原稿のフォルダーの指定を確かめる (相対パスはリポジトリの直下から)
@@ -241,7 +243,7 @@ spec-dir:
 # アプリ仕様書を生成してmoに追加する (ブラウザーは開かない。要: mo。原稿のフォルダーを WEBLAV_SPEC_DIR で渡す)
 [group('生成')]
 spec: spec-dir frontend-build
-    cargo build
+    {{ cargo }} build
     cd {{ frontend_dir }} && node scripts/generate-spec.ts
     mo -R docs/generated/spec/ --target weblav-spec --no-open
 
@@ -260,7 +262,7 @@ fmt-check:
 # Lint を実行する (clippy + eslint + 表記の検査)
 [group('検査')]
 lint: ensure-frontend-build
-    cargo clippy --all-targets -- -D warnings
+    {{ cargo }} clippy --all-targets -- -D warnings
     cd {{ frontend_dir }} && pnpm run lint
     node scripts/check-tailwind-arbitrary.mjs
     node scripts/check-long-vowel.mjs
@@ -277,8 +279,8 @@ check: ensure-frontend-build
 # テストを実行する (cargo test + node --test + vitest)
 [group('検査')]
 test: ensure-frontend-build
-    cargo test
-    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs
+    {{ cargo }} test
+    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs scripts/cargo-retry.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # e2e は build の後に置き、その時点のフロントで流す。
