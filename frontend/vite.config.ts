@@ -6,7 +6,15 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { pdfjsAssets } from './scripts/pdfjs-assets.ts';
 import { thirdPartyLicenses } from './scripts/third-party-licenses.ts';
+import { machineName } from './scripts/machine-name.ts';
 import { flakyAnnotations } from './scripts/vitest-flaky-annotations.ts';
+
+/**
+ * vitest が同時に開くページの数を、機械ごとに測って決めたもの (→ DEVELOPMENT.md「vitest の並列の数」)。表に無い機械は vitest の既定。
+ * ADR: 既定 (論理 CPU の数 - 1) は Nano では多すぎ、ページどうしが CPU を取り合って遅くなるうえに、
+ * 混んでいるときは最初のクリックが actionTimeout の10秒を超えて時々落ちた。
+ */
+const MEASURED_TEST_WORKERS = new Map([['x1-nano-g1', 2]]);
 
 export default defineConfig({
 	plugins: [
@@ -44,6 +52,7 @@ export default defineConfig({
 		// 落ちたテストを2回まで流し直す (e2e の Playwright と同じ回数)。機械が詰まって時々落ちるテストで、CI や手元の検査が止まらないようにする。
 		// 流し直して通ったテストは flakyAnnotations が最後に警告で出すので、埋もれずに直す相手として見える。
 		retry: 2,
+		maxWorkers: MEASURED_TEST_WORKERS.get(machineName()),
 		// 場所を出せば、警告から行へ飛べる。
 		includeTaskLocation: true,
 		// reporters を書くと既定が置き換わるので、既定 (エージェントでは minimal、GitHub Actions では github-actions も) に足す。
