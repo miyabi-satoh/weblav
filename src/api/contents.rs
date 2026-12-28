@@ -1323,18 +1323,55 @@ impl GroupTree {
         ))
     }
 
+    /// 読み込み済みのコンテンツの行から、グループだけを取り出して作る。
+    fn from_rows(rows: &[ContentRow]) -> Self {
+        Self(
+            rows.iter()
+                .filter(|row| row.content_type == ContentType::Group)
+                .map(|row| {
+                    let node = GroupNode {
+                        parent_id: row.parent_id,
+                        title: row.title.clone(),
+                        visibility: row.visibility,
+                        created_by: row.created_by,
+                    };
+                    (row.id, node)
+                })
+                .collect(),
+        )
+    }
+
+    /// `parent_id` から上のグループを、id を添えて近い順に返す。
+    fn above(&self, parent_id: Option<i64>) -> impl Iterator<Item = (i64, &GroupNode)> {
+        let mut next = parent_id;
+        std::iter::from_fn(move || {
+            let id = next?;
+            let node = self.0.get(&id)?;
+            next = node.parent_id;
+            Some((id, node))
+        })
+        // 親子が輪になった壊れたデータでも止まるよう、グループの数で打ち切る。
+        .take(self.0.len())
+    }
+
     /// `parent_id` から上へ辿って、いちばん近い非表示のグループ。あれば、中のものは自分の公開範囲によらずホームから辿れない。
     fn hidden_above(&self, parent_id: Option<i64>) -> Option<&GroupNode> {
-        let mut next = parent_id;
-        // 親子が輪になっていても止まるよう、グループの数までで打ち切る。
-        for _ in 0..self.0.len() {
-            let node = self.0.get(&next?)?;
-            if node.visibility == Visibility::Hidden {
-                return Some(node);
-            }
-            next = node.parent_id;
-        }
-        None
+        self.above(parent_id)
+            .map(|(_, node)| node)
+            .find(|node| node.visibility == Visibility::Hidden)
+    }
+
+    /// `parent_id` から上のグループを、ルートに近い順に並べる。
+    fn lineage(&self, parent_id: Option<i64>) -> Vec<GroupAncestor> {
+        let mut lineage: Vec<GroupAncestor> = self
+            .above(parent_id)
+            .map(|(id, node)| GroupAncestor {
+                id,
+                title: node.title.clone(),
+            })
+            .collect();
+        lineage.reverse();
+        lineage
     }
 
     /// 公開範囲とグループから見て、ホームのどこにも出ないか。
@@ -1370,6 +1407,9 @@ pub(super) enum RestoredPlace {
 
 /// `path` をホームに載せるときに、新しく作る代わりに戻すコンテンツ。無ければ `None`。
 ///
+/// `content_type` は `path` を載せるコンテンツの種類 (→ `path_content_type`)。
+/// 続けて確かめてもディスクや NAS を見るのが1回で済むよう、呼び出し側が調べて渡す。
+///
 /// 戻すのは、ホームに出ていないもののうち、`user` が作成者か管理者のもの。
 /// 管理者が「作成者のみ」で載せるとき (`as_private`) は、自分のものに限る。他人のものを戻すと、
 /// 管理者の閲覧の場の一覧に並ばず、載せたことにならないため。
@@ -1377,9 +1417,9 @@ pub(super) async fn find_restorable(
     pool: &sqlx::SqlitePool,
     user: &AuthUser,
     path: &str,
+    content_type: ContentType,
     as_private: bool,
 ) -> Result<Option<RestoredContent>, AppError> {
-    let content_type = path_content_type(path).await?;
     let any_creator = user.is_admin() && !as_private;
     let rows = sqlx::query!(
         r#"SELECT id as "id!", parent_id, title, visibility as "visibility: Visibility" FROM contents
@@ -1419,7 +1459,7 @@ pub(super) async fn find_restorable(
 }
 
 /// その場所を載せるコンテンツの種類。ファイルならショートカット、フォルダーならフォルダー。
-async fn path_content_type(path: &str) -> Result<ContentType, AppError> {
+pub(super) async fn path_content_type(path: &str) -> Result<ContentType, AppError> {
     Ok(if path_is_file(FsPath::new(path)).await? {
         ContentType::Shortcut
     } else {
@@ -1438,10 +1478,10 @@ pub(super) async fn list_path_on_home(
     record: &OpRecord,
 ) -> Result<AdminContentResponse, AppError> {
     let as_private = visibility.is_none_or(|visibility| visibility == Visibility::Private);
+    let content_type = path_content_type(&path).await?;
     let Some(RestoredContent { id, .. }) =
-        find_restorable(&state.pool, user, &path, as_private).await?
+        find_restorable(&state.pool, user, &path, content_type, as_private).await?
     else {
-        let content_type = path_content_type(&path).await?;
         return create_path_content(state, user, content_type, path, visibility, record).await;
     };
     {
@@ -2797,34 +2837,6 @@ pub(super) async fn search_scope(
     })
 }
 
-/// 検索の当たりの場所に出す、グループの題と親と公開範囲。
-struct GroupInfo {
-    title: String,
-    parent_id: Option<i64>,
-    visibility: Visibility,
-}
-
-/// `parent_id` から上のグループを、ルートに近い順に並べる。`groups` は id からグループの題と親。
-fn group_lineage(groups: &HashMap<i64, GroupInfo>, parent_id: Option<i64>) -> Vec<GroupAncestor> {
-    let mut lineage = Vec::new();
-    let mut current = parent_id;
-    // 親子が輪になった壊れたデータでも止まるよう、グループの数で打ち切る。
-    while let Some(id) = current
-        && lineage.len() < groups.len()
-    {
-        let Some(group) = groups.get(&id) else {
-            break;
-        };
-        lineage.push(GroupAncestor {
-            id,
-            title: group.title.clone(),
-        });
-        current = group.parent_id;
-    }
-    lineage.reverse();
-    lineage
-}
-
 /// 検索の、コンテンツの区画の結果 (→ docs/search.md)。
 pub(super) struct ContentSearch {
     pub(super) hits: Vec<super::search::SearchContentHit>,
@@ -2860,21 +2872,8 @@ pub(super) async fn search_contents(
     .fetch_all(&state.pool)
     .await?;
 
-    // 当たりの場所に出す、上のグループを辿るための題と親。
-    let groups: HashMap<i64, GroupInfo> = rows
-        .iter()
-        .filter(|row| row.content_type == ContentType::Group)
-        .map(|row| {
-            (
-                row.id,
-                GroupInfo {
-                    title: row.title.clone(),
-                    parent_id: row.parent_id,
-                    visibility: row.visibility,
-                },
-            )
-        })
-        .collect();
+    // 当たりの場所に出す、上のグループを辿るため。
+    let groups = GroupTree::from_rows(&rows);
 
     let listable: HashSet<i64> = if scopes.is_empty() {
         listable_ids(viewer, &rows, None)
@@ -2933,13 +2932,13 @@ pub(super) async fn search_contents(
                         row.title.clone(),
                         row.path.clone(),
                         row.title_template.clone(),
-                        group_lineage(&groups, row.parent_id),
+                        groups.lineage(row.parent_id),
                     )),
                     ContentType::Folder => folders.push((
                         row.id,
                         row.title.clone(),
                         row.path.clone(),
-                        group_lineage(&groups, row.parent_id),
+                        groups.lineage(row.parent_id),
                         folder_sub_path,
                     )),
                     ContentType::Shortcut
@@ -2951,7 +2950,7 @@ pub(super) async fn search_contents(
                         links_files.push(super::folder_search::LinksFileContent {
                             id: row.id,
                             title: row.title.clone(),
-                            ancestors: group_lineage(&groups, row.parent_id),
+                            ancestors: groups.lineage(row.parent_id),
                         });
                     }
                     _ => {}
@@ -2962,7 +2961,8 @@ pub(super) async fn search_contents(
             }
             let title = super::search::normalize(&row.title);
             let description = row.description.as_deref().map(super::search::normalize);
-            let places: Vec<String> = group_lineage(&groups, row.parent_id)
+            let places: Vec<String> = groups
+                .lineage(row.parent_id)
                 .iter()
                 .map(|group| super::search::normalize(&group.title))
                 .collect();
@@ -2991,12 +2991,10 @@ pub(super) async fn search_contents(
     let mut contents = Vec::with_capacity(hits.len());
     let mut hit_paths = Vec::new();
     for (row, found) in hits {
-        let lineage = group_lineage(&groups, row.parent_id);
+        let lineage = groups.lineage(row.parent_id);
         let ancestor = effective_visibility(
             Visibility::Public,
-            lineage
-                .iter()
-                .filter_map(|group| groups.get(&group.id).map(|entry| entry.visibility)),
+            groups.above(row.parent_id).map(|(_, node)| node.visibility),
         );
         placements.push((lineage, found.in_detail));
         if matches!(
@@ -3118,13 +3116,7 @@ async fn with_text_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_gues
     }
     let path = target.to_path_buf();
     let is_utf8 = run_blocking(move || {
-        use std::io::Read;
-
-        let mut head = Vec::new();
-        std::fs::File::open(&path)
-            .and_then(|file| file.take(CHARSET_SNIFF_BYTES).read_to_end(&mut head))
-            .is_ok()
-            && looks_like_utf8(&head)
+        super::fs::read_head(&path, CHARSET_SNIFF_BYTES).is_ok_and(|head| looks_like_utf8(&head))
     })
     .await
     .unwrap_or(false);
@@ -3467,6 +3459,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::shares::repoint::tests::insert_folder;
 
     #[test]
     fn folder_dates_missing_are_last_for_both_orders() {
@@ -3585,7 +3578,7 @@ mod tests {
             .execute(&pool)
             .await
             .expect("共有を作れなかった");
-        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', ?, 'public', 1) RETURNING id").bind(&path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        let id = insert_folder(&pool, &folder, true).await;
         let state = crate::state::test_state(pool, tmp.path());
         let _guard = state
             .archive_scans
@@ -3717,30 +3710,26 @@ mod tests {
         ids
     }
 
+    fn public_group(title: &str, parent_id: Option<i64>) -> GroupNode {
+        GroupNode {
+            parent_id,
+            title: title.to_string(),
+            visibility: Visibility::Public,
+            created_by: None,
+        }
+    }
+
     /// 検索で拾えるのは、自分と祖先のグループすべてが一覧に出るものだけ。
     /// `hidden` のグループの中は、ログイン済みの人にも、作成者の `private` でも拾わない。
     #[test]
     fn group_lineage_lists_the_groups_above_from_the_root() {
-        let groups = HashMap::from([
-            (
-                1,
-                GroupInfo {
-                    title: "教材".to_string(),
-                    parent_id: None,
-                    visibility: Visibility::Public,
-                },
-            ),
-            (
-                2,
-                GroupInfo {
-                    title: "2024".to_string(),
-                    parent_id: Some(1),
-                    visibility: Visibility::Public,
-                },
-            ),
-        ]);
+        let groups = GroupTree(HashMap::from([
+            (1, public_group("教材", None)),
+            (2, public_group("2024", Some(1))),
+        ]));
         let titles = |parent_id| {
-            group_lineage(&groups, parent_id)
+            groups
+                .lineage(parent_id)
                 .into_iter()
                 .map(|group| (group.id, group.title))
                 .collect::<Vec<_>>()
@@ -3771,25 +3760,11 @@ mod tests {
 
     #[test]
     fn group_lineage_stops_on_a_parent_cycle() {
-        let groups = HashMap::from([
-            (
-                1,
-                GroupInfo {
-                    title: "a".to_string(),
-                    parent_id: Some(2),
-                    visibility: Visibility::Public,
-                },
-            ),
-            (
-                2,
-                GroupInfo {
-                    title: "b".to_string(),
-                    parent_id: Some(1),
-                    visibility: Visibility::Public,
-                },
-            ),
-        ]);
-        assert_eq!(group_lineage(&groups, Some(1)).len(), 2);
+        let groups = GroupTree(HashMap::from([
+            (1, public_group("a", Some(2))),
+            (2, public_group("b", Some(1))),
+        ]));
+        assert_eq!(groups.lineage(Some(1)).len(), 2);
     }
 
     #[test]

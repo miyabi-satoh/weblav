@@ -17,7 +17,9 @@ import {
 	uiLanguageId,
 	visibleWindows,
 	waitFor,
+	waitPackageExit,
 	waitRestarted,
+	waitSecondExit,
 	workDir
 } from '../lib/windows.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -53,8 +55,7 @@ async function chooseInTray(running, label) {
 /** 共有を1つ作り、ウィンドウで開く */
 async function openShare(ctx, running, files) {
 	await running.api.createAdmin();
-	const folder = await workDir('window');
-	ctx.deferAfterStop(() => fs.rm(folder, { recursive: true, force: true }));
+	const folder = await workDir(ctx, 'window');
 	for (const [name, text] of Object.entries(files))
 		await fs.writeFile(path.join(folder, name), text);
 	await running.api.addRoot(folder);
@@ -87,11 +88,7 @@ scenario('ユーザーメニューの「WebLAV を終了」で終わる', async 
 	const running = await launchWindow(ctx);
 	await press('button', USERNAME);
 	await press('[role=menuitem]', 'WebLAV を終了');
-	await waitFor(
-		() => packagePids(running.pkg),
-		(pids) => pids.length === 0,
-		{ label: '終了' }
-	);
+	await waitPackageExit(running.pkg);
 });
 
 scenario(
@@ -117,11 +114,7 @@ scenario('動いている間にもう一度起動すると、動いているほ�
 	await openApp(running.pkg);
 	await waitWindows(running, 1);
 	await openApp(running.pkg);
-	await waitFor(
-		() => packagePids(running.pkg),
-		(pids) => pids.length === 1 && pids[0] === running.pid,
-		{ label: '2つ目が終わり、動いているほうは残る' }
-	);
+	await waitSecondExit(running);
 	await sleep(1000);
 	assert.equal((await appWindows(running.pid)).length, 1, '出ているウィンドウを使う');
 });

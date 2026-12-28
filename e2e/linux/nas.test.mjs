@@ -68,7 +68,7 @@ scenario('共有を取り外しても、開くとつなぎ直して見られる'
 	await unmountSmb(URL);
 	assert.equal(await fileExists(folder), false, '取り外されている');
 	// つなぎ直しは開いたときに頼む。載るまでの間は、つながっていないと返ることがある
-	const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+	const browse = await running.api.waitBrowse(share.id, {
 		label: 'つなぎ直して見られる',
 		timeout: 60_000,
 		interval: 2000

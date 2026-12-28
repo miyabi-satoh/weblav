@@ -139,7 +139,7 @@ impl ArchiveScans {
             .is_empty()
     }
 
-    /// `id` の排他を誰かが取っているか (走査・更新・削除のどれか)。
+    /// `id` の排他を誰かが取っているか (走査・場所の変更・削除など)。
     pub fn is_running(&self, id: i64) -> bool {
         self.running
             .lock()
@@ -164,7 +164,7 @@ impl ArchiveScans {
     }
 
     /// `id` の走査に中止を頼む。走査のスレッドが次に見たところで止まる。
-    /// 進み具合を出していない排他 (更新・削除など) は止めない。止めると保存が抜けるため。
+    /// 進み具合を出していない排他 (場所の変更・削除など) は止めない。止めると保存が抜けるため。
     pub fn cancel(&self, id: i64) {
         let running = self.running.lock().expect("archive_scans lock poisoned");
         if let Some(progress) = running.get(&id)
@@ -205,7 +205,7 @@ impl ArchiveScans {
 
 /// 走査の進み具合 (→ docs/archive.md「スキャン」)。走査のスレッドが書き、進み具合の口が読む。
 ///
-/// 排他は更新・削除も取るので、走査が段階を書くまでは「走査していない」と同じに見せる。
+/// 排他は場所の変更・削除も取るので、走査が段階を書くまでは「走査していない」と同じに見せる。
 pub struct ScanProgress {
     phase: AtomicU8,
     done: AtomicU64,
@@ -368,7 +368,7 @@ mod tests {
     fn scan_progress_is_visible_only_while_a_scan_reports_it() {
         let scans = Arc::new(ArchiveScans::default());
         let guard = scans.acquire(1).expect("走査を始められるはず");
-        // 更新・削除も排他を取るので、段階を書くまでは走査していないのと同じに見せる。
+        // 場所の変更・削除も排他を取るので、段階を書くまでは走査していないのと同じに見せる。
         assert_eq!(scans.progress(1), None);
 
         let progress = guard.progress();
@@ -396,7 +396,7 @@ mod tests {
         let scans = Arc::new(ArchiveScans::default());
         let guard = scans.acquire(1).expect("走査を始められるはず");
         let progress = guard.progress();
-        // 更新・削除の排他は止めない。
+        // 場所の変更・削除の排他は止めない。
         scans.cancel(1);
         assert!(!progress.is_cancelled());
 

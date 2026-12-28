@@ -29,7 +29,13 @@ import { compile } from '@inlang/paraglide-js';
 import path from 'node:path';
 import { startBackend } from './backend-process.ts';
 import { setUpFixtures, writeFixtureFiles } from './shot-fixtures.ts';
-import { shots, VIEWPORTS, DEFAULT_VIEWPORTS, type ViewportName } from './shots.ts';
+import {
+	shots,
+	VIEWPORTS,
+	DEFAULT_VIEWPORTS,
+	newLocalizedContext,
+	type ViewportName
+} from './shots.ts';
 
 const VIEWPORT_LABELS: Record<ViewportName, string> = {
 	desktop: 'デスクトップ',
@@ -116,18 +122,12 @@ async function main(): Promise<void> {
 		// login()/logout()で明示的に管理するので、viewport単位の共有で問題ない。
 		const pages = new Map<ViewportName, Page>();
 		for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
-			// localeを固定するのは、cookieが無ければ表示言語がブラウザーの言語で決まり
-			// (→ docs/ui.md「UI 全般」)、日時の書式もそれに従うため。実行するPCの言語で
-			// スクショが変わってしまう。
-			const context = await browser.newContext({
+			// 原稿のプレースホルダーの置換もja固定なので、画面もjaに揃える。
+			const context = await newLocalizedContext(browser, 'ja', {
 				viewport: VIEWPORTS[viewport],
 				baseURL,
 				locale: 'ja-JP'
 			});
-			// 表示言語のcookieも合わせて置く。localeだけに任せると、前に開いたときのcookieが
-			// 残っている環境で揺れる。原稿のプレースホルダー置換もja固定。
-			// contextごとに設定する必要がある。
-			await context.addCookies([{ name: 'WEBLAV_LOCALE', value: 'ja', url: baseURL }]);
 			pages.set(viewport, await context.newPage());
 		}
 

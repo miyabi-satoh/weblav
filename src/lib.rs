@@ -1,6 +1,8 @@
 pub mod api;
 pub mod auth;
 pub mod cli;
+#[cfg(windows)]
+mod com;
 pub mod computer;
 pub mod config;
 pub mod db;
@@ -20,6 +22,8 @@ pub mod single_instance;
 pub mod state;
 pub mod static_files;
 mod sync;
+#[cfg(test)]
+mod test_sqlite;
 #[cfg(test)]
 #[path = "test_support.rs"]
 mod test_support;

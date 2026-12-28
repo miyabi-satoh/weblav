@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	NEW_REVISION,
@@ -13,18 +12,19 @@ import {
 	executable,
 	fileExists,
 	firewallRules,
+	helloFolder,
 	msixPath,
 	packageDataDir,
 	platform,
 	quit,
 	readPackage,
 	readStartupTaskState,
+	relaunch,
 	removePackage,
 	runSql,
 	sleep,
 	visibleWindows,
 	waitFor,
-	workDir,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -34,24 +34,9 @@ import { defineScenarios } from '../lib/scenario.mjs';
 
 const { scenario } = defineScenarios(platform);
 
-/** 共有にするフォルダー (中に `hello`) を作る */
-async function helloFolder(ctx) {
-	const folder = await workDir('package');
-	ctx.deferAfterStop(() => fs.rm(folder, { recursive: true, force: true }));
-	await fs.writeFile(path.join(folder, 'hello'), 'hello');
-	return folder;
-}
-
-/** データを残したまま起動し直し、ログインした状態にする */
-async function relaunch(ctx) {
-	const running = await ctx.launch({ fresh: false });
-	await running.api.login();
-	return running;
-}
-
 /** 前の版で管理者とフォルダーを登録して更新し、新しい版でも使えることを見る */
 async function update(ctx, prepare) {
-	const folder = await helloFolder(ctx);
+	const folder = await helloFolder(ctx, 'package');
 	const old = await addPackage(msixPath(OLD_REVISION));
 	let running = await ctx.launch({ pkg: old });
 	await running.api.createAdmin();
@@ -96,7 +81,7 @@ scenario(
 );
 
 scenario('データはパッケージごとの場所に回され、止めて起動し直しても残る', async (ctx) => {
-	const folder = await helloFolder(ctx);
+	const folder = await helloFolder(ctx, 'package');
 	// ウィンドウも開く。WebView2 のデータは、アプリとは別のプロセスが書く
 	let running = await ctx.launch({ openWindowOnLaunch: true });
 	await waitFor(

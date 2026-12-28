@@ -276,6 +276,10 @@ windows = { version = "0.62.2", features = [
 debug-embed = ["rust-embed/debug-embed"]
 
 [dev-dependencies]
+# テストの SQLite の接続を、ディスクに書き終わるのを待たない設定で開く (→ src/test_sqlite.rs)。
+ctor = "1.0.15"
+# 同じ所で SQLite の関数を呼ぶ。版の範囲は sqlx-sqlite 0.9 と同じにし、sqlx が選んだ版をそのまま使う (1つの版しか入れられない)。
+libsqlite3-sys = { version = ">=0.30.1, <0.41.0", default-features = false }
 
 # tower はテストの oneshot(tower::ServiceExt) にも使うが、[dependencies] に昇格済み
 # (ServeFile 呼び出しで本体コードからも使うため)なのでここでは重複定義しない。

@@ -59,8 +59,10 @@ Windows 版の配布物を作成する手段。
   `assets/icon.ico` (16/20/24/32/48/256px、exe 埋め込み用) と
   `assets/tray-icon-64.rgba` (システムトレイ用、生の RGBA) を
   `just generate-icon` (`scripts/generate-icon.mjs`、sharp、Node製) で作成する。
-  ブラウザーのタブのアイコン (`frontend/src/lib/assets/favicon.svg`) も、同じ手順で作成する (`icon.svg` をコピーする)。
-  どちらも生成物として **コミットする** (`build.rs` はビルドのたびに `.ico` を要求するため)。
+  ブラウザーのタブのアイコン (`frontend/src/lib/assets/favicon.svg`。`icon.svg` をコピーする)、
+  スマートフォンのホーム画面に置いたときのアイコン (`frontend/static/` の `apple-touch-icon.png` と `icon-*.png`)、
+  MSIX のロゴ (`assets/msix/*.png`) も、同じ手順で作成する。
+  どれも生成物として **コミットする** (`build.rs` はビルドのたびに `.ico` を要求するため)。
   Node製にしたのは Mac でも同じ手順で作成し直せるようにするため
   (Inkscape 等の Windows 専用ツールを必要ないようにする)。
 - システムトレイのアイコンは実行時に `include_bytes!` で埋め込む

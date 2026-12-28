@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import AxesPage from './+page.svelte';
+import { field, ok } from '#lib/spec-support.ts';
 
 const { get, put, post } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
@@ -29,11 +30,11 @@ afterEach(() => {
 });
 
 it('階層番号が入力途中なら Esc で追加ダイアログを閉じない', async () => {
-	get.mockResolvedValue({ data: [], response: new Response(null, { status: 200 }) });
+	get.mockResolvedValue(ok([]));
 	await showPage();
 	await page.getByRole('button', { name: '分類を追加...' }).click();
 	await expect.poll(() => document.getElementById('axis-dir-level')).not.toBeNull();
-	const level = page.elementLocator(document.getElementById('axis-dir-level') as HTMLElement);
+	const level = field('axis-dir-level');
 	await userEvent.fill(level, '');
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('dialog')).toBeVisible();
@@ -43,8 +44,8 @@ it('階層番号が入力途中なら Esc で追加ダイアログを閉じな�
 });
 
 it('階層の選択肢にそれぞれの値の例を読み上げ用の説明として示す', async () => {
-	get.mockResolvedValue({
-		data: [
+	get.mockResolvedValue(
+		ok([
 			{
 				level: 1,
 				itemCount: 3,
@@ -63,9 +64,8 @@ it('階層の選択肢にそれぞれの値の例を読み上げ用の説明と�
 					{ value: '2nd', count: 1 }
 				]
 			}
-		],
-		response: new Response(null, { status: 200 })
-	});
+		])
+	);
 	await showPage();
 	await page.getByRole('button', { name: '分類を追加...' }).click();
 	await expect.element(page.getByRole('radio', { name: '階層 1' })).toBeChecked();
@@ -99,13 +99,12 @@ it('分類を上に移すと操作ボタンへフォーカスを戻し保存中�
 		) =>
 			new Promise((resolve) => {
 				finish.push(() =>
-					resolve({
-						data: {
+					resolve(
+						ok({
 							...(options.params.path.axis_id === 1 ? axis : second),
 							position: options.body.position
-						},
-						response: new Response(null, { status: 200 })
-					})
+						})
+					)
 				);
 			})
 	);
@@ -126,17 +125,13 @@ it('分類を上に移すと操作ボタンへフォーカスを戻し保存中�
 });
 
 it('辞書の行を上へ移すとその行の操作ボタンへフォーカスを戻す', async () => {
-	get.mockResolvedValue({
-		data: [
+	get.mockResolvedValue(
+		ok([
 			{ rawValue: '2024', displayName: '', position: 0 },
 			{ rawValue: '2023', displayName: '', position: 1 }
-		],
-		response: new Response(null, { status: 200 })
-	});
-	post.mockResolvedValue({
-		data: { itemCount: 0, matched: 0, unset: 0, rows: [], unsetExamples: [] },
-		response: new Response(null, { status: 200 })
-	});
+		])
+	);
+	post.mockResolvedValue(ok({ itemCount: 0, matched: 0, unset: 0, rows: [], unsetExamples: [] }));
 	await showPage();
 	await page.getByRole('button', { name: /種類.*フォルダー/ }).click();
 	const menu = page.getByRole('button', { name: '2023 の操作' });

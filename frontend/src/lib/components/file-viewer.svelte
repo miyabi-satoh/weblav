@@ -111,15 +111,9 @@
 					!content?.contains(event.target)))
 		)
 			return;
+		const unmodified = !event.altKey && !event.ctrlKey && !event.metaKey;
 		// z で拡大と幅に合わせた大きさを切り替える (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
-		if (
-			current?.kind === 'pdf' &&
-			event.key === 'z' &&
-			!event.altKey &&
-			!event.ctrlKey &&
-			!event.metaKey &&
-			!event.shiftKey
-		) {
+		if (current?.kind === 'pdf' && event.key === 'z' && unmodified && !event.shiftKey) {
 			pdfView?.toggleZoom();
 			event.preventDefault();
 			return;
@@ -130,12 +124,7 @@
 		if (box) {
 			const top = verticalScrollDelta(event, box);
 			const left =
-				top === null &&
-				current?.kind === 'pdf' &&
-				scale > fitScale + ZOOM_EPSILON &&
-				!event.altKey &&
-				!event.ctrlKey &&
-				!event.metaKey
+				top === null && current?.kind === 'pdf' && scale > fitScale + ZOOM_EPSILON && unmodified
 					? event.key === 'ArrowLeft'
 						? -KEY_PAN_STEP
 						: event.key === 'ArrowRight'
@@ -257,8 +246,8 @@
 					{#if current.kind === 'text' && isMarkdownFileName(current.fileName) && !failed}
 						<!-- GitHub のファイルの表示の「Preview / Code」に倣い、選んでいる側を塗る。
 						     スマートフォンの幅では、題名を押し縮めないようバーの2段目に回す。
-						     ADR: ToggleGroup を使わない。ToggleGroup は左右キーで項目の間を移り、
-						     開いた直後にフォーカスが乗るので、左右キーでファイルを送れなくなる。 -->
+						     ADR: ToggleGroup を使わない。ToggleGroup は左右キーで項目の間を移るので、
+						     押した後にフォーカスが残っている間、左右キーでファイルを送れなくなる。 -->
 						<div class="order-last basis-full px-1 pb-2 sm:order-none sm:basis-auto sm:p-0">
 							<div
 								role="group"

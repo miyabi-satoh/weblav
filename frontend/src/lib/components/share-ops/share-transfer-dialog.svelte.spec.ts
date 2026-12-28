@@ -3,20 +3,17 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import type { components } from '#lib/api/schema.js';
 import ShareTransferDialog from './share-transfer-dialog.svelte';
+import { ok } from '#lib/spec-support.ts';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post } }));
 
 type ShareAccess = components['schemas']['ShareAccess'];
 
-function json(data: unknown) {
-	return { data, response: new Response(null, { status: 200 }) };
-}
-
 /** 「控え」へのコピーで同じ名前にぶつかるまで進める。 */
 async function openConflict(access: ShareAccess, names = ['英検']) {
 	get.mockResolvedValue(
-		json({
+		ok({
 			share: { id: 2, name: '教材' },
 			path: '控え',
 			parent: '',
@@ -25,7 +22,7 @@ async function openConflict(access: ShareAccess, names = ['英検']) {
 		})
 	);
 	post.mockResolvedValue(
-		json({
+		ok({
 			conflicts: names.map((name) => ({ name, isDir: true })),
 			totalBytes: 1,
 			availableBytes: 2,
@@ -76,7 +73,7 @@ describe('ShareTransferDialog', () => {
 
 	it('does not run the transfer when the destination changes while checking', async () => {
 		get.mockResolvedValue(
-			json({
+			ok({
 				share: { id: 2, name: '教材' },
 				path: '控え',
 				parent: '',
@@ -101,9 +98,7 @@ describe('ShareTransferDialog', () => {
 		await expect.element(page.getByRole('button', { name: 'キャンセル' })).toBeDisabled();
 
 		await page.getByRole('button', { name: '下' }).click();
-		finishCheck(
-			json({ conflicts: [], totalBytes: 1, availableBytes: 2, trash: false, listed: [] })
-		);
+		finishCheck(ok({ conflicts: [], totalBytes: 1, availableBytes: 2, trash: false, listed: [] }));
 
 		await expect.element(page.getByRole('button', { name: 'キャンセル' })).toBeEnabled();
 		expect(post).toHaveBeenCalledTimes(1);
@@ -112,7 +107,7 @@ describe('ShareTransferDialog', () => {
 		get.mockImplementation((_url: string, options: { params: { query: { path: string } } }) => {
 			const path = options.params.query.path;
 			return Promise.resolve(
-				json({
+				ok({
 					share: { id: 2, name: '教材' },
 					path,
 					parent: path === '控え' ? '' : '控え',

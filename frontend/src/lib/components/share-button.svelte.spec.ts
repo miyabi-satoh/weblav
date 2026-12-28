@@ -2,22 +2,20 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareButton from './share-button.svelte';
+import { ok } from '#lib/spec-support.ts';
 
 const { get, writeText } = vi.hoisted(() => ({ get: vi.fn(), writeText: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://server.local:8370/groups/3?x=1') } }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
 
 function connection(port: number, previousPorts: number[]) {
-	return {
-		data: {
-			onAllInterfaces: true,
-			port,
-			previousPorts,
-			mdnsHostname: 'server.local',
-			lanAddresses: ['192.168.1.2']
-		},
-		response: new Response(null, { status: 200 })
-	};
+	return ok({
+		onAllInterfaces: true,
+		port,
+		previousPorts,
+		mdnsHostname: 'server.local',
+		lanAddresses: ['192.168.1.2']
+	});
 }
 
 // ビューアーは履歴だけを書き換えるので、`page.url` は変わらない。アドレス欄のほうを共有する。

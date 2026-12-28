@@ -46,7 +46,7 @@ pub(super) fn matches(text: &str, terms: &[Vec<char>]) -> bool {
     })
 }
 
-/// どの語も、続いたまま `text` に含まれるか (画面の `containsTerms`)。パスのように長い文字列で使う。
+/// どの語も、続いたまま `text` に含まれるか。パスのように長い文字列で使う。
 pub(super) fn contains(text: &str, terms: &[Vec<char>]) -> bool {
     let normalized = super::search::normalize(text);
     terms

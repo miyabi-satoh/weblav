@@ -43,7 +43,7 @@ function safeFilename(raw: string, fallback: string): string {
 // 保存直前に「解決後のパスが targetDir 配下に収まっているか」を最終防衛として確認する。
 function isInsideDir(dir: string, filepath: string): boolean {
 	const rel = relative(resolve(dir), resolve(filepath));
-	return rel !== '' && !rel.startsWith('..') && !rel.startsWith(`..${'/'}`);
+	return rel !== '' && !rel.startsWith('..');
 }
 
 const FETCH_TIMEOUT_MS = 30_000;
@@ -164,6 +164,31 @@ async function fetchAllowedHost(
 	throw new Error(`Too many redirects: ${url}`);
 }
 
+/** `request` の応答を `dir` の `filename` に保存する。既にあるファイルは取り直さない。`indent` は知らせの字下げ。 */
+async function saveDownload(
+	dir: string,
+	filename: string,
+	indent: string,
+	request: () => Promise<Response>
+): Promise<void> {
+	const filepath = join(dir, filename);
+	if (existsSync(filepath)) {
+		console.log(`${indent}⏭️  Skip: ${filename} (already exists)`);
+		return;
+	}
+	try {
+		const response = await request();
+		if (response.ok) {
+			writeFileSync(filepath, Buffer.from(await response.arrayBuffer()));
+			console.log(`${indent}✅ Downloaded: ${filename}`);
+		} else {
+			console.log(`${indent}⚠️  Failed: ${filename} (HTTP ${response.status})`);
+		}
+	} catch (error) {
+		console.log(`${indent}❌ Error: ${filename}`, error);
+	}
+}
+
 /** 許可済みサイトのリンクを、保存先を検査してから未取得分だけ保存する。 */
 async function downloadAllowedLinks(
 	pageUrl: string,
@@ -181,27 +206,13 @@ async function downloadAllowedLinks(
 		}
 
 		const filename = safeFilename(rawFilename(link, absoluteUrl), `unknown.${link.type}`);
-		const filepath = join(targetDir, filename);
-		if (!isInsideDir(targetDir, filepath)) {
+		if (!isInsideDir(targetDir, join(targetDir, filename))) {
 			console.log(`      ⚠️  Skip: unsafe filename derived from ${absoluteUrl}`);
 			continue;
 		}
-		if (existsSync(filepath)) {
-			console.log(`      ⏭️  Skip: ${filename} (already exists)`);
-			continue;
-		}
-
-		try {
-			const response = await fetchAllowedHost(absoluteUrl, allowedHosts, init);
-			if (response.ok) {
-				writeFileSync(filepath, Buffer.from(await response.arrayBuffer()));
-				console.log(`      ✅ Downloaded: ${filename}`);
-			} else {
-				console.log(`      ⚠️  Failed: ${filename} (HTTP ${response.status})`);
-			}
-		} catch (error) {
-			console.log(`      ❌ Error: ${filename}`, error);
-		}
+		await saveDownload(targetDir, filename, '      ', () =>
+			fetchAllowedHost(absoluteUrl, allowedHosts, init)
+		);
 	}
 }
 
@@ -274,22 +285,7 @@ async function setupGeneralFiles() {
 /** `downloads` を `dir` に取ってくる。既にあるファイルは取り直さない。 */
 async function downloadFiles(dir: string, downloads: { filename: string; url: string }[]) {
 	for (const { filename, url } of downloads) {
-		const filepath = join(dir, filename);
-		if (existsSync(filepath)) {
-			console.log(`  ⏭️  Skip: ${filename} (already exists)`);
-			continue;
-		}
-		try {
-			const response = await fetchWithTimeout(url);
-			if (response.ok) {
-				writeFileSync(filepath, Buffer.from(await response.arrayBuffer()));
-				console.log(`  ✅ Downloaded: ${filename}`);
-			} else {
-				console.log(`  ⚠️  Failed: ${filename} (HTTP ${response.status})`);
-			}
-		} catch (error) {
-			console.log(`  ❌ Error: ${filename}`, error);
-		}
+		await saveDownload(dir, filename, '  ', () => fetchWithTimeout(url));
 	}
 }
 

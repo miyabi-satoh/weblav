@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import RootPage from './+page.svelte';
+import { failure, field, navigateAway, ok } from '#lib/spec-support.ts';
 
 const { beforeNavigate, put } = vi.hoisted(() => ({ beforeNavigate: vi.fn(), put: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { PUT: put } }));
@@ -25,16 +26,8 @@ const root = {
 
 it('共有の名前を変更して離れるときは確認する', async () => {
 	await render(RootPage, { params: { id: '1' }, data: { root, users: [] } as never });
-	await userEvent.fill(
-		page.elementLocator(document.getElementById('root-name') as HTMLElement),
-		'別の名前'
-	);
-	const cancel = vi.fn();
-	beforeNavigate.mock.calls[0][0]({
-		type: 'link',
-		to: { url: new URL('http://localhost/') },
-		cancel
-	});
+	await userEvent.fill(field('root-name'), '別の名前');
+	const cancel = navigateAway(beforeNavigate);
 	expect(cancel).toHaveBeenCalledOnce();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 });
@@ -50,10 +43,7 @@ it('閲覧画面へのリンクは共有を開く', async () => {
 });
 
 it('表示しないもののパターンはダイアログの保存で送り、保存された値を区画に出す', async () => {
-	put.mockResolvedValue({
-		data: { ...root, excludePatterns: 'saved/' },
-		response: new Response(null, { status: 200 })
-	});
+	put.mockResolvedValue(ok({ ...root, excludePatterns: 'saved/' }));
 	await render(RootPage, { params: { id: '1' }, data: { root, users: [] } as never });
 	await page.getByRole('button', { name: '編集... 表示しないもの' }).click();
 	const dialog = page.getByRole('dialog');
@@ -72,10 +62,7 @@ it('「ホームに表示」は切り替えるとすぐ保存し、失敗した�
 	const toggle = page.getByRole('switch', { name: 'ホームに表示' });
 	await expect.element(toggle).toBeChecked();
 
-	put.mockResolvedValueOnce({
-		data: { ...root, onHome: false },
-		response: new Response(null, { status: 200 })
-	});
+	put.mockResolvedValueOnce(ok({ ...root, onHome: false }));
 	await toggle.click();
 	await expect.element(toggle).not.toBeChecked();
 	expect(put).toHaveBeenCalledExactlyOnceWith('/api/v1/admin/roots/{id}/home', {
@@ -83,10 +70,7 @@ it('「ホームに表示」は切り替えるとすぐ保存し、失敗した�
 		body: { onHome: false }
 	});
 
-	put.mockResolvedValueOnce({
-		error: { error: { code: 'internal_error' } },
-		response: new Response(null, { status: 500 })
-	});
+	put.mockResolvedValueOnce(failure(500, 'internal_error'));
 	await toggle.click();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 	await expect.element(toggle).not.toBeChecked();

@@ -1,4 +1,5 @@
 import type { ReadonlyURL } from '$app/state';
+import type { components } from '#lib/api/schema.js';
 import { resolve } from '$app/paths';
 import { withQuery } from '#lib/href.ts';
 import { parentPath } from '#lib/relative-path.ts';
@@ -81,6 +82,13 @@ function withPath(id: string, path: string): SearchScope {
 
 function withSharePath(id: string, path: string): SearchScope {
 	return { kind: 'share', id, path };
+}
+
+/** どれかの区画に当たりがあるか。 */
+export function hasSearchHits(result: components['schemas']['SearchResponse']): boolean {
+	return (
+		result.contents.length + result.files.length + result.shares.length + result.links.length > 0
+	);
 }
 
 /** 検索の画面への href。`from` は検索を開く前にいた場所 (ヘッダーの虫眼鏡で開いたときだけ)。 */

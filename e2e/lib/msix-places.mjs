@@ -23,3 +23,19 @@ export const inVm = () => Boolean(process.env.VM_CHECKS_OUT);
 
 /** テストの名前 (`tray`・`tray.test.mjs`・そのパス) を、拡張子の無いファイル名にする */
 export const testName = (name) => path.basename(name).replace(/\.test\.mjs$|\.mjs$/, '');
+
+/**
+ * 入口 (`just msix-check`・`just msix-check-vm`) の引数を分ける。`build` は `--no-build` が無いか、`names` はフラグのほかの引数。
+ * 知らないフラグがあれば `unknownFlag` を呼ぶ (打ち間違えたフラグを黙って捨てると、作り直しから全部を流してしまうため)。
+ * `unknownFlag` は、使い方を知らせて終わらせる
+ */
+export function parseCheckArgs(args, unknownFlag) {
+	let build = true;
+	const names = [];
+	for (const arg of args) {
+		if (arg === '--no-build') build = false;
+		else if (arg.startsWith('--')) unknownFlag();
+		else names.push(arg);
+	}
+	return { build, names };
+}

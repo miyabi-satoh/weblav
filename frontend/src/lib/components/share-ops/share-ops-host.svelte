@@ -5,6 +5,7 @@
 	 */
 	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
+	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import { lastSegment, type ShareTarget } from '#lib/share-ops.ts';
@@ -20,14 +21,10 @@
 	let dir = $derived(ops.dir());
 	let dialog = $derived(ops.dialog);
 
-	// 閉じるアニメーションの間も中身を出し続けるよう、対象は閉じても残す。
-	let renameTarget = $state<ShareTarget | null>(null);
+	const renameTarget = keepLast(() => (dialog?.kind === 'rename' ? dialog.target : null));
 	// 移動・コピーは開くたびに作り直し、置き先の一覧を今いる場所から始める。
 	let transfer = $state<{ op: 'move' | 'copy'; targets: ShareTarget[]; key: number } | null>(null);
 	$effect.pre(() => {
-		if (dialog?.kind === 'rename') {
-			renameTarget = dialog.target;
-		}
 		if (dialog?.kind === 'transfer') {
 			const key = untrack(() => (transfer?.key ?? 0) + 1);
 			transfer = { op: dialog.op, targets: dialog.targets, key };
@@ -74,14 +71,14 @@
 
 <ShareNameDialog
 	bind:open={() => isOpen('rename'), (open) => closeIf('rename', open)}
-	title={m.shares_rename_title({ name: renameTarget?.name ?? '' })}
+	title={m.shares_rename_title({ name: renameTarget.value?.name ?? '' })}
 	submitLabel={m.shares_rename_submit()}
-	initialName={renameTarget?.name ?? ''}
-	selectStem={renameTarget !== null && !renameTarget.isDir}
+	initialName={renameTarget.value?.name ?? ''}
+	selectStem={renameTarget.value !== null && !renameTarget.value.isDir}
 	request={(name) =>
 		client.POST('/api/v1/shares/{id}/rename', {
 			params: { path: { id: dir.shareId } },
-			body: { path: renameTarget?.path ?? '', name }
+			body: { path: renameTarget.value?.path ?? '', name }
 		})
 	}
 	ondone={ops.onchanged}

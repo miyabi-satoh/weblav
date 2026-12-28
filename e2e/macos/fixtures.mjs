@@ -6,8 +6,8 @@ import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-w
 import { cancelDialog, CONTAINER, jxa, waitFor, weblavPids } from '../lib/macos.mjs';
 
 const execFileAsync = promisify(execFile);
-// ホストで作って VM に送ったもの (../lib/macos-vm.mjs)
-const MEDIA = path.resolve(import.meta.dirname, '..', '..', 'target', 'e2e-media');
+/** 確かめ用の写真と動画の置き場。ホストで作って VM に送ったもの (../lib/macos-vm.mjs) */
+export const MEDIA = path.resolve(import.meta.dirname, '..', '..', 'target', 'e2e-media');
 
 export const windowCount = (running) =>
 	appWindows(running.pid).then(

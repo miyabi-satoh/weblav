@@ -50,10 +50,13 @@ mod shortcuts;
 mod system;
 mod users;
 
-// 使うのは `TempDir`・`project_temp_dir` だけで、残りは未使用になるため dead_code を許可する。
+// 使うのは `TempDir`・`project_temp_dir`・`Unreadable` だけで、残りは未使用になるため dead_code を許可する。
 #[allow(dead_code)]
 #[path = "../../src/test_support.rs"]
 mod test_support;
+
+#[path = "../../src/test_sqlite.rs"]
+mod test_sqlite;
 
 async fn insert_user(pool: &SqlitePool, username: &str, password: &str) {
     let hash = auth::hash_password(password).expect("failed to hash password");
@@ -92,6 +95,16 @@ async fn insert_group_under(
     .fetch_one(pool)
     .await
     .expect("グループを挿入できなかった")
+}
+
+/// コンテンツの作成者を、API を通さずに変える。
+async fn set_creator(pool: &SqlitePool, content: i64, user: i64) {
+    sqlx::query("UPDATE contents SET created_by = ? WHERE id = ?")
+        .bind(user)
+        .bind(content)
+        .execute(pool)
+        .await
+        .expect("作成者を変えられなかった");
 }
 
 /// 公開範囲と作成者を指定して link を直接INSERTし、idを返す。

@@ -16,6 +16,7 @@ import {
 	readAddrFile,
 	waitAddr,
 	waitApi,
+	sleep,
 	waitFor,
 	withTimeout
 } from './common.mjs';
@@ -23,16 +24,7 @@ import { killPowerShell, powerShellArgs, runPowerShell } from './powershell.mjs'
 import { runInherited } from './vm-runner.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
-export {
-	assertMissing,
-	cleanUp,
-	entryNames,
-	fileExists,
-	occupyPort,
-	runSql,
-	sleep,
-	waitFor
-} from './common.mjs';
+export { cleanUp, entryNames, fileExists, occupyPort, runSql, sleep, waitFor } from './common.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 /** 共有にするフォルダーと、管理者の PowerShell とやり取りするファイルの置き場 */
@@ -230,9 +222,50 @@ $log | ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.Id + ' ' + $_.Me
 	);
 }
 
-/** 確かめ用のパッケージを外す。入っていなければ何もしない */
+/**
+ * WebLAV が終わった後に残っている WebView2 のプロセスの番号。動いている WebLAV (手元で確かめるときの常用の版) の下のものは入れない。
+ * WebView2 は、自分を起動したアプリの exe の名前をコマンドラインに持つ
+ */
+async function leftoverWebViews() {
+	const stdout = await runPowerShell(`
+$all = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' OR Name = 'weblav.exe'")
+$inUse = @($all | Where-Object Name -eq 'weblav.exe' | ForEach-Object { $_.ProcessId })
+do {
+    $before = $inUse.Count
+    $inUse += @($all | Where-Object { $_.ProcessId -notin $inUse -and $_.ParentProcessId -in $inUse } | ForEach-Object { $_.ProcessId })
+} while ($inUse.Count -gt $before)
+ConvertTo-Json -Compress -InputObject @($all | Where-Object { $_.ProcessId -notin $inUse -and $_.CommandLine -match 'weblav' } | ForEach-Object { $_.ProcessId })
+`);
+	return JSON.parse(stdout);
+}
+
+/** 待っても終わらなかった WebView2 の番号 */
+const givenUpWebViews = new Set();
+
+/**
+ * 残っている WebView2 が終わるのを待ってから、確かめ用のパッケージを外す。入っていなければ、待つだけで何も外さない。
+ *
+ * FIX: WebLAV が終わっても、WebView2 のプロセスは少し後まで残り、データのファイルを開いている (混んだ機械では30秒を超えることがある)。
+ * その間に外して入れ直すと、Windows が前のデータを消せずに 0x80073D05 で失敗するので、終わるのを待ってから外す。
+ * 待っても終わらなければ、警告を出して外すところまで進み (後片付けで、確かめ用のパッケージを PC に残さないため)、
+ * そのプロセスは次から待たない (シナリオのたびに待って、VM の確認の時間の上限に届かないようにするため)
+ */
 export async function removePackage() {
-	await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
+	try {
+		const deadline = Date.now() + 60_000;
+		for (;;) {
+			const left = (await leftoverWebViews()).filter((pid) => !givenUpWebViews.has(pid));
+			if (left.length === 0) break;
+			if (Date.now() > deadline) {
+				console.warn(`⚠ WebLAV の WebView2 のプロセスが60秒たっても終わらない: ${left.join(', ')}`);
+				for (const pid of left) givenUpWebViews.add(pid);
+				break;
+			}
+			await sleep(200);
+		}
+	} finally {
+		await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
+	}
 }
 
 /** 前のテストが残したものを外してから、今の版を入れる */
@@ -292,7 +325,7 @@ export async function openApp(pkg) {
  * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
  * 返すのは、動いているもの (パッケージ・プロセス番号・実際のポート・API)
  */
-export async function launch(
+async function launch(
 	pkg,
 	{ fresh = true, port = PORT, openWindowOnLaunch = false, firstRun = false } = {}
 ) {
@@ -338,6 +371,31 @@ export async function waitRestarted({ pkg, pid: before }) {
 	);
 	const port = await waitAddr(() => readAddrFile(appDirs(pkg).data));
 	return waitReady(pkg, pid, port);
+}
+
+/** 重ねて起動した2つ目が終わり、`running` だけが動いているまで待つ */
+export function waitSecondExit(running) {
+	return waitFor(
+		() => packagePids(running.pkg),
+		(pids) => pids.length === 1 && pids[0] === running.pid,
+		{ label: '2つ目が終わり、動いているほうは残る' }
+	);
+}
+
+/** パッケージ `pkg` の weblav.exe が1つも無くなるまで待つ */
+export function waitPackageExit(pkg, { timeout } = {}) {
+	return waitFor(
+		() => packagePids(pkg),
+		(pids) => pids.length === 0,
+		{ label: '終了', timeout }
+	);
+}
+
+/** データを残したまま起動し直し、ログインした状態にする */
+export async function relaunch(ctx) {
+	const running = await ctx.launch({ fresh: false });
+	await running.api.login();
+	return running;
 }
 
 /** 確かめ用の weblav.exe を全部止め、終わるまで待つ */
@@ -644,11 +702,20 @@ export async function holdFileOpen(file) {
 
 /**
  * 共有にするフォルダーを、毎回新しく作る。AppData の下 (`%TEMP%` も) には作らない。パッケージの中から AppData の下に
- * 書いたものはパッケージごとの場所に回され、外から見えないため
+ * 書いたものはパッケージごとの場所に回され、外から見えないため。アプリを止めた後の後片付けで消す
  */
-export async function workDir(name) {
+export async function workDir(ctx, name) {
 	await fs.mkdir(WORK_ROOT, { recursive: true });
-	return fs.mkdtemp(path.join(WORK_ROOT, `${name}-`));
+	const folder = await fs.mkdtemp(path.join(WORK_ROOT, `${name}-`));
+	ctx.deferAfterStop(() => fs.rm(folder, { recursive: true, force: true }));
+	return folder;
+}
+
+/** 共有にするフォルダー (中に `hello`) を作る */
+export async function helloFolder(ctx, name) {
+	const folder = await workDir(ctx, name);
+	await fs.writeFile(path.join(folder, 'hello'), 'hello');
+	return folder;
 }
 
 /**
@@ -845,7 +912,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 `;
 
 /** 見えているトップレベルの窓 (前から順に。プロセスの名前と位置つき)・前面の窓・ディスプレイ */
-export async function desktopState() {
+async function desktopState() {
 	const stdout = await runPowerShell(`${DESKTOP_TYPE}
 $tab = [string][char]9
 $names = @{}

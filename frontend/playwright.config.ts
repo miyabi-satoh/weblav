@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { machineName } from './scripts/machine-name.ts';
 
 // e2e は SvelteKit の SPA のビルド単体ではなく、backend (/api/v1) 込みの weblav に当てる。
 // backend はテスト1本ごとに e2e/fixtures.ts が起動する (`target/debug/weblav-service` を `just e2e-local` が作る)。
@@ -33,8 +34,7 @@ function e2eWorkers(): number {
 		}
 		return Number(override);
 	}
-	const machine = process.env.CI ? 'ci' : os.hostname().split('.')[0].toLowerCase();
-	return MEASURED_WORKERS.get(machine)?.local ?? UNMEASURED_WORKERS;
+	return MEASURED_WORKERS.get(machineName())?.local ?? UNMEASURED_WORKERS;
 }
 
 /**

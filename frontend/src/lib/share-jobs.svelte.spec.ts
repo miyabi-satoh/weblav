@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POLL_MS, SHOW_AFTER_MS, ShareJobsState, jobProgressRatio } from './share-jobs.svelte';
+import { ok } from '#lib/spec-support.ts';
 
 const { get, del } = vi.hoisted(() => ({ get: vi.fn(), del: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, DELETE: del } }));
@@ -15,10 +16,6 @@ function job(state: 'running' | 'succeeded' | 'failed', doneItems = 0) {
 		totalBytes: 0,
 		skipped: 0
 	};
-}
-
-function ok(data: unknown) {
-	return { data, response: new Response(null, { status: 200 }) };
 }
 
 describe('ShareJobsState', () => {

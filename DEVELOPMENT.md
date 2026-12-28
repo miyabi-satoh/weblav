@@ -131,10 +131,16 @@ worktree で `cargo check` などを直に実行するときは `SQLX_OFFLINE=tr
 ## テスト
 
 ```sh
-just test        # テスト実行 (cargo test + vitest)
+just test        # テスト実行 (cargo test + node --test + vitest)
 just e2e-local   # E2E を実行する。テストごとに使い捨ての backend (一時 WEBLAV_HOME・空きポート) を起動する。開発用 DB は使わない
-just ci          # frontend-build → fmt-check → lint → check → api-types-check → test → build → e2e-local を一括実行 (CI が流す)
+just ci-check    # frontend-build → fmt-check → lint → check → api-types-check → test
+just ci-app      # frontend-build → build → e2e-local
+just ci          # ci-check → ci-app を一括実行 (CI が流す)
 ```
+
+`just ci` が 15 分を超える機械 (Nano の Windows) では、`just ci-check` と `just ci-app` を別々に実行する。
+間にほかの重い処理を挟め、時々落ちるテストや環境のせいで落ちたときに、落ちたほうだけをやり直せるため。
+同じコミットで両方が通れば、`just ci` が通ったのと同じ。落ちてコードを直したら、両方をやり直す。
 
 vitest と Playwright は、落ちたテストを2回まで実行し直す。
 実行し直して通ったテストは最後に出る (vitest は `⚠ Flaky test` の行、Playwright は集計の `N flaky`。GitHub Actions では注記にもなり、vitest は警告、Playwright は落ちた回のエラーと集計の flaky の数)。
@@ -143,6 +149,27 @@ CI では、落ちたときの画面と trace を成果物 `test-failure-records
 
 `just e2e-local` は、Playwright の WebKit が求めるライブラリの無いマシン (Arch Linux など) では WebKit を外して流し、最後に `⚠ WebKit は流していない` と出す。
 そのときの WebKit は PR の CI で見る。CI では外さない。
+
+Windows の `just` は、cargo を `scripts/cargo-retry.mjs` から実行する。
+C++ のコンパイラが書いた `.o` を、ほかのプロセスが読んでいるとまれに失敗する (C1056) ので、そのときだけ2回までやり直し、`⚠ Flaky test` の行を出す。
+
+### vitest の並列の数
+
+vitest は、画面のテストのファイルごとにページを開き、既定では論理 CPU の数より1つ少ない数まで同時に開く。
+Nano ではそれが多すぎるので、測った数を `frontend/vite.config.ts` の `MEASURED_TEST_WORKERS` に書いて使う。表に無い機械は既定のまま。
+待ちの時間切れや flaky が出たら、`pnpm exec vitest run --project client --maxWorkers <数>` で測って表に足す。
+
+Nano (Core i5-1130G7、4 コア・8 論理 CPU) で測った結果 (2026-12-28):
+
+| 同時に開く数 | すべてのテストの秒 (回ごと) | 最初のクリックの ms (中央値 / 最大) |
+| -----------: | --------------------------: | ----------------------------------: |
+|     7 (既定) |                     68 / 39 |                          680 / 4201 |
+|            4 |                     40 / 30 |                           236 / 840 |
+|            3 |                     37 / 27 |                        測っていない |
+|            2 |                     32 / 30 |                           111 / 289 |
+
+最初のクリックは、音声のプレイヤーを出して押すだけのテストを 80 ファイル並べて、2回測ったうちの大きいほう。
+ほかの重い処理と重なると、既定の数では最大 10.6 秒かかり、`actionTimeout` (10 秒) に届く。
 
 ### e2e の並列の数
 
@@ -230,7 +257,7 @@ just install-linux  # Linux: ~/.local/bin に入れ直し、ランチャーの�
   (`[package.metadata.winresource]`、`Cargo.toml`)。
 - アイコンの絵 (`assets/icon.svg`、macOS のメニューバー用は `assets/tray-icon-mac.svg`) を直したら `just generate-icon` で
   `assets/icon.ico`・`assets/tray-icon-64.rgba`・`assets/tray-icon-mac-64.rgba`・`assets/msix/*.png`・
-  `frontend/src/lib/assets/favicon.svg` を作成し直してコミットする
+  `frontend/src/lib/assets/favicon.svg`・`frontend/static/` の `apple-touch-icon.png` と `icon-*.png` を作成し直してコミットする
   (Node製のスクリプトなので Mac でも実行できる)。
 - ダブルクリック起動 (システムトレイに常駐) はコンソールを出さない (`windows_subsystem = "windows"`、リリースビルドのみ)。
   そのためコマンドプロンプトからは CLI として使えず、CLI はコンソール用の別 exe `weblav-cli` に分けてある (全 OS 共通)。

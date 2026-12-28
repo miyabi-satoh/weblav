@@ -9,8 +9,7 @@ import {
 	pickAndAddRoot,
 	quit,
 	smbMountPoint,
-	unmount,
-	waitFor
+	unmount
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { closeDialogOnCleanup } from './fixtures.mjs';
@@ -44,6 +43,19 @@ async function nasFolder(ctx) {
 	return folder;
 }
 
+/** NAS のフォルダーを共有にしてからアプリを止め、NAS の共有を取り出した状態で起動し直して、ログインした状態にする */
+async function launchUnmounted(ctx) {
+	const before = await ctx.launch();
+	await before.api.createAdmin();
+	const folder = await nasFolder(ctx);
+	const share = await pickAndAddRoot(before, folder);
+	await quit(before);
+	await unmount(await smbMountPoint(SMB));
+	const running = await ctx.launch({ fresh: false });
+	await running.api.login();
+	return { running, share };
+}
+
 scenario(
 	'NAS の中のフォルダーを窓で選ぶと共有になり、中を見られる。ごみ箱は使えないと伝える',
 	async (ctx) => {
@@ -67,7 +79,7 @@ scenario('共有を取り出しても、開くとつなぎ直して見られる'
 	await unmount(await smbMountPoint(SMB));
 	assert.equal(await smbMountPoint(SMB), null, '取り出されている');
 	// つなぎ直しは開いたときに頼む。載るまでの間は、つながっていないと返ることがある
-	const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+	const browse = await running.api.waitBrowse(share.id, {
 		label: 'つなぎ直して見られる',
 		timeout: 60_000,
 		interval: 2000
@@ -77,16 +89,8 @@ scenario('共有を取り出しても、開くとつなぎ直して見られる'
 });
 
 scenario('起動の時に取り出されていた共有も、開くとつなぎ直して見られる', async (ctx) => {
-	let running = await ctx.launch();
-	await running.api.createAdmin();
-	const folder = await nasFolder(ctx);
-	const share = await pickAndAddRoot(running, folder);
-	await quit(running);
-	running = null;
-	await unmount(await smbMountPoint(SMB));
-	running = await ctx.launch({ fresh: false });
-	await running.api.login();
-	const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+	const { running, share } = await launchUnmounted(ctx);
+	const browse = await running.api.waitBrowse(share.id, {
 		label: 'つなぎ直して見られる',
 		timeout: 60_000,
 		interval: 2000
@@ -96,18 +100,10 @@ scenario('起動の時に取り出されていた共有も、開くとつなぎ�
 });
 
 scenario('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async (ctx) => {
-	let running = await ctx.launch();
-	await running.api.createAdmin();
-	const folder = await nasFolder(ctx);
-	const share = await pickAndAddRoot(running, folder);
-	await quit(running);
-	running = null;
-	await unmount(await smbMountPoint(SMB));
-	running = await ctx.launch({ fresh: false });
-	await running.api.login();
+	const { running, share } = await launchUnmounted(ctx);
 	// ログインの後に NAS をつなぐ Finder の代わりに、このテストが載せる
 	await mountSmb(SMB);
-	const browse = await waitFor(() => running.api.browse(share.id).catch(() => null), Boolean, {
+	const browse = await running.api.waitBrowse(share.id, {
 		label: '後から載った共有を見られる',
 		timeout: 30_000,
 		interval: 2000

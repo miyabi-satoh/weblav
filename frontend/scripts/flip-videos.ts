@@ -18,7 +18,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { startBackend, type Backend } from './backend-process.ts';
 import { stories, type Role, type Story } from './flip-stories.ts';
 import { setUpFixtures, writeFixtureFiles } from './shot-fixtures.ts';
-import { VIEWPORTS, mockConnectionInfo, type ViewportName } from './shots.ts';
+import { VIEWPORTS, mockConnectionInfo, newLocalizedContext, type ViewportName } from './shots.ts';
 import { TEST_ADMIN, TEST_USER } from './test-account.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
@@ -126,14 +126,12 @@ async function shootStory(
 	for (const role of story.roles) {
 		const { account } = ROLES[role];
 		// 役割ごとに context を分ける。ログインも、端末に覚えさせた表示の切り替えも持ち越さない。
-		// locale と表示言語の cookie を固定するのは、実行する PC の言語で画面が変わらないようにするため。
-		const context = await browser.newContext({
+		const context = await newLocalizedContext(browser, 'ja', {
 			viewport: size,
 			deviceScaleFactor,
 			baseURL: backend.baseURL,
 			locale: 'ja-JP'
 		});
-		await context.addCookies([{ name: 'WEBLAV_LOCALE', value: 'ja', url: backend.baseURL }]);
 		await mockConnectionInfo(context, 'home-pc.local');
 		if (account && !story.startsLoggedOut) {
 			const res = await context.request.post('/api/v1/auth/login', { data: account });
@@ -175,13 +173,17 @@ async function shootStory(
 	return frame;
 }
 
+/** ffmpeg を `args` で流して `outFile` に書き出す。同じ名前のファイルがあれば上書きする。 */
+function runFfmpeg(args: string[], outFile: string) {
+	const result = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args, outFile], {
+		stdio: 'inherit'
+	});
+	if (result.status !== 0) throw new Error(`ffmpeg が失敗しました: ${outFile}`);
+}
+
 function encode(framesDir: string, outFile: string) {
-	const result = spawnSync(
-		'ffmpeg',
+	runFfmpeg(
 		[
-			'-y',
-			'-loglevel',
-			'error',
 			'-framerate',
 			String(1 / SECONDS_PER_FRAME),
 			'-i',
@@ -193,12 +195,10 @@ function encode(framesDir: string, outFile: string) {
 			'-c:v',
 			'libx264',
 			'-movflags',
-			'+faststart',
-			outFile
+			'+faststart'
 		],
-		{ stdio: 'inherit' }
+		outFile
 	);
-	if (result.status !== 0) throw new Error(`ffmpeg が失敗しました: ${outFile}`);
 }
 
 /**
@@ -209,23 +209,17 @@ function writeSheet(framesDir: string, frames: number, viewport: ViewportName, o
 	const { width, height } = VIEWPORTS[viewport];
 	const columns = Math.min(frames, Math.ceil(Math.sqrt((frames * (height + BAND_HEIGHT)) / width)));
 	const rows = Math.ceil(frames / columns);
-	const result = spawnSync(
-		'ffmpeg',
+	runFfmpeg(
 		[
-			'-y',
-			'-loglevel',
-			'error',
 			'-i',
 			path.join(framesDir, '%04d.png'),
 			'-vf',
 			`scale='min(${SHEET_FRAME_WIDTH},iw)':-2,tile=${columns}x${rows}:padding=8:color=white`,
 			'-frames:v',
-			'1',
-			outFile
+			'1'
 		],
-		{ stdio: 'inherit' }
+		outFile
 	);
-	if (result.status !== 0) throw new Error(`ffmpeg が失敗しました: ${outFile}`);
 }
 
 async function main() {

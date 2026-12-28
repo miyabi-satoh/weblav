@@ -32,17 +32,16 @@
 	import { canAddRoots } from '#lib/root-location.ts';
 	import { pickRootFolder } from '#lib/root-picker.ts';
 	import { ACCESS_CHOICES, shareAccessLabel } from '#lib/share-ops.ts';
-	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
-	import LoadingLabel from '#lib/components/loading-label.svelte';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
@@ -462,35 +461,27 @@
 </div>
 
 <!-- 場所を変えると、中のコンテンツの登録先も移る。窓で選んだ後に、移る先と件数を見せてから変える。 -->
-<AlertDialog.Root
+<ConfirmDialog
 	bind:open={
 		() => movingTo !== null,
 		(open) => {
 			if (!open && !moving) movingTo = null;
 		}
 	}
+	title={m.admin_roots_edit_move_confirm_title()}
+	busy={moving}
+	confirmLabel={m.admin_roots_edit_move_confirm_button()}
+	confirmVariant="default"
+	onconfirm={confirmMove}
 >
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{m.admin_roots_edit_move_confirm_title()}</AlertDialog.Title>
-			<AlertDialog.Description>
-				{m.admin_roots_edit_move_confirm_description({ name: root.name })}
-				<span class="my-1 block text-xs wrap-anywhere">{shownMovingTo.value ?? ''}</span>
-				{#if root.contentCount > 0}
-					{m.admin_roots_edit_move_confirm_contents_note({
-						count: formatNumber(root.contentCount)
-					})}
-				{/if}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={moving}>{m.action_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action class="relative" disabled={moving} onclick={confirmMove}>
-				<LoadingLabel loading={moving}>{m.admin_roots_edit_move_confirm_button()}</LoadingLabel>
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+	{m.admin_roots_edit_move_confirm_description({ name: root.name })}
+	<span class="my-1 block text-xs wrap-anywhere">{shownMovingTo.value ?? ''}</span>
+	{#if root.contentCount > 0}
+		{m.admin_roots_edit_move_confirm_contents_note({
+			count: formatNumber(root.contentCount)
+		})}
+	{/if}
+</ConfirmDialog>
 
 <!-- 消した共有の編集ページには戻れないので、一覧へ移る。消したものの変更は保存しようがないので、離れるときの確認は出さない。 -->
 <RootDeleteDialog

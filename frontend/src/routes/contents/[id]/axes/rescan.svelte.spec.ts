@@ -1,9 +1,10 @@
 import { createRawSnippet } from 'svelte';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentLayout from '../+layout.svelte';
 import AxesPage from './+page.svelte';
+import { useViewport } from '#lib/spec-support.ts';
 import '../../../layout.css';
 
 const { refreshAll, rescanArchive } = vi.hoisted(() => ({
@@ -22,15 +23,9 @@ vi.mock('#lib/archive-scan.ts', () => ({
 	waitForRunningScan: vi.fn().mockResolvedValue(false),
 	cancelScan: vi.fn()
 }));
-let originalViewport: { width: number; height: number } | undefined;
-afterEach(async () => {
-	if (originalViewport) await page.viewport(originalViewport.width, originalViewport.height);
-	originalViewport = undefined;
-});
 
 it('再スキャンで情報を取り直しても打ちかけのテンプレートを残す', async () => {
-	originalViewport = { width: window.innerWidth, height: window.innerHeight };
-	await page.viewport(390, 844);
+	await useViewport(390, 844);
 	const content = {
 		id: 5,
 		title: '教材',

@@ -51,7 +51,13 @@ import {
 import { insertTestAdmin, startBackend, type Backend } from './backend-process.ts';
 import { withQuery } from '../src/lib/href.ts';
 import { setMtimes } from './mtimes.ts';
-import { gotoReady, mockConnectionInfo, waitForPageReady, waitForThumbnails } from './shots.ts';
+import {
+	gotoReady,
+	mockConnectionInfo,
+	newLocalizedContext,
+	waitForPageReady,
+	waitForThumbnails
+} from './shots.ts';
 import { silentWav } from './silent-wav.ts';
 import { TEST_ADMIN } from './test-account.ts';
 
@@ -374,14 +380,12 @@ async function newPage(
 		owner = macos
 	}: { anonymous?: boolean; height?: number; macos?: boolean; owner?: boolean } = {}
 ): Promise<Page> {
-	const context = await browser.newContext({
+	const context = await newLocalizedContext(browser, lang, {
 		viewport: { width, height },
 		deviceScaleFactor: 2, // 画面は2倍で撮る (→ docs/help.md)
 		baseURL: backend.baseURL,
 		locale: data().browserLang
 	});
-	// 画面の表示言語は cookie で決まる (→ vite.config.ts の strategy)。
-	await context.addCookies([{ name: 'WEBLAV_LOCALE', value: lang, url: backend.baseURL }]);
 	const page = await context.newPage();
 	if (anonymous) return page;
 	await send(page.request, 'post', '/auth/login', {

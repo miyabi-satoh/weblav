@@ -2,8 +2,6 @@
 //!
 //! 先頭に NUL のバイトがあるかで決める (git がバイナリかを決めるのと同じ考え方)。
 
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 use crate::file_ext::has_extension_in;
@@ -35,10 +33,7 @@ pub(super) fn sniff_text_file(name: &str, path: &Path, size: u64) -> std::io::Re
     if size > TEXT_VIEWER_MAX_BYTES || kind_by_extension(name) {
         return Ok(false);
     }
-    let mut prefix = Vec::new();
-    File::open(path)?
-        .take(SNIFF_BYTES as u64)
-        .read_to_end(&mut prefix)?;
+    let prefix = super::fs::read_head(path, SNIFF_BYTES as u64)?;
     Ok(looks_like_text(&prefix))
 }
 

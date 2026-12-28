@@ -1,5 +1,5 @@
 {
-	"_comment": "一覧の名前の絞り込みの当たり方 (→ docs/ui.md「一覧の絞り込み」)。画面の $lib/list-filter.ts とサーバーの api::list_filter が同じ表でテストし、食い違わないようにする。match は matchFilter (タイトル)、contains は containsTerms (パス) の当たり。",
+	"_comment": "一覧の名前の絞り込みの当たり方 (→ docs/ui.md「一覧の絞り込み」)。match はタイトルの当たりで、画面の $lib/list-filter.ts の matchFilter とサーバーの api::list_filter が同じ表でテストし、食い違わないようにする。contains はパスの当たりで、サーバーだけが持つ。",
 	"match": [
 		{ "text": "リスニング リスト", "query": "リスト", "hit": true },
 		{ "text": "英検 リスニング 第2回", "query": "英リス2", "hit": true },

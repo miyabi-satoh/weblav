@@ -5,8 +5,7 @@
 // assets/tray-icon-mac.svg から macOS のメニューバー用の生RGBAを生成する。
 // sharpはNode製で、Windows専用の外部ツール(Inkscape等)を要らないため、Macでもこのまま実行できる。
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import sharp from 'sharp';
-import { densityFor } from './icon-density.mjs';
+import { renderSvg } from './icon-render.mjs';
 
 const SVG_PATH = 'assets/icon.svg';
 const MAC_TRAY_SVG_PATH = 'assets/tray-icon-mac.svg';
@@ -32,7 +31,7 @@ const MANIFEST_ICON_SIZES = [192, 512];
 const ICON_BACKGROUND = '#146E6B';
 
 async function renderPng(svg, size, { background } = {}) {
-	const image = sharp(svg, { density: densityFor(size) }).resize(size, size);
+	const image = renderSvg(svg, size);
 	return (background ? image.flatten({ background }) : image).png().toBuffer();
 }
 
@@ -87,11 +86,7 @@ function icoImage(rgba, size) {
 }
 
 async function renderRgba(svg, size) {
-	return sharp(svg, { density: densityFor(size) })
-		.resize(size, size)
-		.ensureAlpha()
-		.raw()
-		.toBuffer();
+	return renderSvg(svg, size).ensureAlpha().raw().toBuffer();
 }
 
 async function main() {

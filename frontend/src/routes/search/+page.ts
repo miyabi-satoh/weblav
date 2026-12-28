@@ -3,10 +3,10 @@ import { fetchOrNull } from '#lib/api/load.ts';
 import {
 	decodeSearchScope,
 	encodeSearchScope,
+	hasSearchHits,
 	searchScopesFromQuery,
 	type SearchScope
 } from '#lib/search-scope.ts';
-import type { components } from '#lib/api/schema.js';
 import type { PageLoad } from './$types';
 
 // 語と範囲は URL に持つ (→ docs/search.md)。打ちながら探すので、取れなくても画面ごとエラーにはせず、
@@ -46,16 +46,10 @@ export const load: PageLoad = async ({ parent, url }) => {
 		scopeTitles,
 		result,
 		failed: q.trim() !== '' && response === null,
-		shareScopes: user && scopes.length === 0 && result && !hasHits(result) ? await allShares() : []
+		shareScopes:
+			user && scopes.length === 0 && result && !hasSearchHits(result) ? await allShares() : []
 	};
 };
-
-/** どの区画にも当たりがあるか。 */
-function hasHits(result: components['schemas']['SearchResponse']): boolean {
-	return (
-		result.contents.length + result.files.length + result.shares.length + result.links.length > 0
-	);
-}
 
 /** 見られる共有のすべて。範囲なしで見つからなかったときの「共有の中も探す」で、範囲に足す (→ docs/search.md「範囲」)。 */
 async function allShares(): Promise<SearchScope[]> {

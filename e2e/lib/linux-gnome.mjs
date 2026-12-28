@@ -1,18 +1,13 @@
 // linux.mjs の、GNOME (Wayland) での窓とフォーカスの扱い。GNOME には hyprctl のような口が無く、GNOME Shell の Eval も
 // 閉じているので、アクセシビリティ (AT-SPI。atspi.py) で読む
 import { execFile, spawn } from 'node:child_process';
-import path from 'node:path';
 import { promisify } from 'node:util';
+import { atspi } from './atspi.mjs';
 import { sleep, waitFor } from './common.mjs';
 
 const execFileAsync = promisify(execFile);
 
-const ATSPI = path.join(import.meta.dirname, 'atspi.py');
 const OTHER_APP = 'gnome-text-editor';
-
-async function atspi(...args) {
-	return (await execFileAsync('python3', [ATSPI, ...args])).stdout;
-}
 
 /** GNOME Shell が動いていれば、そのセッションの環境変数を足して true を返す */
 export async function detect(runtime) {
@@ -54,7 +49,7 @@ export async function preflight() {
 
 /** 見えている窓。`app` は AT-SPI のアプリ名 */
 export async function windows() {
-	return JSON.parse(await atspi('windows')).map(({ app, title, active, showing }) => ({
+	return JSON.parse(await atspi(['windows'])).map(({ app, title, active, showing }) => ({
 		app,
 		title,
 		active,
@@ -91,7 +86,7 @@ export async function launchOtherWindow() {
 export async function confirmFolder(isOpen) {
 	await sleep(1500);
 	// 押す間に決まって閉じることもあるので、押せなくても落とさない (決まらずに残れば、選ぶ要求の上限で落ちる)
-	if (isOpen()) await atspi('press', 'Select').catch(() => {});
+	if (isOpen()) await atspi(['press', 'Select']).catch(() => {});
 }
 
 export async function closeOtherWindow() {
