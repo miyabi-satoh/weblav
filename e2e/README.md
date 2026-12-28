@@ -2,6 +2,18 @@
 
 `just ci` の単体テスト・API のテスト・Playwright の E2E (`frontend/e2e/`) では通らない、OS とつながる所を、配る形のアプリで動かして見る。CI の runner には OS のメニューバーやデスクトップが無いので、その OS の VM で回す (Windows の WACK と実物の NAS を使う確認だけは、手元の機で回す)。
 
+## ビルドと確認を分ける
+
+`just macos-check-vm` と `just msix-check-vm` は、確認用のアプリをビルドしてから VM の確認を実行する。依存からビルドする回は、合わせて15分を超えることがある。間にほかの重い処理を挟めるように、ビルドと、VM ごとの確認を1つずつ別に実行する。
+
+```
+just macos-check-build                  # Windows では just msix-check-build
+just macos-check-vm macos-27 --no-build # Windows では just msix-check-vm win10-22h2 --no-build
+just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win11-26h2 --no-build
+```
+
+`--no-build` は、前に作ったアプリをそのまま使う。コードを変えたりコミットを切り替えたりしたら、先にビルドし直す。
+
 ## macOS の確認
 
 ```
