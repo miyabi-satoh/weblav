@@ -5,7 +5,9 @@ import ContentCreateDialog from './content-create-dialog.svelte';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { data: { user: { id: 1, role: 'admin' } } } }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/'), data: { user: { id: 1, role: 'admin' } } }
+}));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post } }));
 afterEach(() => {
 	get.mockReset();
@@ -40,7 +42,7 @@ it('グループ内から追加すると親グループが設定される', asyn
 	expect(post.mock.calls[0][1].body.parentId).toBe(3);
 });
 
-it('共有がないとショートカットを選べず理由を示す', async () => {
+it('共有がないとショートカットを選べず、理由と共有を追加するボタンを示す', async () => {
 	const { component } = await render(ContentCreateDialog, {
 		contents: [],
 		hasSharedFolders: false
@@ -48,6 +50,7 @@ it('共有がないとショートカットを選べず理由を示す', async (
 	component.start(null);
 	await expect.element(page.getByRole('button', { name: /ショートカット/ })).toBeDisabled();
 	await expect.element(page.getByText('共有が必要です')).toBeVisible();
+	await expect.element(page.getByRole('button', { name: '共有を追加...' })).toBeVisible();
 });
 
 it('空白のタイトルを断られても入力したダイアログを残す', async () => {

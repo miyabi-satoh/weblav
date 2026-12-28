@@ -11,7 +11,8 @@ type TransferOp = components['schemas']['TransferOp'];
 
 /** 開いているダイアログ。1度に1つだけ開く。 */
 type ShareDialog =
-	| { kind: 'upload' }
+	/** `files` は一覧に落とされたもの。選び終えた状態で開く。 */
+	| { kind: 'upload'; files?: FileList }
 	| { kind: 'newFolder' }
 	| { kind: 'rename'; target: ShareTarget }
 	| { kind: 'transfer'; op: TransferOp; targets: ShareTarget[] }

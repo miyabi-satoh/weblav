@@ -19,6 +19,7 @@
 	import { byIdMap } from '#lib/content-tree.ts';
 	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { canAddRoots } from '#lib/root-location.ts';
 	import { selectableVisibilities } from '#lib/visibility.ts';
 	import { parentPath } from '#lib/path-trail.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -31,6 +32,7 @@
 	import DirPicker from '#lib/components/dir-picker.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import RootAddButton from '#lib/components/root-add-button.svelte';
 
 	type Content = components['schemas']['AdminContentResponse'];
 	type ContentType = components['schemas']['ContentType'];
@@ -55,6 +57,9 @@
 		isAdmin(page.data.user)
 			? m.contents_create_type_needs_shared_folder_note()
 			: m.contents_create_type_needs_shared_folder_note_user()
+	);
+	let canAddShare = $derived(
+		isAdmin(page.data.user) && canAddRoots(page.url.hostname, page.data.user)
 	);
 	let contentById = $derived(byIdMap(contents));
 
@@ -147,6 +152,8 @@
 	}
 </script>
 
+{#snippet addShare()}<RootAddButton />{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Content
 		interactOutsideBehavior={form.dirty ? 'ignore' : 'close'}
@@ -172,6 +179,7 @@
 					disabledTypes={unavailableTypes}
 					disabledReason={m.contents_create_type_needs_shared_folder()}
 					disabledNote={unavailableNote}
+					disabledAction={canAddShare ? addShare : undefined}
 					onselect={chooseType}
 				/>
 			</Dialog.Body>

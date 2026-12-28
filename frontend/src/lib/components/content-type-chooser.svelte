@@ -5,6 +5,7 @@
 	 */
 	import { contentTypeDescription, contentTypeLabel } from '#lib/content-labels.ts';
 	import { contentTypeIcon } from '#lib/content-types.ts';
+	import type { Snippet } from 'svelte';
 	import type { components } from '#lib/api/schema.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
@@ -21,6 +22,8 @@
 		disabledReason?: string;
 		/** 一覧の下に出す、どうすれば選べるようになるかの案内。 */
 		disabledNote?: string;
+		/** 案内の下に置く、その場で直せる操作。 */
+		disabledAction?: Snippet;
 		onselect: (type: ContentType) => void;
 	};
 
@@ -30,6 +33,7 @@
 		disabledTypes = [],
 		disabledReason = '',
 		disabledNote = '',
+		disabledAction,
 		onselect
 	}: Props = $props();
 
@@ -70,4 +74,6 @@
 </ul>
 {#if showNote}
 	<p class="mt-3 text-sm text-muted-foreground">{disabledNote}</p>
+	<!-- ボタンが並びの幅いっぱいに伸びないよう包む。 -->
+	{#if disabledAction}<div>{@render disabledAction()}</div>{/if}
 {/if}
