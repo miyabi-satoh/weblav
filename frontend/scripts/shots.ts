@@ -69,7 +69,7 @@ interface ShotEntry {
 }
 
 /**
- * 「他の端末からはつながりません」の案内でなく QR コードを出させる。使い捨ての backend は 127.0.0.1 で待ち受けるので、
+ * 共有の QR コードを出させる。使い捨ての backend は 127.0.0.1 で待ち受けるので、
  * 他の端末から開ける設置と同じ答えを返させる。`mdnsHostname` は画面に出る、この PC の名前。
  */
 export async function mockConnectionInfo(

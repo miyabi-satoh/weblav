@@ -39,6 +39,8 @@
 	function showFailure(result: ApiResult) {
 		// 受け取ったものの期限切れ。
 		if (result.response.status === 404) errorDialog.show(m.backup_restore_expired());
+		// ライブラリのファイルを読み込んでいる間は戻せない (→ docs/access.md「バックアップとリストア」)。
+		else if (result.response.status === 409) errorDialog.show(m.backup_restore_scanning());
 		else errorDialog.showError(result.error);
 	}
 
