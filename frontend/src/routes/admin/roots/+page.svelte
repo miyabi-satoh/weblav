@@ -1,13 +1,10 @@
 <script lang="ts">
-	import { goto, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { client } from '#lib/api/client.ts';
-	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { canAddRoots } from '#lib/root-location.ts';
-	import { pickRootFolder } from '#lib/root-picker.ts';
 	import {
 		adminEmptyTextClass,
 		adminPageClass,
@@ -22,8 +19,7 @@
 		rowLinkStretchClass
 	} from '#lib/table-columns.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import LoadingButton from '#lib/components/loading-button.svelte';
-	import ErrorDialog from '#lib/components/error-dialog.svelte';
+	import RootAddButton from '#lib/components/root-add-button.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
@@ -43,29 +39,7 @@
 	// 追加は OS のフォルダー選択の窓で選ぶので、サーバーの PC から開いたときだけ出す (→ docs/folders.md「選び方」)。
 	let canAdd = $derived(canAddRoots(page.url.hostname, page.data.user));
 
-	// 窓を開いてから、選ばれたフォルダーを登録し終えるまで。
-	let adding = $state(false);
 	let deletingRoot = $state<Root | null>(null);
-	const errorDialog = new ErrorDialogState();
-
-	// このパソコンに OS のフォルダー選択の窓を出し、選んだらすぐ追加して、その共有の編集ページへ移る
-	// (コンテンツの追加と同じく、名前や権限を続けて決められるように)。
-	// 名前はサーバーがフォルダー名で付け、重なるときは連番を付ける (→ docs/folders.md「選び方」)。
-	async function handleAdd() {
-		if (adding) return;
-		adding = true;
-		try {
-			const path = await pickRootFolder(errorDialog);
-			// キャンセルか、失敗 (理由はダイアログに出してある)。
-			if (path == null) return;
-			const result = await errorDialog.attempt(() =>
-				client.POST('/api/v1/admin/roots', { body: { path } })
-			);
-			if (result?.data) await goto(resolve('/admin/roots/[id]', { id: String(result.data.id) }));
-		} finally {
-			adding = false;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -77,9 +51,7 @@
 	<div class={adminPageHeaderClass}>
 		<h1 class={pageHeadingTextClass}>{m.admin_roots_nav_title()}</h1>
 		{#if canAdd}
-			<LoadingButton loading={adding} onclick={handleAdd}>
-				{m.admin_roots_add_button()}
-			</LoadingButton>
+			<RootAddButton />
 		{/if}
 	</div>
 	{#if !canAdd}
@@ -186,5 +158,3 @@
 </div>
 
 <RootDeleteDialog bind:root={deletingRoot} ondeleted={() => refreshAll()} />
-
-<ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />

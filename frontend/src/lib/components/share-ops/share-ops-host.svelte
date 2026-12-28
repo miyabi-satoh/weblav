@@ -55,6 +55,7 @@
 	path={dir.path}
 	folderName={lastSegment(dir.path, dir.shareName)}
 	maxBytes={dir.uploadMaxBytes}
+	initialFiles={dialog?.kind === 'upload' ? dialog.files : undefined}
 	ondone={ops.onchanged}
 />
 

@@ -79,7 +79,7 @@
 		listed: ListedAs[];
 	} | null>(null);
 	let busy = $state<OnConflict | 'check' | null>(null);
-	const errorDialog = new ErrorDialogState();
+	const errorDialog = new ErrorDialogState(() => ondone());
 
 	// 足せる場所なら今いるフォルダーから、足せなければ共有の一覧から始める。
 	let start = $derived(

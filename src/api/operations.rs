@@ -289,9 +289,9 @@ impl OpRecord {
         self
     }
 
-    pub(crate) fn counts(mut self, items: u64, bytes: u64) -> Self {
+    pub(crate) fn counts(mut self, items: u64, bytes: Option<u64>) -> Self {
         self.item_count = Some(items);
-        self.byte_count = Some(bytes);
+        self.byte_count = bytes;
         self
     }
 
@@ -460,17 +460,18 @@ pub(crate) async fn recorded_username(pool: &sqlx::SqlitePool, id: i64) -> Optio
         .flatten()
 }
 
-/// 裏で続いた操作 (`OpResult::Running` で書いた行) の結果を書く。失敗はログに出すだけ。
+/// 裏で続いた操作 (`OpResult::Running` で書いた行) の結果を書く。大きさを測れなかったら `bytes` は `None`。
+/// 失敗はログに出すだけ。
 pub(crate) async fn finish(
     pool: &sqlx::SqlitePool,
     id: i64,
     result: OpResult,
     items: u64,
-    bytes: u64,
+    bytes: Option<u64>,
     error: Option<&str>,
 ) {
     let items = saturating_i64(items);
-    let bytes = saturating_i64(bytes);
+    let bytes = bytes.map(saturating_i64);
     let updated = sqlx::query!(
         "UPDATE operations SET result = ?, item_count = ?, byte_count = ?, error = ? WHERE id = ?",
         result,
@@ -740,7 +741,7 @@ mod tests {
         let id = record(&pool, &in_share(Op::Move, "a").result(OpResult::Running))
             .await
             .expect("書けなかった");
-        finish(&pool, id, OpResult::Cancelled, 3, 1024, None).await;
+        finish(&pool, id, OpResult::Cancelled, 3, Some(1024), None).await;
         let row: (String, i64, i64) =
             sqlx::query_as("SELECT result, item_count, byte_count FROM operations WHERE id = ?")
                 .bind(id)
