@@ -11,6 +11,7 @@
 // 終わっても起動し直さない。起動は使う人がする (回している間に窓のフォーカスを奪わないため)。
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { sleep } from './lib/common.mjs';
 import { HOST_TESTS, VM_TESTS, inVm, testName } from './lib/msix-places.mjs';
 import { runInherited } from './lib/vm-runner.mjs';
 
@@ -21,6 +22,7 @@ if (process.platform !== 'win32') {
 
 const e2eDir = import.meta.dirname;
 const {
+	crashEvents,
 	DAILY_PACKAGE_NAME,
 	assertUnlocked,
 	buildTestPackages,
@@ -101,11 +103,17 @@ try {
 		await stopAll(DAILY_PACKAGE_NAME);
 	}
 	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない (runFiles は1つずつ流す)
+	const since = new Date().toISOString();
 	code = await runFiles({
 		files,
 		cwd: e2eDir,
 		failureDir: path.join(e2eDir, 'failures', 'windows'),
-		label: 'msix-check'
+		label: 'msix-check',
+		countCrashes: async () => {
+			// OS は、落ちてから少し後にイベントログへ書く
+			await sleep(3000);
+			return (await crashEvents(since)).length;
+		}
 	});
 } catch (error) {
 	code = 1;

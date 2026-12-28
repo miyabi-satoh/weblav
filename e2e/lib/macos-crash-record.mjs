@@ -1,5 +1,5 @@
 // 確認の間に WebLAV が落ちたら、OS のクラッシュの記録 (.ips) を集める (→ e2e/README.md「macOS の確認」)。
-// 集めるのに失敗しても、テストの結果は変えずに知らせるだけにする
+// 集めるのに失敗しても、知らせるだけにする。落ちた回のテストは流し直さない (run-files.mjs の countCrashes) ので、結果は失敗のまま残る
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -48,7 +48,8 @@ async function copyReport(name, dir) {
  * `since` から後に WebLAV が落ちた回数。カーネルが、クラッシュの記録のために落ちたプロセスを残すときのログで数える。
  * .ips を書くプロセスでは待てない (macOS 27 は書く間だけ動くものがあるが、26 は常駐のものが書く)
  */
-async function crashCount(since) {
+export async function crashCount(since) {
+	await sleep(LOG_DELAY_MS);
 	const { stdout } = await execFileAsync(
 		'/usr/bin/log',
 		[
@@ -78,7 +79,6 @@ export async function watchCrashes(dir) {
 	return async () => {
 		const copied = [];
 		try {
-			await sleep(LOG_DELAY_MS);
 			const crashes = await crashCount(since);
 			await waitFor(added, (names) => names.length >= crashes, {
 				label: `クラッシュの記録が ${crashes} 件そろう`,
