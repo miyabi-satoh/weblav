@@ -421,7 +421,7 @@ async fn run_transfer(
         &job,
         log_id,
         &result,
-        (applied.items, applied.bytes),
+        (applied.items, Some(applied.bytes)),
     )
     .await;
 }
@@ -470,7 +470,14 @@ async fn transfer_all(
             .iter()
             .any(|change| matches!(change, Change::Overwritten(_) | Change::Deleted(_)))
         {
-            log_overwritten(state, user, &prepared.dest, &source.name).await;
+            log_overwritten(
+                state,
+                user,
+                &prepared.dest,
+                &source.name,
+                outcome.removed_bytes,
+            )
+            .await;
         }
         // 1つ動かすごとに DB に映す。最後にまとめて映すと、途中で WebLAV を終了したときに、動かし終えたものの
         // 登録が古い場所を指したまま残るため。
@@ -518,7 +525,13 @@ async fn transfer_all(
 }
 
 /// 上書きで消したものを、削除の1行として残す。誰が何を消したかを記録から辿れるようにするため。
-async fn log_overwritten(state: &AppState, user: &AuthUser, dest: &Resolved, name: &str) {
+async fn log_overwritten(
+    state: &AppState,
+    user: &AuthUser,
+    dest: &Resolved,
+    name: &str,
+    bytes: Option<u64>,
+) {
     record_or_warn(
         &state.pool,
         &OpRecord::in_share(
@@ -528,7 +541,7 @@ async fn log_overwritten(state: &AppState, user: &AuthUser, dest: &Resolved, nam
             &dest.root_name,
             vec![join_rel(&dest.rel, name)],
         )
-        .counts(1, 0),
+        .counts(1, bytes),
     )
     .await;
 }
@@ -540,6 +553,8 @@ struct StepOutcome {
     changes: Vec<Change>,
     /// 実際に置いた場所。飛ばした・同じフォルダーの中への移動・中止なら `None`。
     placed: Option<PathBuf>,
+    /// 上書きで消した、置き先にあったものの大きさ。
+    removed_bytes: Option<u64>,
 }
 
 /// 1つ分のコピー・移動。
@@ -634,6 +649,7 @@ impl Step {
         trash: &TrashPolicy,
         outcome: &mut StepOutcome,
     ) -> Result<(), AppError> {
+        outcome.removed_bytes = size_to_record(&target);
         let mut replaced = fsops::OverwriteOutcome::default();
         let result = match self.op {
             TransferOp::Copy => {
@@ -662,13 +678,19 @@ impl Step {
     }
 }
 
-/// 処理と記録を閉じる。`done` は、記録に書く実際に済んだものの数と大きさ。
+/// 消すものの大きさ。消した後には測れないので、先に測る。記録に書くだけのものなので、中に読めない所があって
+/// 測れなくても、消すのは止めない。
+fn size_to_record(path: &FsPath) -> Option<u64> {
+    fsops::tree_size(path).ok().map(|(bytes, _)| bytes)
+}
+
+/// 処理と記録を閉じる。`done` は、記録に書く実際に済んだものの数と大きさ (測れなかったときは `None`)。
 async fn finish(
     state: &AppState,
     job: &Job,
     log_id: Option<i64>,
     result: &Result<(), AppError>,
-    done: (u64, u64),
+    done: (u64, Option<u64>),
 ) {
     if let Err(err) = result {
         tracing::info!(job = %job.id, error = %crate::error::error_chain(err), "a share job failed");
@@ -686,7 +708,7 @@ async fn close_log(
     job: &Job,
     log_id: i64,
     result: &Result<(), AppError>,
-    (items, bytes): (u64, u64),
+    (items, bytes): (u64, Option<u64>),
 ) {
     let (state_code, error) = match result {
         Ok(()) if job.progress.is_cancelled() => (OpResult::Cancelled, None),
@@ -864,15 +886,21 @@ async fn run_delete(
 ) {
     let mut changes = Vec::new();
     let mut result = Ok(());
+    let mut bytes = Some(0_u64);
     for path in paths {
         if job.progress.is_cancelled() {
             break;
         }
         let trash = state.share_trash.clone();
         let target = path.clone();
-        let deleted = run_blocking(move || fsops::delete(&[target], permanent, &trash)).await;
+        let deleted = run_blocking(move || {
+            let size = size_to_record(&target);
+            fsops::delete(&[target], permanent, &trash).map(|()| size)
+        })
+        .await;
         match deleted {
-            Ok(Ok(())) => {
+            Ok(Ok(size)) => {
+                bytes = bytes.zip(size).map(|(sum, size)| sum + size);
                 changes.push(Change::Deleted(path));
                 job.progress.add_item();
             }
@@ -884,7 +912,7 @@ async fn run_delete(
     }
     repoint::apply(&state, &changes).await;
     let deleted = job.progress.items.load(Ordering::Relaxed);
-    finish(&state, &job, log_id, &result, (deleted, 0)).await;
+    finish(&state, &job, log_id, &result, (deleted, bytes)).await;
 }
 
 /// 自分のコピー・移動・削除の処理。走っているものと、終わってから少しの間のもの。

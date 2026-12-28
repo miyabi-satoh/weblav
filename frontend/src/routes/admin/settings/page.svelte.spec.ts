@@ -45,6 +45,36 @@ it('サーバー設定を既定から変えると戻す操作が現れ値とフ�
 	await expect.element(input).toHaveFocus();
 });
 
+it('保存ボタンは、その区画の値を変えるまで押せない', async () => {
+	const withPolicy = {
+		...data,
+		passwordPolicy: { passwordMinLength: 8, defaultPasswordMinLength: 8 }
+	};
+	await render(SettingsPage, { params: {}, data: withPolicy as never });
+	const save = (section: string) =>
+		page
+			.getByRole('form', { name: section, exact: true })
+			.getByRole('button', { name: '保存', exact: true });
+	const sections = ['ホームの表示', 'パスワード', 'サーバー'];
+	for (const section of sections) await expect.element(save(section)).toBeDisabled();
+
+	const input = page.getByLabelText('サイト名');
+	await userEvent.fill(input, '田中家');
+	await expect.element(save('ホームの表示')).toBeEnabled();
+	await expect.element(save('サーバー')).toBeDisabled();
+	await userEvent.fill(input, '');
+	await expect.element(save('ホームの表示')).toBeDisabled();
+
+	// 欄を空にしたときは、押すと何を入れればよいかが出るよう、押せるままにする。
+	for (const [id, section] of [
+		['password-min-length', 'パスワード'],
+		['server-port', 'サーバー']
+	]) {
+		await userEvent.fill(page.elementLocator(document.getElementById(id) as HTMLElement), '');
+		await expect.element(save(section)).toBeEnabled();
+	}
+});
+
 it('表示しない名前のパターンはダイアログの保存で送り、保存された値を区画に出す', async () => {
 	put.mockResolvedValue({
 		data: { ...data.hiddenSettings, patterns: '*.saved' },

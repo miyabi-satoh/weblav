@@ -53,6 +53,28 @@ describe('ShareDeleteDialog', () => {
 			.not.toBeInTheDocument();
 	});
 
+	it('refreshes the list when the target is already gone', async () => {
+		post.mockResolvedValue({
+			error: { error: { code: 'not_found', message: '' } },
+			response: new Response(null, { status: 404 })
+		});
+		// 画面を取り直すと、共有の番号も渡し直される。それで確かめ直すと、取り直しと繰り返しになる。
+		let refreshed = 0;
+		const ondone = async (): Promise<void> => {
+			refreshed += 1;
+			if (refreshed < 3) await (await rendering).rerender({ shareId: 2 + refreshed });
+		};
+		const rendering = render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone } });
+		await rendering;
+
+		await expect.element(page.getByText('見つかりませんでした', { exact: false })).toBeVisible();
+		await expect.poll(() => refreshed).toBeGreaterThan(0);
+		// 確かめ直していれば、この間に2回目の確かめが出る。
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(refreshed).toBe(1);
+		expect(post).toHaveBeenCalledOnce();
+	});
+
 	it('keeps its text while it closes', async () => {
 		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
 		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone: () => {} } });

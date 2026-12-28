@@ -253,7 +253,7 @@ async fn receive_upload(
                 &dir.root_name,
                 vec![join_rel(&dir.rel, &file.0.name)],
             )
-            .counts(1, file.1),
+            .counts(1, Some(file.1)),
         )
         .await;
         files.push(file.0);

@@ -13,6 +13,15 @@ export class ErrorDialogState {
 	message = $state('');
 	/** 省略すると `ErrorDialog` の汎用タイトルになる。画面固有の文言があるときだけ渡す。 */
 	title = $state<string | undefined>(undefined);
+	#onNotFound: (() => void | Promise<void>) | undefined;
+
+	/**
+	 * @param onNotFound 相手が無くなっていた (404) ときの後始末。ほかの端末や OS の側で消した・名前を変えたものが
+	 *   一覧に残っていると、同じ失敗を繰り返すので、一覧を取り直すのに使う。
+	 */
+	constructor(onNotFound?: () => void | Promise<void>) {
+		this.#onNotFound = onNotFound;
+	}
 
 	show(message: string, title?: string) {
 		this.message = message;
@@ -41,6 +50,7 @@ export class ErrorDialogState {
 			const result = await request();
 			if (!result.response.ok) {
 				this.showError(result.error, title);
+				if (result.response.status === 404) await this.#onNotFound?.();
 				return null;
 			}
 			await onSuccess?.(result);

@@ -41,7 +41,7 @@
 	let saving = $state(false);
 	let inputElement = $state<HTMLInputElement | null>(null);
 	const form = new FormDirtyState(() => ({ name }));
-	const errorDialog = new ErrorDialogState();
+	const errorDialog = new ErrorDialogState(() => ondone());
 
 	// 開くたびに初めの名前から始める。打っている名前は読まない (読むと、打つたびに初めの名前へ戻してしまう)。
 	$effect.pre(() => {
