@@ -102,7 +102,7 @@ pub enum AppError {
     /// `Validation` とは区別する。
     #[error("{0}")]
     Conflict(String),
-    /// ライブラリのファイルを読み込んでいる間に、場所を変えようとした。待てばできることを伝えるため `Conflict` と分ける
+    /// ライブラリをスキャンしている間に、場所を変えようとした。待てばできることを伝えるため `Conflict` と分ける
     /// (→ docs/archive.md「スキャン」)。
     #[error("the library is being scanned")]
     ScanRunning,
