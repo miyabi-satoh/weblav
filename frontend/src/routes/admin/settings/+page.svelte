@@ -145,6 +145,7 @@
 				client.PUT('/api/v1/admin/password-policy', { body: { passwordMinLength } })
 			);
 			if (result?.data) {
+				passwordMinLength = result.data.passwordMinLength;
 				passwordDirty.markPristine();
 				toast.success(
 					m.common_section_saved_toast({ section: m.admin_settings_password_heading() })
@@ -170,6 +171,8 @@
 			const saved = result?.data;
 			if (saved) {
 				server = saved;
+				port = saved.saved.port;
+				sessionExpiryDays = saved.saved.sessionExpiryDays;
 				uploadMaxSizeMb = saved.saved.uploadMaxSizeMb ?? 0;
 				serverDirty.markPristine();
 				toast.success(m.common_section_saved_toast({ section: m.admin_settings_server_heading() }));

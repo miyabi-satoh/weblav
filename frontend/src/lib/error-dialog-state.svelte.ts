@@ -23,6 +23,11 @@ export class ErrorDialogState {
 		this.#onNotFound = onNotFound;
 	}
 
+	/** 終わるのを待たない (待つと、呼び出し側のダイアログが取り直しの間も閉じない)。失敗しても、出した理由を上書きしない。 */
+	#cleanUpNotFound() {
+		void (async () => this.#onNotFound?.())().catch(() => {});
+	}
+
 	show(message: string, title?: string) {
 		this.message = message;
 		this.title = title;
@@ -50,7 +55,7 @@ export class ErrorDialogState {
 			const result = await request();
 			if (!result.response.ok) {
 				this.showError(result.error, title);
-				if (result.response.status === 404) await this.#onNotFound?.();
+				if (result.response.status === 404) this.#cleanUpNotFound();
 				return null;
 			}
 			await onSuccess?.(result);

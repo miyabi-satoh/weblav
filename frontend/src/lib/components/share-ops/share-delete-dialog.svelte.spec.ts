@@ -58,20 +58,23 @@ describe('ShareDeleteDialog', () => {
 			error: { error: { code: 'not_found', message: '' } },
 			response: new Response(null, { status: 404 })
 		});
-		// 画面を取り直すと、共有の番号も渡し直される。それで確かめ直すと、取り直しと繰り返しになる。
-		let refreshed = 0;
-		const ondone = async (): Promise<void> => {
-			refreshed += 1;
-			if (refreshed < 3) await (await rendering).rerender({ shareId: 2 + refreshed });
-		};
-		const rendering = render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone } });
-		await rendering;
+		const ondone = vi.fn();
+		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone } });
 
 		await expect.element(page.getByText('見つかりませんでした', { exact: false })).toBeVisible();
-		await expect.poll(() => refreshed).toBeGreaterThan(0);
-		// 確かめ直していれば、この間に2回目の確かめが出る。
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(refreshed).toBe(1);
+		await expect.poll(() => ondone.mock.calls.length).toBe(1);
+		expect(post).toHaveBeenCalledOnce();
+	});
+
+	// 一覧を取り直すと、共有の番号も渡し直される。それで確認し直すと、対象が消えているときに取り直しと繰り返しになる。
+	it('does not check again when only the share is passed again', async () => {
+		post.mockResolvedValue(json({ trash: true, listed: [] }));
+		const screen = await render(ShareDeleteDialog, {
+			props: { targets, shareId: 2, ondone: () => {} }
+		});
+		await expect.element(page.getByText('ごみ箱へ移します', { exact: false })).toBeVisible();
+
+		await screen.rerender({ shareId: 3 });
 		expect(post).toHaveBeenCalledOnce();
 	});
 

@@ -893,13 +893,19 @@ async fn run_delete(
         }
         let trash = state.share_trash.clone();
         let target = path.clone();
+        let measuring = Arc::clone(&job);
         let deleted = run_blocking(move || {
             let size = size_to_record(&target);
-            fsops::delete(&[target], permanent, &trash).map(|()| size)
+            // 大きなフォルダーは測るのに時間がかかるので、その間の中止も効かせる。
+            if measuring.progress.is_cancelled() {
+                return Ok(None);
+            }
+            fsops::delete(&[target], permanent, &trash).map(|()| Some(size))
         })
         .await;
         match deleted {
-            Ok(Ok(size)) => {
+            Ok(Ok(None)) => break,
+            Ok(Ok(Some(size))) => {
                 bytes = bytes.zip(size).map(|(sum, size)| sum + size);
                 changes.push(Change::Deleted(path));
                 job.progress.add_item();

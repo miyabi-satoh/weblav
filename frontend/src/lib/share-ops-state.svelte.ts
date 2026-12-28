@@ -34,7 +34,7 @@ export class ShareOpsState {
 	/** いくつか選んで操作するときの選択。操作を始めたら終える。 */
 	readonly selection: EntrySelection;
 	/** ダウンロードを始められなかった理由。`share-ops-host.svelte` が出す。 */
-	readonly errorDialog = new ErrorDialogState();
+	readonly errorDialog = new ErrorDialogState(() => this.onchanged());
 	#downloading = false;
 
 	constructor(

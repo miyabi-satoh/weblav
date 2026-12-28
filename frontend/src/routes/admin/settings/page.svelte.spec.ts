@@ -75,6 +75,29 @@ it('保存ボタンは、その区画の値を変えるまで押せない', asyn
 	}
 });
 
+it('保存の応答を待つ間に打った値は、保存された値に戻す', async () => {
+	let respond: (value: unknown) => void = () => {};
+	put.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+	await render(SettingsPage, { params: {}, data: data as never });
+	const input = page.elementLocator(document.getElementById('server-port') as HTMLElement);
+	const save = page
+		.getByRole('form', { name: 'サーバー', exact: true })
+		.getByRole('button', { name: '保存', exact: true });
+	await userEvent.fill(input, '8371');
+	await save.click();
+	await expect.poll(() => put.mock.calls.length).toBe(1);
+	await userEvent.fill(input, '8372');
+	respond({
+		data: { ...data.serverSettings, saved: { ...serverValue, port: 8371 } },
+		response: new Response(null, { status: 200 })
+	});
+
+	// 打った値を残すと、保存していないのに「保存」を押せない。
+	await expect.element(input).toHaveValue('8371');
+	await expect.element(save).toBeDisabled();
+	await expect.poll(() => success.mock.calls.length).toBe(1);
+});
+
 it('表示しない名前のパターンはダイアログの保存で送り、保存された値を区画に出す', async () => {
 	put.mockResolvedValue({
 		data: { ...data.hiddenSettings, patterns: '*.saved' },
