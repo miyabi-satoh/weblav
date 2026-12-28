@@ -7,7 +7,7 @@
 		sectionGridClass
 	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -61,8 +61,10 @@
 
 	let { data }: PageProps = $props();
 
+	// 保存を押したときに取り直した値でも置き換える (→ `syncWithLatest`)。
 	let content = $derived(data.content);
-	let contentById = $derived(byIdMap(data.contents));
+	let contents = $derived(data.contents);
+	let contentById = $derived(byIdMap(contents));
 	let canSeeFullPath = $derived(isAdmin(page.data.user));
 
 	// 削除は「削除」の区画から開く (→ docs/ui.md「編集ページの区画」)。消したら戻り先へ移る。
@@ -149,9 +151,7 @@
 	// 戻すのは、切り替えたときと同じコンテンツの同じ保存済みの状態のまま編集を続けているときだけ。
 	// 保存した後や別のコンテンツへ移った後に、前の値を持ち込まないため。
 	let beforePrivateParent: { id: number; saved: Visibility; visibility: Visibility } | null = null;
-	// 保存中は、保存した値を先にフォームへ入れ、選択肢を決める一覧は後から取り直すので、揃うまで切り替えない。
 	$effect(() => {
-		if (saving) return;
 		if (!visibilityOptions.includes(form.visibility)) {
 			beforePrivateParent = {
 				id: content.id,
@@ -170,7 +170,7 @@
 				form.visibility = visibility;
 		}
 	});
-	let visibilityError = $derived(contentFormVisibilityError(form, content, data.contents));
+	let visibilityError = $derived(contentFormVisibilityError(form, content, contents));
 	let visibilityNote = $derived(contentFormVisibilityNote(form, contentById));
 	let effectiveFormVisibility = $derived(contentFormEffectiveVisibility(form, contentById));
 
@@ -206,15 +206,46 @@
 	// 親に指定できるのは group だけ。自分自身と子孫は循環になるので候補に出さない
 	// (サーバーの `validate_parent` も拒む)。「作成者のみ」のグループは、その作成者のものの親にだけなれる。
 	let parentCandidates = $derived(
-		data.contents
+		contents
 			.filter((c) => c.type === 'group' && canHoldContentOf(c, content.createdBy))
 			.filter((c) => !selfAndAncestors(c.id, contentById).some((a) => a.id === content.id))
 			.map((c) => ({ id: c.id, label: ancestorPath(c.id, contentById) }))
 	);
 
-	function handleSubmit(e: SubmitEvent, part: ContentFormPart) {
+	/**
+	 * 今の値を取り直し、変えた項目だけを残してフォームの土台にする。開いた後に別の人が変えた項目を戻さず、
+	 * 確認の窓でも実際に保存する内容を見せるため。取れなければエラーを出して false を返す。
+	 */
+	async function syncWithLatest(part: ContentFormPart): Promise<boolean> {
+		savingPart = part;
+		try {
+			const latest = await fetchFreshContent(content.id);
+			if ('error' in latest) {
+				errorDialog.showError(latest.error);
+				return false;
+			}
+			({ content, contents } = latest);
+			form.rebase(content, canSeeFullPath);
+			if (!creatorDirty.dirty) {
+				creatorId = String(content.createdBy ?? '');
+				creatorDirty.markPristine();
+			}
+			return true;
+		} catch {
+			errorDialog.show(GENERIC_ERROR_MESSAGE());
+			return false;
+		} finally {
+			savingPart = null;
+			// 取り直す間に止めた移動は持ち越さない。確認で取り消した後の保存で、急に移ってしまうため。
+			await resumeNavigationAfterSave();
+		}
+	}
+
+	async function handleSubmit(e: SubmitEvent, part: ContentFormPart) {
 		e.preventDefault();
-		if (saving) return;
+		if (saving || !(await syncWithLatest(part))) return;
+		// 公開範囲の切り替え (上の `$effect`) を、確認の前に済ませる。
+		await tick();
 		confirmingPart = part;
 		if (part === 'common') {
 			if (visibilityError !== null) return;
@@ -316,35 +347,19 @@
 		const section = (part === 'common' ? m.contents_edit_basic_title() : specificTitle) ?? '';
 
 		try {
-			// 作成者だけを保存してから止まらないよう、最初に取り直す。
-			let saved = content;
-			// 取り直している間に変えた項目は、確認を通っていないので送らない。
-			const edited = form.partDirty(part);
-			const edits = form.partEdits(part);
-			if (edited) {
-				const latest = await fetchFreshContent(content.id);
-				if ('error' in latest) {
-					closeConfirms();
-					errorDialog.showError(latest.error);
-					return;
-				}
-				saved = latest.content;
-			}
-			const draft = ContentFormState.withEdits(saved, edits);
 			// 場所を変えると索引が空になり、一覧の表示を使い始めたときは索引がまだ無いので、
 			// 保存に続けてスキャンする (→ docs/archive.md「スキャン」)。パターンの変更は読むときに効くのでスキャンしない。
 			const rescansAfterSave =
 				part === 'specific' &&
-				edited &&
+				form.partDirty('specific') &&
 				content.type === 'folder' &&
-				draft.listView &&
-				(saved.path !== draft.path || !saved.listView);
+				form.listView &&
+				(content.path !== form.path || !content.listView);
 			// 「作成者のみ」のグループは中身と作成者が揃っている必要があるので、そこから外すときは公開範囲を先に保存する。
-			const creatorLast = saved.visibility === 'private' && draft.visibility !== 'private';
+			const creatorLast = content.visibility === 'private' && form.visibility !== 'private';
 			if (part === 'common' && creatorChanged && !creatorLast && !(await saveCreator())) return;
-			let updated: typeof content | null = null;
-			if (edited) {
-				const result = await draft.replace(content.id);
+			if (form.partDirty(part)) {
+				const result = await form.replacePart(content.id, part, content);
 				if (!result.response.ok || !result.data) {
 					closeConfirms();
 					errorDialog.showError(result.error);
@@ -352,8 +367,7 @@
 					await refreshAll();
 					return;
 				}
-				updated = result.data;
-				form.loadPart(updated, canSeeFullPath, part);
+				form.loadPart(result.data, canSeeFullPath, part);
 			}
 			if (part === 'common' && creatorChanged && creatorLast && !(await saveCreator())) {
 				// 公開範囲は保存できているので、見出しと一覧は取り直す。
@@ -388,10 +402,6 @@
 			}
 			// 見出しのタイトルと、公開範囲の判定に使う一覧を取り直す。
 			await refreshAll();
-			// もう一方の区画は、選べる公開範囲が新しい一覧で決まってから合わせる。先に入れると、古い選択肢に合わせて公開範囲が変わるため。
-			if (updated !== null) {
-				form.loadUneditedPart(updated, canSeeFullPath, part === 'common' ? 'specific' : 'common');
-			}
 		} catch {
 			closeConfirms();
 			errorDialog.show(GENERIC_ERROR_MESSAGE());
@@ -495,7 +505,7 @@
 <!-- 消したものの編集ページには戻れないので、戻り先へ移る。 -->
 <ContentDeleteDialog
 	bind:content={deletingContent}
-	contents={data.contents}
+	{contents}
 	{contentById}
 	ondeleted={() =>
 		gotoWithoutLeaveConfirm(contentEditBack(page.data.user, content, contentById).href)

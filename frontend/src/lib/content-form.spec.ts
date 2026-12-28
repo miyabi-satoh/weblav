@@ -33,7 +33,7 @@ describe('ContentFormState の区画ごとの保存', () => {
 		form.title = '新しい題';
 		form.url = 'https://example.com/draft';
 
-		await ContentFormState.withEdits(saved, form.partEdits('common')).replace(saved.id);
+		await form.replacePart(saved.id, 'common', saved);
 
 		const body = put.mock.calls[0][1].body;
 		expect(body.title).toBe('新しい題');
@@ -47,29 +47,42 @@ describe('ContentFormState の区画ごとの保存', () => {
 		form.title = '新しい題';
 		form.url = 'https://example.com/draft';
 
-		await ContentFormState.withEdits(saved, form.partEdits('specific')).replace(saved.id);
+		await form.replacePart(saved.id, 'specific', saved);
 
 		const body = put.mock.calls[0][1].body;
 		expect(body.title).toBe('保存済みの題');
 		expect(body.url).toBe('https://example.com/draft');
 	});
 
-	it('同じ区画でも、変えていない項目は取り直した値のまま送る', async () => {
+	it('取り直した値に合わせると、変えた項目だけを残し、ほかは新しい値にする', () => {
 		const form = new ContentFormState();
 		form.loadFrom(savedLink(), false);
 		form.title = '新しい題';
 
-		const latest = savedLink({ visibility: 'private', description: '別の人の説明' });
-		await ContentFormState.withEdits(latest, form.partEdits('common')).replace(latest.id);
+		form.rebase(savedLink({ visibility: 'private', url: 'https://example.com/new' }), false);
 
-		expect(put.mock.calls[0][1].body).toMatchObject({
+		expect(form.snapshot()).toMatchObject({
 			title: '新しい題',
 			visibility: 'private',
-			description: '別の人の説明'
+			url: 'https://example.com/new'
 		});
+		expect(form.partDirty('common')).toBe(true);
+		expect(form.partDirty('specific')).toBe(false);
 	});
 
-	it('自動の再スキャンは、1つだけ変えても3つを組で送る', async () => {
+	it('取り直した値に合わせるとき、選び直した場所は表示の名前も残す', () => {
+		const form = new ContentFormState();
+		const saved = savedLink({ type: 'folder', url: null, path: '/srv/a' });
+		form.loadFrom(saved, true);
+		form.choosePath('/srv/b', '選び直した場所', false);
+
+		form.rebase({ ...saved, path: '/srv/c' }, true);
+
+		expect(form.path).toBe('/srv/b');
+		expect(form.pathLabel).toBe('選び直した場所');
+	});
+
+	it('取り直した値に合わせるとき、自動の再スキャンは1つだけ変えても3つを組で残す', () => {
 		const form = new ContentFormState();
 		const saved = savedLink({
 			type: 'folder',
@@ -81,14 +94,9 @@ describe('ContentFormState の区画ごとの保存', () => {
 		form.loadFrom(saved, false);
 		form.autoRescanHours = 12;
 
-		const latest = { ...saved, autoRescan: { mode: 'daily' as const, hours: null, time: '03:00' } };
-		await ContentFormState.withEdits(latest, form.partEdits('specific')).replace(saved.id);
+		form.rebase({ ...saved, autoRescan: { mode: 'daily', hours: null, time: '05:00' } }, false);
 
-		expect(put.mock.calls[0][1].body.autoRescan).toEqual({
-			mode: 'interval',
-			hours: 12,
-			time: null
-		});
+		expect(form.requestFields().autoRescan).toEqual({ mode: 'interval', hours: 12, time: null });
 	});
 
 	it('保存した区画だけを読み直し、もう一方の書きかけと変更の印を残す', () => {

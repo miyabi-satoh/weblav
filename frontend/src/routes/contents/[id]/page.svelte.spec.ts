@@ -26,7 +26,7 @@ const content = {
 	listView: false,
 	autoRescan: { mode: 'off', hours: null, time: null }
 };
-/** `latest` は、保存の直前に取り直したときの値。 */
+/** `latest` は、保存を押して取り直したときの値。 */
 async function showPage(item = content, latest = item) {
 	get.mockResolvedValue(ok([latest]));
 	await render(ContentPage, {
@@ -153,4 +153,18 @@ it('保存の前に今の値を取れなければ、何も送らずに理由を�
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 	expect(put).not.toHaveBeenCalled();
 	await expect.element(field('content-title')).toHaveValue('書きかけ');
+});
+
+it('ほかの人が変えた公開範囲は、確認の窓を出さず、戻さずに送る', async () => {
+	const folder = { ...content, type: 'folder', path: '/srv/教材', listView: false };
+	const latest = { ...folder, createdBy: 1, visibility: 'private' };
+	put.mockImplementation(async (_url: string, options: { body: object }) =>
+		ok({ ...latest, ...options.body })
+	);
+	await showPage(folder, latest);
+	await userEvent.fill(field('content-title'), '新しい題');
+	await page.getByRole('form', { name: '基本情報' }).getByRole('button', { name: '保存' }).click();
+	await expect.poll(() => put.mock.calls.length).toBe(1);
+	expect(put.mock.calls[0][1].body).toMatchObject({ title: '新しい題', visibility: 'private' });
+	await expect.poll(() => navigateAway(beforeNavigate).mock.calls.length).toBe(0);
 });
