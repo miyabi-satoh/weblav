@@ -383,6 +383,7 @@
 	"backup_restored_toast": "Restored from the backup. Please log in again.",
 	"backup_restored_window_toast": "Restored from the backup.",
 	"backup_restore_expired": "The uploaded backup has expired. Please choose the file again.",
+	"backup_restore_scanning": "The files in a library are being read, so the backup can't be restored. Try again when it is finished.",
 	"site_settings_fetch_failed": "Failed to load site settings. Please try again later.",
 	"admin_users_add_button": "Add user...",
 	"admin_users_fetch_failed": "Failed to load the user list. Please try again later.",

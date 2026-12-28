@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { platform, localHostName, quit, sleep } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
-// 「他の端末からつなぐ」に出す mDNS の名前 (src/mdns.rs)。WebLAV は名乗らず OS の名前を案内するだけなので、
+// 共有の QR コードの「共有するアドレス」に出す mDNS の名前 (src/mdns.rs)。WebLAV は名乗らず OS の名前を案内するだけなので、
 // 起動し直しても OS が衝突とみなして名前を付け直さない
 
 // mDNS の衝突は、名乗ってから数秒〜数十秒で見つかる

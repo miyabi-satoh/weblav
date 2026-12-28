@@ -58,7 +58,6 @@ const awake = spawn('caffeinate', ['-d', '-i', '-u', '-w', String(process.pid)],
 });
 
 const failureDir = path.join(e2eDir, 'failures', 'macos');
-const since = Date.now();
 const dialogLog = path.join(failureDir, 'system-dialogs.txt');
 const dialogLines = [];
 const collectCrashes = await watchCrashes(path.join(failureDir, 'crashes'));
@@ -76,7 +75,7 @@ try {
 		failureDir,
 		label: 'macos-check',
 		stopCode: SCREEN_STOPPED_CODE,
-		countCrashes: () => crashCount(since)
+		crashesSince: crashCount
 	});
 } finally {
 	await stopWatching();

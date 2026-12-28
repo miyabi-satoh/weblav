@@ -97,16 +97,17 @@ try {
 		await stopAll(DAILY_PACKAGE_NAME);
 	}
 	// 確かめ用の WebLAV は同じパッケージを入れ替えるので、ファイルを並べて回さない (runFiles は1つずつ流す)
-	const since = new Date().toISOString();
 	code = await runFiles({
 		files,
 		cwd: e2eDir,
 		failureDir: path.join(e2eDir, 'failures', 'windows'),
 		label: 'msix-check',
-		countCrashes: async () => {
+		crashesSince: async (since) => {
 			// OS は、落ちてから少し後にイベントログへ書く
 			await sleep(3000);
-			return (await crashEvents(since)).length;
+			const events = await crashEvents(new Date(since).toISOString());
+			// 1回落ちると Windows Error Reporting の記録も遅れて残り、Application Hang は落ちた記録でないので、数えない
+			return events.filter(({ provider }) => provider === 'Application Error').length;
 		}
 	});
 } catch (error) {

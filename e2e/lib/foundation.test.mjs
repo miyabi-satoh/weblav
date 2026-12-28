@@ -72,13 +72,13 @@ test('WebLAV が落ちた回と、落ちたかを調べられない回は流し�
 	const files = ['crashed', 'plain', 'unknown'].map((name) => path.join(dir, `${name}.test.mjs`));
 	for (const file of files) await fs.writeFile(file, 'process.exit(1);\n');
 	const evidence = path.join(dir, 'failures');
-	// crashed の1回目で1件増え、plain の間は増えず、unknown では数えられない
-	const counts = [1, 1, 1];
-	const countCrashes = async () => {
+	// crashed の1回目で1件あり、plain の間は無く、unknown では数えられない
+	const counts = [1, 0, 0];
+	const crashesSince = async () => {
 		if (counts.length === 0) throw new Error('読めない');
 		return counts.shift();
 	};
-	const options = { files, cwd: dir, failureDir: evidence, label: '確認', countCrashes };
+	const options = { files, cwd: dir, failureDir: evidence, label: '確認', crashesSince };
 	assert.equal(await runFiles(options), 1);
 	assert.deepEqual((await fs.readdir(evidence)).sort(), [
 		'crashed',
@@ -87,6 +87,25 @@ test('WebLAV が落ちた回と、落ちたかを調べられない回は流し�
 		'plain-3',
 		'unknown'
 	]);
+});
+
+test('通ったテストの途中で WebLAV が落ちたら全体を失敗にし、続くファイルのせいにしない', async (t) => {
+	const dir = await tempDir(t, 'weblav-run-crashed-passing-');
+	const crashedAt = path.join(dir, 'crashed-at');
+	const [passing, plain] = ['passing', 'plain'].map((name) => path.join(dir, `${name}.test.mjs`));
+	await fs.writeFile(
+		passing,
+		`import fs from 'node:fs'; import test from 'node:test'; test('通る', () => fs.writeFileSync(${JSON.stringify(crashedAt)}, String(Date.now())));\n`
+	);
+	await fs.writeFile(plain, 'process.exit(1);\n');
+	const crashesSince = async (since) =>
+		Number(await fs.readFile(crashedAt, 'utf8')) >= since ? 1 : 0;
+	const evidence = path.join(dir, 'failures');
+	const options = { cwd: dir, failureDir: evidence, label: '確認', crashesSince };
+	assert.equal(await runFiles({ ...options, files: [passing] }), 1);
+	assert.deepEqual(await fs.readdir(evidence), []);
+	assert.equal(await runFiles({ ...options, files: [passing, plain] }), 1);
+	assert.deepEqual((await fs.readdir(evidence)).sort(), ['plain', 'plain-2', 'plain-3']);
 });
 
 test('アプリのログに panic が残った回は流し直さない', async (t) => {
