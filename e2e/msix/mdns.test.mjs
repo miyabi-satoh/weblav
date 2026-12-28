@@ -4,7 +4,7 @@ import { platform, quit, sleep } from '../lib/windows.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
-// 「他の端末からつなぐ」に出す mDNS の名前 (src/mdns.rs)。Windows はコンピューター名を小文字にして `.local` を付ける。
+// 共有の QR コードの「共有するアドレス」に出す mDNS の名前 (src/mdns.rs)。Windows はコンピューター名を小文字にして `.local` を付ける。
 // WebLAV は名乗らず OS の名前を案内するだけなので、起動し直しても名前は変わらず、OS の mDNS で引ける
 
 // mDNS の衝突は、名乗ってから数秒〜数十秒で見つかる
