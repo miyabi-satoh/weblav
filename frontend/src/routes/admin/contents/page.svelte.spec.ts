@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentsPage from './+page.svelte';
+import { ok, useViewport } from '#lib/spec-support.ts';
 import '../../layout.css';
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
@@ -32,15 +33,14 @@ const child = {
 	visibility: 'public',
 	url: 'https://example.com'
 };
-let originalViewport: { width: number; height: number } | undefined;
 function row(name: string) {
 	return page
 		.getByRole('row')
 		.filter({ has: page.getByTestId('content-title').filter({ hasText: name }) });
 }
 async function showPage(contents: unknown[]) {
-	get.mockResolvedValue({ data: contents, response: new Response(null, { status: 200 }) });
-	put.mockResolvedValue({ data: child, response: new Response(null, { status: 200 }) });
+	get.mockResolvedValue(ok(contents));
+	put.mockResolvedValue(ok(child));
 	await render(ContentsPage, { params: {}, data: { contents, hasSharedFolders: true } as never });
 }
 async function startDrag(name: string) {
@@ -52,16 +52,13 @@ async function startDrag(name: string) {
 async function dropOn(target: Element) {
 	await userEvent.pointer({ target, keys: '[/MouseLeft]' });
 }
-afterEach(async () => {
+afterEach(() => {
 	get.mockReset();
 	put.mockReset();
-	if (originalViewport) await page.viewport(originalViewport.width, originalViewport.height);
-	originalViewport = undefined;
 });
 
 it('タイトル以外のセルを押しても編集ページのリンクが開く', async () => {
-	originalViewport = { width: window.innerWidth, height: window.innerHeight };
-	await page.viewport(1280, 720);
+	await useViewport(1280, 720);
 	await showPage([child]);
 	// 行を覆うリンクが、ほかのセルの上でも押されるものになっている
 	const cell = row('リンク').getByRole('cell', { name: '誰でも', exact: true }).element();

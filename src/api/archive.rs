@@ -403,7 +403,7 @@ async fn rescan(
     // の差から存在を探れてしまう。
     ensure_editable_archive(&state.pool, &user, id).await?;
 
-    // 走査中の更新・削除と直列化する (→ docs/archive.md「スキャン」)。二重クリックで同じ
+    // 走査中の場所の変更・削除と直列化する (→ docs/archive.md「スキャン」)。二重クリックで同じ
     // 走査が二重に走るのを防ぐと同時に、走査中に `path` が変わるのも防ぐ。
     let scan_guard = state.archive_scans.acquire(id)?;
     let progress = scan_guard.progress();
@@ -2089,6 +2089,7 @@ pub(super) fn derive_item<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::shares::repoint::tests::insert_folder;
 
     #[sqlx::test]
     async fn a_scan_cancelled_at_the_start_keeps_the_existing_rows(pool: sqlx::SqlitePool) {
@@ -2102,7 +2103,7 @@ mod tests {
             .execute(&pool)
             .await
             .expect("共有を作れなかった");
-        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', ?, 'public', 1) RETURNING id").bind(path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        let id = insert_folder(&pool, &root, true).await;
         sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'old.txt')")
             .bind(id)
             .execute(&pool)
@@ -2227,7 +2228,7 @@ mod tests {
             std::fs::write(root.join(path), b"").expect("書けなかった");
         }
         let path = root.to_str().expect("パスを読めなかった");
-        let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', ?, 'public', 1) RETURNING id").bind(path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
+        let id = insert_folder(&pool, root, true).await;
         for rel in ["a/x", "a/b/y", "a.txt", "ab/z"] {
             sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
                 .bind(id)
@@ -2352,15 +2353,12 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn read_items_marks_files_it_could_not_read() {
-        use std::os::unix::fs::PermissionsExt;
-
         let tmp = crate::test_support::project_temp_dir("archive-tests", "read-failed");
         for name in ["ok.txt", "locked.txt"] {
             std::fs::write(tmp.path().join(name), b"text").expect("ファイルを作れなかった");
         }
         let locked = tmp.path().join("locked.txt");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
-            .expect("権限を変えられなかった");
+        let _unreadable = crate::test_support::Unreadable::new(locked.clone());
         if std::fs::File::open(&locked).is_ok() {
             // root で流すと、権限を落としても読める。
             return;
@@ -2521,12 +2519,7 @@ mod tests {
     async fn delete_index_under_keeps_differently_cased_and_longer_siblings(
         pool: sqlx::SqlitePool,
     ) {
-        let id = sqlx::query_scalar!(
-            "INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id"
-        )
-        .fetch_one(&pool)
-        .await
-        .expect("フォルダーを作れるはず");
+        let id = insert_folder(&pool, FsPath::new("/f"), true).await;
         for rel_path in ["Foo/a.mp3", "Foo/sub/b.mp3", "foo/c.mp3", "Foo2/d.mp3"] {
             sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
                 .bind(id)
@@ -2573,12 +2566,7 @@ mod tests {
     /// 中身が手元に無いまま更新日時が変わったら、前に読んだ値を残して日付だけを変え、手元に戻ったら読み直す。
     #[sqlx::test]
     async fn an_online_only_change_updates_only_the_date(pool: sqlx::SqlitePool) {
-        let id = sqlx::query_scalar!(
-            "INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id"
-        )
-        .fetch_one(&pool)
-        .await
-        .expect("フォルダーを作れるはず");
+        let id = insert_folder(&pool, FsPath::new("/f"), true).await;
         let write = |file, existing: HashSet<String>| {
             let items = [ScannedItem {
                 rel_path: "a.txt".to_string(),
@@ -2626,12 +2614,7 @@ mod tests {
     /// 中止したスキャンは、読んだ分だけを足し、読まなかったファイルを消さない (→ docs/archive.md「スキャンの中止」)。
     #[sqlx::test]
     async fn save_read_items_adds_read_files_and_keeps_the_rest(pool: sqlx::SqlitePool) {
-        let id = sqlx::query_scalar!(
-            "INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id"
-        )
-        .fetch_one(&pool)
-        .await
-        .expect("フォルダーを作れるはず");
+        let id = insert_folder(&pool, FsPath::new("/f"), true).await;
         for rel_path in ["old.mp3", "unread.mp3"] {
             sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
                 .bind(id)

@@ -1,6 +1,8 @@
 pub mod api;
 pub mod auth;
 pub mod cli;
+#[cfg(windows)]
+mod com;
 pub mod computer;
 pub mod config;
 pub mod db;

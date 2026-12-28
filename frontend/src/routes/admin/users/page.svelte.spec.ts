@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import UsersPage from './+page.svelte';
+import { field } from '#lib/spec-support.ts';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), refreshAll: vi.fn() }));
@@ -18,9 +19,6 @@ const users = [
 		isOwner: false
 	}
 ];
-function field(id: string) {
-	return page.elementLocator(document.getElementById(id) as HTMLElement);
-}
 async function openCreate() {
 	await render(UsersPage, { params: {}, data: { users } as never });
 	await page.getByRole('button', { name: 'ユーザーを追加...' }).click();

@@ -4,7 +4,7 @@
 	 * (→ docs/ui.md「編集ページの区画」)。区画の石垣の下に、1列目と同じ幅で置く。
 	 */
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { sectionCardClass, sectionGridClass } from '#lib/page-layout.ts';
+	import { sectionCardClass, sectionGridClass, sectionHeadingClass } from '#lib/page-layout.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	type Props = {
@@ -23,7 +23,7 @@
 		aria-labelledby="delete-section-heading"
 		class={[sectionCardClass, 'border-destructive/40']}
 	>
-		<h2 id="delete-section-heading" class="text-base font-semibold text-destructive">
+		<h2 id="delete-section-heading" class={[sectionHeadingClass, 'text-destructive']}>
 			{m.common_delete_section_title()}
 		</h2>
 		<div class="flex flex-col gap-2 text-sm text-muted-foreground">

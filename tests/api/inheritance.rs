@@ -17,12 +17,7 @@ async fn content_looser_than_its_group_can_be_saved(pool: SqlitePool) {
     insert_user(&pool, "alice", "correct-password").await;
     let alice_id = db_user_id(&pool, "alice").await;
     let group_id = insert_group_under(&pool, "準備中", "hidden", None).await;
-    sqlx::query("UPDATE contents SET created_by = ? WHERE id = ?")
-        .bind(alice_id)
-        .bind(group_id)
-        .execute(&pool)
-        .await
-        .expect("failed to set the creator");
+    set_creator(&pool, group_id, alice_id).await;
     let app = test_app(pool).await;
     let cookie = login(app.clone(), "alice", "correct-password").await;
 

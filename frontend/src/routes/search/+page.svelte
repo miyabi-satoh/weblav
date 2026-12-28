@@ -32,10 +32,11 @@
 	import LinksEntryList, { type LinksEntryRow } from '#lib/components/links-entry-list.svelte';
 	import type { components } from '#lib/api/schema.js';
 	import { browseGutterClass } from '#lib/list-row.ts';
-	import { pageEmptyTextClass, pageHeadingClass } from '#lib/page-layout.ts';
+	import { pageEmptyTextClass, pageHeadingClass, sectionHeadingClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
 	import {
 		encodeSearchScope,
+		hasSearchHits,
 		searchHref,
 		searchScopeLevels,
 		type SearchScope
@@ -74,22 +75,16 @@
 	});
 
 	// 履歴は置き換えにして、打つたびに戻るの段を増やさない。戻ると、検索を開く前の画面へ戻る。
-	function search(q: string) {
+	function search(q: string, scopes = data.scopes) {
 		sent = q;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」)
-		void goto(searchHref(q, data.scopes, data.from), {
-			replace: true,
-			reset: false
-		});
+		void goto(searchHref(q, scopes, data.from), { replace: true, reset: false });
 	}
 
 	/** 範囲の場所を足す・外す。語はまだ URL に送っていない打ちかけの分も含めて、そのまま探し直す。 */
 	function switchScope(scopes: SearchScope[]) {
-		const q = query.trim();
-		sent = q;
 		clearTimeout(pendingSearch);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」)
-		void goto(searchHref(q, scopes, data.from), { replace: true, reset: false });
+		search(query.trim(), scopes);
 	}
 
 	// 「＋ 場所」の一覧に出す場所。並ぶのはホームの1段目と共有だけで数が限られるので、開くたびに取り直す
@@ -128,6 +123,10 @@
 		fromTitle = origin?.scopeTitles[0] ?? null;
 		loadingPlaces = false;
 	}
+	/** ホームに並ぶコンテンツの項目の絵柄。並ぶファイルはリンクの一覧だけ (→ `loadPlaces`)。 */
+	function homePlaceIcon(item: ContentEntry): typeof FolderIcon {
+		return item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type);
+	}
 	/**
 	 * 開いていた場所の項目の絵柄。ホーム・共有の区画の項目と同じ絵柄にする。
 	 * ホームに並ばないコンテンツ (グループの中のもの) は種類が分からないので `undefined` (絵柄の幅だけ空ける)。
@@ -136,8 +135,7 @@
 		if (scope.path !== '') return FolderIcon;
 		if (scope.kind === 'share') return HardDriveIcon;
 		const item = homePlaces.find((place) => String(place.id) === scope.id);
-		if (!item) return undefined;
-		return item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type);
+		return item && homePlaceIcon(item);
 	}
 	function addScope(scope: SearchScope) {
 		switchScope([...data.scopes, scope]);
@@ -166,9 +164,7 @@
 	let fileHits = $derived(result?.files ?? []);
 	let linkHits = $derived(result?.links ?? []);
 	let shareHits = $derived(result?.shares ?? []);
-	let hasHits = $derived(
-		contentHits.length + fileHits.length + shareHits.length + linkHits.length > 0
-	);
+	let hasHits = $derived(result !== null && hasSearchHits(result));
 
 	// 2段目に出す、どこにあるか。上のグループから順に並べ、押すと選んだ段の画面を開く (→ docs/search.md「画面」)。
 
@@ -381,7 +377,7 @@
 
 {#snippet sectionHeading(title: string, count: number, truncated: boolean)}
 	<h2 class={['mb-2 flex items-baseline gap-2', browseGutterClass]}>
-		<span class="text-base font-semibold">{title}</span>
+		<span class={sectionHeadingClass}>{title}</span>
 		<span class="text-sm text-muted-foreground">
 			{truncated
 				? m.search_section_count_truncated({ count: formatNumber(count) })
@@ -526,9 +522,7 @@
 							{#if opened}<DropdownMenu.Separator />{/if}
 							<DropdownMenu.Label>{m.breadcrumb_home()}</DropdownMenu.Label>
 							{#each homes as item (item.id)}
-								{const Icon = $derived(
-									item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type)
-								)}
+								{const Icon = $derived(homePlaceIcon(item))}
 								<DropdownMenu.Item
 									onSelect={() => addScope({ kind: 'content', id: String(item.id), path: '' })}
 								>

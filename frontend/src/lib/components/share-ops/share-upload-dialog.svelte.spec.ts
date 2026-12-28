@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
-import type { beforeNavigate as BeforeNavigateFn } from '$app/navigation';
 import ShareUploadDialog from './share-upload-dialog.svelte';
-
-type BeforeNavigate = Parameters<Parameters<typeof BeforeNavigateFn>[0]>[0];
+import { navigateAway } from '#lib/spec-support.ts';
 
 const { beforeNavigate, goto, uploadShareFile } = vi.hoisted(() => ({
 	beforeNavigate: vi.fn(),
@@ -129,10 +127,8 @@ describe('ShareUploadDialog', () => {
 		await page.getByRole('button', { name: 'アップロード' }).click();
 		await expect.poll(() => signal).toBeDefined();
 
-		const guard: (navigation: BeforeNavigate) => void = beforeNavigate.mock.calls[0][0];
-		const cancel = vi.fn();
 		const to = new URL('http://localhost/shares/2');
-		guard({ type: 'link', to: { url: to }, cancel } as unknown as BeforeNavigate);
+		const cancel = navigateAway(beforeNavigate, to);
 
 		expect(cancel).toHaveBeenCalled();
 		await page.getByRole('button', { name: '中止して移動' }).click();

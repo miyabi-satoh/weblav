@@ -4,6 +4,7 @@
  */
 
 import type { Attachment } from 'svelte/attachments';
+import { fullscreenElement } from '#lib/fullscreen.ts';
 
 /** `-1` は前、`1` は次。 */
 type SwipeDirection = -1 | 1;
@@ -35,12 +36,6 @@ export function swipeMoves(direction: SwipeDirection, velocity: number, ratio: n
 	return direction === 1
 		? (velocity < -MIN_SPEED && ratio < 0) || (velocity < 0.1 && ratio < -0.5)
 		: (velocity > MIN_SPEED && ratio > 0) || (velocity > -0.1 && ratio > 0.5);
-}
-
-/** 要素を全画面にしているか。iPadOS 16.4 より前の Safari は、接頭辞の付いたものしか持たない。 */
-function isFullscreen(): boolean {
-	const doc = document as Document & { webkitFullscreenElement?: Element | null };
-	return (doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null) !== null;
 }
 
 /** 指を置いた所から外側へ、`direction` の向きの次のものを見せる側にまだスクロールできる要素があるか。 */
@@ -94,7 +89,7 @@ export function viewerSwipe({ canMove, move }: ViewerSwipeOptions): Attachment<H
 			// シークバーなどの入力の部品と、埋め込んだ動画サイトのプレイヤーは、そちらの操作を先にする。
 			if (event.target.closest('input, select, textarea, iframe')) return;
 			// 動画を全画面で見ている間は移らない。移ると全画面が解けるため。
-			if (isFullscreen()) return;
+			if (fullscreenElement() !== null) return;
 			const touch = event.touches[0];
 			start = { x: touch.clientX, y: touch.clientY, target: event.target };
 			dx = 0;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareList from './share-list.svelte';
+import { ok } from '#lib/spec-support.ts';
 
 const { state, put, refreshAll } = vi.hoisted(() => ({
 	state: { data: { user: { role: 'user' } } },
@@ -65,7 +66,7 @@ it('does not show menus to a non-admin', async () => {
 
 it('takes a share off Home from the admin menu, only in the Home section', async () => {
 	state.data.user.role = 'admin';
-	put.mockResolvedValue({ data: {}, response: new Response(null, { status: 200 }) });
+	put.mockResolvedValue(ok({}));
 	const shares = [{ id: 1, name: 'Music', access: 'all' as const, onHome: true }];
 	const { rerender } = await render(ShareList, { shares });
 	const menuButton = page.getByRole('button', { name: 'Music の操作' });

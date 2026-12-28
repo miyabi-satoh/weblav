@@ -1,5 +1,7 @@
 //! 匿名閲覧 (docs/access.md「公開範囲と匿名閲覧」)
 
+use axum::http::HeaderMap;
+
 use super::*;
 
 /// 匿名が `public` のグループを辿れることと、子一覧も閲覧レベルで絞られることを確認する。
@@ -507,14 +509,17 @@ async fn folder_browse_rejects_symlink_escape(pool: SqlitePool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// `.html` ファイルのダウンロードは `Content-Disposition: attachment` になる
-/// (同一オリジンでのインライン実行によるXSS対策)。
-#[sqlx::test]
-async fn folder_download_forces_attachment_for_html(pool: SqlitePool) {
+/// ログイン済みの人に見せるフォルダーに `file_name` を1つ置き、ログインして落としたときの応答のヘッダーを返す。
+async fn download_headers(
+    pool: SqlitePool,
+    dir_name: &str,
+    file_name: &str,
+    contents: &[u8],
+    accept_encoding: Option<&str>,
+) -> HeaderMap {
     insert_user(&pool, "alice", "correct-password").await;
-    let dir = temp_test_dir("download-html");
-    std::fs::write(dir.join("page.html"), b"<script>alert(1)</script>")
-        .expect("ファイルを書けなかった");
+    let dir = temp_test_dir(dir_name);
+    std::fs::write(dir.join(file_name), contents).expect("ファイルを書けなかった");
 
     let content_id = insert_folder_by(
         &pool,
@@ -529,35 +534,52 @@ async fn folder_download_forces_attachment_for_html(pool: SqlitePool) {
     let app = test_app(pool).await;
     let cookie = login(app.clone(), "alice", "correct-password").await;
 
+    let mut request = Request::get(format!(
+        "/api/v1/contents/{content_id}/download?path={file_name}"
+    ))
+    .header(header::COOKIE, &cookie);
+    if let Some(encoding) = accept_encoding {
+        request = request.header(header::ACCEPT_ENCODING, encoding);
+    }
     let response = send_raw(
         app,
-        build_request(
-            "GET",
-            &format!("/api/v1/contents/{content_id}/download?path=page.html"),
-            Some(&cookie),
-            None,
-        ),
+        request
+            .body(Body::empty())
+            .expect("リクエストを組み立てられるはず"),
     )
     .await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    let disposition = response
-        .headers()
+    response.headers().clone()
+}
+
+/// `.html` ファイルのダウンロードは `Content-Disposition: attachment` になる
+/// (同一オリジンでのインライン実行によるXSS対策)。
+#[sqlx::test]
+async fn folder_download_forces_attachment_for_html(pool: SqlitePool) {
+    let headers = download_headers(
+        pool,
+        "download-html",
+        "page.html",
+        b"<script>alert(1)</script>",
+        None,
+    )
+    .await;
+
+    let disposition = headers
         .get(header::CONTENT_DISPOSITION)
         .and_then(|v| v.to_str().ok())
         .expect("Content-Dispositionがあるはず")
         .to_string();
     assert!(disposition.starts_with("attachment"), "{disposition}");
     assert_eq!(
-        response
-            .headers()
+        headers
             .get(header::X_CONTENT_TYPE_OPTIONS)
             .and_then(|v| v.to_str().ok()),
         Some("nosniff")
     );
     // ほかのサイトの枠に入れさせない (→ docs/architecture.md「応答のヘッダー」)。
-    let csp = response
-        .headers()
+    let csp = headers
         .get(header::CONTENT_SECURITY_POLICY)
         .and_then(|v| v.to_str().ok())
         .expect("Content-Security-Policyがあるはず");
@@ -567,38 +589,16 @@ async fn folder_download_forces_attachment_for_html(pool: SqlitePool) {
 /// PDFファイルのダウンロードは `Content-Disposition: inline`(ホワイトリスト対象)。
 #[sqlx::test]
 async fn folder_download_allows_inline_for_pdf(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let dir = temp_test_dir("download-pdf");
-    std::fs::write(dir.join("doc.pdf"), b"%PDF-1.4 fake pdf content")
-        .expect("ファイルを書けなかった");
-
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
+    let headers = download_headers(
+        pool,
+        "download-pdf",
+        "doc.pdf",
+        b"%PDF-1.4 fake pdf content",
         None,
     )
     .await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
-
-    let response = send_raw(
-        app,
-        build_request(
-            "GET",
-            &format!("/api/v1/contents/{content_id}/download?path=doc.pdf"),
-            Some(&cookie),
-            None,
-        ),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let disposition = response
-        .headers()
+    let disposition = headers
         .get(header::CONTENT_DISPOSITION)
         .and_then(|v| v.to_str().ok())
         .expect("Content-Dispositionがあるはず")
@@ -609,38 +609,11 @@ async fn folder_download_allows_inline_for_pdf(pool: SqlitePool) {
 /// ファイルは同じ URL のまま差し替わるので、ブラウザーに毎回確かめさせる。
 #[sqlx::test]
 async fn folder_download_asks_browser_to_revalidate(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let dir = temp_test_dir("download-revalidate");
-    std::fs::write(dir.join("clip.mp4"), b"fake video").expect("ファイルを書けなかった");
+    let headers =
+        download_headers(pool, "download-revalidate", "clip.mp4", b"fake video", None).await;
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
-
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
-
-    let response = send_raw(
-        app,
-        build_request(
-            "GET",
-            &format!("/api/v1/contents/{content_id}/download?path=clip.mp4"),
-            Some(&cookie),
-            None,
-        ),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
-        response
-            .headers()
+        headers
             .get(header::CACHE_CONTROL)
             .and_then(|v| v.to_str().ok()),
         Some("private, no-cache")
@@ -652,38 +625,17 @@ async fn folder_download_asks_browser_to_revalidate(pool: SqlitePool) {
 /// `SizeAbove`の既定閾値(32バイト)に埋もれないよう、それを超えるサイズのファイルで検証する。
 #[sqlx::test]
 async fn folder_download_of_audio_is_not_gzip_compressed(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let dir = temp_test_dir("download-audio");
-    std::fs::write(dir.join("track.mp3"), vec![0u8; 64]).expect("ファイルを書けなかった");
-
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
+    let headers = download_headers(
+        pool,
+        "download-audio",
+        "track.mp3",
+        &[0u8; 64],
+        Some("gzip"),
     )
     .await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
-
-    let response = send_raw(
-        app,
-        Request::get(format!(
-            "/api/v1/contents/{content_id}/download?path=track.mp3"
-        ))
-        .header(header::COOKIE, &cookie)
-        .header(header::ACCEPT_ENCODING, "gzip")
-        .body(Body::empty())
-        .expect("リクエストを組み立てられるはず"),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::OK);
     assert!(
-        response.headers().get(header::CONTENT_ENCODING).is_none(),
+        headers.get(header::CONTENT_ENCODING).is_none(),
         "音声ファイルがgzip圧縮され、Range/Content-Lengthが失われている"
     );
 }
@@ -693,38 +645,17 @@ async fn folder_download_of_audio_is_not_gzip_compressed(pool: SqlitePool) {
 /// 追加する際に既定の除外(gRPC/image/SSE)まで消してしまう回帰が起きやすい。
 #[sqlx::test]
 async fn folder_download_of_image_is_not_gzip_compressed(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let dir = temp_test_dir("download-image");
-    std::fs::write(dir.join("photo.png"), vec![0u8; 64]).expect("ファイルを書けなかった");
-
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
+    let headers = download_headers(
+        pool,
+        "download-image",
+        "photo.png",
+        &[0u8; 64],
+        Some("gzip"),
     )
     .await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
-
-    let response = send_raw(
-        app,
-        Request::get(format!(
-            "/api/v1/contents/{content_id}/download?path=photo.png"
-        ))
-        .header(header::COOKIE, &cookie)
-        .header(header::ACCEPT_ENCODING, "gzip")
-        .body(Body::empty())
-        .expect("リクエストを組み立てられるはず"),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::OK);
     assert!(
-        response.headers().get(header::CONTENT_ENCODING).is_none(),
+        headers.get(header::CONTENT_ENCODING).is_none(),
         "画像がgzip圧縮されている(既定predicateの除外が壊れている)"
     );
 }

@@ -64,7 +64,7 @@ fn platform_is_fat(path: &Path) -> Option<bool> {
     Some(is_fat_name(&String::from_utf8_lossy(&name)))
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn platform_is_fat(path: &Path) -> Option<bool> {
     /// `MSDOS_SUPER_MAGIC`・`EXFAT_SUPER_MAGIC` (linux/magic.h)。libc は exFAT の値を持たない。
     const FAT_MAGICS: [i64; 2] = [0x4d44, 0x2011_bab0];

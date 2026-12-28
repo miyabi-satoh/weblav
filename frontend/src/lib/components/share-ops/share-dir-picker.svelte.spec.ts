@@ -2,16 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareDirPicker from './share-dir-picker.svelte';
+import { failure } from '#lib/spec-support.ts';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
 afterEach(() => get.mockReset());
 
 it('初めの場所を開けないときも、共有の一覧に戻ってほかの共有を選べる', async () => {
-	get.mockResolvedValue({
-		error: { error: { code: 'not_found', message: 'not found' } },
-		response: new Response(null, { status: 404 })
-	});
+	get.mockResolvedValue(failure(404, 'not_found'));
 	const onpick = vi.fn();
 	await render(ShareDirPicker, {
 		props: {

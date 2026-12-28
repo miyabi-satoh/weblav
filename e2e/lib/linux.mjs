@@ -13,7 +13,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import {
-	readLogs,
 	writeTestConfig,
 	readAddrFile,
 	waitAddr,
@@ -23,6 +22,7 @@ import {
 	stoppableWeblav,
 	fileExists,
 	sleep,
+	waitExit,
 	waitFor,
 	withTimeout,
 	evidenceWriter
@@ -31,7 +31,6 @@ import * as gnome from './linux-gnome.mjs';
 import * as hyprland from './linux-hyprland.mjs';
 
 export {
-	assertMissing,
 	entryNames,
 	occupyPort,
 	sleep,
@@ -411,10 +410,6 @@ export async function pressSubmenuItem(pid, parent, title) {
 
 // ── WebLAV のプロセス ──
 
-export function readLog() {
-	return readLogs(path.join(HOME, 'logs'));
-}
-
 /**
  * 確かめ用の WebLAV を、ログインしたときと同じく画面のセッションの子として起動し、プロセス番号を返す。
  * `locale` はトレイの表示言語を決める `LANG` (src/tray/mod.rs の tray_locale)。`background` はログイン時の自動の起動と
@@ -463,11 +458,7 @@ export async function startSecond(ctx, options) {
 			if (error.code !== 'ESRCH') throw error;
 		}
 	});
-	await waitFor(
-		() => weblavPids(),
-		(pids) => !pids.includes(second),
-		{ label: '2つ目が終わる' }
-	);
+	await waitExit(second, { label: '2つ目が終わる' });
 }
 
 /**
@@ -476,7 +467,7 @@ export async function startSecond(ctx, options) {
  * `tray` を偽にすると、トレイのアイコンを待たない (トレイを出さないデスクトップ)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
-export async function launch({
+async function launch({
 	fresh = true,
 	port = PORT,
 	trayLanguage,
@@ -530,7 +521,7 @@ async function isTestInstance(pid) {
 }
 
 /** 確かめ用のデータの置き場を使っている WebLAV を止める */
-export async function stopLeftover() {
+async function stopLeftover() {
 	for (const pid of await weblavPids()) {
 		if (await isTestInstance(pid)) await quit({ pid });
 	}
@@ -545,11 +536,6 @@ export async function quit(running) {
 }
 
 // ── フォルダー選択の窓 ──
-
-/** 共有にするフォルダーを、毎回新しく作る */
-export function workDir(name) {
-	return fs.mkdtemp(path.join(os.homedir(), `weblav-e2e-${name}-`));
-}
 
 /**
  * フォルダー選択の窓が出て前面になるまで待つ。`before` は窓を出させる前に前面にあった窓 (無ければ null)。
@@ -658,7 +644,7 @@ export async function unmountSmb(url) {
 }
 
 /** テストの開始時と失敗時のデスクトップの状態 */
-export async function desktopState() {
+async function desktopState() {
 	const desktop = await ensureSessionEnv();
 	const pids = await weblavPids();
 	const tray = await trayAvailable();

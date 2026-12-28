@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-export const PASSWORD = 'e2e-password-1';
+const PASSWORD = 'e2e-password-1';
 
 const execFileAsync = promisify(execFile);
 
@@ -285,6 +285,11 @@ class Api {
 
 	browse(shareId, relative = '') {
 		return this.json('GET', `/shares/${shareId}/browse?path=${encodeURIComponent(relative)}`);
+	}
+
+	/** 共有の中の一覧を読めるまで待ち、その一覧を返す (つながっていない間は、エラーが返る) */
+	waitBrowse(shareId, options) {
+		return waitFor(() => this.browse(shareId).catch(() => null), Boolean, options);
 	}
 
 	/** サイト設定でポートを変える */

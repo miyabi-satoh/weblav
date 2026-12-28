@@ -38,7 +38,7 @@ frontend-build:
 build: frontend-build
     {{ cargo }} build --release
 
-# assets/icon.svg・tray-icon-mac.svg から exe・システムトレイ・メニューバー・MSIX・ブラウザーのタブ用の画像 (assets/icon.ico・tray-icon-64.rgba・tray-icon-mac-64.rgba・msix/*.png・frontend の favicon) を再生成する
+# assets/icon.svg・tray-icon-mac.svg から exe・システムトレイ・メニューバー・MSIX・ブラウザーのタブ・スマートフォンのホーム画面用の画像 (assets/icon.ico・tray-icon-64.rgba・tray-icon-mac-64.rgba・msix/*.png・frontend の favicon・apple-touch-icon.png・icon-*.png) を再生成する
 [group('生成')]
 generate-icon:
     pnpm run generate:icon

@@ -40,8 +40,7 @@
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { visibilityChangeCounts } from '#lib/visibility-preview.ts';
-	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
-	import LoadingLabel from '#lib/components/loading-label.svelte';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ConfirmRegister from '#lib/components/confirm-register.svelte';
 	import ContentForm from '#lib/components/content-form.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -507,53 +506,41 @@
 	onconfirm={saveContent}
 />
 
-<AlertDialog.Root bind:open={confirmLoosenedOpen}>
-	<AlertDialog.Content escapeKeydownBehavior={saving ? 'ignore' : 'close'}>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{m.contents_edit_loosened_title()}</AlertDialog.Title>
-			<AlertDialog.Description>
-				{#if loosenedNotice !== null}
-					{m.contents_edit_loosened_description({
-						before: visibilityLabel(loosenedNotice.before),
-						after: visibilityLabel(loosenedNotice.after)
-					})}
-				{/if}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={saving}>{m.action_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action class="relative" disabled={saving} onclick={confirmRegisterOrSave}>
-				<LoadingLabel loading={saving}>{m.action_save()}</LoadingLabel>
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={confirmLoosenedOpen}
+	title={m.contents_edit_loosened_title()}
+	busy={saving}
+	confirmLabel={m.action_save()}
+	confirmVariant="default"
+	onconfirm={confirmRegisterOrSave}
+>
+	{#if loosenedNotice !== null}
+		{m.contents_edit_loosened_description({
+			before: visibilityLabel(loosenedNotice.before),
+			after: visibilityLabel(loosenedNotice.after)
+		})}
+	{/if}
+</ConfirmDialog>
 
-<AlertDialog.Root bind:open={confirmVisibilityOpen}>
-	<AlertDialog.Content escapeKeydownBehavior={saving ? 'ignore' : 'close'}>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{m.contents_edit_visibility_change_title()}</AlertDialog.Title>
-			<AlertDialog.Description>
-				{#if visibilityChange === null}
-					{m.contents_edit_visibility_change_unknown()}
-				{:else}
-					{#each visibilityChangeCounts(visibilityChange) as line (line)}
-						<span class="block">{line}</span>
-					{/each}
-					{#if visibilityChange.truncated}
-						<span class="mt-2 block">{m.contents_edit_visibility_change_truncated()}</span>
-					{/if}
-				{/if}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={saving}>{m.action_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action class="relative" disabled={saving} onclick={saveContent}>
-				<LoadingLabel loading={saving}>{m.action_save()}</LoadingLabel>
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={confirmVisibilityOpen}
+	title={m.contents_edit_visibility_change_title()}
+	busy={saving}
+	confirmLabel={m.action_save()}
+	confirmVariant="default"
+	onconfirm={saveContent}
+>
+	{#if visibilityChange === null}
+		{m.contents_edit_visibility_change_unknown()}
+	{:else}
+		{#each visibilityChangeCounts(visibilityChange) as line (line)}
+			<span class="block">{line}</span>
+		{/each}
+		{#if visibilityChange.truncated}
+			<span class="mt-2 block">{m.contents_edit_visibility_change_truncated()}</span>
+		{/if}
+	{/if}
+</ConfirmDialog>
 
 <LeaveConfirmDialog guard={leaveGuard} ondiscard={discardChanges} />
 

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentPage from './+page.svelte';
+import { failure, field, navigateAway, ok } from '#lib/spec-support.ts';
 
 const { beforeNavigate, goto, put, del, scan } = vi.hoisted(() => ({
 	beforeNavigate: vi.fn(),
@@ -24,9 +25,6 @@ const content = {
 	listView: false,
 	autoRescan: { mode: 'off', hours: null, time: null }
 };
-function field(id: string) {
-	return page.elementLocator(document.getElementById(id) as HTMLElement);
-}
 async function showPage(item = content) {
 	await render(ContentPage, {
 		params: { id: '5' },
@@ -44,21 +42,13 @@ afterEach(() => {
 it('書きかけで画面を離れるときは確認する', async () => {
 	await showPage();
 	await userEvent.fill(field('content-title'), '書きかけ');
-	const cancel = vi.fn();
-	beforeNavigate.mock.calls[0][0]({
-		type: 'link',
-		to: { url: new URL('http://localhost/') },
-		cancel
-	});
+	const cancel = navigateAway(beforeNavigate);
 	expect(cancel).toHaveBeenCalledOnce();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 });
 
 it('空白のタイトルを保存するとエラーを示し入力を残す', async () => {
-	put.mockResolvedValue({
-		error: { error: { code: 'invalid_request_body', message: '' } },
-		response: new Response(null, { status: 422 })
-	});
+	put.mockResolvedValue(failure(422, 'invalid_request_body'));
 	await showPage();
 	await userEvent.fill(field('content-title'), '   ');
 	await page.getByRole('form', { name: '基本情報' }).getByRole('button', { name: '保存' }).click();
@@ -72,11 +62,7 @@ it('書きかけのコンテンツを削除すると離脱確認なしで一覧�
 	del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
 	const cancel = vi.fn();
 	goto.mockImplementation(() => {
-		beforeNavigate.mock.calls[0][0]({
-			type: 'link',
-			to: { url: new URL('http://localhost/admin/contents') },
-			cancel
-		});
+		navigateAway(beforeNavigate, new URL('http://localhost/admin/contents'), cancel);
 	});
 	await showPage();
 	await userEvent.fill(field('content-title'), '書きかけ');
@@ -89,10 +75,7 @@ it('書きかけのコンテンツを削除すると離脱確認なしで一覧�
 
 it('一覧表示を有効にした後のスキャンに失敗しても保存を残し再スキャンを案内する', async () => {
 	const folder = { ...content, type: 'folder', path: '/srv/教材', listView: false };
-	put.mockResolvedValue({
-		data: { ...folder, listView: true },
-		response: new Response(null, { status: 200 })
-	});
+	put.mockResolvedValue(ok({ ...folder, listView: true }));
 	scan.mockResolvedValue({ ok: false, retryable: true, message: '失敗しました。' });
 	await showPage(folder);
 	await page.getByRole('switch', { name: 'ライブラリとして整理する' }).click();

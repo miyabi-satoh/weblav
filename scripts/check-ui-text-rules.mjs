@@ -4,9 +4,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { repoFiles } from './repo-files.mjs';
+import { repoFiles, root } from './repo-files.mjs';
 
-const root = path.resolve(import.meta.dirname, '..');
 const layout = 'frontend/src/routes/layout.css';
 // 文書の全体を指す要素。`:is(body, h1)` や `html.dark` のように、どこに含まれていても全体に当たる。
 const wholeDocument = /(?:^|[\s,(>+~])(?:html|body|:root|\*)(?![\w-])/;

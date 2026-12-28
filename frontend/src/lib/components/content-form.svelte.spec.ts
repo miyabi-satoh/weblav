@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentForm from './content-form.svelte';
 import { ContentFormState, contentFormVisibilityNote } from '#lib/content-form.svelte.ts';
+import { field } from '#lib/spec-support.ts';
 
 it('親の公開範囲が厳しいとき実際の見え方を欄の下に示す', async () => {
 	const form = new ContentFormState();
@@ -28,10 +29,6 @@ it('一覧の表示を使うときだけ自動の再スキャンを出す', asyn
 	form.chooseType('folder');
 	await render(ContentForm, { form, variant: 'edit', onchoosepath: vi.fn() });
 	expect(document.getElementById('content-auto-rescan-legend')).toBeNull();
-	await page.elementLocator(document.getElementById('content-list-view') as HTMLElement).click();
-	await expect
-		.element(
-			page.elementLocator(document.getElementById('content-auto-rescan-legend') as HTMLElement)
-		)
-		.toBeVisible();
+	await field('content-list-view').click();
+	await expect.element(field('content-auto-rescan-legend')).toBeVisible();
 });

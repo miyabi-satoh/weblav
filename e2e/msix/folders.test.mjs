@@ -7,13 +7,13 @@ import {
 	entryNames,
 	closeWindow,
 	folderDialog,
+	helloFolder,
 	holdFileOpen,
 	isOnTop,
 	platform,
 	recycleBinNames,
 	visibleWindows,
-	waitFor,
-	workDir
+	waitFor
 } from '../lib/windows.mjs';
 import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
@@ -44,9 +44,7 @@ const { scenario } = defineScenarios(platform);
  * `share` なら、窓を通さずに API でフォルダーを共有にする (窓は、それを見るテストだけが通る)
  */
 async function launchWithFolder(ctx, { share = false } = {}) {
-	const folder = await workDir('folders');
-	ctx.deferAfterStop(() => fs.rm(folder, { recursive: true, force: true }));
-	await fs.writeFile(path.join(folder, 'hello'), 'hello');
+	const folder = await helloFolder(ctx, 'folders');
 	const running = await ctx.launch();
 	ctx.defer(() => cancelDialog(running.pid));
 	await running.api.createAdmin();

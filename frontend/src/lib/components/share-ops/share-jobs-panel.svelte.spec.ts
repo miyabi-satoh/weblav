@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareJobsPanel from './share-jobs-panel.svelte';
 import { shareJobs } from '#lib/share-jobs.svelte.ts';
+import { failure, ok } from '#lib/spec-support.ts';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { POST: post } }));
@@ -11,8 +12,8 @@ vi.mock('$app/navigation', () => ({ refreshAll: vi.fn() }));
 afterEach(() => post.mockReset());
 
 it('offers permanent deletion for what is left of a job rejected by the trash', async () => {
-	post.mockResolvedValueOnce({ data: { trash: true, listed: [] }, response: new Response() });
-	post.mockResolvedValueOnce({ data: { jobId: 'retry' }, response: new Response() });
+	post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
+	post.mockResolvedValueOnce(ok({ jobId: 'retry' }));
 	await render(ShareJobsPanel, { props: { userId: undefined, bottomOffset: 0 } });
 	shareJobs.onfinish?.({
 		job: {
@@ -45,11 +46,8 @@ it('offers permanent deletion for what is left of a job rejected by the trash', 
 });
 
 it('keeps the error visible when the permanent deletion fails', async () => {
-	post.mockResolvedValueOnce({ data: { trash: true, listed: [] }, response: new Response() });
-	post.mockResolvedValueOnce({
-		error: { error: { code: 'not_found', message: 'not found' } },
-		response: new Response(null, { status: 404 })
-	});
+	post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
+	post.mockResolvedValueOnce(failure(404, 'not_found'));
 	await render(ShareJobsPanel, { props: { userId: undefined, bottomOffset: 0 } });
 	shareJobs.onfinish?.({
 		job: {

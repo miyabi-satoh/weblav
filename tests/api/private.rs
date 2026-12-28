@@ -709,12 +709,7 @@ async fn created_by_change_keeps_private_group_rule(pool: SqlitePool) {
     let alice_id = db_user_id(&pool, "alice").await;
     let bob_id = db_user_id(&pool, "bob").await;
     let group_id = insert_group_under(&pool, "アリスの置き場", "private", None).await;
-    sqlx::query("UPDATE contents SET created_by = ? WHERE id = ?")
-        .bind(alice_id)
-        .bind(group_id)
-        .execute(&pool)
-        .await
-        .expect("グループの作成者を設定できること");
+    set_creator(&pool, group_id, alice_id).await;
     let child_id =
         insert_link_by(&pool, "中のメモ", "private", Some(alice_id), Some(group_id)).await;
     let (app, admin) = admin_app(&pool).await;
@@ -783,12 +778,7 @@ async fn browse_responses_tell_whether_the_viewer_can_edit(pool: SqlitePool) {
     register_content_root(&pool).await;
     let dir = temp_test_dir("browse-can-edit");
     let group_id = insert_group_under(&pool, "アリスのグループ", "public", None).await;
-    sqlx::query("UPDATE contents SET created_by = ? WHERE id = ?")
-        .bind(alice_id)
-        .bind(group_id)
-        .execute(&pool)
-        .await
-        .expect("グループの作成者を付けられなかった");
+    set_creator(&pool, group_id, alice_id).await;
     let folder_id = insert_folder_by(
         &pool,
         "アリスのフォルダー",

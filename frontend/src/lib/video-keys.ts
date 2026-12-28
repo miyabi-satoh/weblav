@@ -55,7 +55,7 @@ export function videoKeyAction(event: KeyInput): VideoKeyAction | null {
 	switch (key) {
 		case ' ':
 			// ボタンの上のスペースは、そのボタンを押す操作に任せる。両方が効くと二重に切り替わるため。
-			// リンクはスペースでは開かないので任せない (開いた直後のフォーカスは「新しいタブで開く」にある)。
+			// リンクはスペースでは開かないので任せない。
 			if (target?.tagName === 'BUTTON') return null;
 			return { type: 'toggle-play' };
 		case 'Home':

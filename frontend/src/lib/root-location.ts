@@ -5,6 +5,7 @@
  * 画面に出すだけの文字列で、パスとしては使わない。API に渡すのは絶対パスのまま。
  */
 import type { components } from '#lib/api/schema.js';
+import { isAdmin } from '#lib/auth.ts';
 import { isLoopbackHost } from '#lib/loopback.ts';
 import { pathSegments } from '#lib/relative-path.ts';
 import { isWindowSession } from '#lib/window-session.ts';
@@ -38,6 +39,17 @@ export function canAddRoots(
 	user: { windowSession: boolean } | null | undefined
 ): boolean {
 	return isLoopbackHost(hostname) || isWindowSession(user);
+}
+
+/** 管理者でない人も開く画面に「共有を追加...」を出すか。追加できる場所 (`canAddRoots`) から開いた管理者にだけ出す。 */
+export function offersAddRoot(
+	hostname: string,
+	user:
+		| (Pick<components['schemas']['UserResponse'], 'role'> & { windowSession: boolean })
+		| null
+		| undefined
+): boolean {
+	return isAdmin(user) && canAddRoots(hostname, user);
 }
 
 /**

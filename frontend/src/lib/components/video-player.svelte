@@ -9,6 +9,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import Volume2Icon from '@lucide/svelte/icons/volume-2';
 	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
+	import { fullscreenElement } from '#lib/fullscreen.ts';
 	import { videoSession } from '#lib/media-session.svelte.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import { videoLoop } from '#lib/video-loop.svelte.ts';
@@ -33,7 +34,6 @@
 	// iPhone は要素の全画面が無く、動画だけを OS の全画面にできる。
 	type WebkitDocument = Document & {
 		webkitFullscreenEnabled?: boolean;
-		webkitFullscreenElement?: Element | null;
 		webkitExitFullscreen?: () => void;
 	};
 	type WebkitElement = HTMLElement & { webkitRequestFullscreen?: () => void };
@@ -64,8 +64,7 @@
 	});
 
 	$effect(() => {
-		const update = () =>
-			(fullscreen = (doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null) === container);
+		const update = () => (fullscreen = fullscreenElement() === container);
 		document.addEventListener('fullscreenchange', update);
 		document.addEventListener('webkitfullscreenchange', update);
 		return () => {

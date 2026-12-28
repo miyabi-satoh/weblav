@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import AccountPage from './+page.svelte';
+import { failure, field } from '#lib/spec-support.ts';
 
 const { put, success } = vi.hoisted(() => ({ put: vi.fn(), success: vi.fn() }));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
@@ -15,9 +16,6 @@ const me = {
 	hasRecoveryCode: true,
 	recoveryCodeCreatedAt: '2026-01-01T00:00:00Z'
 };
-function field(id: string) {
-	return page.elementLocator(document.getElementById(id) as HTMLElement);
-}
 afterEach(() => {
 	put.mockReset();
 	success.mockReset();
@@ -58,10 +56,7 @@ it('リカバリコードの作成日と作り直す操作を表示する', asyn
 
 it('パスワードの確かめ直しをやめると、失敗を知らせずに書きかけを残す', async () => {
 	// 確かめ直しをやめると、client は断られた応答をそのまま返す (→ #lib/api/client.ts)
-	put.mockResolvedValue({
-		error: { error: { code: 'password_confirmation_required', message: '' } },
-		response: new Response(null, { status: 403 })
-	});
+	put.mockResolvedValue(failure(403, 'password_confirmation_required'));
 	await render(AccountPage, { params: {}, data: { me } as never });
 	await userEvent.fill(field('account-username'), 'bob');
 	await page

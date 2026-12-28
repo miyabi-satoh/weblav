@@ -1299,8 +1299,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 mod tests {
     #[sqlx::test]
     async fn path_lookup_accepts_both_unicode_forms(pool: sqlx::SqlitePool) {
-        let id = sqlx::query_scalar!("INSERT INTO contents (type, title, path, visibility, list_view) VALUES ('folder', 'f', '/f', 'public', 1) RETURNING id")
-            .fetch_one(&pool).await.expect("フォルダーを作れるはず");
+        let id = insert_folder(&pool, std::path::Path::new("/f"), true).await;
         sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
             .bind(id)
             .bind("カ\u{3099}イト\u{3099}.png")
@@ -1317,6 +1316,7 @@ mod tests {
     use super::*;
     use crate::api::archive::{AxisDict, AxisDictRow, AxisIndex};
     use crate::api::archive_index::ItemRow;
+    use crate::api::shares::repoint::tests::insert_folder;
 
     fn item_hit(title: &str, archive_id: i64, year: &str, rel_path: &str) -> ItemHit {
         // 当たりの良さは揃え、タイトルから先の並びを確かめる。

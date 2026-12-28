@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import SettingsPage from './+page.svelte';
+import { failure, field, ok } from '#lib/spec-support.ts';
 
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
 const { get, put, user } = vi.hoisted(() => ({
@@ -36,7 +37,7 @@ const data = {
 
 it('サーバー設定を既定から変えると戻す操作が現れ値とフォーカスを戻す', async () => {
 	await render(SettingsPage, { params: {}, data: data as never });
-	const input = page.elementLocator(document.getElementById('server-port') as HTMLElement);
+	const input = field('server-port');
 	await userEvent.fill(input, '8371');
 	const reset = page.getByRole('button', { name: '既定値に戻す: ポート' });
 	await expect.element(reset).toBeVisible();
@@ -70,7 +71,7 @@ it('保存ボタンは、その区画の値を変えるまで押せない', asyn
 		['password-min-length', 'パスワード'],
 		['server-port', 'サーバー']
 	]) {
-		await userEvent.fill(page.elementLocator(document.getElementById(id) as HTMLElement), '');
+		await userEvent.fill(field(id), '');
 		await expect.element(save(section)).toBeEnabled();
 	}
 });
@@ -79,7 +80,7 @@ it('保存の応答を待つ間に打った値は、保存された値に戻す'
 	let respond: (value: unknown) => void = () => {};
 	put.mockReturnValue(new Promise((resolve) => (respond = resolve)));
 	await render(SettingsPage, { params: {}, data: data as never });
-	const input = page.elementLocator(document.getElementById('server-port') as HTMLElement);
+	const input = field('server-port');
 	const save = page
 		.getByRole('form', { name: 'サーバー', exact: true })
 		.getByRole('button', { name: '保存', exact: true });
@@ -87,10 +88,7 @@ it('保存の応答を待つ間に打った値は、保存された値に戻す'
 	await save.click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	await userEvent.fill(input, '8372');
-	respond({
-		data: { ...data.serverSettings, saved: { ...serverValue, port: 8371 } },
-		response: new Response(null, { status: 200 })
-	});
+	respond(ok({ ...data.serverSettings, saved: { ...serverValue, port: 8371 } }));
 
 	// 打った値を残すと、保存していないのに「保存」を押せない。
 	await expect.element(input).toHaveValue('8371');
@@ -99,10 +97,7 @@ it('保存の応答を待つ間に打った値は、保存された値に戻す'
 });
 
 it('表示しない名前のパターンはダイアログの保存で送り、保存された値を区画に出す', async () => {
-	put.mockResolvedValue({
-		data: { ...data.hiddenSettings, patterns: '*.saved' },
-		response: new Response(null, { status: 200 })
-	});
+	put.mockResolvedValue(ok({ ...data.hiddenSettings, patterns: '*.saved' }));
 	await render(SettingsPage, { params: {}, data: data as never });
 	await page.getByRole('button', { name: '編集... 名前のパターン' }).click();
 	const dialog = page.getByRole('dialog');
@@ -124,20 +119,14 @@ it('隠し属性のスイッチは切り替えたらすぐ送り、失敗した�
 	await render(SettingsPage, { params: {}, data: { ...data, hiddenSettings } as never });
 	const toggle = page.getByRole('switch', { name: 'Windows の隠しファイル' });
 
-	put.mockResolvedValueOnce({
-		data: { ...hiddenSettings, windowsHidden: false },
-		response: new Response(null, { status: 200 })
-	});
+	put.mockResolvedValueOnce(ok({ ...hiddenSettings, windowsHidden: false }));
 	await toggle.click();
 	await expect.element(toggle).not.toBeChecked();
 	expect(put).toHaveBeenLastCalledWith('/api/v1/admin/hidden-settings', {
 		body: { windowsHidden: false }
 	});
 
-	put.mockResolvedValueOnce({
-		error: { error: { code: 'internal_error', message: '' } },
-		response: new Response(null, { status: 500 })
-	});
+	put.mockResolvedValueOnce(failure(500, 'internal_error'));
 	await toggle.click();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 	await page.getByRole('alertdialog').getByRole('button').click();

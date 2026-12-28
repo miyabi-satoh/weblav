@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsTerms, highlightSegments, matchFilter, parseFilterTerms } from './list-filter';
+import { highlightSegments, matchFilter, parseFilterTerms } from './list-filter';
 import cases from './list-filter-cases.json';
 
 function match(text: string, query: string) {
@@ -48,24 +48,9 @@ describe('highlightSegments', () => {
 	});
 });
 
-describe('containsTerms', () => {
-	it('どの語も続いたまま含まれるときだけ当たる。大文字小文字と全角半角は揃える', () => {
-		expect(containsTerms('docs/generated/spec/01-login.md', parseFilterTerms('SPEC ０１'))).toBe(
-			true
-		);
-		expect(containsTerms('docs/manual/en/06-archive-setup.md', parseFilterTerms('spec'))).toBe(
-			false
-		);
-	});
-});
-
 // サーバー (api::list_filter) と同じ表で、当たるかどうかが食い違わないことを確かめる (→ docs/archive.md「一覧の API を区切って返す」)。
 describe('shared cases with the server', () => {
 	it.each(cases.match)('matchFilter($text, $query) hits: $hit', ({ text, query, hit }) => {
 		expect(matchFilter(text, parseFilterTerms(query)) !== null).toBe(hit);
-	});
-
-	it.each(cases.contains)('containsTerms($text, $query) hits: $hit', ({ text, query, hit }) => {
-		expect(containsTerms(text, parseFilterTerms(query))).toBe(hit);
 	});
 });

@@ -1,9 +1,15 @@
-// 配るバージョンを作ってよいコミットかの確かめ (scripts/release-mac.mjs・scripts/msix.mjs の --store。
-// → docs/distribution.md「バージョンとタグ」)。止めるときは理由を書いた Error を投げる。
+// 版を作る元のコミットを git から読む。コミットの数 (ビルド番号) と、配るバージョンを作ってよいコミットかの確かめ
+// (scripts/release-mac.mjs・scripts/msix.mjs の --store。→ docs/distribution.md「バージョンとタグ」)。
+// 確かめで止めるときは理由を書いた Error を投げる。
 import { execFileSync } from 'node:child_process';
 
 function git(args) {
 	return execFileSync('git', args, { encoding: 'utf8' }).trim();
+}
+
+/** 今のコミットまでのコミットの数。build.rs が実行ファイルに入れる値と同じ数え方 (→ docs/distribution.md「バージョンとビルド番号」)。 */
+export function commitCount() {
+	return git(['rev-list', '--count', 'HEAD']);
 }
 
 /** 手元の変更が入っていたり履歴が浅かったりすると、どのコミットの版か分からなくなる (画面に出すビルド番号はコミットの数)。 */

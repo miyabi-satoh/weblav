@@ -13,13 +13,13 @@ use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, HGDIOBJ, ReleaseDC,
 };
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_THUMBNAILONLY,
 };
 use windows::core::PCWSTR;
 
 use super::{Failure, TIMEOUT};
+use crate::com::Apartment;
 
 /// 同時に `GetImage` を待つスレッドの上限。打ち切った後もスレッドは戻るまで残るので、
 /// 固まるファイルを見るたびにスレッドが増え続けないよう、残っている数ごと数える。
@@ -85,11 +85,11 @@ pub(super) fn thumbnail(path: &Path, size: u32) -> Result<DynamicImage, Failure>
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let _running = running;
-        let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        // 初期化できなくても頼んでみる。だめなら縮小画像を作れなかったものとして返る。
+        let apartment = Apartment::enter().ok();
         let image = shell_thumbnail(&target, size);
-        if initialized {
-            unsafe { CoUninitialize() };
-        }
+        // 結果を渡す前に、COM の後始末を済ませる。
+        drop(apartment);
         let _ = sender.send(image);
     });
     match receiver.recv_timeout(TIMEOUT) {
