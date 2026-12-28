@@ -14,7 +14,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import * as cheerio from 'cheerio';
+import { chromium, type Page } from 'playwright';
 import { dataDir } from './data-dir.ts';
 
 // zip展開にはGNU tarではなくzip形式を読めるbsdtar(libarchive)が要る。macOS/BSDは
@@ -55,6 +55,74 @@ function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response
 }
 
 type DownloadLink = { href: string; text: string; type: 'pdf' | 'mp3' };
+
+const PDF_LINKS = 'a[href$=".pdf"]';
+const MP3_LINKS = 'a[href$=".mp3"]';
+
+// 取ってきたページは、空のページの中で `DOMParser` に渡して読む。表示はしないので、
+// ページの中のスクリプトは動かず、画像なども取りに行かない。
+
+/** `html` の中の、`selector` に合うリンク。 */
+function readLinks(parser: Page, html: string, selector: string) {
+	return parser.evaluate(
+		([html, selector]) =>
+			[...new DOMParser().parseFromString(html, 'text/html').querySelectorAll(selector)].map(
+				(link) => ({
+					href: link.getAttribute('href') ?? '',
+					text: (link.textContent ?? '').trim()
+				})
+			),
+		[html, selector] as const
+	);
+}
+
+/**
+ * 英検の級のページの、回ごとの見出し（例: "2025年度 第2回"）とリンク。
+ * 新しい回は `div.c-h4` の見出しの後ろに兄弟として並び、古い回はアコーディオンに入っている。
+ */
+function readEikenSections(
+	parser: Page,
+	html: string
+): Promise<{ heading: string; links: DownloadLink[] }[]> {
+	return parser.evaluate(
+		([html, pdfLinks, mp3Links]) => {
+			const doc = new DOMParser().parseFromString(html, 'text/html');
+			const linksIn = (element: Element) =>
+				(
+					[
+						['pdf', pdfLinks],
+						['mp3', mp3Links]
+					] as const
+				).flatMap(([type, selector]) =>
+					[...element.querySelectorAll(selector)].map((link) => ({
+						href: link.getAttribute('href') ?? '',
+						text: (link.textContent ?? '').trim(),
+						type
+					}))
+				);
+
+			const recent = [...doc.querySelectorAll('h4')].map((h4) => {
+				const links: ReturnType<typeof linksIn> = [];
+				// 次の見出しかアコーディオンまでが、この回のもの。
+				let sibling = h4.parentElement?.nextElementSibling;
+				while (sibling && !sibling.matches('.c-h4, .c-accordion-box')) {
+					links.push(...linksIn(sibling));
+					sibling = sibling.nextElementSibling;
+				}
+				return { heading: (h4.textContent ?? '').trim(), links };
+			});
+			const older = [...doc.querySelectorAll('.c-accordion-box')].map((box) => ({
+				heading: [...box.querySelectorAll('.c-accordion-head p')]
+					.map((p) => p.textContent ?? '')
+					.join('')
+					.trim(),
+				links: linksIn(box)
+			}));
+			return [...recent, ...older];
+		},
+		[html, PDF_LINKS, MP3_LINKS] as const
+	);
+}
 
 // スクレイピング対象ページが改変された場合に、ページ内リンクを辿って任意の
 // 外部ホストからファイルを取得してしまわないよう、ダウンロード先ホストを
@@ -343,7 +411,7 @@ const ALLOWED_EIKEN_HOSTS = ['www.eiken.or.jp', 'media.eiken.or.jp'];
 /**
  * テストデータ生成: 英検の過去問（PDF・MP3）をダウンロード
  */
-async function setupEikenData() {
+async function setupEikenData(parser: Page) {
 	const eikenDir = join(contentDir, 'eiken');
 	mkdirSync(eikenDir, { recursive: true });
 
@@ -372,91 +440,12 @@ async function setupEikenData() {
 					continue;
 				}
 				const html = await response.text();
-				const $ = cheerio.load(html);
-
-				const examSections: Array<{
-					year: string;
-					round: string;
-					links: DownloadLink[];
-				}> = [];
-
-				// h4タグ（例: "2025年度 第2回"）を全て取得し、年度・回次を抽出
-				$('h4').each((_, h4Element) => {
-					const headingText = $(h4Element).text().trim();
-					const match = headingText.match(YEAR_ROUND_RE);
-					if (!match) return;
-
-					const year = match[1];
-					const round = match[2];
-
-					const links: DownloadLink[] = [];
-
-					const h4Container = $(h4Element).parent();
-					if (h4Container.length === 0) return;
-
-					// div.c-h4 の兄弟要素を、次の div.c-h4 またはアコーディオンまで探索
-					let sibling = h4Container.next();
-					while (sibling.length > 0) {
-						if (sibling.hasClass('c-h4') || sibling.hasClass('c-accordion-box')) break;
-
-						sibling.find('a[href$=".pdf"]').each((_, link) => {
-							links.push({
-								href: $(link).attr('href') || '',
-								text: $(link).text().trim(),
-								type: 'pdf'
-							});
-						});
-
-						sibling.find('a[href$=".mp3"]').each((_, link) => {
-							links.push({
-								href: $(link).attr('href') || '',
-								text: $(link).text().trim(),
-								type: 'mp3'
-							});
-						});
-
-						sibling = sibling.next();
+				const examSections = (await readEikenSections(parser, html)).flatMap(
+					({ heading, links }) => {
+						const match = heading.match(YEAR_ROUND_RE);
+						return match && links.length > 0 ? [{ year: match[1], round: match[2], links }] : [];
 					}
-
-					if (links.length > 0) {
-						examSections.push({ year, round, links });
-					}
-				});
-
-				$('.c-accordion-box').each((_, accordion) => {
-					const headingText = $(accordion).find('.c-accordion-head p').text().trim();
-					const match = headingText.match(YEAR_ROUND_RE);
-					if (!match) return;
-
-					const year = match[1];
-					const round = match[2];
-
-					const links: DownloadLink[] = [];
-
-					$(accordion)
-						.find('a[href$=".pdf"]')
-						.each((_, link) => {
-							links.push({
-								href: $(link).attr('href') || '',
-								text: $(link).text().trim(),
-								type: 'pdf'
-							});
-						});
-
-					$(accordion)
-						.find('a[href$=".mp3"]')
-						.each((_, link) => {
-							links.push({
-								href: $(link).attr('href') || '',
-								text: $(link).text().trim(),
-								type: 'mp3'
-							});
-						});
-
-					if (links.length > 0) {
-						examSections.push({ year, round, links });
-					}
-				});
+				);
 
 				for (const section of examSections) {
 					const { year, round, links } = section;
@@ -503,7 +492,7 @@ function kyotsuFilename(link: DownloadLink, pageUrl: string): string {
 /**
  * テストデータ生成: 大学入学共通テストの過去問（PDF）をダウンロード
  */
-async function setupKyotsuData() {
+async function setupKyotsuData(parser: Page) {
 	const kyotsuDir = join(contentDir, 'kyotsu');
 	mkdirSync(kyotsuDir, { recursive: true });
 
@@ -523,17 +512,15 @@ async function setupKyotsuData() {
 			return;
 		}
 		const topHtml = await topResponse.text();
-		const $ = cheerio.load(topHtml);
 
 		// 年度リンク（r7, r6, r5 など）を抽出
 		const years: string[] = [];
-		$('a[href*="/kyotsu/kakomondai/r"]').each((_, link) => {
-			const href = $(link).attr('href') || '';
+		for (const { href } of await readLinks(parser, topHtml, 'a[href*="/kyotsu/kakomondai/r"]')) {
 			const match = href.match(KYOTSU_YEAR_PATH_RE);
 			if (match && !years.includes(match[1])) {
 				years.push(match[1]);
 			}
-		});
+		}
 
 		console.log(`  Found ${years.length} years: ${years.join(', ')}`);
 
@@ -560,23 +547,15 @@ async function setupKyotsuData() {
 						}
 
 						const pageHtml = await pageResponse.text();
-						const page$ = cheerio.load(pageHtml);
 
-						const fileLinks: DownloadLink[] = [];
-						page$('a[href$=".pdf"]').each((_, link) => {
-							fileLinks.push({
-								href: page$(link).attr('href') || '',
-								text: page$(link).text().trim(),
-								type: 'pdf'
-							});
-						});
-						page$('a[href$=".mp3"]').each((_, link) => {
-							fileLinks.push({
-								href: page$(link).attr('href') || '',
-								text: page$(link).text().trim(),
-								type: 'mp3'
-							});
-						});
+						const fileLinks: DownloadLink[] = [
+							...(await readLinks(parser, pageHtml, PDF_LINKS)).map(
+								(link) => ({ ...link, type: 'pdf' }) as const
+							),
+							...(await readLinks(parser, pageHtml, MP3_LINKS)).map(
+								(link) => ({ ...link, type: 'mp3' }) as const
+							)
+						];
 
 						if (fileLinks.length === 0) {
 							console.log(`    ⏭️  Skip: ${examType.label} ${path} (no files)`);
@@ -708,6 +687,18 @@ async function setupChibaData() {
 	console.log('✅ Chiba Prefecture test data created');
 }
 
+/** ページのリンクを読んで取ってくるもの。読むためのブラウザーは、終わったら閉じる。 */
+async function setupExamPages() {
+	const browser = await chromium.launch();
+	try {
+		const parser = await browser.newPage();
+		await setupEikenData(parser);
+		await setupKyotsuData(parser);
+	} finally {
+		await browser.close();
+	}
+}
+
 /**
  * メイン処理: すべてのコンテンツデータを生成
  */
@@ -718,8 +709,7 @@ async function main() {
 		await setupGeneralFiles();
 		await setupMediaFiles();
 		await setupSampleFiles();
-		await setupEikenData();
-		await setupKyotsuData();
+		await setupExamPages();
 		await setupChibaData();
 
 		console.log('\n✨ All content data has been set up successfully!');
