@@ -10,6 +10,11 @@ export function axGet(name) {
 	return `	const ${name} = (el, attribute) => { const ref = Ref(); return el && $.AXUIElementCopyAttributeValue(el, $(attribute), ref) === 0 ? ObjC.castRefToObject(ref[0]) : null; };`;
 }
 
+/** 子の要素を配列で返す関数 `name(el)` を定める行。`get` は `axGet` で定めた関数の名前 */
+export function axChildren(name, get) {
+	return `	const ${name} = (el) => { const v = ${get}(el, 'AXChildren'); const out = []; for (let i = 0; v && i < v.count; i++) out.push(v.objectAtIndex(i)); return out; };`;
+}
+
 /** `args.pid` のアプリを前面にして、前面になるのを3秒まで待つ `bringFront()` 、前面かを読む `isFront()`、前面のアプリのプロセス番号を読む `frontPid()` を定める (AppKit を読み込んだ中で使う) */
 export const BRING_FRONT = `	const frontPid = () => $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
 	const isFront = () => frontPid() === args.pid;

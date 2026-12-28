@@ -8,7 +8,7 @@
 // generate-spec.ts 側で横並び比較表として展開する。レスポンシブで見た目が
 // 変わらないと分かったショットは `viewports: ['desktop']` のように絞って1枚に縮小できる。
 
-import type { BrowserContext, Page } from 'playwright';
+import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 import {
 	AUDIO_PLAYER_REGION_NAME,
 	BROWSE_LAYOUT_LIST_BUTTON_NAME,
@@ -89,6 +89,22 @@ export async function mockConnectionInfo(
 	);
 }
 
+/**
+ * 画面の表示言語を `lang` に固定したブラウザーの状態を作る。日時の書式はブラウザーの言語に従うので、`options.locale` も
+ * 合わせて渡す。
+ * どちらも渡すのは、実行する PC の言語で写る画面が変わらないようにするため (→ docs/ui.md「UI 全般」)。表示言語は
+ * Cookie で決まり (→ vite.config.ts の strategy)、無ければブラウザーの言語になる。
+ */
+export async function newLocalizedContext(
+	browser: Browser,
+	lang: string,
+	options: BrowserContextOptions & { baseURL: string; locale: string }
+): Promise<BrowserContext> {
+	const context = await browser.newContext(options);
+	await context.addCookies([{ name: 'WEBLAV_LOCALE', value: lang, url: options.baseURL }]);
+	return context;
+}
+
 async function login(page: Page, username: string, password: string) {
 	// 先に前のショットのセッションを捨てる。残っているとログインページは
 	// ログイン済みと見なして行き先へ送り返し、フォームが描画されない
@@ -99,7 +115,7 @@ async function login(page: Page, username: string, password: string) {
 }
 
 /** 管理者でログインしてから画面を開き、共通の描画完了まで待つ。 */
-async function openAsAdmin(page: Page, baseURL: string, pathname: string | URL): Promise<void> {
+async function openAsAdmin(page: Page, baseURL: string, pathname: string): Promise<void> {
 	await login(page, TEST_ADMIN.username, TEST_ADMIN.password);
 	await gotoReady(page, new URL(pathname, baseURL).toString());
 }
@@ -135,11 +151,21 @@ export async function gotoReady(page: Page, url: string): Promise<void> {
 	await waitForPageReady(page);
 }
 
+/** ログインしていない状態で画面を開き、共通の描画完了まで待つ。 */
+async function openAnonymous(page: Page, baseURL: string, pathname: string): Promise<void> {
+	await logout(page);
+	await gotoReady(page, `${baseURL}${pathname}`);
+}
+
+/** フィクスチャのフォルダーの中の `dir` を、管理者で開く。 */
+async function openFolder(page: Page, ctx: ShotContext, dir: string): Promise<void> {
+	const pathname = withQuery(`/folders/${ctx.fixtures.folderId}`, { path: dir });
+	await openAsAdmin(page, ctx.baseURL, pathname);
+}
+
 /** フィクスチャの `写真` フォルダーを開き、行の縮小画像が読み込まれるまで待つ。 */
 async function openPhotoFolder(page: Page, ctx: ShotContext): Promise<void> {
-	const url = new URL(`/folders/${ctx.fixtures.folderId}`, ctx.baseURL);
-	url.searchParams.set('path', '写真');
-	await openAsAdmin(page, ctx.baseURL, url);
+	await openFolder(page, ctx, '写真');
 	await waitForThumbnails(page, { timeout: SHOT_THUMBNAIL_TIMEOUT_MS });
 }
 
@@ -172,8 +198,7 @@ export const shots: Record<string, ShotEntry> = {
 	// 未ログイン状態でログインページへ直接アクセスした初期状態。
 	login_initial: {
 		async run(page, ctx) {
-			await page.goto(`${ctx.baseURL}/login`);
-			await waitForPageReady(page);
+			await gotoReady(page, `${ctx.baseURL}/login`);
 			await page.screenshot({ path: ctx.outFile });
 		}
 	},
@@ -199,9 +224,7 @@ export const shots: Record<string, ShotEntry> = {
 	// visibility='public' のコンテンツだけが並ぶ。
 	home_anonymous: {
 		async run(page, ctx) {
-			await logout(page);
-			await page.goto(`${ctx.baseURL}/`);
-			await waitForPageReady(page);
+			await openAnonymous(page, ctx.baseURL, '/');
 			await page.screenshot({ path: ctx.outFile });
 		}
 	},
@@ -249,9 +272,7 @@ export const shots: Record<string, ShotEntry> = {
 	// 未ログインで、パスワードの再設定ページを開いた状態。
 	recover_initial: {
 		async run(page, ctx) {
-			await logout(page);
-			await page.goto(`${ctx.baseURL}/recover`);
-			await waitForPageReady(page);
+			await openAnonymous(page, ctx.baseURL, '/recover');
 			await page.screenshot({ path: ctx.outFile });
 		}
 	},
@@ -428,9 +449,7 @@ export const shots: Record<string, ShotEntry> = {
 	// フォルダー閲覧: 英検/2024配下に降りた状態(パンくず2階層、音声/PDFが混在する一覧)。
 	folder_browse: {
 		async run(page, ctx) {
-			const url = new URL(`/folders/${ctx.fixtures.folderId}`, ctx.baseURL);
-			url.searchParams.set('path', '英検/2024');
-			await openAsAdmin(page, ctx.baseURL, url);
+			await openFolder(page, ctx, '英検/2024');
 			await page.screenshot({ path: ctx.outFile });
 		}
 	},
@@ -488,9 +507,7 @@ export const shots: Record<string, ShotEntry> = {
 	// PDF・動画・テキストのビューアー: PDF を開き、1ページ目を描き終えた状態。
 	file_viewer: {
 		async run(page, ctx) {
-			const url = new URL(`/folders/${ctx.fixtures.folderId}`, ctx.baseURL);
-			url.searchParams.set('path', '共通テスト');
-			await openAsAdmin(page, ctx.baseURL, url);
+			await openFolder(page, ctx, '共通テスト');
 			await page.getByRole('link', { name: /2024_問題\.pdf/ }).click();
 			// 描き終えるまでキャンバスは幅を持たない (→ pdf-view.svelte)。
 			await page.waitForFunction(
@@ -601,9 +618,7 @@ export const shots: Record<string, ShotEntry> = {
 	// マニュアル: 目次(匿名で開ける)。
 	help_toc: {
 		async run(page, ctx) {
-			await logout(page);
-			await page.goto(`${ctx.baseURL}/help`);
-			await waitForPageReady(page);
+			await openAnonymous(page, ctx.baseURL, '/help');
 			await page.screenshot({ path: ctx.outFile });
 		}
 	},
@@ -611,9 +626,7 @@ export const shots: Record<string, ShotEntry> = {
 	// マニュアル: 個別ページ(「設置する」)。目次のハイライトも併せて見える。
 	help_page: {
 		async run(page, ctx) {
-			await logout(page);
-			await page.goto(`${ctx.baseURL}/help/setup`);
-			await waitForPageReady(page);
+			await openAnonymous(page, ctx.baseURL, '/help/setup');
 			await page.screenshot({ path: ctx.outFile });
 		}
 	},
@@ -621,9 +634,7 @@ export const shots: Record<string, ShotEntry> = {
 	// 第三者のライセンス(匿名で開ける)。本文の開閉は閉じたまま撮る。
 	licenses: {
 		async run(page, ctx) {
-			await logout(page);
-			await page.goto(`${ctx.baseURL}/licenses`);
-			await waitForPageReady(page);
+			await openAnonymous(page, ctx.baseURL, '/licenses');
 			await page.screenshot({ path: ctx.outFile });
 		}
 	}

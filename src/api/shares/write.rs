@@ -21,7 +21,9 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::contents::{AdminContentResponse, RestoredContent, Visibility, find_restorable};
+use crate::api::contents::{
+    AdminContentResponse, RestoredContent, Visibility, find_restorable, path_content_type,
+};
 use crate::api::hidden::HiddenRules;
 use crate::auth::AuthUser;
 use crate::error::{AppError, AppJson, multipart_error_to_app_error, run_blocking};
@@ -469,11 +471,7 @@ async fn rename_share_entry(
     let from = entry.canonical.clone();
     let to = run_blocking(move || fsops::rename_entry(&from, &name)).await??;
     let parent = parent_rel(&entry.rel);
-    let new_name = to
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    let path = join_rel(parent, new_name);
+    let path = join_rel(parent, &fsops::file_name(&to));
     repoint::apply(
         &state,
         &[repoint::Change::Moved {
@@ -551,9 +549,10 @@ async fn check_list_on_home(
     let entry = resolve_existing(&state, &user, id, &payload.path).await?;
     require(&entry, ShareAccess::Read)?;
     let path = crate::api::fs::path_to_string(entry.canonical)?;
+    let content_type = path_content_type(&path).await?;
     Ok(Json(ListOnHomeCheckResponse {
-        restores: find_restorable(&state.pool, &user, &path, false).await?,
-        restores_as_private: find_restorable(&state.pool, &user, &path, true).await?,
+        restores: find_restorable(&state.pool, &user, &path, content_type, false).await?,
+        restores_as_private: find_restorable(&state.pool, &user, &path, content_type, true).await?,
     }))
 }
 

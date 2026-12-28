@@ -28,6 +28,22 @@ const execFileAsync = promisify(execFile);
 
 const { scenario } = defineScenarios(platform);
 
+/** 保存の窓で選んだ `dir` に `name` ができるまで待つ */
+const waitSaved = (dir, name, label = '保存される') =>
+	waitFor(
+		() => fs.readdir(dir),
+		(names) => names.includes(name),
+		{ label }
+	);
+
+/** 共有にした `folder` に、中身が `contents` の `name` が上がるまで待つ */
+const waitUploaded = (folder, name, contents) =>
+	waitFor(
+		() => fs.readFile(path.join(folder, name), 'utf8').catch(() => null),
+		(text) => text === contents,
+		{ label: '共有のフォルダーに上がる', timeout: 20_000 }
+	);
+
 scenario(
 	'新しいタブで開く先がダウンロードなら、保存の窓だけが出て、空のウィンドウは残らない',
 	async (ctx) => {
@@ -36,11 +52,7 @@ scenario(
 		const { windowCount } = windowActions(running, shareName);
 		await press(running.pid, { role: 'AXLink', name: 'archive.zip', contains: true });
 		await choosePath(running.pid, saveDir);
-		await waitFor(
-			() => fs.readdir(saveDir),
-			(names) => names.includes('archive.zip'),
-			{ label: '保存される' }
-		);
+		await waitSaved(saveDir, 'archive.zip');
 		const saved = await fs.readFile(path.join(saveDir, 'archive.zip'));
 		assert.deepEqual(saved, await fs.readFile(path.join(folder, 'archive.zip')));
 		// 遅れて空のウィンドウが出ないことを一定時間見る。
@@ -71,11 +83,7 @@ scenario('行の操作の「ダウンロード」は、保存の窓で選んだ�
 	await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
 	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 	await choosePath(running.pid, saveDir);
-	await waitFor(
-		() => fs.readdir(saveDir),
-		(names) => names.includes('note.txt'),
-		{ label: '保存される' }
-	);
+	await waitSaved(saveDir, 'note.txt');
 	assert.equal(await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
 });
 
@@ -93,21 +101,13 @@ scenario(
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
 		await choosePath(running.pid, dir);
-		await waitFor(
-			() => fs.readdir(dir),
-			(names) => names.includes('note.txt'),
-			{ label: '保存される' }
-		);
+		await waitSaved(dir, 'note.txt');
 		assert.equal(await fs.readFile(path.join(dir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await press(running.pid, { role: 'AXLink', name: 'photo.png', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' });
 		await choosePath(running.pid, photoDir);
-		await waitFor(
-			() => fs.readdir(photoDir),
-			(names) => names.includes('photo.png'),
-			{ label: '画像も保存される' }
-		);
+		await waitSaved(photoDir, 'photo.png', '画像も保存される');
 		await pressKey(running.pid, 'escape');
 	}
 );
@@ -125,11 +125,7 @@ scenario(
 		await press(running.pid, { role: 'AXButton', name: 'ファイル未選択' });
 		await choosePath(running.pid, source);
 		await press(running.pid, { role: 'AXButton', name: 'アップロード' });
-		await waitFor(
-			() => fs.readFile(path.join(folder, 'upload-me.txt'), 'utf8').catch(() => null),
-			(text) => text === 'uploaded from the window',
-			{ label: '共有のフォルダーに上がる', timeout: 20_000 }
-		);
+		await waitUploaded(folder, 'upload-me.txt', 'uploaded from the window');
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 		await waitElement(running.pid, { role: 'AXLink', name: 'upload-me.txt', contains: true });
 	}
@@ -184,11 +180,7 @@ async function dropFromFinderAndUpload(ctx, { running, folder, query, landsOn })
 		await waitElement(running.pid, dropped, { label: '落としたファイルが並ぶ' });
 	}
 	await press(running.pid, { role: 'AXButton', name: 'アップロード' });
-	await waitFor(
-		() => fs.readFile(path.join(folder, 'dropped.txt'), 'utf8').catch(() => null),
-		(text) => text === 'dropped from Finder',
-		{ label: '共有のフォルダーに上がる', timeout: 20_000 }
-	);
+	await waitUploaded(folder, 'dropped.txt', 'dropped from Finder');
 	await press(running.pid, { role: 'AXButton', name: '閉じる' });
 }
 

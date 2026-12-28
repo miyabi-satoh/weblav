@@ -12,7 +12,14 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { callWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axGet, BRING_FRONT, OPEN_WITH, WINDOW_LIST } from './macos-jxa.mjs';
+import {
+	AX_IMPORTS,
+	axChildren,
+	axGet,
+	BRING_FRONT,
+	OPEN_WITH,
+	WINDOW_LIST
+} from './macos-jxa.mjs';
 
 import {
 	runSql as runSqlOn,
@@ -64,11 +71,6 @@ export const PORT = 18370;
 // このコンピューターのユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
 const ADMIN_USERNAME = 'e2e-admin';
 
-/** 共有にするフォルダーを、毎回新しく作る。窓で選んだ場所はサンドボックスの外でも読み書きできる */
-export async function workDir(name) {
-	return fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), `weblav-e2e-${name}-`));
-}
-
 /**
  * JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める。
  * `run` は `osascript` の呼び方。ふつうは上限を過ぎると画面が止まっていないかを確かめる (`callWithLimit`)
@@ -92,7 +94,7 @@ ${AX_IMPORTS}
 ${axGet('axGet')}
 	const axStr = (el, name) => { const v = axGet(el, name); return v && v.isKindOfClass($.NSString) ? v.js : null; };
 	const axBool = (el, name) => { const v = axGet(el, name); return v && v.isKindOfClass($.NSNumber) ? v.boolValue : null; };
-	const axKids = (el) => { const v = axGet(el, 'AXChildren'); const out = []; for (let i = 0; v && i < v.count; i++) out.push(v.objectAtIndex(i)); return out; };
+${axChildren('axKids', 'axGet')}
 `;
 
 // 確かめ用の WebLAV (args.pid) を読み書きする
@@ -578,7 +580,7 @@ ${OPEN_WITH}
  * (ポートも表示言語も既定のまま。ほかの起動は、確かめ用のポートとウィンドウを開かない設定を書き、前面に出さない)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
-export async function launch({
+async function launch({
 	fresh = true,
 	port = PORT,
 	trayLanguage,
@@ -622,7 +624,7 @@ async function networkState() {
 			'/bin/bash',
 			[
 				'-c',
-				`echo admin | sudo -S -p '' bash -c 'dnctl show; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep 18370' 2>&1 || true`
+				`echo admin | sudo -S -p '' bash -c 'dnctl show; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep ${PORT}' 2>&1 || true`
 			],
 			{ timeout: 15_000 }
 		);

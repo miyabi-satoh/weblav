@@ -3,8 +3,7 @@
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { isAdmin } from '#lib/auth.ts';
-	import { canAddRoots } from '#lib/root-location.ts';
+	import { offersAddRoot } from '#lib/root-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { SORT_OPTIONS, browseSortHref, type BrowseSort } from '#lib/browse-sort.ts';
 	import BrowseSortSelect from '#lib/components/browse-sort.svelte';
@@ -15,7 +14,7 @@
 	import type { PageProps } from './$types';
 	import { pageTitle } from '#lib/page-title.ts';
 	import { browseGutterClass } from '#lib/list-row.ts';
-	import { pageEmptyTextClass } from '#lib/page-layout.ts';
+	import { pageEmptyTextClass, sectionHeadingClass } from '#lib/page-layout.ts';
 
 	let { data }: PageProps = $props();
 
@@ -32,9 +31,7 @@
 
 	// 共有がまだ無いうちは、最初にすること (共有の追加) を、それができる人にだけ出す (→ docs/ui.md「UI 全般」)。
 	let offerFirstShare = $derived(
-		data.shares?.length === 0 &&
-			isAdmin(page.data.user) &&
-			canAddRoots(page.url.hostname, page.data.user)
+		data.shares?.length === 0 && offersAddRoot(page.url.hostname, page.data.user)
 	);
 
 	let siteName = $derived(data.siteSettings.siteName);
@@ -95,7 +92,7 @@
 			class={data.contents.length > 0 ? 'mt-12' : undefined}
 			aria-labelledby="home-shares-heading"
 		>
-			<h2 id="home-shares-heading" class={['mb-2 text-base font-semibold', browseGutterClass]}>
+			<h2 id="home-shares-heading" class={['mb-2', sectionHeadingClass, browseGutterClass]}>
 				{m.shares_heading()}
 			</h2>
 			<ShareList shares={homeShares} home />

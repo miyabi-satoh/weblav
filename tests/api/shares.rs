@@ -603,7 +603,7 @@ async fn listed_folders_are_marked_in_a_share(pool: SqlitePool) {
     let listed = insert_folder_by(
         &pool,
         "英検の教材",
-        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
+        share.dir.join("教材"),
         "authenticated",
         Some(admin_id),
         None,
@@ -612,7 +612,7 @@ async fn listed_folders_are_marked_in_a_share(pool: SqlitePool) {
     insert_folder_by(
         &pool,
         "先生の私物",
-        std::fs::canonicalize(share.dir.join("私物")).expect("canonicalize できなかった"),
+        share.dir.join("私物"),
         "private",
         Some(admin_id),
         None,
@@ -667,7 +667,7 @@ async fn a_folder_with_only_a_hidden_content_can_be_listed_again(pool: SqlitePoo
     insert_folder_by(
         &pool,
         "隠した教材",
-        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
+        share.dir.join("教材"),
         "hidden",
         None,
         None,
@@ -706,7 +706,7 @@ async fn listing_a_folder_you_hid_brings_that_content_back(pool: SqlitePool) {
     let hidden = insert_folder_by(
         &pool,
         "隠した教材",
-        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
+        share.dir.join("教材"),
         "hidden",
         Some(taro_id),
         None,
@@ -747,7 +747,7 @@ async fn listing_a_folder_in_a_hidden_group_moves_it_out(pool: SqlitePool) {
     let content = insert_folder_by(
         &pool,
         "教材の写真",
-        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
+        share.dir.join("教材"),
         "public",
         Some(taro_id),
         Some(inner),
@@ -788,7 +788,7 @@ async fn listing_a_folder_in_a_hidden_group_moves_it_out(pool: SqlitePool) {
 async fn a_hidden_content_in_a_visible_group_comes_back_in_place(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-visible-group").await;
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
-    let path = std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった");
+    let path = share.dir.join("教材");
     let taro = db_user_id(&pool, "taro").await;
     let hidden = insert_group_under(&pool, "しまったもの", "hidden", None).await;
     let visible = insert_group_under(&pool, "授業", "public", None).await;
@@ -819,22 +819,13 @@ async fn a_hidden_content_in_a_visible_group_comes_back_in_place(pool: SqlitePoo
     assert_eq!(body["visibility"], "public");
 }
 
-async fn set_creator(pool: &SqlitePool, content: i64, user: i64) {
-    sqlx::query("UPDATE contents SET created_by = ? WHERE id = ?")
-        .bind(user)
-        .bind(content)
-        .execute(pool)
-        .await
-        .expect("作成者を変えられなかった");
-}
-
 /// 載せる前の確かめは、戻せない人には、ほかの人の非表示のものがあることも伝えない。
 /// 管理者には伝えるが、「作成者のみ」で載せるときは戻さないので伝えない。
 #[sqlx::test]
 async fn the_check_before_listing_names_only_what_the_viewer_can_bring_back(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-list-check").await;
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
-    let path = std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった");
+    let path = share.dir.join("教材");
     insert_user(&pool, "hanako", "password").await;
     let hanako = db_user_id(&pool, "hanako").await;
     insert_folder_by(&pool, "花子の教材", &path, "hidden", Some(hanako), None).await;
@@ -886,15 +877,7 @@ async fn list_check(share: &ShareFixture, cookie: &str) -> serde_json::Value {
 async fn a_folder_content_points_to_its_share(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-folder-link").await;
     std::fs::create_dir_all(share.dir.join("教材").join("英検")).expect("フォルダーを作れなかった");
-    let id = insert_folder_by(
-        &pool,
-        "教材",
-        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
-        "public",
-        None,
-        None,
-    )
-    .await;
+    let id = insert_folder_by(&pool, "教材", share.dir.join("教材"), "public", None, None).await;
     let uri = format!(
         "/api/v1/contents/{id}/browse?path={}",
         utf8_percent_encode("英検", NON_ALPHANUMERIC)
@@ -1543,15 +1526,8 @@ async fn overwriting_a_listed_folder_warns_clears_the_index_and_records_the_dele
     std::fs::write(share.dir.join("新").join("教材").join("a.pdf"), b"new").expect("書けなかった");
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
     std::fs::write(share.dir.join("教材").join("a.pdf"), b"old one").expect("書けなかった");
-    let listed = insert_folder_by(
-        &pool,
-        "英検",
-        std::fs::canonicalize(share.dir.join("教材")).expect("canonicalize できなかった"),
-        "public",
-        None,
-        None,
-    )
-    .await;
+    let listed =
+        insert_folder_by(&pool, "英検", share.dir.join("教材"), "public", None, None).await;
     sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'a.pdf')")
         .bind(listed)
         .execute(&pool)

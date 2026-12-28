@@ -308,10 +308,7 @@ pub(super) fn unreadable_dir(dir: &FsPath) -> AppError {
     AppError::ValidationDetailed {
         message: "cannot read this directory".to_string(),
         detail: super::error_detail::ValidationDetail::FolderUnreadable {
-            name: dir
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
+            name: file_name_lossy(dir).unwrap_or_default(),
         },
     }
 }
@@ -850,6 +847,19 @@ pub(super) fn stored_path(path: &FsPath) -> Result<PathBuf, AppError> {
 pub(super) fn file_name_lossy(path: &FsPath) -> Option<String> {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
+}
+
+/// ファイルの先頭を `limit` バイトまで読む。`limit` より短いファイルは全部を返す。
+///
+/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+pub(super) fn read_head(path: &FsPath, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+
+    let mut head = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit)
+        .read_to_end(&mut head)?;
+    Ok(head)
 }
 
 /// 相対パス (`/` 区切り) に、名前を1つ足す。`dir` が空なら名前だけ。

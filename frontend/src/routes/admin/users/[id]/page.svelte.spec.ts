@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import UserPage from './+page.svelte';
+import { field, navigateAway, ok } from '#lib/spec-support.ts';
 
 const { put, beforeNavigate, success } = vi.hoisted(() => ({
 	put: vi.fn(),
@@ -19,9 +20,6 @@ const target = {
 	privateContentCount: 0,
 	isOwner: false
 };
-function field(id: string) {
-	return page.elementLocator(document.getElementById(id) as HTMLElement);
-}
 async function showPage() {
 	await render(UserPage, { params: { id: '2' }, data: { target } as never });
 }
@@ -37,10 +35,7 @@ afterEach(() => {
 
 it('ユーザー名と権限はそれぞれの区画から保存する', async () => {
 	put.mockImplementation((url: string) =>
-		Promise.resolve({
-			data: url.endsWith('/username') ? { username: 'bob' } : { role: 'admin' },
-			response: new Response(null, { status: 200 })
-		})
+		Promise.resolve(ok(url.endsWith('/username') ? { username: 'bob' } : { role: 'admin' }))
 	);
 	await showPage();
 	await userEvent.fill(field('user-username'), 'bob');
@@ -65,12 +60,7 @@ it('ユーザー名と権限はそれぞれの区画から保存する', async (
 it('保存前に画面を離れようとすると確認する', async () => {
 	await showPage();
 	await userEvent.fill(field('user-username'), 'bob');
-	const cancel = vi.fn();
-	beforeNavigate.mock.calls[0][0]({
-		type: 'link',
-		to: { url: new URL('http://localhost/') },
-		cancel
-	});
+	const cancel = navigateAway(beforeNavigate);
 	expect(cancel).toHaveBeenCalledOnce();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 });

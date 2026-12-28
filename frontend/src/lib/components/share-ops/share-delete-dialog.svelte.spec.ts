@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareDeleteDialog from './share-delete-dialog.svelte';
+import { failure, ok } from '#lib/spec-support.ts';
 
 const { post, track } = vi.hoisted(() => ({ post: vi.fn(), track: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { POST: post } }));
@@ -12,10 +13,6 @@ vi.mock('#lib/share-jobs.svelte.ts', async (original) => ({
 
 const targets = [{ name: '英検', path: '教材/英検', isDir: true, listed: true }];
 
-function json(data: unknown, status = 200) {
-	return { data, response: new Response(null, { status }) };
-}
-
 describe('ShareDeleteDialog', () => {
 	afterEach(() => {
 		post.mockReset();
@@ -24,9 +21,9 @@ describe('ShareDeleteDialog', () => {
 
 	it('warns that deleting cannot be undone where there is no trash and lists contents that stop opening', async () => {
 		post.mockResolvedValueOnce(
-			json({ trash: false, listed: [{ contentId: 7, title: '英検の音声' }] })
+			ok({ trash: false, listed: [{ contentId: 7, title: '英検の音声' }] })
 		);
-		post.mockResolvedValueOnce(json({ jobId: 'j1' }, 202));
+		post.mockResolvedValueOnce(ok({ jobId: 'j1' }, 202));
 		const ondone = vi.fn();
 		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone } });
 
@@ -44,7 +41,7 @@ describe('ShareDeleteDialog', () => {
 	});
 
 	it('sends to the trash where there is one', async () => {
-		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
+		post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
 		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone: () => {} } });
 
 		await expect.element(page.getByText('ごみ箱へ移します', { exact: false })).toBeVisible();
@@ -54,10 +51,7 @@ describe('ShareDeleteDialog', () => {
 	});
 
 	it('refreshes the list when the target is already gone', async () => {
-		post.mockResolvedValue({
-			error: { error: { code: 'not_found', message: '' } },
-			response: new Response(null, { status: 404 })
-		});
+		post.mockResolvedValue(failure(404, 'not_found'));
 		const ondone = vi.fn();
 		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone } });
 
@@ -68,7 +62,7 @@ describe('ShareDeleteDialog', () => {
 
 	// 一覧を取り直すと、共有の番号も渡し直される。それで確認し直すと、対象が消えているときに取り直しと繰り返しになる。
 	it('does not check again when only the share is passed again', async () => {
-		post.mockResolvedValue(json({ trash: true, listed: [] }));
+		post.mockResolvedValue(ok({ trash: true, listed: [] }));
 		const screen = await render(ShareDeleteDialog, {
 			props: { targets, shareId: 2, ondone: () => {} }
 		});
@@ -79,7 +73,7 @@ describe('ShareDeleteDialog', () => {
 	});
 
 	it('keeps its text while it closes', async () => {
-		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
+		post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
 		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone: () => {} } });
 		await expect.element(page.getByText('ごみ箱へ移します', { exact: false })).toBeVisible();
 
@@ -96,8 +90,8 @@ describe('ShareDeleteDialog', () => {
 	});
 
 	it('deletes several entries at once', async () => {
-		post.mockResolvedValueOnce(json({ trash: true, listed: [] }));
-		post.mockResolvedValueOnce(json({ jobId: 'j2' }, 202));
+		post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
+		post.mockResolvedValueOnce(ok({ jobId: 'j2' }, 202));
 		const onstarted = vi.fn();
 		const memo = { name: 'memo.txt', path: '教材/memo.txt', isDir: false, listed: false };
 		await render(ShareDeleteDialog, {

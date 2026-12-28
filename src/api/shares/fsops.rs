@@ -1081,7 +1081,7 @@ fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
 }
 
 /// Linux は、GNOME のファイルや `gio trash` と同じ GLib の実装で送る。送れないものは、消さずに理由を返す。
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
     use gtk::gio;
     use gtk::prelude::FileExt;
@@ -1098,7 +1098,7 @@ fn send_to_system_trash(paths: &[PathBuf]) -> Result<(), AppError> {
 ///
 /// ごみ箱に添える情報 (`.trashinfo`) の書き込みの失敗だけは、`IOErrorEnum` でなく `FileError` で返る。
 /// ディスクがいっぱいのときは、ふつうこちらになる。
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn gio_trash_error(err: &gtk::glib::Error) -> AppError {
     use gtk::gio::IOErrorEnum;
     use gtk::glib::FileError;
@@ -1169,7 +1169,7 @@ fn platform_trash_available(path: &Path) -> bool {
         .is_some_and(|stats| stats.f_flags & libc::MNT_LOCAL as u32 != 0)
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn platform_trash_available(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
 
@@ -1188,7 +1188,7 @@ fn platform_trash_available(path: &Path) -> bool {
 }
 
 /// `path` のあるディスク。まだ無ければ、作ったときに置かれるディスク (今ある一番近い親のもの)。
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn future_device(path: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
 
@@ -1825,14 +1825,14 @@ mod tests {
         assert_eq!(fs::read_dir(&trash).expect("読めなかった").count(), 1);
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_home_folder_has_a_trash() {
         let home = std::env::var_os("HOME").expect("HOME があるはず");
         assert!(trash_available(Path::new(&home)));
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn glib_errors_are_mapped_to_what_the_screen_can_act_on() {
         use gtk::gio::IOErrorEnum;
@@ -1857,7 +1857,7 @@ mod tests {
     }
 
     /// `.trashinfo` の書き込みの失敗は、別の種類 (`FileError`) で返る。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn glib_file_errors_are_mapped_to_what_the_screen_can_act_on() {
         use gtk::glib::FileError;
@@ -1877,7 +1877,7 @@ mod tests {
         assert!(matches!(mapped(FileError::Failed), AppError::Io(_)));
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_missing_folder_is_on_the_disk_of_its_nearest_parent() {
         use std::os::unix::fs::MetadataExt;

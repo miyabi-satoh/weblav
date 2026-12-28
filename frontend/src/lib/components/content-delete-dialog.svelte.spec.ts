@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentDeleteDialog from './content-delete-dialog.svelte';
+import { failure } from '#lib/spec-support.ts';
 
 const { del } = vi.hoisted(() => ({ del: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { DELETE: del } }));
@@ -29,10 +30,7 @@ it('削除の処理中は Esc を無視し失敗したら確認を閉じてエ�
 	await page.getByRole('button', { name: '削除' }).click();
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
-	finish({
-		error: { error: { code: 'not_found', message: '' } },
-		response: new Response(null, { status: 404 })
-	});
+	finish(failure(404, 'not_found'));
 	await expect
 		.element(page.getByRole('alertdialog').getByText('指定されたデータが見つかりませんでした。'))
 		.toBeVisible();

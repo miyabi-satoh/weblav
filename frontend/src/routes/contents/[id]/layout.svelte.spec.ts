@@ -1,8 +1,9 @@
 import { createRawSnippet } from 'svelte';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentLayout from './+layout.svelte';
+import { useViewport } from '#lib/spec-support.ts';
 import '../../layout.css';
 
 vi.mock('$app/state', () => ({
@@ -15,15 +16,9 @@ vi.mock('#lib/archive-scan.ts', () => ({
 	rescanArchive: vi.fn()
 }));
 const children = createRawSnippet(() => ({ render: () => '<p>設定</p>' }));
-let originalViewport: { width: number; height: number } | undefined;
-afterEach(async () => {
-	if (originalViewport) await page.viewport(originalViewport.width, originalViewport.height);
-	originalViewport = undefined;
-});
 
 it('閲覧画面で開くリンクはコンテンツが並ぶ親を指す', async () => {
-	originalViewport = { width: window.innerWidth, height: window.innerHeight };
-	await page.viewport(390, 844);
+	await useViewport(390, 844);
 	const content = {
 		id: 5,
 		title: '教材',

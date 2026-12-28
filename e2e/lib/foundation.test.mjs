@@ -9,9 +9,22 @@ import { runFiles } from './run-files.mjs';
 import { waitFor } from './common.mjs';
 import { ICON_GUID, ICON_NAME } from './windows-tray.mjs';
 
-test('ファイルごとの結果と失敗時の出力を残し、失敗の次も実行する', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-files-'));
+/** テストが終わると消える一時フォルダー */
+async function tempDir(t, prefix) {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
 	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	return dir;
+}
+
+/** 別に起こす node の環境変数。NODE_TEST_CONTEXT が残ると、起こした先がこのテストの子として動く */
+function childEnv(extra = {}) {
+	const env = { ...process.env, ...extra };
+	delete env.NODE_TEST_CONTEXT;
+	return env;
+}
+
+test('ファイルごとの結果と失敗時の出力を残し、失敗の次も実行する', async (t) => {
+	const dir = await tempDir(t, 'weblav-run-files-');
 	const failed = path.join(dir, 'failed.test.mjs');
 	const passed = path.join(dir, 'passed.test.mjs');
 	await fs.writeFile(
@@ -36,8 +49,7 @@ test('ファイルごとの結果と失敗時の出力を残し、失敗の次�
 });
 
 test('落ちたファイルを流し直して通ると、成功にして、落ちた回の記録と警告を残す', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-flaky-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-run-flaky-');
 	const marker = path.join(dir, 'ran');
 	const flaky = path.join(dir, 'flaky.test.mjs');
 	await fs.writeFile(
@@ -56,8 +68,7 @@ test('落ちたファイルを流し直して通ると、成功にして、落�
 });
 
 test('WebLAV が落ちた回と、落ちたかを調べられない回は流し直さない', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-crashed-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-run-crashed-');
 	const files = ['crashed', 'plain', 'unknown'].map((name) => path.join(dir, `${name}.test.mjs`));
 	for (const file of files) await fs.writeFile(file, 'process.exit(1);\n');
 	const evidence = path.join(dir, 'failures');
@@ -79,8 +90,7 @@ test('WebLAV が落ちた回と、落ちたかを調べられない回は流し�
 });
 
 test('アプリのログに panic が残った回は流し直さない', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-panic-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-run-panic-');
 	const evidence = path.join(dir, 'failures');
 	const file = path.join(dir, 'panic.test.mjs');
 	const logs = path.join(evidence, 'panic', 'シナリオ', 'app-logs');
@@ -98,8 +108,7 @@ process.exit(1);
 });
 
 test('流し直しても通らないファイルが続いたら、その後のファイルは流し直さない', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-broken-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-run-broken-');
 	const files = ['a', 'b', 'c', 'd'].map((name) => path.join(dir, `${name}.test.mjs`));
 	for (const file of files) await fs.writeFile(file, 'process.exit(1);\n');
 	const evidence = path.join(dir, 'failures');
@@ -119,8 +128,7 @@ test('流し直しても通らないファイルが続いたら、その後の�
 });
 
 test('画面が止まった終了コードで終わると、残りのファイルを流さずにそのコードを返す', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-run-stop-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-run-stop-');
 	const stopped = path.join(dir, 'a-stopped.test.mjs');
 	const next = path.join(dir, 'b-next.test.mjs');
 	const marker = path.join(dir, 'next');
@@ -173,8 +181,7 @@ test('時間切れのほかの失敗では、画面を確かめずにそのま�
 });
 
 test('失敗の記録を後片付けの前に残し、失敗した後片付けがあっても残りを実行する', async (t) => {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-scenario-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-scenario-');
 	const fixture = path.join(dir, 'sample.test.mjs');
 	const moduleUrl = new URL('./scenario.mjs', import.meta.url).href;
 	await fs.writeFile(
@@ -200,8 +207,7 @@ scenario('失敗する', async (ctx) => {
 
 `
 	);
-	const env = { ...process.env, E2E_FAILURE_DIR: path.join(dir, 'failures') };
-	delete env.NODE_TEST_CONTEXT;
+	const env = childEnv({ E2E_FAILURE_DIR: path.join(dir, 'failures') });
 	const result = spawnSync(process.execPath, ['--test', fixture], {
 		encoding: 'utf8',
 		env
@@ -224,8 +230,7 @@ scenario('失敗する', async (ctx) => {
 
 test('中断すると実行中のテストも止まり、次のファイルを起動しない', async (t) => {
 	if (process.platform === 'win32') return t.skip('POSIX のプロセスグループを確認する');
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-interrupt-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-interrupt-');
 	const first = path.join(dir, 'first.test.mjs');
 	const second = path.join(dir, 'second.test.mjs');
 	const marker = path.join(dir, 'started');
@@ -244,9 +249,7 @@ test('中断すると実行中のテストも止まり、次のファイルを�
 		host,
 		`import { runFiles } from ${JSON.stringify(moduleUrl)}; process.exitCode = await runFiles({ files: ${JSON.stringify([first, second])}, cwd: ${JSON.stringify(dir)}, failureDir: ${JSON.stringify(path.join(dir, 'failures'))}, label: 'test' });`
 	);
-	const env = { ...process.env };
-	delete env.NODE_TEST_CONTEXT;
-	const child = spawn(process.execPath, [host], { env, stdio: 'ignore' });
+	const child = spawn(process.execPath, [host], { env: childEnv(), stdio: 'ignore' });
 	t.after(() => child.kill('SIGKILL'));
 	const done = new Promise((resolve) => child.once('close', (code) => resolve(code)));
 	const pid = Number(
@@ -262,8 +265,7 @@ test('中断すると実行中のテストも止まり、次のファイルを�
 
 test('実行中に止めると、シナリオの後片付けを流してから終わる', async (t) => {
 	if (process.platform === 'win32') return t.skip('POSIX の合図を確認する');
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weblav-scenario-stop-'));
-	t.after(() => fs.rm(dir, { recursive: true, force: true }));
+	const dir = await tempDir(t, 'weblav-scenario-stop-');
 	const started = path.join(dir, 'started');
 	const events = path.join(dir, 'events.json');
 	const fixture = path.join(dir, 'stop.test.mjs');
@@ -290,10 +292,8 @@ scenario('待つ', async (ctx) => {
 });
 `
 	);
-	const env = { ...process.env };
-	delete env.NODE_TEST_CONTEXT;
 	const child = spawn(process.execPath, ['--test', '--test-isolation=none', fixture], {
-		env,
+		env: childEnv(),
 		stdio: 'ignore'
 	});
 	t.after(() => child.kill('SIGKILL'));

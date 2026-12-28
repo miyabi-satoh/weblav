@@ -19,7 +19,7 @@
 	import { byIdMap } from '#lib/content-tree.ts';
 	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { canAddRoots } from '#lib/root-location.ts';
+	import { offersAddRoot } from '#lib/root-location.ts';
 	import { selectableVisibilities } from '#lib/visibility.ts';
 	import { parentPath } from '#lib/path-trail.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -58,9 +58,7 @@
 			? m.contents_create_type_needs_shared_folder_note()
 			: m.contents_create_type_needs_shared_folder_note_user()
 	);
-	let canAddShare = $derived(
-		isAdmin(page.data.user) && canAddRoots(page.url.hostname, page.data.user)
-	);
+	let canAddShare = $derived(offersAddRoot(page.url.hostname, page.data.user));
 	// フォルダー選択の窓が出ている間に閉じると、失敗の理由を出す所が無くなるので、外側のクリックと Esc では閉じない。
 	let addingShare = $state(false);
 	let contentById = $derived(byIdMap(contents));

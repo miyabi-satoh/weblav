@@ -139,7 +139,7 @@ impl ArchiveScans {
             .is_empty()
     }
 
-    /// `id` の排他を誰かが取っているか (走査・更新・削除のどれか)。
+    /// `id` の排他を誰かが取っているか (走査・場所の変更・削除など)。
     pub fn is_running(&self, id: i64) -> bool {
         self.running
             .lock()

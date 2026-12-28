@@ -133,7 +133,6 @@ export function guest() {
 		throw new Error('--in-vm は vm-checks の流し手 (vm.sh run) から呼びます');
 	const vm = (action, ...args) => hostRun('bash', [VM_SH, action, VM_NAME, ...args]);
 	return {
-		out: VM_OUT_DIR,
 		vm,
 		/** VM の ~/weblav で bash の `script` を流す。`args` は `$@` */
 		sh: (script, ...args) =>

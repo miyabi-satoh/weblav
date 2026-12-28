@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentCreateDialog from './content-create-dialog.svelte';
+import { failure, field, ok } from '#lib/spec-support.ts';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -13,12 +14,8 @@ afterEach(() => {
 	get.mockReset();
 	post.mockReset();
 });
-function ok(data: unknown) {
-	return { data, response: new Response(null, { status: 200 }) };
-}
-
 it('グループ内から追加すると親グループが設定される', async () => {
-	post.mockResolvedValue({ data: { id: 4 }, response: new Response(null, { status: 201 }) });
+	post.mockResolvedValue(ok({ id: 4 }, 201));
 	const group = {
 		id: 3,
 		title: '教材',
@@ -33,10 +30,7 @@ it('グループ内から追加すると親グループが設定される', asyn
 	});
 	component.start(group as never, 'group');
 	await expect.element(page.getByText('「教材」の中に追加されます。')).toBeVisible();
-	await userEvent.fill(
-		page.elementLocator(document.getElementById('content-title') as HTMLElement),
-		'子グループ'
-	);
+	await userEvent.fill(field('content-title'), '子グループ');
 	await page.getByRole('button', { name: '追加' }).click();
 	await expect.poll(() => post.mock.calls.length).toBe(1);
 	expect(post.mock.calls[0][1].body.parentId).toBe(3);
@@ -70,14 +64,11 @@ it('フォルダー選択の窓が出ている間は、Esc で閉じず、失敗
 });
 
 it('空白のタイトルを断られても入力したダイアログを残す', async () => {
-	post.mockResolvedValue({
-		error: { error: { code: 'invalid_request_body', message: '' } },
-		response: new Response(null, { status: 422 })
-	});
+	post.mockResolvedValue(failure(422, 'invalid_request_body'));
 	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
 	component.start(null, 'group');
 	await expect.element(page.getByRole('dialog')).toBeVisible();
-	const title = page.elementLocator(document.getElementById('content-title') as HTMLElement);
+	const title = field('content-title');
 	await userEvent.fill(title, '   ');
 	await page.getByRole('button', { name: '追加' }).click();
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
@@ -124,7 +115,7 @@ it('ファイルのショートカットは登録前の確認をせず追加す�
 			files: [{ name: '本.pdf', path: '/srv/教材/本.pdf', selectable: true }]
 		})
 	);
-	post.mockResolvedValue({ data: { id: 4 }, response: new Response(null, { status: 201 }) });
+	post.mockResolvedValue(ok({ id: 4 }, 201));
 	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
 	component.start(null, 'shortcut');
 	await page.getByRole('button', { name: '選択...' }).click();

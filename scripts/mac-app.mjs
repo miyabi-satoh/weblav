@@ -3,8 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import sharp from 'sharp';
-import { densityFor } from './icon-density.mjs';
+import { renderSvg } from './icon-render.mjs';
 
 export const BUNDLE_ID = 'com.amiiby.weblav';
 export const APP_NAME = 'WebLAV';
@@ -47,10 +46,7 @@ async function writeIcns(path, workDir) {
 		for (const scale of [1, 2]) {
 			const px = size * scale;
 			const name = `icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`;
-			await sharp(svg, { density: densityFor(px) })
-				.resize(px, px)
-				.png()
-				.toFile(join(iconset, name));
+			await renderSvg(svg, px).png().toFile(join(iconset, name));
 		}
 	}
 	execFileSync('iconutil', ['-c', 'icns', iconset, '-o', path]);

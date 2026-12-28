@@ -56,6 +56,18 @@ fn staged_id(body: &str) -> String {
         .to_string()
 }
 
+/// 受け取らせたバックアップ `id` で戻し、`(ステータス, 本文)` を返す。
+async fn restore_backup(app: Router, cookie: &str, id: &str) -> (StatusCode, String) {
+    send_json(
+        app,
+        "POST",
+        BACKUP_RESTORE_URI,
+        cookie,
+        &format!(r#"{{"id":"{id}"}}"#),
+    )
+    .await
+}
+
 /// 目録と DB だけの zip を作る。バックアップとして読めない形を試すのに使う。
 fn handmade_backup(manifest: &str, db: &[u8]) -> Vec<u8> {
     use std::io::Write;
@@ -112,14 +124,7 @@ async fn restoring_a_backup_from_before_the_owner_makes_its_only_admin_the_owner
     let (status, body) = stage_backup(app.clone(), &window, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let id = staged_id(&body);
-    let (status, body) = send_json(
-        app,
-        "POST",
-        BACKUP_RESTORE_URI,
-        &window,
-        &format!(r#"{{"id":"{id}"}}"#),
-    )
-    .await;
+    let (status, body) = restore_backup(app, &window, &id).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let owner: (String, bool) =
         sqlx::query_as("SELECT username, password_hash <> '' FROM users WHERE is_owner = 1")
@@ -162,14 +167,7 @@ async fn restoring_a_backup_brings_back_the_data(pool: SqlitePool) {
     // 受け取っただけでは、まだ置き換えない。
     assert_eq!(content_titles(&pool).await, ["後で足したリンク"]);
 
-    let (status, body) = send_json(
-        app.clone(),
-        "POST",
-        BACKUP_RESTORE_URI,
-        &cookie,
-        &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
-    )
-    .await;
+    let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
     assert_eq!(content_titles(&pool).await, ["資料"]);
@@ -216,14 +214,7 @@ async fn restoring_a_backup_with_library_items_and_axes_succeeds(pool: SqlitePoo
     let zip = download_backup(app.clone(), &cookie).await;
     let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = send_json(
-        app,
-        "POST",
-        BACKUP_RESTORE_URI,
-        &cookie,
-        &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
-    )
-    .await;
+    let (status, body) = restore_backup(app, &cookie, &staged_id(&body)).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
     let items: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM archive_items WHERE archive_id = ?")
@@ -254,14 +245,7 @@ async fn restoring_keeps_ids_of_deleted_users_retired(pool: SqlitePool) {
         .execute(&pool)
         .await
         .expect("続きの番号を消せなかった");
-    let (status, _) = send_json(
-        app,
-        "POST",
-        BACKUP_RESTORE_URI,
-        &cookie,
-        &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
-    )
-    .await;
+    let (status, _) = restore_backup(app, &cookie, &staged_id(&body)).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     let restored: i64 = sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'users'")
@@ -282,14 +266,7 @@ async fn restoring_keeps_the_folder_bookmarks_of_this_pc(pool: SqlitePool) {
         .await
         .expect("ブックマークを入れられなかった");
 
-    let (status, _) = send_json(
-        app,
-        "POST",
-        BACKUP_RESTORE_URI,
-        &cookie,
-        &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
-    )
-    .await;
+    let (status, _) = restore_backup(app, &cookie, &staged_id(&body)).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     let paths: Vec<String> = sqlx::query_scalar("SELECT path FROM folder_bookmarks")
@@ -314,14 +291,7 @@ async fn staging_a_file_that_is_not_a_backup_is_rejected(pool: SqlitePool) {
         let (status, body) = stage_backup(app.clone(), &cookie, &content).await;
         if status == StatusCode::OK {
             // 目録は読めても、DB が壊れていれば戻すときに断る。
-            let (status, body) = send_json(
-                app.clone(),
-                "POST",
-                BACKUP_RESTORE_URI,
-                &cookie,
-                &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
-            )
-            .await;
+            let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
             assert!(body.contains(r#""kind":"backupInvalid""#), "{body}");
         } else {
@@ -355,7 +325,7 @@ async fn staging_a_backup_from_a_newer_version_is_rejected(pool: SqlitePool) {
 async fn restoring_an_unknown_id_is_not_found(pool: SqlitePool) {
     let (app, cookie) = admin_app(&pool).await;
 
-    let (status, _) = send_json(app, "POST", BACKUP_RESTORE_URI, &cookie, r#"{"id":"x"}"#).await;
+    let (status, _) = restore_backup(app, &cookie, "x").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -438,14 +408,7 @@ async fn copy_kept_before_an_update_can_be_restored_from_the_settings_page() {
     let cookie = login(app.clone(), "admin-alice", "correct-password").await;
     let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = send_json(
-        app.clone(),
-        "POST",
-        BACKUP_RESTORE_URI,
-        &cookie,
-        &format!(r#"{{"id":"{}"}}"#, staged_id(&body)),
-    )
-    .await;
+    let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     assert_eq!(content_titles(&pool).await, ["資料"]);
     login(app.clone(), "admin-alice", "correct-password").await;

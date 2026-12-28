@@ -3,7 +3,7 @@
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
 import { chooseInDialog, jxa, waitFor } from './macos.mjs';
 import { callWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axGet, BRING_FRONT, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
+import { AX_IMPORTS, axChildren, axGet, BRING_FRONT, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
 // 役割 (`q.role`・`q.subrole`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む。`q.pattern` は正規表現) で探す
@@ -13,7 +13,7 @@ ${AX_IMPORTS}
 ${axGet('get')}
 ${BRING_FRONT}
 	const str = (el, n) => { const v = get(el, n); try { return v && v.isKindOfClass($.NSString) ? v.js : null; } catch { return null; } };
-	const kids = (el) => { const v = get(el, 'AXChildren'); const o = []; for (let i = 0; v && i < v.count; i++) o.push(v.objectAtIndex(i)); return o; };
+${axChildren('kids', 'get')}
 	const app = $.AXUIElementCreateApplication(args.pid);
 	$.AXUIElementSetAttributeValue(app, $('AXEnhancedUserInterface'), $.kCFBooleanTrue);
 	const windows = () => { const v = get(app, 'AXWindows'); const o = []; for (let i = 0; v && i < v.count; i++) o.push(v.objectAtIndex(i)); return o; };

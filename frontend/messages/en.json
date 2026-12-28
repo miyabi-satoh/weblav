@@ -581,8 +581,8 @@
 		}
 	],
 	"confirm_register_scope_folder_public_truncated": "Anyone on the LAN can view all of these {count} or more files.",
-	"confirm_register_scope_folder_public_uncounted": "Anyone on the LAN can view all of the files here.",
 	"confirm_register_scope_folder_authenticated": "Only logged-in people can view them.",
+	"confirm_register_scope_folder_public_uncounted": "Anyone on the LAN can view all of the files here.",
 	"confirm_register_scope_folder_private": "Only the creator and administrators can view them. People who can use the share it is in can also view them from that share.",
 	"confirm_register_scope_folder_hidden": "It will not appear in lists. Logged-in people can still view it if they know its URL. People who can use the share it is in can also view it from that share.",
 	"confirm_register_back": "Back",
@@ -638,6 +638,9 @@
 	"archive_axes_values_column_display": "Display name",
 	"archive_axes_values_add_row": "Add value",
 	"archive_axes_values_row_number": "row {number}",
+	"archive_axes_values_remove_row": "Remove",
+	"archive_axes_values_raw_label": "Raw value, row {number}",
+	"archive_axes_values_display_label": "Display name for {value}",
 	"archive_axes_values_row_files_label": "Files whose value comes from {value} ({count})",
 	"archive_axes_values_row_files_heading": "Files whose value comes from this word",
 	"archive_axes_values_row_files_more": "{count} more",
@@ -651,9 +654,6 @@
 			}
 		}
 	],
-	"archive_axes_values_remove_row": "Remove",
-	"archive_axes_values_raw_label": "Raw value, row {number}",
-	"archive_axes_values_display_label": "Display name for {value}",
 	"archive_axes_values_empty": "No values yet.",
 	"archive_axes_words_title": "Common words in file names",
 	"archive_axes_words_hint": "Click a word to add it as a row at the end of the table.",

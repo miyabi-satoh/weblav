@@ -27,14 +27,13 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { contentPathLabel } from '#lib/root-location.ts';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
 	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
-	import LoadingLabel from '#lib/components/loading-label.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import type { PageProps } from './$types';
@@ -413,48 +412,35 @@
 	ondeleted={() => refreshAll()}
 />
 
-<AlertDialog.Root
+<ConfirmDialog
 	bind:open={
 		() => pendingReparent !== null,
 		(open) => {
 			if (!open) pendingReparent = null;
 		}
 	}
+	title={m.contents_edit_loosened_title()}
+	busy={reparenting}
+	confirmLabel={m.action_save()}
+	confirmVariant="default"
+	onconfirm={() =>
+		pendingReparent && performReparent(pendingReparent.content, pendingReparent.target?.id ?? null)
+	}
 >
-	<AlertDialog.Content escapeKeydownBehavior={reparenting ? 'ignore' : 'close'}>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{m.contents_edit_loosened_title()}</AlertDialog.Title>
-			<AlertDialog.Description>
-				{#if shownReparent.value?.target === null}
-					{m.contents_reparent_to_root_loosened_description({
-						title: shownReparent.value.content.title,
-						before: visibilityLabel(shownReparent.value.loosened.before),
-						after: visibilityLabel(shownReparent.value.loosened.after)
-					})}
-				{:else if shownReparent.value}
-					{m.contents_reparent_loosened_description({
-						title: shownReparent.value.content.title,
-						group: shownReparent.value.target.title,
-						before: visibilityLabel(shownReparent.value.loosened.before),
-						after: visibilityLabel(shownReparent.value.loosened.after)
-					})}
-				{/if}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={reparenting}>{m.action_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action
-				class="relative"
-				disabled={reparenting}
-				onclick={() =>
-					pendingReparent &&
-					performReparent(pendingReparent.content, pendingReparent.target?.id ?? null)
-				}
-			>
-				<LoadingLabel loading={reparenting}>{m.action_save()}</LoadingLabel>
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+	{#if shownReparent.value?.target === null}
+		{m.contents_reparent_to_root_loosened_description({
+			title: shownReparent.value.content.title,
+			before: visibilityLabel(shownReparent.value.loosened.before),
+			after: visibilityLabel(shownReparent.value.loosened.after)
+		})}
+	{:else if shownReparent.value}
+		{m.contents_reparent_loosened_description({
+			title: shownReparent.value.content.title,
+			group: shownReparent.value.target.title,
+			before: visibilityLabel(shownReparent.value.loosened.before),
+			after: visibilityLabel(shownReparent.value.loosened.after)
+		})}
+	{/if}
+</ConfirmDialog>
 
 <ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />

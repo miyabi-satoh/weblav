@@ -5,13 +5,12 @@
 	 * (→ docs/ui.md「UI 全般」の「作成の入力は必要最小限にする」)。
 	 * 開く前にサーバーに確かめ、非表示にしていたものが表示されるようになるときは、そのことを公開範囲の欄の上で伝える。
 	 */
-	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
+	import { CheckedDialogState } from '#lib/checked-dialog-state.svelte.ts';
 	import { visibilityLabel } from '#lib/content-labels.ts';
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ShareTarget } from '#lib/share-ops.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -22,7 +21,6 @@
 	import LoadingButton from '#lib/components/loading-button.svelte';
 
 	type Visibility = components['schemas']['Visibility'];
-	type ListCheck = components['schemas']['ListOnHomeCheckResponse'];
 	type RestoredContent = components['schemas']['RestoredContent'];
 
 	/** ホームに出す選択肢だけを並べる。「非表示」で載せると、どこにも出ないものが増えるだけになるため。 */
@@ -38,46 +36,28 @@
 		ondone: () => void | Promise<void>;
 	} = $props();
 
-	let checked = $state.raw<{ target: ShareTarget; result: ListCheck } | null>(null);
-	const shown = keepLast(() => checked);
 	let value = $state<Visibility>('public');
 	let saving = $state(false);
 	const errorDialog = new ErrorDialogState(() => ondone());
-
-	let restored = $derived(
-		value === 'private' ? shown.value?.result.restoresAsPrivate : shown.value?.result.restores
-	);
-
-	// 対象が入ったら確かめる。確かめられなければ、理由を出して閉じる。
-	$effect(() => {
-		const current = target;
-		if (current === null) return;
-		let stale = false;
-		// 対象だけを追う。共有の番号まで追うと、画面を取り直すたびに確かめ直し、対象が消えていると取り直しと繰り返しになる。
-		void untrack(async () => {
-			const result = await errorDialog.attempt(() =>
+	const dialog = new CheckedDialogState({
+		target: () => target,
+		clearTarget: () => (target = null),
+		check: (current) =>
+			errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/list-on-home/check', {
 					params: { path: { id: shareId } },
 					body: { path: current.path }
 				})
-			);
-			if (stale) return;
-			if (result?.data == null) {
-				target = null;
-				return;
-			}
+			),
+		onchecked: (data) => {
 			value = 'public';
-			checked = { target: current, result: result.data };
-		});
-		return () => {
-			stale = true;
-		};
+			return data;
+		}
 	});
 
-	function close() {
-		target = null;
-		checked = null;
-	}
+	let restored = $derived(
+		value === 'private' ? dialog.shown?.result.restoresAsPrivate : dialog.shown?.result.restores
+	);
 
 	/** 新しく作る代わりに、非表示にしていたものを戻すことの説明。 */
 	function restoreNote({ title, place }: RestoredContent, isDir: boolean): string {
@@ -97,8 +77,8 @@
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving || checked === null) return;
-		const path = checked.target.path;
+		if (saving || dialog.checked === null) return;
+		const path = dialog.checked.target.path;
 		saving = true;
 		const done = await errorDialog.attempt(
 			() =>
@@ -109,29 +89,22 @@
 			() => ondone()
 		);
 		saving = false;
-		if (done !== null) close();
+		if (done !== null) dialog.close();
 	}
 </script>
 
-<Dialog.Root
-	bind:open={
-		() => checked !== null && target !== null,
-		(open) => {
-			if (!open) close();
-		}
-	}
->
+<Dialog.Root bind:open={dialog.open}>
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>
-				{m.shares_list_on_home_title({ name: shown.value?.target.name ?? '' })}
+				{m.shares_list_on_home_title({ name: dialog.shown?.target.name ?? '' })}
 			</Dialog.Title>
 		</Dialog.Header>
 		<form onsubmit={handleSubmit} class={dialogFormClass}>
 			<Dialog.Body class="flex flex-col gap-2">
-				{#if shown.value && restored}
+				{#if dialog.shown && restored}
 					<p class="mb-2 text-sm leading-relaxed wrap-anywhere">
-						{restoreNote(restored, shown.value.target.isDir)}
+						{restoreNote(restored, dialog.shown.target.isDir)}
 					</p>
 				{/if}
 				<p id="list-on-home-visibility" class="font-medium">{m.contents_visibility_label()}</p>
@@ -147,7 +120,7 @@
 				</RadioGroup.Root>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={close}>
+				<Button type="button" variant="outline" onclick={() => dialog.close()}>
 					{m.action_cancel()}
 				</Button>
 				<LoadingButton type="submit" loading={saving}>

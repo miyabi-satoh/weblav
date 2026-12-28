@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import DirPicker from './dir-picker.svelte';
+import { failure, ok } from '#lib/spec-support.ts';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
@@ -26,16 +27,8 @@ const MATERIALS = {
 	files: []
 };
 
-function ok(data: unknown) {
-	return { data, response: new Response(null, { status: 200 }) };
-}
-
 function unreadable() {
-	return {
-		data: undefined,
-		error: { error: { code: 'not_found', message: 'not found' } },
-		response: new Response(null, { status: 422 })
-	};
+	return failure(422, 'not_found');
 }
 
 function listedPath(): string | undefined {

@@ -2,11 +2,7 @@
 // 外れたものを検出する (→ docs/ui.md「UI 全般」)。全角の括弧は書く人や訳した AI の手元の表記に引かれて混ざりやすい。
 // Node で書いているのは check-long-vowel.mjs と同じく Windows でも `just ci` から動かすため。
 
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { repoFiles } from './repo-files.mjs';
-
-const root = path.join(import.meta.dirname, '..');
+import { repoFiles, reportViolations, scanLines } from './repo-files.mjs';
 
 // システムトレイ (src/tray) は全角だけを見る。空白の検査は、コードのコメントの括弧まで拾うため。
 const targets = [
@@ -23,26 +19,12 @@ const tight =
 // Markdown のリンクの `](url)` は括弧の表記ではないので除く。
 const markdownLink = /\]\([^)]*\)/g;
 
-const violations = [];
-for (const target of targets) {
-	for (const file of repoFiles(target.path, extensions)) {
-		const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
-		lines.forEach((line, index) => {
-			for (const match of line.matchAll(fullWidth)) {
-				violations.push(`${file}:${index + 1}: ${match[0]}`);
-			}
-			if (!target.spacing) return;
-			for (const match of line.replace(markdownLink, ']').matchAll(tight)) {
-				violations.push(`${file}:${index + 1}: ${match[0]}`);
-			}
-		});
-	}
-}
-
-if (violations.length > 0) {
-	console.error(
-		'括弧は半角で書き、外側の和文との間に半角の空白を入れてください (→ docs/ui.md「UI 全般」):'
-	);
-	for (const violation of violations) console.error(`  ${violation}`);
-	process.exit(1);
-}
+reportViolations(
+	'括弧は半角で書き、外側の和文との間に半角の空白を入れてください (→ docs/ui.md「UI 全般」):',
+	targets.flatMap((target) =>
+		scanLines(repoFiles(target.path, extensions), (line) => [
+			...line.matchAll(fullWidth),
+			...(target.spacing ? line.replace(markdownLink, ']').matchAll(tight) : [])
+		])
+	)
+);

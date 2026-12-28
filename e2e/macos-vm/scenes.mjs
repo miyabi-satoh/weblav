@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { openShare, windowCount } from '../macos/fixtures.mjs';
+import { CLOSE_WINDOW, MEDIA, openShare, windowCount } from '../macos/fixtures.mjs';
 import { callWithLimit } from '../lib/macos-call.mjs';
-import { WINDOW_LIST } from '../lib/macos-jxa.mjs';
+import { axGet, WINDOW_LIST } from '../lib/macos-jxa.mjs';
 import {
 	cancelDialog,
 	jxa,
@@ -24,7 +24,6 @@ const SCREEN = { width: 1440, height: 900 };
 const SCALE = 2;
 const WINDOW = { width: 1200, height: 780 };
 const shots = path.join(os.homedir(), 'weblav-records', 'shots');
-const media = path.resolve(import.meta.dirname, '..', '..', 'target', 'e2e-media');
 
 const DATA = {
 	ja: {
@@ -36,8 +35,7 @@ const DATA = {
 		},
 		photo: '海辺.png',
 		clip: '散歩.mp4',
-		reload: ['表示', 'ページを再読み込み'],
-		close: ['ウインドウ', 'ウインドウを閉じる']
+		reload: ['表示', 'ページを再読み込み']
 	},
 	en: {
 		photos: 'Travel Photos',
@@ -48,8 +46,7 @@ const DATA = {
 		},
 		photo: 'Seaside.png',
 		clip: 'Walk.mp4',
-		reload: ['View', 'Reload Page'],
-		close: ['Window', 'Close Window']
+		reload: ['View', 'Reload Page']
 	}
 };
 
@@ -89,7 +86,7 @@ async function shootWindow(running, name, { dialog = false } = {}) {
 // メニューバーのアイコン (icon)。値の読み方は ../lib/macos-web.mjs の elementCenter と同じ
 const ICON = `
 	ObjC.import('ApplicationServices');
-	const get = (el, n) => { const ref = Ref(); return $.AXUIElementCopyAttributeValue(el, $(n), ref) === 0 ? ObjC.castRefToObject(ref[0]) : null; };
+${axGet('get')}
 	const first = (el) => { const kids = el && get(el, 'AXChildren'); return kids && kids.count > 0 ? kids.objectAtIndex(0) : null; };
 	const icon = first(get($.AXUIElementCreateApplication(args.pid), 'AXExtrasMenuBar'));
 `;
@@ -142,8 +139,8 @@ async function capture(lang, scenes) {
 	const base = path.join(os.homedir(), 'Documents');
 	for (const name of [data.photos, data.recipes])
 		await fs.mkdir(path.join(base, name), { recursive: true });
-	await fs.copyFile(path.join(media, 'photo.png'), path.join(base, data.photos, data.photo));
-	await fs.copyFile(path.join(media, 'clip.mp4'), path.join(base, data.photos, data.clip));
+	await fs.copyFile(path.join(MEDIA, 'photo.png'), path.join(base, data.photos, data.photo));
+	await fs.copyFile(path.join(MEDIA, 'clip.mp4'), path.join(base, data.photos, data.clip));
 	for (const [name, text] of Object.entries(data.files))
 		await fs.writeFile(path.join(base, data.recipes, name), text);
 
@@ -186,7 +183,8 @@ async function capture(lang, scenes) {
 			await picked;
 		}
 		if (scenes.includes('menu-bar')) {
-			await pressAppMenuItem(running.pid, ...data.close);
+			const { window, close } = CLOSE_WINDOW[lang];
+			await pressAppMenuItem(running.pid, window, close);
 			await shootMenu(running, `menu-bar-${lang}`);
 		}
 	} catch (error) {
