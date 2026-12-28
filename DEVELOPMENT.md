@@ -139,7 +139,8 @@ just ci          # ci-check → ci-app を一括実行 (CI が流す)
 ```
 
 `just ci` が 15 分を超える機械 (Nano の Windows) では、`just ci-check` と `just ci-app` を別々に実行する。
-どちらかが落ちたときに、もう一方をやり直さずに済み、間にほかの重い処理を挟めるため。両方が通れば、`just ci` が通ったのと同じ。
+間にほかの重い処理を挟め、時々落ちるテストや環境のせいで落ちたときに、落ちたほうだけをやり直せるため。
+同じコミットで両方が通れば、`just ci` が通ったのと同じ。落ちてコードを直したら、両方をやり直す。
 
 vitest と Playwright は、落ちたテストを2回まで実行し直す。
 実行し直して通ったテストは最後に出る (vitest は `⚠ Flaky test` の行、Playwright は集計の `N flaky`。GitHub Actions では注記にもなり、vitest は警告、Playwright は落ちた回のエラーと集計の flaky の数)。
