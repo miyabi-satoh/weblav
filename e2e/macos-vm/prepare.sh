@@ -11,9 +11,7 @@ defaults write com.apple.CrashReporter DialogType none
 osascript -e 'tell application "System Settings" to quit' || true
 
 echo admin | sudo -S -p '' true
-sudo dnctl pipe 1 config bw 240Mbit/s
-(cat /etc/pf.conf; echo 'dummynet out quick on lo0 proto tcp from any port 18370 to any pipe 1') | sudo tee /etc/pf.weblav-e2e.conf >/dev/null
-sudo pfctl -E -f /etc/pf.weblav-e2e.conf
+sudo bash e2e/macos-vm/limit-speed.sh
 
 if [[ ${1:-} == --nas ]]; then
 	mkdir -p ~/e2e-nas
