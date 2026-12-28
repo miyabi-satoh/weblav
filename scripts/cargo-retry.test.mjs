@@ -46,6 +46,7 @@ test('C1056 が続けば、2回やり直して cargo の終了コードで終わ
 	const result = run(t, { failures: 9, message: C1056 });
 	assert.equal(result.status, 101);
 	assert.equal(result.calls.length, 3);
+	assert.equal(result.stderr.split(C1056).length - 1, 3, result.stderr);
 	assert.doesNotMatch(result.stderr, /⚠/);
 });
 
@@ -53,6 +54,7 @@ test('ほかの失敗は、やり直さない', (t) => {
 	const result = run(t, { failures: 1, message: 'error[E0308]: mismatched types' });
 	assert.equal(result.status, 101);
 	assert.equal(result.calls.length, 1);
+	assert.match(result.stderr, /error\[E0308\]: mismatched types/);
 });
 
 test('成功すれば、1回だけ流して警告を出さない', (t) => {
