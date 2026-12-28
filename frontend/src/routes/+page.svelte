@@ -3,11 +3,14 @@
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { isAdmin } from '#lib/auth.ts';
+	import { canAddRoots } from '#lib/root-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { SORT_OPTIONS, browseSortHref, type BrowseSort } from '#lib/browse-sort.ts';
 	import BrowseSortSelect from '#lib/components/browse-sort.svelte';
 	import ContentAddMenu from '#lib/components/content-add-menu.svelte';
 	import ContentList from '#lib/components/content-list.svelte';
+	import RootAddButton from '#lib/components/root-add-button.svelte';
 	import ShareList from '#lib/components/share-list.svelte';
 	import type { PageProps } from './$types';
 	import { pageTitle } from '#lib/page-title.ts';
@@ -25,7 +28,14 @@
 	let canAddContents = $derived(page.data.user != null);
 
 	// 「ホームに表示」がオフの共有は出さず、一覧への入口も置かない (→ docs/ui.md「UI 全般」)。
-	let homeShares = $derived(data.shares.filter((share) => share.onHome));
+	let homeShares = $derived((data.shares ?? []).filter((share) => share.onHome));
+
+	// 共有がまだ無いうちは、最初にすること (共有の追加) を、それができる人にだけ出す (→ docs/ui.md「UI 全般」)。
+	let offerFirstShare = $derived(
+		data.shares?.length === 0 &&
+			isAdmin(page.data.user) &&
+			canAddRoots(page.url.hostname, page.data.user)
+	);
 
 	let siteName = $derived(data.siteSettings.siteName);
 	let homeHeading = $derived(data.siteSettings.homeHeading);
@@ -63,19 +73,28 @@
 	{#if homeHeading === ''}
 		<h1 class="sr-only">{m.breadcrumb_home()}</h1>
 	{/if}
-	{#if data.contents.length === 0}
-		<p class={pageEmptyTextClass}>{m.home_empty()}</p>
-	{:else}
+	{#if data.contents.length > 0}
 		<BrowseControls class={browseGutterClass}>
 			{#snippet sort()}
 				<BrowseSortSelect value={data.sort} options={SORT_OPTIONS} href={sortHref} />
 			{/snippet}
 		</BrowseControls>
 		<ContentList entries={data.contents} actions count />
+	{:else if offerFirstShare}
+		<div class={['flex flex-col items-start gap-3', browseGutterClass]}>
+			<p class="text-sm text-muted-foreground">{m.home_first_share_note()}</p>
+			<RootAddButton />
+		</div>
+	{:else if homeShares.length === 0}
+		<!-- 共有が並ぶときは出さない。開けるものがあるのに「ありません」と読めるため。 -->
+		<p class={pageEmptyTextClass}>{m.home_empty()}</p>
 	{/if}
 	{#if homeShares.length > 0}
 		<!-- 共有はコンテンツとは別の区画にして、一覧の下に置く。ホームの主役はコンテンツのため。 -->
-		<section class="mt-12" aria-labelledby="home-shares-heading">
+		<section
+			class={data.contents.length > 0 ? 'mt-12' : undefined}
+			aria-labelledby="home-shares-heading"
+		>
 			<h2 id="home-shares-heading" class={['mb-2 text-base font-semibold', browseGutterClass]}>
 				{m.shares_heading()}
 			</h2>

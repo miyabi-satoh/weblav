@@ -78,3 +78,16 @@ it('英語の表示言語 cookie があれば html に英語を反映する', as
 	await render(RootLayout, { children });
 	await expect.poll(() => document.documentElement.lang).toBe('en');
 });
+
+it('受ける場所の外に落としたファイルをブラウザーに開かせず、文字のドラッグには触らない', async () => {
+	await render(RootLayout, { children });
+	for (const { types, refused } of [
+		{ types: ['Files'], refused: true },
+		{ types: ['text/plain'], refused: false }
+	]) {
+		const event = new Event('drop', { bubbles: true, cancelable: true });
+		Object.defineProperty(event, 'dataTransfer', { value: { types, dropEffect: 'copy' } });
+		document.body.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(refused);
+	}
+});

@@ -9,6 +9,17 @@
 	export function isDroppedFolder(file: File): boolean {
 		return droppedFolders.has(file);
 	}
+
+	/**
+	 * ドロップされたもののうち、フォルダーに印を付ける。`files` だけでは、フォルダーと中身の空のファイルを見分けられないため、
+	 * 同じ並びの `items` の項目に聞く (`webkitGetAsEntry` は drop の中でしか呼べない)。
+	 */
+	export function markDroppedFolders(transfer: DataTransfer) {
+		const entries = Array.from(transfer.items).filter((item) => item.kind === 'file');
+		Array.from(transfer.files).forEach((file, index) => {
+			if (entries[index]?.webkitGetAsEntry()?.isDirectory) droppedFolders.add(file);
+		});
+	}
 </script>
 
 <script lang="ts">
@@ -57,25 +68,15 @@
 		event.preventDefault();
 		dragDepth = 0;
 		dragging = false;
-		const dropped = event.dataTransfer?.files;
-		if (dropped && dropped.length > 0 && inputRef) {
-			markFolders(event.dataTransfer, dropped);
+		if (!event.dataTransfer) return;
+		const dropped = event.dataTransfer.files;
+		if (dropped.length > 0 && inputRef) {
+			markDroppedFolders(event.dataTransfer);
 			// input.files への代入で、input自体もbind:filesと同じ状態になる
 			// (フォーム送信・再選択の見た目を input 側の値と一致させるため)。
 			inputRef.files = dropped;
 			files = dropped;
 		}
-	}
-
-	/**
-	 * フォルダーに印を付ける。`files` だけでは、フォルダーと中身の空のファイルを見分けられないため、
-	 * 同じ並びの `items` の項目に聞く (`webkitGetAsEntry` は drop の中でしか呼べない)。
-	 */
-	function markFolders(transfer: DataTransfer, dropped: FileList) {
-		const entries = Array.from(transfer.items).filter((item) => item.kind === 'file');
-		Array.from(dropped).forEach((file, index) => {
-			if (entries[index]?.webkitGetAsEntry()?.isDirectory) droppedFolders.add(file);
-		});
 	}
 
 	// Escでドラッグをキャンセルされると dragleave/drop が発火せず dragDepth が

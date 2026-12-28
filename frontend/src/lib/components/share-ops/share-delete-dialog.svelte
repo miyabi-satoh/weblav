@@ -4,6 +4,7 @@
 	 * ごみ箱へ送れる場所かで文言を分け (送れなければ「元に戻せません」)、消すと開けなくなるホームのコンテンツを並べる。
 	 * 消し始めたら裏で続く処理になるので、進み具合はルートのレイアウトの欄に任せて閉じる。
 	 */
+	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
@@ -37,14 +38,15 @@
 	let checked = $state<{ targets: ShareTarget[]; result: DeleteCheck } | null>(null);
 	const shown = keepLast(() => checked);
 	let busy = $state(false);
-	const errorDialog = new ErrorDialogState();
+	const errorDialog = new ErrorDialogState(() => ondone());
 
 	// 対象が入ったら確かめる。確かめられなければ、理由を出して閉じる。
 	$effect(() => {
 		const current = targets;
 		if (current === null) return;
 		let stale = false;
-		void (async () => {
+		// 対象だけを追う。共有の番号まで追うと、画面を取り直すたびに確かめ直し、対象が消えていると取り直しと繰り返しになる。
+		void untrack(async () => {
 			const result = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/delete/check', {
 					params: { path: { id: shareId } },
@@ -60,7 +62,7 @@
 				targets: current,
 				result: forcePermanent ? { ...result.data, trash: false } : result.data
 			};
-		})();
+		});
 		return () => {
 			stale = true;
 		};

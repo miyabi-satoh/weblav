@@ -145,6 +145,7 @@
 				client.PUT('/api/v1/admin/password-policy', { body: { passwordMinLength } })
 			);
 			if (result?.data) {
+				passwordMinLength = result.data.passwordMinLength;
 				passwordDirty.markPristine();
 				toast.success(
 					m.common_section_saved_toast({ section: m.admin_settings_password_heading() })
@@ -170,6 +171,8 @@
 			const saved = result?.data;
 			if (saved) {
 				server = saved;
+				port = saved.saved.port;
+				sessionExpiryDays = saved.saved.sessionExpiryDays;
 				uploadMaxSizeMb = saved.saved.uploadMaxSizeMb ?? 0;
 				serverDirty.markPristine();
 				toast.success(m.common_section_saved_toast({ section: m.admin_settings_server_heading() }));
@@ -292,7 +295,9 @@
 				</Field.Field>
 			</Field.FieldGroup>
 			<div>
-				<LoadingButton type="submit" loading={savingSite}>{m.action_save()}</LoadingButton>
+				<LoadingButton type="submit" loading={savingSite} disabled={!siteDirty.dirty}>
+					{m.action_save()}
+				</LoadingButton>
 			</div>
 		</form>
 
@@ -318,7 +323,9 @@
 					/>
 				</Field.FieldGroup>
 				<div>
-					<LoadingButton type="submit" loading={savingPassword}>{m.action_save()}</LoadingButton>
+					<LoadingButton type="submit" loading={savingPassword} disabled={!passwordDirty.dirty}>
+						{m.action_save()}
+					</LoadingButton>
 				</div>
 			{:else}
 				<p class="text-sm text-destructive">{m.admin_settings_password_fetch_failed()}</p>
@@ -385,7 +392,9 @@
 					</SettingIntegerRow>
 				</Field.FieldGroup>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<LoadingButton type="submit" loading={savingServer}>{m.action_save()}</LoadingButton>
+					<LoadingButton type="submit" loading={savingServer} disabled={!serverDirty.dirty}>
+						{m.action_save()}
+					</LoadingButton>
 					{#if serverDirty.dirty}
 						<p class="text-sm text-muted-foreground">{m.admin_settings_server_unsaved()}</p>
 					{/if}

@@ -5,6 +5,7 @@
 	 * (→ docs/ui.md「UI 全般」の「作成の入力は必要最小限にする」)。
 	 * 開く前にサーバーに確かめ、非表示にしていたものが表示されるようになるときは、そのことを公開範囲の欄の上で伝える。
 	 */
+	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { visibilityLabel } from '#lib/content-labels.ts';
@@ -41,7 +42,7 @@
 	const shown = keepLast(() => checked);
 	let value = $state<Visibility>('public');
 	let saving = $state(false);
-	const errorDialog = new ErrorDialogState();
+	const errorDialog = new ErrorDialogState(() => ondone());
 
 	let restored = $derived(
 		value === 'private' ? shown.value?.result.restoresAsPrivate : shown.value?.result.restores
@@ -52,7 +53,8 @@
 		const current = target;
 		if (current === null) return;
 		let stale = false;
-		void (async () => {
+		// 対象だけを追う。共有の番号まで追うと、画面を取り直すたびに確かめ直し、対象が消えていると取り直しと繰り返しになる。
+		void untrack(async () => {
 			const result = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/list-on-home/check', {
 					params: { path: { id: shareId } },
@@ -66,7 +68,7 @@
 			}
 			value = 'public';
 			checked = { target: current, result: result.data };
-		})();
+		});
 		return () => {
 			stale = true;
 		};

@@ -19,6 +19,7 @@
 	import { byIdMap } from '#lib/content-tree.ts';
 	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { canAddRoots } from '#lib/root-location.ts';
 	import { selectableVisibilities } from '#lib/visibility.ts';
 	import { parentPath } from '#lib/path-trail.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -31,6 +32,7 @@
 	import DirPicker from '#lib/components/dir-picker.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import RootAddButton from '#lib/components/root-add-button.svelte';
 
 	type Content = components['schemas']['AdminContentResponse'];
 	type ContentType = components['schemas']['ContentType'];
@@ -56,6 +58,11 @@
 			? m.contents_create_type_needs_shared_folder_note()
 			: m.contents_create_type_needs_shared_folder_note_user()
 	);
+	let canAddShare = $derived(
+		isAdmin(page.data.user) && canAddRoots(page.url.hostname, page.data.user)
+	);
+	// フォルダー選択の窓が出ている間に閉じると、失敗の理由を出す所が無くなるので、外側のクリックと Esc では閉じない。
+	let addingShare = $state(false);
 	let contentById = $derived(byIdMap(contents));
 
 	let open = $state(false);
@@ -147,10 +154,12 @@
 	}
 </script>
 
+{#snippet addShare()}<RootAddButton bind:adding={addingShare} />{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Content
-		interactOutsideBehavior={form.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={form.dirty ? 'ignore' : 'close'}
+		interactOutsideBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
+		escapeKeydownBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>
@@ -172,6 +181,7 @@
 					disabledTypes={unavailableTypes}
 					disabledReason={m.contents_create_type_needs_shared_folder()}
 					disabledNote={unavailableNote}
+					disabledAction={canAddShare ? addShare : undefined}
 					onselect={chooseType}
 				/>
 			</Dialog.Body>

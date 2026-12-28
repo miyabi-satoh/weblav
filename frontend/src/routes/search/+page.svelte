@@ -19,7 +19,7 @@
 	} from '#lib/row-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { client } from '#lib/api/client.ts';
@@ -405,6 +405,16 @@
 			{m.search_shares_incomplete()}
 		</p>
 	{/if}
+	{#if result?.sharesUnreachable}
+		<p
+			class={[
+				result.foldersIncomplete || result.sharesIncomplete ? 'mt-2' : margin,
+				pageEmptyTextClass
+			]}
+		>
+			{m.search_shares_unreachable()}
+		</p>
+	{/if}
 {/snippet}
 
 <div class="py-6">
@@ -548,6 +558,13 @@
 	{:else if result && !hasHits}
 		<p class={['mt-6', pageEmptyTextClass]}>{m.common_no_matches({ query: data.q.trim() })}</p>
 		{@render incompleteNotes('mt-2')}
+		{#if data.shareScopes.length > 0}
+			<div class={['mt-3', browseGutterClass]}>
+				<Button variant="outline" onclick={() => switchScope(data.shareScopes)}>
+					{m.search_shares_too_button()}
+				</Button>
+			</div>
+		{/if}
 	{:else if result}
 		{#if contentHits.length > 0}
 			<section>

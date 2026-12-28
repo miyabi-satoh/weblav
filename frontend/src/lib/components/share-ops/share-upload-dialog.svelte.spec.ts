@@ -17,7 +17,7 @@ vi.mock('#lib/share-upload.ts', () => ({
 	uploadShareFile
 }));
 
-async function renderDialog() {
+async function renderDialog(initialFiles?: FileList) {
 	await render(ShareUploadDialog, {
 		props: {
 			open: true,
@@ -25,6 +25,7 @@ async function renderDialog() {
 			path: '教材',
 			folderName: '教材',
 			maxBytes: null,
+			initialFiles,
 			ondone: () => {}
 		}
 	});
@@ -45,7 +46,6 @@ function drop(target: Element, files: { file: File; isDirectory: boolean }[]) {
 		}
 	});
 	target.dispatchEvent(event);
-	return event;
 }
 
 function dropzone(): Element {
@@ -78,10 +78,13 @@ describe('ShareUploadDialog', () => {
 		expect(uploadShareFile.mock.calls[0][1].name).toBe('a.txt');
 	});
 
-	it('keeps the browser from opening a file dropped outside the drop area', async () => {
-		await renderDialog();
-		const event = drop(document.body, [{ file: new File(['x'], 'a.txt'), isDirectory: false }]);
-		expect(event.defaultPrevented).toBe(true);
+	it('starts with the files dropped on the list already chosen', async () => {
+		const transfer = new DataTransfer();
+		transfer.items.add(new File(['x'], 'a.txt'));
+		await renderDialog(transfer.files);
+		await expect.element(page.getByText('a.txt')).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'アップロード' })).toBeEnabled();
+		expect(uploadShareFile).not.toHaveBeenCalled();
 	});
 
 	it('sends only the failed files again', async () => {

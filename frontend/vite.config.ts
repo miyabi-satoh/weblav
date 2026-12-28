@@ -48,7 +48,10 @@ export default defineConfig({
 		}
 	},
 	test: {
-		expect: { requireAssertions: true },
+		// expect.poll と expect.element は、クリックなどの操作 (actionTimeout) と同じ10秒まで待つ。
+		// ADR: 既定の1秒では、混んでいるときに時々落ちる。部品の最初の読み込みが1秒を超えることや、
+		// 待っている間にページが止まることがある (Nano で7秒の記録がある)。
+		expect: { requireAssertions: true, poll: { timeout: 10_000 } },
 		// 落ちたテストを2回まで流し直す (e2e の Playwright と同じ回数)。機械が詰まって時々落ちるテストで、CI や手元の検査が止まらないようにする。
 		// 流し直して通ったテストは flakyAnnotations が最後に警告で出すので、埋もれずに直す相手として見える。
 		retry: 2,

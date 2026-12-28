@@ -30,6 +30,7 @@
 	import ShareJobsPanel from '#lib/components/share-ops/share-jobs-panel.svelte';
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { refuseFileDrop } from '#lib/file-drag.ts';
 	import { mdUp } from '#lib/breakpoints.ts';
 	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
@@ -147,6 +148,9 @@
 		await refreshAll();
 	}
 </script>
+
+<!-- 受ける場所の外に落としたファイルを、ブラウザーに開かせない (→ docs/ui.md「共有の中の画面」)。 -->
+<svelte:window ondragover={refuseFileDrop} ondrop={refuseFileDrop} />
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
