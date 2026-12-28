@@ -21,8 +21,6 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import ArrowUpToLineIcon from '@lucide/svelte/icons/arrow-up-to-line';
-	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TrashIcon from '@lucide/svelte/icons/trash';
@@ -34,6 +32,7 @@
 	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
 	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
+	import ContentViewMenuItem from '#lib/components/content-view-menu-item.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import RowEditMenuItem from '#lib/components/row-edit-menu-item.svelte';
 	import type { PageProps } from './$types';
@@ -347,22 +346,7 @@
 										</DropdownMenu.Item>
 									{/if}
 									<RowEditMenuItem href={resolve('/contents/[id]', { id: String(content.id) })} />
-									<DropdownMenu.Item>
-										{#snippet child({ props })}
-											{const view = $derived(contentViewHref(content, currentUserId))}
-											<!-- eslint-disable svelte/no-navigation-without-resolve -- contentViewHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-											<a
-												href={view.href}
-												target={view.external ? '_blank' : undefined}
-												rel={view.external ? 'external noopener noreferrer' : undefined}
-												{...props}
-											>
-												{#if view.external}<ExternalLinkIcon />{:else}<BookOpenIcon />{/if}
-												{m.contents_menu_view()}
-											</a>
-											<!-- eslint-enable svelte/no-navigation-without-resolve -->
-										{/snippet}
-									</DropdownMenu.Item>
+									<ContentViewMenuItem view={contentViewHref(content, currentUserId)} />
 									<DropdownMenu.Item
 										variant="destructive"
 										onSelect={() => (deletingContent = content)}

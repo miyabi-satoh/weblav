@@ -59,7 +59,8 @@
 		browseRowPressClass,
 		browseRowTextClass,
 		browseRowTitleClass,
-		rowCheckboxSlotClass
+		rowCheckboxSlotClass,
+		type RowThumbnail
 	} from '#lib/list-row.ts';
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
 	import ListRowPlayButton from '#lib/components/list-row-play-button.svelte';
@@ -126,7 +127,7 @@
 	}
 
 	/** 画像でない行に縮小画像を出すなら、その URL (→ docs/ui.md「画像のプレビュー」)。 */
-	function rowThumbnail(row: FolderEntryRow): { src: string; original: string } | undefined {
+	function rowThumbnail(row: FolderEntryRow): RowThumbnail | undefined {
 		if (!row.entry.thumbnail) return undefined;
 		return {
 			src: sourceThumbnailHref(row.source, row.path),

@@ -188,9 +188,7 @@ async fn editing_others_contents_requires_a_fresh_confirmation_but_own_does_not(
 /// パスワードの確かめ直しは、今のパスワードが合うときだけ通る。
 #[sqlx::test]
 async fn confirming_the_password_requires_the_current_password(pool: SqlitePool) {
-    insert_user(&pool, "bob", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "bob", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "bob").await;
 
     let (status, body) = send_json(
         app.clone(),

@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
 	import { client } from '#lib/api/client.ts';
 	import { isAdmin } from '#lib/auth.ts';
 	import { contentTypeLabel } from '#lib/content-labels.ts';
@@ -155,10 +155,7 @@
 {#snippet addShare()}<RootAddButton bind:adding={addingShare} />{/snippet}
 
 <Dialog.Root bind:open>
-	<Dialog.Content
-		interactOutsideBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
-		escapeKeydownBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
-	>
+	<Dialog.Content {...dialogCloseBehavior(form.dirty || addingShare)}>
 		<Dialog.Header>
 			<Dialog.Title>
 				{createStep === 'type'

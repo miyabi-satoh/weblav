@@ -25,10 +25,8 @@ pub struct WindowKeys(Mutex<HashMap<String, Instant>>);
 
 impl WindowKeys {
     /// 一度だけ使える鍵を発行する。
-    pub fn issue(&self) -> Result<String, getrandom::Error> {
-        let mut bytes = [0; 32];
-        getrandom::fill(&mut bytes)?;
-        let key = crate::api::hex_encode(&bytes);
+    pub fn issue(&self) -> std::io::Result<String> {
+        let key = crate::api::random_hex::<32>()?;
         let now = Instant::now();
         let mut keys = self.0.lock().expect("window keys poisoned");
         keys.retain(|_, expires| *expires > now);

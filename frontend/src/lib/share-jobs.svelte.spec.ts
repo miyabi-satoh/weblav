@@ -60,7 +60,7 @@ describe('ShareJobsState', () => {
 
 	it('asks the server to cancel', async () => {
 		get.mockResolvedValue(ok(job('running')));
-		del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+		del.mockResolvedValue(ok(undefined, 204));
 		const jobs = new ShareJobsState();
 		jobs.track('j1', 'copy', 'Copying “a”');
 

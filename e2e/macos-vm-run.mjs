@@ -7,7 +7,7 @@ import { guest, GUEST_HOME, runEntry, runOnHost, VMS } from './lib/macos-vm.mjs'
 import { runOutDir } from './lib/vm-runner.mjs';
 
 const APP = 'target/release/bundle-check/WebLAV Check.app';
-// 共有とポートは macos-vm/prepare.sh と揃える
+// 共有の名前は macos-vm/prepare.sh、ポートは macos-vm/smb-relay.mjs、番地の全体は macos-vm/connect-nas.js と揃える
 const SMB = 'smb://admin@localhost:10445/weblav-e2e';
 const RECORDS = `${GUEST_HOME}/weblav-records`;
 // サンドボックスの中のアプリは、コンテナの外に書けない

@@ -4,7 +4,7 @@
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
 	import { client } from '#lib/api/client.ts';
-	import { dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { formatDate } from '#lib/format.ts';
@@ -238,10 +238,7 @@
 </div>
 
 <Dialog.Root bind:open={resetOpen}>
-	<Dialog.Content
-		interactOutsideBehavior={resetForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={resetForm.dirty ? 'ignore' : 'close'}
-	>
+	<Dialog.Content {...dialogCloseBehavior(resetForm.dirty)}>
 		<Dialog.Header>
 			<Dialog.Title>{m.admin_users_reset_password_dialog_title()}</Dialog.Title>
 			<Dialog.Description>

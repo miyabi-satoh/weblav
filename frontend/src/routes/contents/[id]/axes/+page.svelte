@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
 	import { sectionHeadingClass, adminPageClass } from '#lib/page-layout.ts';
 	import { tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
@@ -8,6 +8,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { archiveItemManageDownloadHref } from '#lib/api/urls.ts';
 	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
+	import { fetchOrNull } from '#lib/api/load.ts';
 	import {
 		WORD_CANDIDATES_PAGE_SIZE,
 		axisValuesPreviewBlocker,
@@ -162,15 +163,13 @@
 	async function loadDirLevels() {
 		const isCurrent = dirLevelsRequests.begin();
 		dirLevels = { status: 'loading' };
-		try {
-			const { data: levels, response } = await client.GET('/api/v1/contents/{id}/dir-levels', {
+		const levels = await fetchOrNull(
+			client.GET('/api/v1/contents/{id}/dir-levels', {
 				params: { path: { id: data.contentId } }
-			});
-			if (!isCurrent()) return;
-			dirLevels = response.ok && levels ? { status: 'loaded', levels } : { status: 'failed' };
-		} catch {
-			if (isCurrent()) dirLevels = { status: 'failed' };
-		}
+			})
+		);
+		if (!isCurrent()) return;
+		dirLevels = levels ? { status: 'loaded', levels } : { status: 'failed' };
 	}
 
 	type DirLevelOption = { level: number; summary: DirLevelSummary | null };
@@ -364,14 +363,10 @@
 	 * 並べ替えの保存に失敗した後、軸を取り直す。取り直せなければ `fallback` に戻す。
 	 */
 	async function reloadAxesAfterFailedOrder(fallback: Axis[]) {
-		try {
-			const { data: refreshed, response } = await client.GET('/api/v1/contents/{id}/axes', {
-				params: { path: { id: data.contentId } }
-			});
-			axes = response.ok && refreshed ? refreshed : fallback;
-		} catch {
-			axes = fallback;
-		}
+		const refreshed = await fetchOrNull(
+			client.GET('/api/v1/contents/{id}/axes', { params: { path: { id: data.contentId } } })
+		);
+		axes = refreshed ?? fallback;
 	}
 
 	async function moveAxis(index: number, direction: -1 | 1) {
@@ -703,16 +698,13 @@
 	async function loadFilenameWords() {
 		const isCurrent = filenameWordsRequests.begin();
 		filenameWords = { status: 'loading' };
-		try {
-			const { data: words, response } = await client.GET('/api/v1/contents/{id}/filename-words', {
+		const words = await fetchOrNull(
+			client.GET('/api/v1/contents/{id}/filename-words', {
 				params: { path: { id: data.contentId } }
-			});
-			if (!isCurrent()) return;
-			filenameWords =
-				response.ok && words ? { status: 'loaded', response: words } : { status: 'failed' };
-		} catch {
-			if (isCurrent()) filenameWords = { status: 'failed' };
-		}
+			})
+		);
+		if (!isCurrent()) return;
+		filenameWords = words ? { status: 'loaded', response: words } : { status: 'failed' };
 	}
 
 	let selectedRawValues = $derived(axisValueRows.map((row) => row.rawValue));
@@ -812,27 +804,18 @@
 		const isCurrent = previewRequests.begin();
 		previewStatus = 'loading';
 		const body = axisValuesRequestBody();
-		try {
-			const { data: result, response } = await client.POST(
-				'/api/v1/contents/{id}/axes/{axis_id}/values/preview',
-				{
-					params: { path: { id: data.contentId, axis_id: axisId } },
-					body
-				}
-			);
-			if (!isCurrent()) return;
-			preview = response.ok && result ? result : null;
-			previewRows = new Map(
-				(preview?.rows ?? []).map((row, index) => [body.values[index].rawValue.trim(), row])
-			);
-			previewStatus = preview === null ? 'failed' : 'loaded';
-		} catch {
-			if (isCurrent()) {
-				preview = null;
-				previewRows = new Map();
-				previewStatus = 'failed';
-			}
-		}
+		const result = await fetchOrNull(
+			client.POST('/api/v1/contents/{id}/axes/{axis_id}/values/preview', {
+				params: { path: { id: data.contentId, axis_id: axisId } },
+				body
+			})
+		);
+		if (!isCurrent()) return;
+		preview = result;
+		previewRows = new Map(
+			(result?.rows ?? []).map((row, index) => [body.values[index].rawValue.trim(), row])
+		);
+		previewStatus = result === null ? 'failed' : 'loaded';
 	}
 
 	// アイテムが無ければ、候補も結果も出しようがないので、再スキャンへの案内に替える。
@@ -1494,10 +1477,7 @@
 </div>
 
 <Dialog.Root bind:open={axisDialogOpen}>
-	<Dialog.Content
-		interactOutsideBehavior={axisForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={axisForm.dirty ? 'ignore' : 'close'}
-	>
+	<Dialog.Content {...dialogCloseBehavior(axisForm.dirty)}>
 		<Dialog.Header>
 			<Dialog.Title>
 				{editingAxisId === null

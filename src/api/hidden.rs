@@ -110,7 +110,7 @@ impl HiddenRules {
         })
     }
 
-    /// 判定に使える形にする。ブロッキングI/Oを行うため、`spawn_blocking` の中で呼ぶこと。
+    /// 判定に使える形にする。ブロッキングI/Oを行うため、`run_blocking` の中で呼ぶこと。
     pub(super) fn resolve(&self) -> Hidden {
         Hidden {
             own_dirs: OwnDirs::resolve(&self.own_dirs),
@@ -174,12 +174,7 @@ impl Hidden {
         if self.shares.iter().any(|(share, _)| share == path) {
             return false;
         }
-        let by_site = if is_dir {
-            !self.site.allows_dir(name)
-        } else {
-            !self.site.allows_file(name)
-        };
-        by_site || self.hides_by_share(path, is_dir)
+        !self.site.allows(name, is_dir) || self.hides_by_share(path, is_dir)
     }
 
     /// `path` を含むいちばん内側の共有。`include_self` が偽なら、`path` そのものの共有は数えない。
@@ -202,14 +197,10 @@ impl Hidden {
         if filter.is_empty() {
             return false;
         }
-        let Some(rel) = rel_string(share, path) else {
+        let Some(rel) = super::fs::lossy_rel_of(share, path) else {
             return false;
         };
-        if is_dir {
-            !filter.allows_dir(&rel)
-        } else {
-            !filter.allows_file(&rel)
-        }
+        !filter.allows(&rel, is_dir)
     }
 
     /// `path` の、それを含むいちばん内側の共有から下に、隠すものがあるか (名前と置き場所だけで見る)。
@@ -259,7 +250,7 @@ impl Hidden {
         {
             metadata().is_some_and(|metadata| self.hides_by_attribute(&metadata))
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(target_os = "linux")]
         {
             false
         }
@@ -269,7 +260,7 @@ impl Hidden {
     /// 一覧は共有から1段ずつ辿って隠すので、パスを指定された口と、登録済みのコンテンツを開く口で使う。
     /// 調べられない階層は隠すものとして扱う (`hides_below` と同じ)。
     ///
-    /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
     pub(super) fn hides_by_attribute_below(&self, root: &FsPath, canonical: &FsPath) -> bool {
         #[cfg(any(windows, target_os = "macos"))]
         {
@@ -288,7 +279,7 @@ impl Hidden {
                 }
             }
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(target_os = "linux")]
         let _ = (root, canonical);
         false
     }
@@ -344,7 +335,7 @@ impl Hidden {
     /// 名前と置き場所は実体のパスで見る (`hides_path`)。Windows の 8.3 短縮名 (`ENV~1`) は、
     /// ドットで始まらないまま `.env` に解決されるため。調べられない階層は隠すものとして扱う。
     ///
-    /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
     pub(super) fn hides_below(&self, root: &FsPath, rel: &FsPath, canonical: &FsPath) -> bool {
         let mut current = root.to_path_buf();
         for component in rel.components() {
@@ -363,17 +354,21 @@ impl Hidden {
         self.hides_path(canonical, canonical.is_dir())
     }
 
+    /// `place` かその中に、共有の除外が当たりうるか。
+    fn exclusions_may_apply(&self, place: &FsPath) -> bool {
+        self.shares.iter().any(|(share, filter)| {
+            !filter.is_empty() && (place.starts_with(share) || share.starts_with(place))
+        })
+    }
+
     /// `path` の中に、共有の除外で隠したものがあるか。消す・動かす・名前を変える・写すのを断るのに使う
     /// (→ docs/shares.md「表示しないもの」)。サイトのパターンと属性で隠したもの (`.DS_Store` など) は見ない。
     /// 名前で決まるので、どこへ動かしても隠れたままのため。
     ///
-    /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
     pub(super) fn has_share_hidden_inside(&self, path: &FsPath) -> bool {
         // 中を辿るのは、除外が当たりうるときだけ。消すたびに大きなフォルダーを辿らないため。
-        let may_apply = self.shares.iter().any(|(share, filter)| {
-            !filter.is_empty() && (path.starts_with(share) || share.starts_with(path))
-        });
-        if !may_apply {
+        if !self.exclusions_may_apply(path) {
             return false;
         }
         self.any_share_hidden_below(path, |entry| Some(entry.to_path_buf()))
@@ -384,12 +379,9 @@ impl Hidden {
     /// 隠れたものは見えず、消すことも動かすこともできなくなるので、操作を断るのに使う。`src` そのものの名前は見ない
     /// (呼び出し側が `hides_path` で見る)。
     ///
-    /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
     pub(super) fn hides_inside_at(&self, src: &FsPath, dest: &FsPath) -> bool {
-        let may_apply = self.shares.iter().any(|(share, filter)| {
-            !filter.is_empty() && (dest.starts_with(share) || share.starts_with(dest))
-        });
-        if !may_apply || !src.is_dir() {
+        if !self.exclusions_may_apply(dest) || !src.is_dir() {
             return false;
         }
         self.any_share_hidden_below(src, |entry| {
@@ -419,18 +411,6 @@ impl Hidden {
                 Err(_) => true,
             })
     }
-}
-
-/// `base` から `path` までの相対パス ('/' 区切り)。UTF-8 でない文字は置き換えて照らす
-/// (照らせないからといって除外を素通りさせないため)。
-fn rel_string(base: &FsPath, path: &FsPath) -> Option<String> {
-    let rel = path.strip_prefix(base).ok()?;
-    Some(
-        rel.components()
-            .map(|component| component.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/"),
-    )
 }
 
 #[derive(Debug, Serialize, ToSchema)]

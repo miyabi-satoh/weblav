@@ -197,8 +197,7 @@ async fn a_folder_hidden_by_attribute_cannot_be_reached_by_its_path(pool: Sqlite
     set_hidden_attribute(&share_path.join("AppData"));
     let inner = canonical_path_as_api_returns_it(&inner);
 
-    let app = test_app(pool.clone()).await;
-    let cookie = admin_cookie(app.clone(), &pool).await;
+    let (app, cookie) = admin_app(&pool).await;
     let (status, body) = send_empty(app.clone(), "GET", &fs_dirs_uri(&inner), &cookie).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 
@@ -253,8 +252,7 @@ async fn a_nested_share_below_a_folder_hidden_by_attribute_can_be_opened(pool: S
     let inner_share = canonical_path_as_api_returns_it(&inner_share);
     let below = format!(r"{inner_share}\教材");
 
-    let app = test_app(pool.clone()).await;
-    let cookie = admin_cookie(app.clone(), &pool).await;
+    let (app, cookie) = admin_app(&pool).await;
     let (status, body) = send_empty(app.clone(), "GET", &fs_dirs_uri(&inner_share), &cookie).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = send_empty(app, "GET", &fs_dirs_uri(&below), &cookie).await;

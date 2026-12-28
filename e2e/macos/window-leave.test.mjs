@@ -22,7 +22,6 @@ import {
 	activateFinder,
 	frontState,
 	onScreenWindowCount,
-	preferredLanguage,
 	pressMenuItem,
 	pressSubmenuItem,
 	readMenu,
@@ -33,8 +32,14 @@ import {
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { LANGUAGE_NAMES, TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
-import { withShareWindow, windowActions } from './fixtures.mjs';
+import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
+import {
+	minimizeWindow,
+	openSiteSettings,
+	trayLabels,
+	withShareWindow,
+	windowActions
+} from './fixtures.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -111,9 +116,7 @@ scenario(
 			await pressKey(running.pid, 'escape');
 			await waitFor(sheetShown, (shown) => !shown, { label: '取り消すと確認が閉じる' });
 		};
-		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
-		await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
-		await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
+		await openSiteSettings(running);
 		await typeInto(running.pid, { role: 'AXTextField', name: 'サイト名' }, 'e2e');
 		await waitElement(
 			running.pid,
@@ -122,7 +125,7 @@ scenario(
 		);
 		const windows = await windowCount();
 		// 英語の確認の後に、日本語のメニューでも確認する。
-		const tray = labelsFor(await preferredLanguage());
+		const tray = await trayLabels();
 		ctx.defer(() => quit(running, { request: false }));
 		await pressSubmenuItem(running.pid, tray.language, LANGUAGE_NAMES.en);
 		await waitFor(
@@ -180,12 +183,7 @@ scenario(
 			const label = behind
 				? '後ろにいて、しまったウィンドウでも終了の確認が出る'
 				: 'しまったウィンドウでも終了の確認が出る';
-			await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
-			await waitFor(
-				() => onScreenWindowCount(running.pid),
-				(n) => n === 0,
-				{ label: 'ウィンドウをしまう' }
-			);
+			await minimizeWindow(running.pid);
 			if (behind) await moveBehindFinder(running.pid);
 			await requestTerminate(running.pid);
 			await confirmShown(label);
@@ -225,7 +223,7 @@ scenario(
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { folder, shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
-		const tray = labelsFor(await preferredLanguage());
+		const tray = await trayLabels();
 		const big = await makeBigFile(folder);
 		const downloadDir = await ctx.work('ops-big');
 		const quitButton = { role: 'AXButton', name: '終了' };
@@ -279,8 +277,8 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { folder, shareName } = await withShareWindow(ctx);
 	const { windowCount, closeFront, openShare } = windowActions(running, shareName);
-	const tray = labelsFor(await preferredLanguage());
-	const ja = tray === labelsFor('ja');
+	const tray = await trayLabels();
+	const ja = tray === TRAY_LABELS.ja;
 	// src/tray/window_set.rs の download_finished の文言
 	const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
 	const big = await makeBigFile(folder);

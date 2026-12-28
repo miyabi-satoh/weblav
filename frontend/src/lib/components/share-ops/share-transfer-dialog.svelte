@@ -32,6 +32,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { MESSAGES } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { dialogCloseBehavior } from '#lib/dialog-form.ts';
 	import { pickerContentClass, pickerHeaderClass } from '#lib/dir-picker.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -171,8 +172,7 @@
 	<Dialog.Content
 		class={conflict === null ? pickerContentClass : 'sm:max-w-lg'}
 		showCloseButton={busy === null}
-		escapeKeydownBehavior={busy !== null ? 'ignore' : 'close'}
-		interactOutsideBehavior={busy !== null ? 'ignore' : 'close'}
+		{...dialogCloseBehavior(busy !== null)}
 	>
 		{#if conflict === null}
 			<Dialog.Header class={pickerHeaderClass}>

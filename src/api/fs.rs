@@ -40,7 +40,6 @@ pub(super) const SCAN_LIMIT: usize = 500_000;
 ///
 /// Windowsでは `AppData` のように名前がドットで始まらない隠しディレクトリがあり、
 /// ドット始まりの除外だけでは一覧に出てしまう。
-///
 #[cfg(windows)]
 pub(super) fn is_hidden_by_attribute(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -211,22 +210,26 @@ pub(super) fn canonical_dir(path: &str) -> Result<PathBuf, AppError> {
 /// 存在するパスと存在しないパスで触るI/Oの量が変わると、文言を寄せても処理時間の差から
 /// 存在を読み取れる。絶対パスかどうかは入力の文字列だけで決まるので、先に区別して返してよい。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn canonical_dir_within_roots(
     path: &str,
     roots: &[Root],
     hidden: &Hidden,
 ) -> Result<PathBuf, AppError> {
-    let input = require_absolute(path)?;
-    reject_lexically_outside(&input, roots)?;
-    let Ok(canonical) = std::fs::canonicalize(&input) else {
-        return Err(outside_roots());
-    };
+    let canonical = canonicalize_input(path, roots)?;
     if !super::roots::is_shown_within_roots(roots, &canonical, hidden) {
         return Err(outside_roots());
     }
     require_dir(&canonical)?;
     Ok(canonical)
+}
+
+/// 利用者が渡したパスの実体。共有の外なら触る前に断り、実体が無いときも同じ理由にする
+/// (→ `canonical_dir_within_roots`)。
+fn canonicalize_input(path: &str, roots: &[Root]) -> Result<PathBuf, AppError> {
+    let input = require_absolute(path)?;
+    reject_lexically_outside(&input, roots)?;
+    std::fs::canonicalize(&input).map_err(|_| outside_roots())
 }
 
 /// 文字の上でどの共有の中にもないパスを、ファイルシステムに触る前に断る (→ `roots::ensure_input_reachable`)。
@@ -244,17 +247,13 @@ fn reject_lexically_outside(input: &FsPath, roots: &[Root]) -> Result<(), AppErr
 /// ショートカットの先のファイルを検証し、実体のパスを返す。判定の順と理由を寄せる決まりは
 /// `canonical_dir_within_roots` と同じ。表示しないもの (→ `api::hidden`) は、選べないので断る。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn canonical_file_within_roots(
     path: &str,
     roots: &[Root],
     hidden: &Hidden,
 ) -> Result<PathBuf, AppError> {
-    let input = require_absolute(path)?;
-    reject_lexically_outside(&input, roots)?;
-    let Ok(canonical) = std::fs::canonicalize(&input) else {
-        return Err(outside_roots());
-    };
+    let canonical = canonicalize_input(path, roots)?;
     // フォルダー (`is_shown_within_roots`) と同じく、いちばん内側の共有から見る。外側の共有で隠した場所の中に
     // 設置者が作った共有のファイルも、選べるようにするため。
     let Some(root) = super::roots::innermost_root(roots, &canonical) else {
@@ -371,6 +370,7 @@ pub(super) fn path_to_string(path: PathBuf) -> Result<String, AppError> {
         (status = OK, body = DirsResponse, description = "ディレクトリの一覧"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・共有の外"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn list_dirs(
@@ -394,7 +394,7 @@ async fn list_dirs(
 /// ディレクトリ1階層ぶんの一覧を組み立てる。登録済みの「共有」の配下だけを辿る
 /// (外は一覧そのものを見せない)。`roots` は canonicalize 済み (→ `roots::load_roots`)。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 fn listing(
     requested: &str,
     with_files: bool,
@@ -511,7 +511,7 @@ pub(super) struct WalkedEntry {
 ///
 /// 読めない場所は読み飛ばす。検索は見つかった分だけを出せばよく、索引の同期のように欠けが害にならないため。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn walk_entries(
     root: &FsPath,
     base_rel: &str,
@@ -783,6 +783,7 @@ pub(super) fn list_dir_shallow(
         (status = OK, body = CountResponse, description = "対象ファイル数"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・共有の外"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn count_target_files(
@@ -821,7 +822,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 /// という食い違いを残さないため。存在を伏せるため 404 (→ docs/folders.md「表示しないもの」)。
 /// `..` は呼び出し側が先に弾く。中のシンボリックリンクで外へ出るものはここで弾く。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn resolve_within(
     canonical_root: &FsPath,
     rel: &str,
@@ -851,7 +852,7 @@ pub(super) fn file_name_lossy(path: &FsPath) -> Option<String> {
 
 /// ファイルの先頭を `limit` バイトまで読む。`limit` より短いファイルは全部を返す。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn read_head(path: &FsPath, limit: u64) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
 
@@ -890,6 +891,25 @@ pub(super) fn rel_of(root: &FsPath, path: &FsPath) -> Result<String, AppError> {
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| AppError::Validation("path is not valid UTF-8".to_string()))?
         .join("/"))
+}
+
+/// `base` から `path` までの相対パス ('/' 区切り)。中になければ `None`。
+/// UTF-8 でない文字は置き換える。名前で隠すものを、照らせないからといって素通りさせないため。
+pub(super) fn lossy_rel_of(base: &FsPath, path: &FsPath) -> Option<String> {
+    let rel = path.strip_prefix(base).ok()?;
+    Some(
+        rel.components()
+            .map(|component| component.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/"),
+    )
+}
+
+/// 全体から間を空けて、`limit` 件の位置を選ぶ。`len` が `limit` 以下なら全部
+/// (画面の `axes-ai-prompt` の `spread` と同じ選び方)。
+pub(super) fn spread_positions(len: usize, limit: usize) -> impl Iterator<Item = usize> {
+    let count = limit.min(len);
+    (0..count).map(move |i| i * len / count)
 }
 
 #[cfg(test)]
@@ -1380,5 +1400,14 @@ mod tests {
             &Hidden::for_test(&[], &[]),
         );
         assert_eq!(result.rel_paths, vec!["a.mp3".to_string()]);
+    }
+
+    /// 数が上限以下ならすべて選ぶ。
+    #[test]
+    fn spread_positions_picks_evenly_spaced_items() {
+        let picked = |len, limit| spread_positions(len, limit).collect::<Vec<_>>();
+        assert_eq!(picked(10, 4), [0, 2, 5, 7]);
+        assert_eq!(picked(3, 4), [0, 1, 2]);
+        assert!(picked(0, 4).is_empty());
     }
 }

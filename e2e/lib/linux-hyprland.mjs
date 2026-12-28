@@ -86,5 +86,5 @@ export async function windows() {
 }
 
 export async function closeOtherWindow() {
-	await execFileAsync('pkill', ['-f', '--', '--app-id weblav-e2e-other']).catch(() => {});
+	await execFileAsync('pkill', ['-f', '--', `--app-id ${OTHER_APP}`]).catch(() => {});
 }

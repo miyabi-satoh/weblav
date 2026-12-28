@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { CLOSE_WINDOW, MEDIA, openShare, windowCount } from '../macos/fixtures.mjs';
+import { CLOSE_WINDOW, MEDIA, openShare, withAdminWindow } from '../macos/fixtures.mjs';
 import { callWithLimit } from '../lib/macos-call.mjs';
 import { axGet, WINDOW_LIST } from '../lib/macos-jxa.mjs';
 import {
@@ -149,12 +149,7 @@ async function capture(lang, scenes) {
 	// 前の言語で開いたときの Cookie も消えるよう、テストと同じ始め方をする
 	const running = await platform.launch({ trayLanguage: lang, openWindowOnLaunch: true });
 	try {
-		await waitFor(
-			() => windowCount(running),
-			(count) => count > 0,
-			{ label: 'ウィンドウが出る' }
-		);
-		await running.api.createAdmin();
+		await withAdminWindow({ running });
 		for (const name of [data.photos, data.recipes])
 			await pickAndAddRoot(running, path.join(base, name));
 		await placeFrontWindow(running.pid, {

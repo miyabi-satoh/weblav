@@ -354,6 +354,15 @@ const MN_GETHMENU = '0x01E1';
 /** `GetMenuString` などに渡す `MF_BYPOSITION` */
 const MF_BYPOSITION = '0x0400';
 
+/** 画面での位置 `rect` (物理ピクセル) の真ん中を、本物のマウスで押す */
+async function clickCenter(rect) {
+	await runPowerShell(
+		`${INPUT_TYPE}
+[E2EInput]::Click([int]$args[0], [int]$args[1])`,
+		[Math.round((rect.left + rect.right) / 2), Math.round((rect.top + rect.bottom) / 2)]
+	);
+}
+
 /**
  * タスクバーと「非表示のアイコン」の中を見て、アイコンがあれば押す。
  * 押した場所 (`taskbar` か `overflow`) を返す。どちらにも無ければ `null`
@@ -379,13 +388,7 @@ return ''
 	if (!TASKBAR_WITHOUT_UIA) return null;
 	const icon = await locateTrayIcon();
 	if (icon.state !== 'visible') return null;
-	const x = Math.round((icon.rect.left + icon.rect.right) / 2);
-	const y = Math.round((icon.rect.top + icon.rect.bottom) / 2);
-	await runPowerShell(
-		`${INPUT_TYPE}
-[E2EInput]::Click([int]$args[0], [int]$args[1])`,
-		[String(x), String(y)]
-	);
+	await clickCenter(icon.rect);
 	return 'taskbar';
 }
 
@@ -592,7 +595,7 @@ ConvertTo-Json -InputObject @($items) -Compress -Depth 4
 }
 
 /** 出ているメニューの、項目名 (添えたキーを除く) が `text` の項目を本物のマウスでクリックする */
-export async function clickTrayMenuItem(menuHwnd, text) {
+async function clickTrayMenuItem(menuHwnd, text) {
 	const items = await readTrayMenu(menuHwnd);
 	const item = items.find((candidate) => candidate.text === text);
 	if (!item) {
@@ -606,14 +609,13 @@ export async function clickTrayMenuItem(menuHwnd, text) {
 			`トレイのメニューの「${text}」の位置を読めていません: ${JSON.stringify(item.rect)}`
 		);
 	}
-	await runPowerShell(
-		`${INPUT_TYPE}
-[E2EInput]::Click([int]$args[0], [int]$args[1])`,
-		[
-			Math.round((item.rect.left + item.rect.right) / 2),
-			Math.round((item.rect.top + item.rect.bottom) / 2)
-		]
-	);
+	await clickCenter(item.rect);
+}
+
+/** トレイのメニューを出し、項目名が `text` の項目を押す */
+export async function chooseTrayMenuItem(pid, text) {
+	const { hwnd } = await openTrayMenu(pid);
+	await clickTrayMenuItem(hwnd, text);
 }
 
 /** 「非表示のアイコン」のフライアウトが開いているか */

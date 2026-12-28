@@ -4,6 +4,7 @@
 	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
+	import { URL_WRITE_DELAY_MS } from '#lib/href.ts';
 	import { linksFileHref } from '#lib/links-file.ts';
 	import { browseGutterClass } from '#lib/list-row.ts';
 	import BrowseBreadcrumb from '#lib/components/browse-breadcrumb.svelte';
@@ -78,7 +79,7 @@
 		if (position > 0) void listView?.scrollToIndex(position);
 	}
 
-	/** 一覧に効いている名前の語。打ち止めて 0.3 秒後に送る (URL に写すのと同じ間。→ docs/ui.md「一覧の絞り込み」)。 */
+	/** 一覧に効いている名前の語。打ち止めてから、URL に写すのと同じ間を置いて送る (→ docs/ui.md「一覧の絞り込み」)。 */
 	let appliedName = $derived(data.nameFilter);
 	$effect(() => {
 		const typed = listFilter.value.trim();
@@ -86,7 +87,7 @@
 		const timer = setTimeout(() => {
 			appliedName = typed;
 			void refetch(typed, false);
-		}, 300);
+		}, URL_WRITE_DELAY_MS);
 		return () => clearTimeout(timer);
 	});
 

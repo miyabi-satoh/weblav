@@ -7,8 +7,10 @@
 	import { on } from 'svelte/events';
 	import * as m from '#lib/paraglide/messages.js';
 	import { client } from '#lib/api/client.ts';
+	import { fetchOrNull } from '#lib/api/load.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { LatestRequest } from '#lib/latest-request.ts';
 	import {
 		sectionCardClass,
 		sectionHeadingClass,
@@ -29,8 +31,8 @@
 
 	let settings = $state.raw(untrack(() => initial));
 	let changing = $state(false);
-	// 古い取り直しの応答が後から届いても新しい状態を上書きしないよう、変えるたび・取り直すたびに進める。
-	let revision = 0;
+	// 古い取り直しの応答が後から届いても新しい状態を上書きしないよう、変えるたび・取り直すたびに前の取り直しを過去のものにする。
+	const refreshRequests = new LatestRequest();
 	const errorDialog = new ErrorDialogState();
 
 	const languages: Record<Settings['menuLanguage'], () => string> = {
@@ -51,7 +53,7 @@
 	async function change(body: Change) {
 		if (changing) return;
 		changing = true;
-		revision += 1;
+		refreshRequests.invalidate();
 		try {
 			const result = await errorDialog.attempt(() =>
 				client.PATCH('/api/v1/app/settings', { body })
@@ -65,13 +67,10 @@
 	// トレイや OS の設定で変えられたときに合わせる。変えている途中なら、その応答が今の状態を持ってくる。
 	async function refresh() {
 		if (changing) return;
-		const started = (revision += 1);
-		try {
-			const { data } = await client.GET('/api/v1/app/settings');
-			if (data && revision === started) settings = data;
-		} catch {
-			// 届かなければ、前の状態のまま出しておく。
-		}
+		const isCurrent = refreshRequests.begin();
+		const latest = await fetchOrNull(client.GET('/api/v1/app/settings'));
+		// 届かなければ、前の状態のまま出しておく。
+		if (latest && isCurrent()) settings = latest;
 	}
 
 	$effect(() => on(window, 'weblav:settings-changed', () => void refresh()));

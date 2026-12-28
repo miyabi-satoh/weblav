@@ -14,6 +14,7 @@ import {
 	frontState,
 	pickAndAddRoot,
 	quit,
+	relaunch,
 	trashNames,
 	waitDialog,
 	waitFor
@@ -75,8 +76,7 @@ scenario('起動し直しても、選んだフォルダーを読める', async (
 
 	const share = await pickAndAddRoot(running, folder);
 	await quit(running);
-	const next = await ctx.launch({ fresh: false });
-	await next.api.login();
+	const next = await relaunch(ctx);
 	assert.deepEqual(names(await next.api.browse(share.id)), ['hello.txt']);
 });
 
@@ -108,8 +108,7 @@ scenario(
 		// 戻すと全員のセッションが消える。動いている間は選んだときの読む許しがプロセスに残っているので、
 		// 戻したブックマークから読めるかは、起動し直して見る
 		await quit(running);
-		const next = await ctx.launch({ fresh: false });
-		await next.api.login();
+		const next = await relaunch(ctx);
 		assert.deepEqual(names(await next.api.browse(share.id)), ['hello.txt']);
 	}
 );

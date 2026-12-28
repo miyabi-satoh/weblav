@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { contentTypeLabel } from '#lib/content-labels.ts';
+	import { dialogCloseBehavior } from '#lib/dialog-form.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -148,12 +149,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content
-		class="sm:max-w-lg"
-		showCloseButton={!saving}
-		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
-		interactOutsideBehavior={saving ? 'ignore' : 'close'}
-	>
+	<Dialog.Content class="sm:max-w-lg" showCloseButton={!saving} {...dialogCloseBehavior(saving)}>
 		<Dialog.Header class="text-left">
 			<Dialog.Title>
 				{editing ? m.confirm_register_save_title() : m.confirm_register_title()}

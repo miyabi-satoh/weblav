@@ -5,7 +5,7 @@
 	 */
 	import { tick, untrack } from 'svelte';
 	import type { ApiResult } from '#lib/api/client.ts';
-	import { dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -82,8 +82,7 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		interactOutsideBehavior={form.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={form.dirty ? 'ignore' : 'close'}
+		{...dialogCloseBehavior(form.dirty)}
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
 			void selectInitial();

@@ -4,6 +4,19 @@ use axum::http::HeaderMap;
 
 use super::*;
 
+/// ログイン済みの人に見せるフォルダーを1つ登録し、idを返す。
+async fn insert_authenticated_folder(pool: &SqlitePool, dir: &std::path::Path) -> i64 {
+    insert_folder_by(
+        pool,
+        "教材",
+        dir.display().to_string(),
+        "authenticated",
+        None,
+        None,
+    )
+    .await
+}
+
 /// 匿名が `public` のグループを辿れることと、子一覧も閲覧レベルで絞られることを確認する。
 #[sqlx::test]
 async fn browse_group_anonymous_sees_public_group_and_public_children(pool: SqlitePool) {
@@ -55,15 +68,7 @@ async fn folder_browse_anonymous_on_authenticated_folder_is_unauthorized(pool: S
     let dir = temp_test_dir("browse-anon-authenticated");
     std::fs::write(dir.join("ok.txt"), b"hello").expect("failed to write test file");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
     let app = test_app(pool).await;
     let (status, _) = send_anon(app, "GET", &format!("/api/v1/contents/{content_id}/browse")).await;
@@ -77,15 +82,7 @@ async fn folder_browse_anonymous_on_authenticated_folder_is_unauthorized(pool: S
 async fn folder_browse_anonymous_on_authenticated_folder_hides_missing_path(pool: SqlitePool) {
     let dir = temp_test_dir("browse-anon-missing-path");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
     let app = test_app(pool).await;
     let (status, _) = send_anon(
@@ -140,15 +137,7 @@ async fn folder_download_anonymous_on_authenticated_folder_is_unauthorized(pool:
     let dir = temp_test_dir("download-anon-authenticated");
     std::fs::write(dir.join("note.txt"), b"hello").expect("failed to write test file");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
     let app = test_app(pool).await;
     let (status, _) = send_anon(
@@ -168,15 +157,7 @@ async fn folder_download_from_a_browser_redirects_to_login(pool: SqlitePool) {
     let dir = temp_test_dir("download-browser-login");
     std::fs::write(dir.join("note.txt"), b"hello").expect("テスト用ファイルを作れなかった");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
     let app = test_app(pool).await;
     let response = send_raw(
@@ -265,24 +246,14 @@ async fn download_anonymous_on_missing_id_is_not_found(pool: SqlitePool) {
 /// 配下のサブディレクトリ・ファイル一覧を取得できる。ドットファイルは除外される。
 #[sqlx::test]
 async fn folder_browse_lists_entries_and_excludes_dotfiles(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("browse-list");
     std::fs::create_dir_all(dir.join("sub")).expect("フォルダーを作れなかった");
     std::fs::write(dir.join("sub").join("file.txt"), b"hello").expect("ファイルを書けなかった");
     std::fs::write(dir.join(".DS_Store"), b"junk").expect("ファイルを書けなかった");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_empty(
         app,
@@ -300,7 +271,6 @@ async fn folder_browse_lists_entries_and_excludes_dotfiles(pool: SqlitePool) {
 
 #[sqlx::test]
 async fn folder_browse_shows_a_file_added_after_the_previous_open(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("browse-fresh");
     let id = insert_folder_by(
         &pool,
@@ -311,8 +281,7 @@ async fn folder_browse_shows_a_file_added_after_the_previous_open(pool: SqlitePo
         None,
     )
     .await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
     let uri = format!("/api/v1/contents/{id}/browse");
     let (status, body) = send_empty(app.clone(), "GET", &uri, &cookie).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -327,7 +296,6 @@ async fn folder_browse_shows_a_file_added_after_the_previous_open(pool: SqlitePo
 /// (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。
 #[sqlx::test]
 async fn folder_browse_accepts_sort_query(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("browse-sort");
     std::fs::create_dir_all(dir.join("sub")).expect("サブディレクトリを作れなかった");
     std::fs::write(dir.join("b.txt"), b"newer").expect("b.txt を書けなかった");
@@ -350,18 +318,9 @@ async fn folder_browse_accepts_sort_query(pool: SqlitePool) {
         .set_modified(newer)
         .expect("b.txt の更新日時を変えられなかった");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     async fn names(app: Router, uri: &str, cookie: &str) -> Vec<String> {
         let (status, body) = send_empty(app, "GET", uri, cookie).await;
@@ -392,24 +351,14 @@ async fn folder_browse_accepts_sort_query(pool: SqlitePool) {
 #[cfg(unix)]
 #[sqlx::test]
 async fn folder_browse_tolerates_dangling_symlink(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("browse-dangling-symlink");
     std::fs::write(dir.join("ok.txt"), b"hello").expect("ファイルを書けなかった");
     std::os::unix::fs::symlink("/nonexistent-target-for-test", dir.join("dangling"))
         .expect("シンボリックリンクを作れなかった");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_empty(
         app,
@@ -429,21 +378,11 @@ async fn folder_browse_tolerates_dangling_symlink(pool: SqlitePool) {
 /// (403にしない=パスの存在有無を教えない)。
 #[sqlx::test]
 async fn folder_browse_rejects_path_traversal(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("browse-traversal");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     for path in ["../", "..", "a/../../b", "/etc/passwd"] {
         let (status, _) = send_empty(
@@ -465,7 +404,6 @@ async fn folder_browse_rejects_path_traversal(pool: SqlitePool) {
 #[cfg(unix)]
 #[sqlx::test]
 async fn folder_browse_rejects_symlink_escape(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let root = temp_test_dir("symlink-root");
     let outside = temp_test_dir("symlink-outside");
     std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
@@ -485,8 +423,7 @@ async fn folder_browse_rejects_symlink_escape(pool: SqlitePool) {
     )
     .await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (list_status, list_body) = send_empty(
         app.clone(),
@@ -517,22 +454,12 @@ async fn download_headers(
     contents: &[u8],
     accept_encoding: Option<&str>,
 ) -> HeaderMap {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir(dir_name);
     std::fs::write(dir.join(file_name), contents).expect("ファイルを書けなかった");
 
-    let content_id = insert_folder_by(
-        &pool,
-        "教材",
-        dir.display().to_string(),
-        "authenticated",
-        None,
-        None,
-    )
-    .await;
+    let content_id = insert_authenticated_folder(&pool, &dir).await;
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let mut request = Request::get(format!(
         "/api/v1/contents/{content_id}/download?path={file_name}"

@@ -9,7 +9,9 @@
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import { contentTypeIcon } from '#lib/content-types.ts';
+	import { pathCrumbs } from '#lib/breadcrumb.ts';
 	import { withQuery } from '#lib/href.ts';
+	import { parentPath, pathSegments } from '#lib/relative-path.ts';
 	import { linksFileHref, LinksFileIcon } from '#lib/links-file.ts';
 	import {
 		scopeStart,
@@ -174,15 +176,11 @@
 			.filter((scope) => scope.kind === 'content')
 			.map((scope) => ({
 				contentId: Number(scope.id),
-				depth: scopeDepth(scope.path),
+				depth: pathSegments(scope.path).length,
 				path: scope.path
 			}))
 	);
 	let shareScopes = $derived(data.scopes.filter((scope) => scope.kind === 'share'));
-
-	function scopeDepth(path: string | undefined): number {
-		return path ? path.split('/').length : 0;
-	}
 
 	/**
 	 * 当たりの場所。`ancestors` は上のグループ、`own` は当たりを持つコンテンツ (`ownId`) から下の段。
@@ -231,12 +229,11 @@
 		path: string,
 		hrefFor: (dirPath: string) => string
 	): RowLocationLevel[] {
-		const dirs = path.split('/').slice(0, -1);
 		return [
 			top,
-			...dirs.map((label, index) => ({
-				label,
-				href: hrefFor(dirs.slice(0, index + 1).join('/')),
+			...pathCrumbs(parentPath(path)).map((dir) => ({
+				label: dir.name,
+				href: hrefFor(dir.path),
 				icon: FolderIcon
 			}))
 		];
@@ -302,7 +299,7 @@
 					(scope.path === '' || hit.path.startsWith(scope.path + '/'))
 			);
 			const depth = matching.length
-				? Math.min(...matching.map((scope) => scopeDepth(scope.path)))
+				? Math.min(...matching.map((scope) => pathSegments(scope.path).length))
 				: undefined;
 			return {
 				source: { kind: 'share', id: hit.shareId },

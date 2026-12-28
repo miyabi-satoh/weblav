@@ -9,6 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
+	PORT,
 	fileExists,
 	evidenceWriter,
 	readLogs,
@@ -20,11 +21,21 @@ import {
 	waitFor,
 	withTimeout
 } from './common.mjs';
-import { killPowerShell, powerShellArgs, runPowerShell } from './powershell.mjs';
+import { killPowerShell, powerShellArgs, runElevated, runPowerShell } from './powershell.mjs';
 import { runInherited } from './vm-runner.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
-export { cleanUp, entryNames, fileExists, occupyPort, runSql, sleep, waitFor } from './common.mjs';
+export {
+	cleanUp,
+	entryNames,
+	fileExists,
+	occupyConfiguredPort,
+	PORT,
+	relaunch,
+	runSql,
+	sleep,
+	waitFor
+} from './common.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 /** 共有にするフォルダーと、管理者の PowerShell とやり取りするファイルの置き場 */
@@ -37,8 +48,6 @@ export const DAILY_PACKAGE_NAME = 'amiiby.WebLAV';
 /** installer/msix/AppxManifest.xml の Application の Id と StartupTask の TaskId */
 const APPLICATION_ID = 'WebLAV';
 const STARTUP_TASK_ID = 'WebLAV';
-/** 常用のもの (既定 8370) とぶつからない番号 */
-export const PORT = 18370;
 
 /** `node scripts/msix.mjs --e2e --revision=<n>` が作る MSIX。更新を確かめるため、版の4つ目だけが違うものを2つ作る */
 export function msixPath(revision) {
@@ -391,13 +400,6 @@ export function waitPackageExit(pkg, { timeout } = {}) {
 	);
 }
 
-/** データを残したまま起動し直し、ログインした状態にする */
-export async function relaunch(ctx) {
-	const running = await ctx.launch({ fresh: false });
-	await running.api.login();
-	return running;
-}
-
 /** 確かめ用の weblav.exe を全部止め、終わるまで待つ */
 export async function stopAll(name = PACKAGE_NAME) {
 	const pkg = await readPackage(name);
@@ -587,9 +589,14 @@ export async function closeWindow(hwnd) {
 }
 
 /** `pid` のフォルダー選択の窓 (コモン ダイアログのクラス `#32770`)。出ていなければ null */
-export async function folderDialog(pid) {
+async function folderDialog(pid) {
 	const windows = await visibleWindows();
 	return windows.find((w) => w.pid === pid && w.className === '#32770') ?? null;
+}
+
+/** フォルダー選択の窓が出るまで待ち、その窓を返す */
+export function waitDialog(running) {
+	return waitFor(() => folderDialog(running.pid), Boolean, { label: 'フォルダー選択の窓が出る' });
 }
 
 /** WebLAV のウィンドウ */
@@ -781,13 +788,7 @@ try {
     'removed' | Out-File -LiteralPath '${log}' -Append -Encoding ascii
 }
 `;
-	await runPowerShell(
-		`
-$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($args[0]))
-Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -Verb RunAs -WindowStyle Hidden
-`,
-		[script]
-	);
+	await runElevated(script);
 	const readLogText = () => fs.readFile(log, 'utf8').catch(() => '');
 	// 遅れて「はい」が押されても規則を残さないよう、外す印を置いてから投げる
 	let started;

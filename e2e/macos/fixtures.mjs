@@ -1,13 +1,32 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import { cancelDialog, CONTAINER, jxa, waitFor, weblavPids } from '../lib/macos.mjs';
+import {
+	cancelDialog,
+	CONTAINER,
+	jxa,
+	onScreenWindowCount,
+	preferredLanguage,
+	waitFor,
+	weblavPids
+} from '../lib/macos.mjs';
+import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 
 const execFileAsync = promisify(execFile);
 /** 確かめ用の写真と動画の置き場。ホストで作って VM に送ったもの (../lib/macos-vm.mjs) */
 export const MEDIA = path.resolve(import.meta.dirname, '..', '..', 'target', 'e2e-media');
+
+/** ユーザーメニューのボタン */
+export const USER_MENU = { role: 'AXPopUpButton', name: os.userInfo().username };
+
+/** トレイのメニューの、OS の表示言語での文言 */
+export const trayLabels = async () => labelsFor(await preferredLanguage());
+
+/** 文言 `labels` (`trayLabels`) と違うほうの言語 */
+export const otherLanguage = (labels) => (labels === TRAY_LABELS.ja ? 'en' : 'ja');
 
 export const windowCount = (running) =>
 	appWindows(running.pid).then(
@@ -39,13 +58,29 @@ export function windowTitles(pid) {
 	);
 }
 
+/** ウィンドウの題の一覧が `ok` を満たすまで待つ */
+export const waitTitles = (pid, ok, label) => waitFor(() => windowTitles(pid), ok, { label });
+
 /** ウィンドウが出るまで待つ */
 export const waitWindow = (pid) =>
-	waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length > 0,
-		{ label: 'ウィンドウが出る' }
+	waitTitles(pid, (titles) => titles.length > 0, 'ウィンドウが出る');
+
+/** アプリのメニューでウィンドウをしまい、画面から消えるまで待つ */
+export async function minimizeWindow(pid) {
+	await pressAppMenuItem(pid, 'ウインドウ', 'しまう');
+	await waitFor(
+		() => onScreenWindowCount(pid),
+		(n) => n === 0,
+		{ label: 'ウィンドウをしまう' }
 	);
+}
+
+/** ユーザーメニューから、管理ページのサイト設定を開く */
+export async function openSiteSettings(running) {
+	await press(running.pid, USER_MENU);
+	await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
+	await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
+}
 
 /** 起動したアプリのウィンドウが出るのを待ってから、管理者を作る */
 export async function withAdminWindow(ctx) {

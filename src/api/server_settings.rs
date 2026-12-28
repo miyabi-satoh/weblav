@@ -23,7 +23,7 @@ use crate::session;
 use crate::state::AppState;
 
 use super::error_detail::ValidationDetail;
-use super::operations::{Op, OpRecord, changed_fields, record_or_warn};
+use super::operations::{Op, record_changes};
 
 /// アップロードの上限の上限 (MiB)。100 GiB。桁を打ち間違えたときに気づけるよう、実用の範囲で止める。
 const MAX_UPLOAD_MAX_SIZE_MB: u64 = 100 * 1024;
@@ -189,14 +189,14 @@ async fn update_server_settings(
         Ok::<_, AppError>((before, saved))
     })
     .await??;
-    let fields = changed_fields(&before, &saved);
-    if !fields.is_empty() {
-        record_or_warn(
-            &state.pool,
-            &OpRecord::new(Op::UpdateServerSettings, &admin).fields(fields),
-        )
-        .await;
-    }
+    record_changes(
+        &state.pool,
+        Op::UpdateServerSettings,
+        &admin,
+        &before,
+        &saved,
+    )
+    .await;
     tracing::info!(?payload, "server settings saved");
     Ok(Json(ServerSettingsResponse::new(saved, &state.listen)))
 }

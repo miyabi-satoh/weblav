@@ -36,7 +36,7 @@ export class ArchiveRescanState {
 						added: formatNumber(scan.result.added),
 						removed: formatNumber(scan.result.removed)
 					});
-			await this.#reload();
+			await refreshAll();
 		} finally {
 			this.busy = false;
 		}
@@ -68,7 +68,7 @@ export class ArchiveRescanState {
 			},
 			signal
 		);
-		if (finished) await this.#reload();
+		if (finished) await refreshAll();
 	}
 
 	/** 別のコンテンツへ移ったときに、前のコンテンツの結果を残さない。 */
@@ -76,10 +76,6 @@ export class ArchiveRescanState {
 		this.progress = undefined;
 		this.result = null;
 		this.busy = false;
-	}
-
-	async #reload() {
-		await refreshAll();
 	}
 }
 

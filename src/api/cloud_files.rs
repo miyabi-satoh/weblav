@@ -35,7 +35,7 @@ fn has_dataless_flag(flags: u32) -> bool {
     flags & SF_DATALESS != 0
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 pub(super) fn is_online_only(_metadata: &Metadata) -> bool {
     false
 }

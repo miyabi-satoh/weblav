@@ -39,6 +39,16 @@ export function viewerItems<T>(
 	});
 }
 
+/**
+ * 行に渡す、その行が並ぶ一覧の、ページ内で開くもの (表示順)。
+ * 関数なら押したときに呼ぶ (区切って取る一覧は、前後の区切りを取ってから作る)。
+ */
+export type ViewerItemSource = ViewerItem[] | (() => Promise<ViewerItem[]>);
+
+export function loadViewerItems(items: ViewerItemSource): Promise<ViewerItem[]> {
+	return typeof items === 'function' ? items() : Promise.resolve(items);
+}
+
 /** `items` の中の、`key` のもの。読み込み直したときに、URL の `preview` から開き直すのに使う。 */
 export function findViewerItem(
 	items: ViewerItem[],

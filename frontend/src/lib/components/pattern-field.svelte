@@ -6,7 +6,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import ResetButton from '#lib/components/reset-button.svelte';
@@ -60,8 +60,6 @@
 		defaultPatterns !== undefined &&
 			patternLines(draft).join('\n') !== patternLines(defaultPatterns).join('\n')
 	);
-
-	let closeBehavior = $derived<'ignore' | 'close'>(saving || form.dirty ? 'ignore' : 'close');
 
 	function startEditing() {
 		draft = value;
@@ -147,11 +145,7 @@
 	}
 >
 	<!-- 書きかけのときは、外を押しても Esc でも閉じない。ほかの入力の窓と同じく、打った行を確認なしに失わないため。 -->
-	<Dialog.Content
-		class="sm:max-w-lg"
-		interactOutsideBehavior={closeBehavior}
-		escapeKeydownBehavior={closeBehavior}
-	>
+	<Dialog.Content class="sm:max-w-lg" {...dialogCloseBehavior(saving || form.dirty)}>
 		<form class={dialogFormClass} onsubmit={handleSubmit}>
 			<Dialog.Header>
 				<Dialog.Title>{label}</Dialog.Title>

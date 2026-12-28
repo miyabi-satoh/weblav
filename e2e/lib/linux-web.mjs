@@ -35,8 +35,21 @@ export const waitWindows = (count) =>
 	});
 
 /** アプリのウィンドウが前面に出るまで待つ */
-export const waitFront = () =>
-	waitFor(activeWindow, (w) => w?.app === 'weblav', { label: 'ウィンドウが前面に出る' });
+const waitFront = () =>
+	waitFor(activeWindow, (w) => w?.app === APP_NAME, { label: 'ウィンドウが前面に出る' });
+
+/** ログインした後のページが出て、ウィンドウが前面に出るまで待つ。キーを打つ前に呼ぶ */
+export async function waitWindowReady() {
+	await waitElement(USER_MENU);
+	await waitFront();
+}
+
+/** ウィンドウを開いて起動し、キーを打てるようになるまで待つ */
+export async function launchWindow(ctx, options) {
+	const running = await ctx.launch({ openWindowOnLaunch: true, ...options });
+	await waitWindowReady();
+	return running;
+}
 
 /** ウィンドウの中の、名前のある見えている要素 (`{ role, name }`) */
 export async function elements() {
@@ -75,4 +88,11 @@ export async function focus(query) {
 export async function press(query) {
 	await focus(query);
 	await pressKeys(KEY.enter);
+}
+
+/** ユーザーメニューから、管理ページのサイト設定を開く */
+export async function openSiteSettings() {
+	await press(USER_MENU);
+	await press({ role: 'menu item', name: 'Admin' });
+	await press({ role: 'link', name: 'Site settings' });
 }

@@ -96,7 +96,7 @@ pub struct AppState {
 
 /// フォルダーごとの鍵。同じフォルダーに同時に置くアップロードが、同じ空きの名前を選ばないよう順に並べる。
 ///
-/// `std::sync::Mutex` を使う。鍵を持つのは `spawn_blocking` の中で名前を決めて置く間だけで、await しないため。
+/// `std::sync::Mutex` を使う。鍵を持つのは `run_blocking` の中で名前を決めて置く間だけで、await しないため。
 #[derive(Default)]
 pub struct DirLocks {
     dirs: StdMutex<HashMap<PathBuf, Arc<StdMutex<()>>>>,

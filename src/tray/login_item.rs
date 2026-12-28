@@ -294,25 +294,6 @@ mod desktop_entry {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-mod platform {
-    use super::State;
-
-    pub fn supported() -> bool {
-        false
-    }
-
-    pub fn state() -> Result<State, String> {
-        Err("login item is not supported on this OS".to_string())
-    }
-
-    pub fn set(_on: bool) -> Result<(), String> {
-        Err("login item is not supported on this OS".to_string())
-    }
-
-    pub fn open_settings() {}
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

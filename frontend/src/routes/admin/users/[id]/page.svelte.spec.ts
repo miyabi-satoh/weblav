@@ -75,7 +75,7 @@ it('再設定の確認欄が違うと送らずに理由を示す', async () => {
 });
 
 it('パスワードの再設定が成功するとダイアログを閉じる', async () => {
-	put.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+	put.mockResolvedValue(ok(undefined, 204));
 	await resetDialog();
 	await userEvent.fill(field('reset-password'), 'password123');
 	await userEvent.fill(field('reset-password-confirm'), 'password123');

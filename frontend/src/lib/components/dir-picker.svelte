@@ -175,7 +175,7 @@
 {/snippet}
 
 <Dialog.Root bind:open>
-	<!-- 既定では最初のフォーカス可能な要素 (ヘッダーのヘルプへのリンク) に当たってしまう。
+	<!-- 既定では最初のフォーカス可能な要素に当たってしまう。
 	     開いた直後は一覧に合わせ、そのままキーで送れるようにする。 -->
 	<Dialog.Content
 		class={pickerContentClass}

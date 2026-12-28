@@ -32,28 +32,6 @@ pub struct UserListItem {
     pub is_owner: bool,
 }
 
-struct UserRow {
-    id: i64,
-    username: String,
-    role: Role,
-    created_at: String,
-    private_content_count: i64,
-    is_owner: bool,
-}
-
-impl From<UserRow> for UserListItem {
-    fn from(row: UserRow) -> Self {
-        Self {
-            id: row.id,
-            username: row.username,
-            role: row.role,
-            created_at: row.created_at,
-            private_content_count: row.private_content_count,
-            is_owner: row.is_owner,
-        }
-    }
-}
-
 pub(super) async fn current_role(conn: &mut SqliteConnection, id: i64) -> Result<Role, AppError> {
     sqlx::query_scalar!(r#"SELECT role as "role: Role" FROM users WHERE id = ?"#, id)
         .fetch_optional(conn)
@@ -72,8 +50,8 @@ async fn username_of(conn: &mut SqliteConnection, id: i64) -> Result<String, App
 /// 変えた後の応答を一覧と同じ形にするため、件数の副問い合わせ込みで引き直す
 /// (`RETURNING` には副問い合わせを書けない)。
 async fn fetch_list_item(conn: &mut SqliteConnection, id: i64) -> Result<UserListItem, AppError> {
-    let row = sqlx::query_as!(
-        UserRow,
+    let item = sqlx::query_as!(
+        UserListItem,
         r#"SELECT id as "id!", username, role as "role: Role", created_at, is_owner as "is_owner!: bool",
                   (SELECT COUNT(*) FROM contents
                    WHERE contents.created_by = users.id AND contents.visibility = ?)
@@ -84,7 +62,7 @@ async fn fetch_list_item(conn: &mut SqliteConnection, id: i64) -> Result<UserLis
     )
     .fetch_one(conn)
     .await?;
-    Ok(UserListItem::from(row))
+    Ok(item)
 }
 
 #[utoipa::path(
@@ -100,8 +78,8 @@ async fn list_users(
     _admin: AdminUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<UserListItem>>, AppError> {
-    let rows = sqlx::query_as!(
-        UserRow,
+    let items = sqlx::query_as!(
+        UserListItem,
         r#"SELECT id as "id!", username, role as "role: Role", created_at, is_owner as "is_owner!: bool",
                   (SELECT COUNT(*) FROM contents
                    WHERE contents.created_by = users.id AND contents.visibility = ?)
@@ -112,7 +90,7 @@ async fn list_users(
     )
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(rows.into_iter().map(UserListItem::from).collect()))
+    Ok(Json(items))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

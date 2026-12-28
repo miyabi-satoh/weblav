@@ -51,7 +51,7 @@ pub struct PickSession {
 }
 
 impl PickSession {
-    /// 窓を開き、閉じるまで待つ。ブロックするので `spawn_blocking` の中で呼ぶ。
+    /// 窓を開き、閉じるまで待つ。ブロックするので `run_blocking` の中で呼ぶ。
     pub fn pick(self) -> Result<Option<PathBuf>, Unavailable> {
         (self.picker.pick)()
     }

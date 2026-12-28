@@ -4,10 +4,13 @@ import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
 const PASSWORD = 'e2e-password-1';
+/** 確かめ用の WebLAV のポート。常用のもの (既定 8370) とぶつからない番号 */
+export const PORT = 18370;
 
 const execFileAsync = promisify(execFile);
 
@@ -44,7 +47,7 @@ export function waitExit(pid, { label = '終了', timeout } = {}) {
 }
 
 /** 待ち受けているだけのサーバーで、ポートを先に取る */
-export function occupyPort(port) {
+function occupyPort(port) {
 	return new Promise((resolve, reject) => {
 		const child = spawn(process.execPath, [
 			'-e',
@@ -55,6 +58,12 @@ export function occupyPort(port) {
 		// 取れなければ (前の回のものが残っているなど) 終わるので、待ち続けない
 		child.once('exit', (code) => reject(new Error(`ポート ${port} を取れなかった (code=${code})`)));
 	});
+}
+
+/** テストが終わるまで、設定に書くポート `port` をほかのプロセスに取らせておく */
+export async function occupyConfiguredPort(ctx, port) {
+	const blocker = await occupyPort(port);
+	ctx.defer(() => blocker.kill());
 }
 
 /** 確かめ用の config.toml を書く */
@@ -147,7 +156,7 @@ export async function waitFor(read, ok, { label, timeout = 10_000, interval = 20
 			throw new Error(
 				`${label ?? '待ち'}: ${timeout}ms たっても満たされない (最後の値: ${JSON.stringify(last)})`
 			);
-		await new Promise((resolve) => setTimeout(resolve, interval));
+		await sleep(interval);
 	}
 }
 
@@ -178,6 +187,9 @@ export async function assertMissing(file, message) {
 /** 共有の中の一覧 (`Api.browse`) の名前を、並べて返す */
 export const entryNames = (browse) => browse.entries.map((entry) => entry.name).sort();
 
+/** `text` の中に `needle` が出る回数 */
+export const count = (text, needle) => text.split(needle).length - 1;
+
 /** 共有 (`folder`) の中に作った `name` を、共有の画面と同じくごみ箱を使う形で消し、共有から無くなることを見る */
 export async function deleteInShare(api, shareId, folder, name) {
 	await fs.writeFile(path.join(folder, name), 'trash me');
@@ -187,6 +199,14 @@ export async function deleteInShare(api, shareId, folder, name) {
 	const job = await api.waitJob(jobId);
 	assert.equal(job.state, 'succeeded', JSON.stringify(job));
 	await assertMissing(path.join(folder, name), '消したファイルが残っている');
+}
+
+/** 共有の中の `name` を消す前の確認で、ごみ箱を使えないと返ることを見る */
+export async function assertNoTrash(api, shareId, name) {
+	const check = await api.json('POST', `/shares/${shareId}/delete/check`, {
+		json: { paths: [name] }
+	});
+	assert.equal(check.trash, false, '消すと元に戻せない');
 }
 
 /** 共有 (`folder`) の中の `overwrite/<name>` に、別に作った `name` を上書きでコピーし、中身が替わることを見る */
@@ -213,6 +233,35 @@ export async function changePortWhileRunning(api, port) {
 	await api.changePort(port);
 	await waitApi(port);
 	assert.equal(await api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+}
+
+/**
+ * データを残したまま起動し直し、ログインした状態にする。
+ * データを残す起動 (`fresh: false`) は macOS と Windows の `launch` だけが受け付ける
+ */
+export async function relaunch(ctx) {
+	const running = await ctx.launch({ fresh: false });
+	await running.api.login();
+	return running;
+}
+
+/**
+ * 既定のブラウザーが開く先のサーバーを立てる。返すのは、ポートと、受けた要求のパス (後から増える)。
+ * 開いたタブは自分で閉じる (外から開いたタブは、履歴が1つなのでスクリプトで閉じられる)
+ */
+export async function serveOutsidePage(ctx) {
+	const requests = [];
+	const server = http.createServer((req, res) => {
+		requests.push(req.url);
+		res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+		res.end('<!doctype html><title>weblav e2e</title><script>window.close()</script>');
+	});
+	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+	ctx.defer(async () => {
+		server.closeAllConnections();
+		await new Promise((resolve) => server.close(resolve));
+	});
+	return { port: server.address().port, requests };
 }
 
 /** クッキーを持ち回る、確かめ用の WebLAV の API */

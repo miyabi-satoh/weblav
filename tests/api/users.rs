@@ -43,9 +43,7 @@ async fn users_create_by_admin_succeeds_and_new_user_can_login(pool: SqlitePool)
 
 #[sqlx::test]
 async fn users_create_with_duplicate_username_is_validation_error(pool: SqlitePool) {
-    insert_admin(&pool, "admin-alice", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (app, cookie) = admin_app(&pool).await;
 
     let (status, body) = send_json(
         app,
@@ -173,10 +171,8 @@ async fn users_role_update_promotes_and_demotes(pool: SqlitePool) {
 /// 降格と削除はほかの管理者がする (→ docs/access.md「ロールと操作」)。
 #[sqlx::test]
 async fn admin_cannot_change_themselves_from_user_management(pool: SqlitePool) {
-    insert_admin(&pool, "admin-alice", "correct-password").await;
     insert_admin(&pool, "admin-bob", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (app, cookie) = admin_app(&pool).await;
     let alice_id = user_id(app.clone(), &cookie, "admin-alice").await;
 
     let base = format!("/api/v1/admin/users/{alice_id}");
@@ -304,6 +300,21 @@ async fn users_delete_removes_a_non_admin_user(pool: SqlitePool) {
         "{json}"
     );
 }
+async fn reset_password(
+    app: Router,
+    cookie: &str,
+    id: i64,
+    password: &str,
+) -> (StatusCode, String) {
+    send_json(
+        app,
+        "PUT",
+        &format!("/api/v1/admin/users/{id}/password"),
+        cookie,
+        &format!(r#"{{"password":"{password}"}}"#),
+    )
+    .await
+}
 
 #[sqlx::test]
 async fn users_reset_password_succeeds_and_old_password_stops_working(pool: SqlitePool) {
@@ -311,14 +322,7 @@ async fn users_reset_password_succeeds_and_old_password_stops_working(pool: Sqli
     let (app, cookie) = admin_app(&pool).await;
     let bob_id = user_id(app.clone(), &cookie, "bob").await;
 
-    let (status, body) = send_json(
-        app.clone(),
-        "PUT",
-        &format!("/api/v1/admin/users/{bob_id}/password"),
-        &cookie,
-        r#"{"password":"new-password"}"#,
-    )
-    .await;
+    let (status, body) = reset_password(app.clone(), &cookie, bob_id, "new-password").await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
     login(app.clone(), "bob", "new-password").await;
@@ -343,14 +347,7 @@ async fn users_reset_password_logs_the_user_out_on_every_device(pool: SqlitePool
     let bob_here = login(app.clone(), "bob", "old-password").await;
     let bob_elsewhere = login(app.clone(), "bob", "old-password").await;
 
-    let (status, body) = send_json(
-        app.clone(),
-        "PUT",
-        &format!("/api/v1/admin/users/{bob_id}/password"),
-        &cookie,
-        r#"{"password":"new-password"}"#,
-    )
-    .await;
+    let (status, body) = reset_password(app.clone(), &cookie, bob_id, "new-password").await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
     for bob in [&bob_here, &bob_elsewhere] {
@@ -371,14 +368,7 @@ async fn users_reset_password_shorter_than_the_minimum_is_validation_error(pool:
     let (app, cookie) = admin_app(&pool).await;
     let bob_id = user_id(app.clone(), &cookie, "bob").await;
 
-    let (status, body) = send_json(
-        app,
-        "PUT",
-        &format!("/api/v1/admin/users/{bob_id}/password"),
-        &cookie,
-        r#"{"password":"1234567"}"#,
-    )
-    .await;
+    let (status, body) = reset_password(app, &cookie, bob_id, "1234567").await;
     assert_error(
         status,
         &body,

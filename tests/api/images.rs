@@ -200,13 +200,11 @@ async fn folder_thumbnail_anonymous_on_authenticated_folder_is_unauthorized(pool
 /// 画像を指すショートカットも、ホームの一覧に大きさが載り、縮小画像を返す。
 #[sqlx::test]
 async fn shortcut_image_gets_size_in_home_list_and_thumbnail(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("thumbnail-shortcut");
     let file = dir.join("photo.png");
     std::fs::write(&file, png_bytes(120, 80)).expect("画像を書けなかった");
     let id = insert_shortcut(&pool, "写真", &file, "public", None).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_empty(app.clone(), "GET", "/api/v1/contents", &cookie).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -234,14 +232,12 @@ async fn shortcut_image_gets_size_in_home_list_and_thumbnail(pool: SqlitePool) {
 /// グループの中の、画像を指すショートカットも、グループの一覧に大きさが載る。
 #[sqlx::test]
 async fn shortcut_image_gets_size_in_group_list(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let group_id = insert_group_under(&pool, "アルバム", "authenticated", None).await;
     let dir = temp_test_dir("thumbnail-shortcut-group");
     let file = dir.join("photo.png");
     std::fs::write(&file, png_bytes(60, 90)).expect("画像を書けなかった");
     let id = insert_shortcut(&pool, "写真", &file, "public", Some(group_id)).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_empty(
         app,
@@ -270,10 +266,7 @@ async fn shortcut_image_gets_size_in_group_list(pool: SqlitePool) {
 async fn archive_image_items_get_sizes_and_thumbnails(pool: SqlitePool) {
     let dir = temp_test_dir("thumbnail-archive");
     std::fs::write(dir.join("photo.png"), png_bytes(64, 48)).expect("画像を作れなかった");
-    let (app, cookie) = admin_app(&pool).await;
-    let id = create_archive(app.clone(), &cookie, &dir, Some("png")).await;
-    let (status, body) = rescan(app.clone(), &cookie, id).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    let (app, cookie, id) = setup_archive(&pool, &dir, Some("png")).await;
 
     let items = manage_items(app.clone(), &cookie, id).await;
     let item_id = items[0]["id"].as_i64().expect("idが返らなかった");
@@ -296,14 +289,9 @@ async fn archive_image_items_get_sizes_and_thumbnails(pool: SqlitePool) {
 /// 差し替えた画像は、次のスキャンで読み直す (→ docs/archive.md「スキャン」)。
 #[sqlx::test]
 async fn archive_image_sizes_come_from_the_last_scan(pool: SqlitePool) {
-    insert_admin(&pool, "admin-alice", "correct-password").await;
     let dir = temp_test_dir("archive-image-sizes");
     std::fs::write(dir.join("photo.png"), png_bytes(300, 200)).expect("画像を作れなかった");
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
-    let id = create_archive(app.clone(), &cookie, &dir, None).await;
-    let (status, body) = rescan(app.clone(), &cookie, id).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    let (app, cookie, id) = setup_archive(&pool, &dir, None).await;
 
     let image = |app: Router| {
         let cookie = cookie.clone();

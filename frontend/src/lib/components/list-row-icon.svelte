@@ -4,7 +4,7 @@
 	import type FileIcon from '@lucide/svelte/icons/file';
 	import { browseLayout } from '#lib/browse-layout.svelte.ts';
 	import { THUMBNAIL_FOR_ATTRIBUTE } from '#lib/image-viewer.ts';
-	import { tileBandClass } from '#lib/list-row.ts';
+	import { type RowThumbnail, tileBandClass } from '#lib/list-row.ts';
 
 	// 1列リストの行の先頭、タイルの上に置くアイコン枠 (→ #lib/list-row.ts、タイルの大きさは docs/ui.md「UI 全般」)。
 	// `play` はページ内で再生する音声の行で、差し色の丸に再生アイコンを入れる。
@@ -24,11 +24,7 @@
 		current?: 'playing' | 'paused';
 		/** フォルダー一覧の詰めた行 (`browseRowClass(true)`) と組み合わせる。タイルには効かない。 */
 		compact?: boolean;
-		/**
-		 * `src` は縮小画像、`original` は元のファイルの URL。画像のビューアーは `original` で行の縮小画像を探し、
-		 * 開閉のアニメーションの起点にする (→ #lib/image-viewer.ts)。
-		 */
-		thumbnail?: { src: string; original: string };
+		thumbnail?: RowThumbnail;
 	} = $props();
 
 	// 失敗した URL を覚える。行が使い回されて別の画像になったら、改めて読みに行く。

@@ -6,13 +6,13 @@ import {
 	chooseInDialog,
 	entryNames,
 	closeWindow,
-	folderDialog,
 	helloFolder,
 	holdFileOpen,
 	isOnTop,
 	platform,
 	recycleBinNames,
 	visibleWindows,
+	waitDialog,
 	waitFor
 } from '../lib/windows.mjs';
 import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
@@ -54,7 +54,7 @@ async function launchWithFolder(ctx, { share = false } = {}) {
 scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
 	const { running } = await launchWithFolder(ctx);
 	const picked = running.api.pick();
-	await waitFor(() => folderDialog(running.pid), Boolean, { label: 'フォルダー選択の窓が出る' });
+	await waitDialog(running);
 	await cancelDialog(running.pid);
 	assert.equal(await picked, null);
 });
@@ -66,9 +66,7 @@ scenario(
 		const explorer = await openExplorer(folder);
 		ctx.defer(() => closeWindow(explorer.hwnd));
 		const picked = running.api.pick();
-		const dialog = await waitFor(() => folderDialog(running.pid), Boolean, {
-			label: 'フォルダー選択の窓が出る'
-		});
+		const dialog = await waitDialog(running);
 		await waitFor(
 			() => isOnTop(dialog.hwnd),
 			(top) => top,

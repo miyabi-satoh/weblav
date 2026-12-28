@@ -1,4 +1,5 @@
 import { client } from '#lib/api/client.ts';
+import { fetchOrNull } from '#lib/api/load.ts';
 
 /**
  * 「共有」が1件でもあるか。
@@ -11,12 +12,8 @@ import { client } from '#lib/api/client.ts';
  * 登録の要求でサーバーが決める。
  */
 export async function fetchSharedFolderPresence(): Promise<boolean> {
-	try {
-		const { data } = await client.GET('/api/v1/fs/dirs', {
-			params: { query: { path: '' } }
-		});
-		return (data?.entries.length ?? 0) > 0;
-	} catch {
-		return false;
-	}
+	const listing = await fetchOrNull(
+		client.GET('/api/v1/fs/dirs', { params: { query: { path: '' } } })
+	);
+	return (listing?.entries.length ?? 0) > 0;
 }

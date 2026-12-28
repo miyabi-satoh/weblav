@@ -6,6 +6,7 @@
 import type { ContentLocation } from '#lib/content-location.ts';
 import type { ViewerFileKind } from '#lib/file-kind.ts';
 import { previewShown } from '#lib/preview-url.svelte.ts';
+import type { RowThumbnail } from '#lib/list-row.ts';
 import type { ViewerItem } from '#lib/viewer-items.ts';
 
 export type ViewerFile = {
@@ -15,11 +16,8 @@ export type ViewerFile = {
 	/** 元のファイル名。テキストに色を付けるかを拡張子で決める (→ #lib/code-highlight.ts)。 */
 	fileName: string;
 	kind: ViewerFileKind;
-	/**
-	 * 行に出す縮小画像 (→ docs/ui.md「画像のプレビュー」)。`src` は縮小画像、`original` は元のファイルの URL。
-	 * 読めなければ行がアイコンに戻す。
-	 */
-	thumbnail?: { src: string; original: string };
+	/** 行に出す縮小画像。読めなければ行がアイコンに戻す。 */
+	thumbnail?: RowThumbnail;
 	/**
 	 * URL のファイルの元の URL (→ docs/ui.md「URL のファイル」)。「新しいタブで開く」は、`src` (中継) でなく
 	 * これを開く。中継できない相手 (名前を引くと LAN を指すものなど) も、閲覧する端末からは開けるため。

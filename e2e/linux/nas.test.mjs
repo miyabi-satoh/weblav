@@ -14,6 +14,7 @@ import {
 	waitFor,
 	platform
 } from '../lib/linux.mjs';
+import { assertNoTrash } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 const HOST = 'localhost';
@@ -53,10 +54,7 @@ scenario(
 		const folder = await nasFolder(ctx);
 		const share = await pickAndAddRoot(running, folder);
 		assert.deepEqual(names(await running.api.browse(share.id)), ['hello.txt']);
-		const check = await running.api.json('POST', `/shares/${share.id}/delete/check`, {
-			json: { paths: ['hello.txt'] }
-		});
-		assert.equal(check.trash, false, '消すと元に戻せない');
+		await assertNoTrash(running.api, share.id, 'hello.txt');
 	}
 );
 

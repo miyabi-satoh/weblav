@@ -15,8 +15,8 @@
 	let { ancestors, children }: Props = $props();
 </script>
 
-<!-- 閲覧側のパンくずの先頭 (ホーム → 祖先グループ)。グループ・フォルダー・アーカイブの
-     どの画面からもトップと親グループへ戻れるようにするため、3画面で共有する。 -->
+<!-- 閲覧側のパンくずの先頭 (ホーム → 祖先グループ)。閲覧側のどの画面からも
+     トップと親グループへ戻れるようにするため、共有する。 -->
 <nav class={breadcrumbNavClass}>
 	<a href={resolve('/')} class={breadcrumbLinkClass}>{m.breadcrumb_home()}</a>
 	{#each ancestors as ancestor (ancestor.id)}

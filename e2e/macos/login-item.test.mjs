@@ -6,7 +6,6 @@ import { promisify } from 'node:util';
 import {
 	APP,
 	platform,
-	preferredLanguage,
 	pressIcon,
 	pressMenuItem,
 	quit,
@@ -17,14 +16,14 @@ import {
 	waitFor
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { labelsFor } from '../lib/tray-labels.mjs';
+import { trayLabels } from './fixtures.mjs';
 
 const execFileAsync = promisify(execFile);
 const { scenario } = defineScenarios(platform);
 
 async function registration(ctx) {
 	let running = ctx.running;
-	const labels = labelsFor(await preferredLanguage());
+	const labels = await trayLabels();
 	const item = async () =>
 		(await readMenu(running.pid)).find((m) => m.title.startsWith(labels.loginItem));
 	const settled = (ok = () => true) =>

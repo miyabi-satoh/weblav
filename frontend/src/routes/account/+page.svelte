@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { RecoveryCodeCreate } from '#lib/recovery-code-create.svelte.ts';
 	import { formatDate } from '#lib/format.ts';
@@ -26,7 +26,6 @@
 	import { pageTitle } from '#lib/page-title.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -345,10 +344,7 @@
 </div>
 
 <Dialog.Root bind:open={changeOpen}>
-	<Dialog.Content
-		interactOutsideBehavior={changeForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={changeForm.dirty ? 'ignore' : 'close'}
-	>
+	<Dialog.Content {...dialogCloseBehavior(changeForm.dirty)}>
 		<Dialog.Header>
 			<Dialog.Title>{m.account_owner_password_change_title()}</Dialog.Title>
 			<Dialog.Description>{m.account_owner_password_change_description()}</Dialog.Description>
@@ -404,20 +400,16 @@
 	{m.account_delete_confirm_description()}
 </ConfirmDialog>
 
-<AlertDialog.Root bind:open={replaceConfirmOpen}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{m.account_recovery_code_replace_title()}</AlertDialog.Title>
-			<AlertDialog.Description>
-				{m.account_recovery_code_replace_description()}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
-			<Button onclick={createRecoveryCode}>{m.account_recovery_code_replace_confirm()}</Button>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={replaceConfirmOpen}
+	title={m.account_recovery_code_replace_title()}
+	busy={false}
+	onconfirm={createRecoveryCode}
+	confirmLabel={m.account_recovery_code_replace_confirm()}
+	confirmVariant="default"
+>
+	{m.account_recovery_code_replace_description()}
+</ConfirmDialog>
 
 <RecoveryCodeDialog bind:code={recoveryCode.code} username={me.username} />
 

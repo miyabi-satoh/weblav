@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
+	import { dialogCloseBehavior } from '#lib/dialog-form.ts';
 	import { client } from '#lib/api/client.ts';
 	import {
 		errorCode,
@@ -197,11 +198,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content
-		class="sm:max-w-2xl"
-		interactOutsideBehavior={answerForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={answerForm.dirty ? 'ignore' : 'close'}
-	>
+	<Dialog.Content class="sm:max-w-2xl" {...dialogCloseBehavior(answerForm.dirty)}>
 		<Dialog.Header>
 			<Dialog.Title>{m.archive_axes_ai_dialog_title()}</Dialog.Title>
 			{#if step === 'manual'}

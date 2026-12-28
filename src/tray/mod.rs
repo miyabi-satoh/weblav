@@ -177,7 +177,7 @@ fn tray_locale() -> TrayLocale {
 
 /// Windows・macOS 以外 (Linux) は、POSIX のロケール環境変数から判定する。
 /// 優先順位 (`LC_ALL` → `LC_MESSAGES` → `LANG`) も POSIX に倣う。
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn tray_locale() -> TrayLocale {
     locale_from_env(|name| std::env::var(name).ok())
 }
