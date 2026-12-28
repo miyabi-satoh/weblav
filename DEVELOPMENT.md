@@ -141,6 +141,9 @@ vitest と Playwright は、落ちたテストを2回まで実行し直す。
 時々落ちているので、出たら原因を調べて直す。
 CI では、落ちたときの画面と trace を成果物 `test-failure-records` に上げる。
 
+`just e2e-local` は、Playwright の WebKit が求めるライブラリの無いマシン (Arch Linux など) では WebKit を外して流し、最後に `⚠ WebKit は流していない` と出す。
+そのときの WebKit は PR の CI で見る。CI では外さない。
+
 ### e2e の並列の数
 
 Playwright のワーカーの数は、機械ごとに測った数を `frontend/playwright.config.ts` の `MEASURED_WORKERS` に書いて使う。

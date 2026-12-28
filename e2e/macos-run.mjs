@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { testFiles } from './lib/common.mjs';
-import { watchCrashes } from './lib/macos-crash-record.mjs';
+import { crashCount, watchCrashes } from './lib/macos-crash-record.mjs';
 import { SCREEN_STOPPED_CODE } from './lib/macos-call.mjs';
 import { runFiles } from './lib/run-files.mjs';
 
@@ -58,6 +58,7 @@ const awake = spawn('caffeinate', ['-d', '-i', '-u', '-w', String(process.pid)],
 });
 
 const failureDir = path.join(e2eDir, 'failures', 'macos');
+const since = Date.now();
 const dialogLog = path.join(failureDir, 'system-dialogs.txt');
 const dialogLines = [];
 const collectCrashes = await watchCrashes(path.join(failureDir, 'crashes'));
@@ -74,7 +75,8 @@ try {
 		cwd: e2eDir,
 		failureDir,
 		label: 'macos-check',
-		stopCode: SCREEN_STOPPED_CODE
+		stopCode: SCREEN_STOPPED_CODE,
+		countCrashes: () => crashCount(since)
 	});
 } finally {
 	await stopWatching();
@@ -100,6 +102,8 @@ try {
 	}
 	const crashes = await collectCrashes();
 	if (crashes.length) {
+		// 通ったテストの途中で落ちていても、アプリの不具合なので成功にしない
+		process.exitCode ||= 1;
 		console.error(
 			`[macos-check] 実行中に WebLAV が落ちました (${crashes.length} 件)。クラッシュの記録は記録の置き場の failures/crashes/ にあります: ${crashes.join(', ')}`
 		);
