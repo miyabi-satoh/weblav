@@ -251,13 +251,18 @@ ConvertTo-Json -Compress -InputObject @($all | Where-Object { $_.ProcessId -noti
  * 残っている WebView2 が終わるのを待ってから、確かめ用のパッケージを外す。入っていなければ、待つだけで何も外さない。
  *
  * FIX: WebLAV が終わっても、WebView2 のプロセスは少し後まで残り、データのファイルを開いている (混んだ機械では30秒を超えることがある)。
- * その間に外して入れ直すと、Windows が前のデータを消せずに 0x80073D05 で失敗するので、終わるのを待ってから外す
+ * その間に外して入れ直すと、Windows が前のデータを消せずに 0x80073D05 で失敗するので、終わるのを待ってから外す。
+ * 待っても終わらなければ、警告を出して外すところまで進む (後片付けで、確かめ用のパッケージを PC に残さないため)
  */
 export async function removePackage() {
-	await waitFor(leftoverWebViews, (pids) => pids.length === 0, {
-		label: 'WebLAV の WebView2 のプロセスが終わる',
-		timeout: 120_000
-	});
+	try {
+		await waitFor(leftoverWebViews, (pids) => pids.length === 0, {
+			label: 'WebLAV の WebView2 のプロセスが終わる',
+			timeout: 60_000
+		});
+	} catch (error) {
+		console.warn(`⚠ ${error.message}`);
+	}
 	await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
 }
 
