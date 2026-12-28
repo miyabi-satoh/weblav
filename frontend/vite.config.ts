@@ -11,8 +11,8 @@ import { flakyAnnotations } from './scripts/vitest-flaky-annotations.ts';
 
 /**
  * vitest が同時に開くページの数を、機械ごとに測って決めたもの (→ DEVELOPMENT.md「vitest の並列の数」)。表に無い機械は vitest の既定。
- * ADR: 既定 (論理 CPU の数 - 1) は Nano では多すぎ、ページどうしが CPU を取り合って遅くなるうえに、
- * 混んでいるときは最初のクリックが actionTimeout の10秒を超えて時々落ちた。
+ * ADR: 既定 (論理 CPU の数 - 1) は Nano では多すぎ、全体が遅くなるうえに、混んでいるときはページが数秒止まる。
+ * 最初のクリックに10秒を超えてかかることもあり、actionTimeout (10秒) に届いて時々落ちた。
  */
 const MEASURED_TEST_WORKERS = new Map([['x1-nano-g1', 2]]);
 
