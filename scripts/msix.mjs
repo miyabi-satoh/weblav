@@ -106,7 +106,7 @@ function main() {
 	// 打ち間違えたフラグを黙って捨てると、違う版を作ってしまうため
 	const unknown = process.argv
 		.slice(2)
-		.filter((arg) => !/^--(store|e2e|install|revision=.*)$/.test(arg));
+		.filter((arg) => !/^--(store|e2e|install|revision=\d+)$/.test(arg));
 	if (unknown.length > 0) {
 		throw new Error(
 			`知らない引数です: ${unknown.join(' ')} (使えるのは --store・--install・--e2e・--revision=<数字>)`
