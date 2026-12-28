@@ -403,7 +403,7 @@ async fn rescan(
     // の差から存在を探れてしまう。
     ensure_editable_archive(&state.pool, &user, id).await?;
 
-    // 走査中の更新・削除と直列化する (→ docs/archive.md「スキャン」)。二重クリックで同じ
+    // 走査中の場所の変更・削除と直列化する (→ docs/archive.md「スキャン」)。二重クリックで同じ
     // 走査が二重に走るのを防ぐと同時に、走査中に `path` が変わるのも防ぐ。
     let scan_guard = state.archive_scans.acquire(id)?;
     let progress = scan_guard.progress();
