@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { sectionHeadingClass, adminPageClass } from '#lib/page-layout.ts';
 	import { tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
@@ -1477,7 +1477,10 @@
 </div>
 
 <Dialog.Root bind:open={axisDialogOpen}>
-	<Dialog.Content {...dialogCloseBehavior(axisForm.dirty)}>
+	<Dialog.Content
+		interactOutsideBehavior={axisForm.dirty ? 'ignore' : 'close'}
+		escapeKeydownBehavior={axisForm.dirty ? 'ignore' : 'close'}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{editingAxisId === null

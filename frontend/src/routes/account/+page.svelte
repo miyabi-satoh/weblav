@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { RecoveryCodeCreate } from '#lib/recovery-code-create.svelte.ts';
 	import { formatDate } from '#lib/format.ts';
@@ -344,7 +344,10 @@
 </div>
 
 <Dialog.Root bind:open={changeOpen}>
-	<Dialog.Content {...dialogCloseBehavior(changeForm.dirty)}>
+	<Dialog.Content
+		interactOutsideBehavior={changeForm.dirty ? 'ignore' : 'close'}
+		escapeKeydownBehavior={changeForm.dirty ? 'ignore' : 'close'}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{m.account_owner_password_change_title()}</Dialog.Title>
 			<Dialog.Description>{m.account_owner_password_change_description()}</Dialog.Description>

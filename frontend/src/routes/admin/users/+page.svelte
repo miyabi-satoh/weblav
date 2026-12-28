@@ -8,7 +8,7 @@
 	} from '#lib/page-layout.ts';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { client } from '#lib/api/client.ts';
 	import { page } from '$app/state';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
@@ -182,7 +182,10 @@
 </div>
 
 <Dialog.Root bind:open={createOpen}>
-	<Dialog.Content {...dialogCloseBehavior(createForm.dirty)}>
+	<Dialog.Content
+		interactOutsideBehavior={createForm.dirty ? 'ignore' : 'close'}
+		escapeKeydownBehavior={createForm.dirty ? 'ignore' : 'close'}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{m.admin_users_dialog_create_title()}</Dialog.Title>
 		</Dialog.Header>

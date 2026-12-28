@@ -8,7 +8,7 @@
 	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
-	import { dialogCloseBehavior, dialogFormClass } from '#lib/dialog-form.ts';
+	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -160,7 +160,10 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content {...dialogCloseBehavior(saving)}>
+	<Dialog.Content
+		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
+		interactOutsideBehavior={saving ? 'ignore' : 'close'}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{m.pattern_add_title()}</Dialog.Title>
 		</Dialog.Header>
