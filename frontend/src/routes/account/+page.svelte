@@ -14,7 +14,7 @@
 	import { SectionSaveState } from '#lib/section-save.svelte.ts';
 	import { masonry } from '#lib/masonry.ts';
 	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
-	import { nowPlaying } from '#lib/now-playing.svelte.ts';
+	import { stopSessionActivities } from '#lib/session-end.ts';
 	import {
 		sectionHeadingClass,
 		adminPageClass,
@@ -186,9 +186,9 @@
 			await errorDialog.attempt(
 				() => client.DELETE('/api/v1/auth/account'),
 				async () => {
-					// ログアウトと同じく、再生を止めてトップへ移り、ログインしていない形で取り直す
+					// ログアウトと同じく、再生などを止めてトップへ移り、ログインしていない形で取り直す
 					// (→ routes/+layout.svelte の `logout`)。保存していない入力は、消したアカウントのものなので聞かない。
-					nowPlaying.stop();
+					stopSessionActivities();
 					await gotoWithoutLeaveConfirm(resolve('/'));
 					await refreshAll();
 				}

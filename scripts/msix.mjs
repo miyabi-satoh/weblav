@@ -124,6 +124,12 @@ function main() {
 	if (store && revision !== undefined) {
 		throw new Error('--store には --revision を付けられません (Store の版の4つ目は 0 です)');
 	}
+	// 入れられるのは、試しの署名を付けた常用の版だけ
+	if (process.argv.includes('--install') && (store || e2e)) {
+		throw new Error(
+			'--install は --store・--e2e と一緒に使えません (この PC に入れるのは常用の試しの版だけです)'
+		);
+	}
 	const version = readVersion();
 	if (store) {
 		checkReleaseSource(version);
@@ -135,8 +141,7 @@ function main() {
 
 	layout(version, store, {
 		e2e,
-		revision:
-			revision ?? (!store && process.argv.includes('--install') ? installRevision() : undefined)
+		revision: revision ?? (process.argv.includes('--install') ? installRevision() : undefined)
 	});
 	mkdirSync(dirname(output), { recursive: true });
 	execFileSync(makeappx, ['pack', '/o', '/h', 'SHA256', '/d', LAYOUT_DIR, '/p', output], {

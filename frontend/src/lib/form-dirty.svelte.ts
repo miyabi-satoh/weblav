@@ -22,6 +22,11 @@ export class FormDirtyState<T> {
 		this.#pristine = this.#read();
 	}
 
+	/** 比較の基準にしている値。まだ決めていなければ `null`。 */
+	get pristine(): T | null {
+		return this.#pristine;
+	}
+
 	get dirty(): boolean {
 		return (
 			this.#pristine !== null && JSON.stringify(this.#read()) !== JSON.stringify(this.#pristine)

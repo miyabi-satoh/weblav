@@ -54,6 +54,51 @@ describe('ContentFormState の区画ごとの保存', () => {
 		expect(body.url).toBe('https://example.com/draft');
 	});
 
+	it('取り直した値に合わせると、変えた項目だけを残し、ほかは新しい値にする', () => {
+		const form = new ContentFormState();
+		form.loadFrom(savedLink(), false);
+		form.title = '新しい題';
+
+		form.rebase(savedLink({ visibility: 'private', url: 'https://example.com/new' }), false);
+
+		expect(form.snapshot()).toMatchObject({
+			title: '新しい題',
+			visibility: 'private',
+			url: 'https://example.com/new'
+		});
+		expect(form.partDirty('common')).toBe(true);
+		expect(form.partDirty('specific')).toBe(false);
+	});
+
+	it('取り直した値に合わせるとき、選び直した場所は表示の名前も残す', () => {
+		const form = new ContentFormState();
+		const saved = savedLink({ type: 'folder', url: null, path: '/srv/a' });
+		form.loadFrom(saved, true);
+		form.choosePath('/srv/b', '選び直した場所', false);
+
+		form.rebase({ ...saved, path: '/srv/c' }, true);
+
+		expect(form.path).toBe('/srv/b');
+		expect(form.pathLabel).toBe('選び直した場所');
+	});
+
+	it('取り直した値に合わせるとき、自動の再スキャンは1つだけ変えても3つを組で残す', () => {
+		const form = new ContentFormState();
+		const saved = savedLink({
+			type: 'folder',
+			url: null,
+			path: '/srv/a',
+			listView: true,
+			autoRescan: { mode: 'interval', hours: 6, time: null }
+		});
+		form.loadFrom(saved, false);
+		form.autoRescanHours = 12;
+
+		form.rebase({ ...saved, autoRescan: { mode: 'daily', hours: null, time: '05:00' } }, false);
+
+		expect(form.requestFields().autoRescan).toEqual({ mode: 'interval', hours: 12, time: null });
+	});
+
 	it('保存した区画だけを読み直し、もう一方の書きかけと変更の印を残す', () => {
 		const form = new ContentFormState();
 		form.loadFrom(savedLink(), false);

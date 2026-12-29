@@ -19,6 +19,7 @@
 	} from '#lib/axes-ai-prompt/index.ts';
 	import { CopiedState } from '#lib/copied-state.svelte.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { formatNumber } from '#lib/format.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -78,6 +79,8 @@
 		answerForm.markPristine();
 		checked = null;
 		checking = false;
+		// 取り込みの途中で閉じると、その取り込みは世代が違うので印を戻さない。
+		importing = false;
 		checkError = null;
 		step = 'manual';
 		const current = ++session;
@@ -101,7 +104,7 @@
 				relPaths: samples.data.relPaths
 			});
 		} catch {
-			promptFailed = true;
+			if (current === session) promptFailed = true;
 		}
 	}
 
@@ -276,8 +279,8 @@
 							<li>
 								{m.archive_axes_ai_preview_axis({
 									name: axis.name,
-									matched: axis.matched,
-									total: preview.itemCount
+									matched: formatNumber(axis.matched),
+									total: formatNumber(preview.itemCount)
 								})}
 							</li>
 						{/each}
