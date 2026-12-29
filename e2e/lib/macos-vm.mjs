@@ -5,6 +5,7 @@ import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { assertBuildIsCurrent } from './build-freshness.mjs';
 import { vmChecksRunner } from './vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -64,6 +65,8 @@ export async function runOnHost({ vm, build, recipe, app, staging, minutes, out,
 	const runner = await vmChecksRunner('macos', 'vm.sh');
 	if (build) {
 		hostRun('just', [recipe]);
+	} else {
+		await assertBuildIsCurrent(recipe);
 	}
 	await fs.access(path.join(repoRoot, app)).catch(() => {
 		throw new Error(`${app} がありません。--no-build を外して作ってください`);

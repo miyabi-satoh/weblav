@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
+import { gitFilesNeedingRebuild } from './lib/build-freshness.mjs';
 import { testFiles } from './lib/common.mjs';
 import { runOutDir, vmChecksRunner } from './lib/vm-runner.mjs';
 
@@ -149,19 +150,16 @@ async function git(...a) {
 	return (await execFileAsync('git', a, { cwd: repoRoot })).stdout.trim();
 }
 
-/** .deb に入らないファイル。変えても .deb を作り直さずに回せる */
-const NOT_BUILT = [':!e2e', ':!.claude', ':!*.md', ':!justfile'];
-
 /**
  * release-linux の workflow が作った .deb のうち、.deb に入るファイルが今のコミットと同じ回の、いちばん新しいものを落として、
  * そのパスを返す (e2e/ と文書だけを変えたコミットでは、作り直さずに前の回の .deb を使える)。当たる回が無ければ、作り方を書いて止まる。
  * .deb に入る変更をコミットしていなければ、.deb と食い違うので止まる
  */
 async function ciDeb() {
-	const dirty = (await git('status', '--porcelain', '--', '.', ...NOT_BUILT))
-		.split('\n')
-		.filter(Boolean)
-		.map((line) => line.slice(3));
+	const dirty = [
+		...(await gitFilesNeedingRebuild(['diff', '--name-only', '--no-renames', '-z', 'HEAD'])),
+		...(await gitFilesNeedingRebuild(['ls-files', '--others', '--exclude-standard', '-z']))
+	];
 	if (dirty.length > 0) {
 		fail(
 			`コミットしていない変更があります (${dirty.slice(0, 3).join('、')}${dirty.length > 3 ? ' など' : ''})。` +
@@ -188,15 +186,11 @@ async function ciDeb() {
 			() => false
 		);
 		if (!known) continue;
-		const same = await execFileAsync(
-			'git',
-			['diff', '--quiet', candidate.headSha, 'HEAD', '--', '.', ...NOT_BUILT],
-			{ cwd: repoRoot }
-		).then(
-			() => true,
-			() => false
-		);
-		if (same) {
+		const changed = await gitFilesNeedingRebuild([
+			...['diff', '--name-only', '--no-renames', '-z'],
+			...[candidate.headSha, 'HEAD']
+		]);
+		if (changed.length === 0) {
 			found = candidate;
 			break;
 		}

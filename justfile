@@ -38,6 +38,11 @@ frontend-build:
 build: frontend-build
     {{ cargo }} build --release
 
+# VM の確認の --no-build が、古いアプリで確認しないために見る印を置く。ビルドより先に流し、できたら同じ名前で finish を流す
+[private]
+start-build recipe:
+    node scripts/build-stamp.mjs start {{ recipe }}
+
 # assets/icon.svg・tray-icon-mac.svg から exe・システムトレイ・メニューバー・MSIX・ブラウザーのタブ・スマートフォンのホーム画面用の画像 (assets/icon.ico・tray-icon-64.rgba・tray-icon-mac-64.rgba・msix/*.png・frontend の favicon・apple-touch-icon.png・icon-*.png) を再生成する
 [group('生成')]
 generate-icon:
@@ -61,8 +66,9 @@ install-windows: (msix "--install")
 # macOS 版の .app を作る (target/release/bundle/WebLAV.app)。Apple Development の証明書 (なければ ad-hoc) で署名し、手元で常用するためのもの。配る版は release-mas・release-mac (→ docs/distribution.md「ビルド・配布の方法」)
 [private]
 [macos]
-bundle-mac: build
+bundle-mac: (start-build "bundle-mac") build
     node scripts/bundle-mac.mjs
+    node scripts/build-stamp.mjs finish bundle-mac
 
 # 公証とアップロードに使う Apple Account とアプリ用パスワードをキーチェーンに登録する
 [group('配布')]
@@ -101,8 +107,9 @@ install-mac: bundle-mac stop-weblav
 # macos-check-vm が VM に送る、確かめ用の WebLAV Check を作る。作った後は macos-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
 [group('検査')]
 [macos]
-macos-check-build: build
+macos-check-build: (start-build "macos-check-build") build
     node scripts/bundle-mac.mjs --check
+    node scripts/build-stamp.mjs finish macos-check-build
 
 # vm-checks の流し手で macOS の VM を起こし、確かめ用の WebLAV Check を送って、OS とつながる所 (メニューバー・アプリのウィンドウ・
 # フォルダー選択の窓・ログイン項目・ごみ箱・NAS など) を見る。手元の画面と入力は使わない。
@@ -130,8 +137,9 @@ msix-check *args:
 # msix-check-vm が VM に入れる、確かめ用の MSIX を作る。作った後は msix-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
 [group('検査')]
 [windows]
-msix-check-build: build
+msix-check-build: (start-build "msix-check-build") build
     node e2e/msix-build.mjs
+    node scripts/build-stamp.mjs finish msix-check-build
 
 # MSIX 版の確認のうち、画面・トレイ・マウスを使うもの (パッケージ・トレイ・アプリのウィンドウ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS) を、
 # Hyper-V の VM の中で、vm-checks の流し手で流す。手元の画面と入力は使わない。
@@ -292,7 +300,7 @@ check: ensure-frontend-build
 [group('検査')]
 test: ensure-frontend-build
     {{ cargo }} test
-    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/msix.test.mjs scripts/format-staged.test.mjs scripts/cargo-retry.test.mjs
+    pnpm exec node --test e2e/lib/foundation.test.mjs e2e/lib/build-freshness.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/msix.test.mjs scripts/format-staged.test.mjs scripts/cargo-retry.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # 先に frontend-build を流すのは、残っている frontend/build で ensure-frontend-build が飛ばされ、

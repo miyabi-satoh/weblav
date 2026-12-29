@@ -11,6 +11,7 @@
 // 終わっても起動し直さない。起動は使う人がする (回している間に窓のフォーカスを奪わないため)。
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { finishBuild, startBuild } from './lib/build-freshness.mjs';
 import { sleep } from './lib/common.mjs';
 import { HOST_TESTS, VM_TESTS, inVm, parseCheckArgs, testName } from './lib/msix-places.mjs';
 import { runInherited } from './lib/vm-runner.mjs';
@@ -85,9 +86,12 @@ const release = keepDisplayOn();
 try {
 	await assertUnlocked();
 	if (build) {
+		// 確かめ用のパッケージは `just msix-check-build` と同じものなので、同じ印を置く
+		await startBuild('msix-check-build');
 		code = await runInherited('just', ['msix']);
 		if (code === 0) code = await buildTestPackages();
 		if (code !== 0) throw new Error('MSIX を作れませんでした');
+		await finishBuild('msix-check-build');
 	}
 	const daily = await readPackage(DAILY_PACKAGE_NAME);
 	if (daily !== null && (await packagePids(daily)).length > 0) {
