@@ -66,3 +66,11 @@ updates:
         # (直し方は DEVELOPMENT.md「セットアップ」)
         exclude-patterns: ["oxfmt"]
         update-types: ["minor", "patch"]
+    ignore:
+      # TypeScript 7 だけでは動かない依存があるので、semver-major を無視する (svelte-check と SvelteKit 3 は 7.1 に対応済み)。
+      # - typescript-eslint 8系: peerDependencies は typescript <6.1.0。TS 7.1 対応は実験的な native backend だけで、
+      #   TS 6 の併置が要る。TS 6 なしで使えるようにする件は typescript-eslint#13496 で追跡中。
+      # - openapi-typescript 7系 (`just api-types`): peerDependencies は typescript ^5.x で、TS 7 に無いコンパイラーの API を使う。
+      # 両方が対応したら、この ignore を削除して手動で上げること。
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
