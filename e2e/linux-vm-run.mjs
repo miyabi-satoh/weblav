@@ -166,20 +166,21 @@ async function ciDeb() {
 				'.deb はコミットから CI が作るので、コミットして push してから回してください'
 		);
 	}
+	// FIX: `--status success` で絞らず、手元で選ぶ。GitHub の絞った一覧には、終わった回が絞らない一覧より数秒遅れて載り、
+	// 作り終えた直後に回すと見つからないため。
 	const { stdout } = await execFileAsync('gh', [
 		'run',
 		'list',
 		'--workflow',
 		WORKFLOW,
-		'--status',
-		'success',
 		'--json',
-		'databaseId,headSha',
+		'databaseId,headSha,conclusion',
 		'--limit',
-		'50'
+		'100'
 	]);
 	let found = null;
 	for (const candidate of JSON.parse(stdout)) {
+		if (candidate.conclusion !== 'success') continue;
 		// 手元に無いコミット (ほかのブランチの回など) は比べられない
 		const known = await git('cat-file', '-e', `${candidate.headSha}^{commit}`).then(
 			() => true,
