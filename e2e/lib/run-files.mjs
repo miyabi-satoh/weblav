@@ -54,7 +54,7 @@ function signalTree(child, force) {
 /**
  * 落ちたファイルは流し直し、通れば成功として数えて、最後に `⚠ Flaky test` の行を出す。
  * `crashesSince` は、渡した時刻 (ms) から後に、OS の記録で WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
- * 通ったテストの途中で落ちていても、最後に数えて、全体を失敗にする。
+ * 通ったテストの途中で落ちていても、最後に数えて、全体を失敗にする。数えられなかったときも失敗にする。
  * `stopCode` で終わったファイルがあれば、流し直さず、残りも流さずにその終了コードを返す (続けても通らないと分かったとき)
  */
 export async function runFiles({
@@ -197,6 +197,10 @@ export async function runFiles({
 		if (passed && failures.length) console.log(`⚠ Flaky test: ${file}`);
 	if (interrupted) return interrupted;
 	if (stopped) return stopCode;
+	if (crashes === undefined) {
+		console.error(`[${label}] WebLAV が落ちていないことを確かめられないので、失敗にします`);
+		return 1;
+	}
 	if (crashes > 0) {
 		console.error(`[${label}] 実行中に WebLAV が落ちました (${crashes} 回)`);
 		return 1;

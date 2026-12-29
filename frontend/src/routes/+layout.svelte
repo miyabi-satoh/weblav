@@ -33,8 +33,7 @@
 	import { refuseFileDrop } from '#lib/file-drag.ts';
 	import { mdUp } from '#lib/breakpoints.ts';
 	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
-	import { nowPlaying } from '#lib/now-playing.svelte.ts';
-	import { shareJobs } from '#lib/share-jobs.svelte.ts';
+	import { stopSessionActivities } from '#lib/session-end.ts';
 	import { runWithLeaveConfirm } from '#lib/leave-guard.svelte.ts';
 	import { searchHref, searchScopeOf } from '#lib/search-scope.ts';
 
@@ -135,11 +134,7 @@
 		// 共有端末で「ログアウトしたつもり」で有効なセッションが残ってしまう。
 		// 失敗時は遷移しない。
 		if (result === null) return;
-		// 認証が必要なarchive/folderの音声が、ログアウト後や共有端末で次の利用者に
-		// 画面を渡した後も再生・表示され続けないよう停止する。
-		nowPlaying.stop();
-		// 共有のコピーや移動の進み具合も追うのをやめる。追い続けると、読み直すたびに 401 でログイン画面へ送られるため。
-		shareJobs.clear();
+		stopSessionActivities();
 		// トップページは匿名でも開けるため、ログアウト後はログイン画面ではなくトップへ戻す。
 		// 既にトップに居る場合、`goto` はURLが同じなので load を再実行しない
 		// (ヘッダーがユーザー名のまま、要ログインのカードも並んだままになる)。

@@ -292,7 +292,7 @@ check: ensure-frontend-build
 [group('検査')]
 test: ensure-frontend-build
     {{ cargo }} test
-    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/format-staged.test.mjs scripts/cargo-retry.test.mjs
+    pnpm exec node --test e2e/lib/foundation.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/msix.test.mjs scripts/format-staged.test.mjs scripts/cargo-retry.test.mjs
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # 先に frontend-build を流すのは、残っている frontend/build で ensure-frontend-build が飛ばされ、

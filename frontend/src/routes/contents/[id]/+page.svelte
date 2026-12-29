@@ -7,7 +7,7 @@
 		sectionGridClass
 	} from '#lib/page-layout.ts';
 	import { masonry } from '#lib/masonry.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,7 +20,8 @@
 		ContentFormState,
 		contentFormEffectiveVisibility,
 		contentFormVisibilityError,
-		contentFormVisibilityNote
+		contentFormVisibilityNote,
+		fetchFreshContent
 	} from '#lib/content-form.svelte.ts';
 	import { ancestorPath, byIdMap, selfAndAncestors } from '#lib/content-tree.ts';
 	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
@@ -60,8 +61,10 @@
 
 	let { data }: PageProps = $props();
 
+	// 保存を押したときに取り直した値でも置き換える (→ `syncWithLatest`)。
 	let content = $derived(data.content);
-	let contentById = $derived(byIdMap(data.contents));
+	let contents = $derived(data.contents);
+	let contentById = $derived(byIdMap(contents));
 	let canSeeFullPath = $derived(isAdmin(page.data.user));
 
 	// 削除は「削除」の区画から開く (→ docs/ui.md「編集ページの区画」)。消したら戻り先へ移る。
@@ -167,7 +170,7 @@
 				form.visibility = visibility;
 		}
 	});
-	let visibilityError = $derived(contentFormVisibilityError(form, content, data.contents));
+	let visibilityError = $derived(contentFormVisibilityError(form, content, contents));
 	let visibilityNote = $derived(contentFormVisibilityNote(form, contentById));
 	let effectiveFormVisibility = $derived(contentFormEffectiveVisibility(form, contentById));
 
@@ -203,30 +206,69 @@
 	// 親に指定できるのは group だけ。自分自身と子孫は循環になるので候補に出さない
 	// (サーバーの `validate_parent` も拒む)。「作成者のみ」のグループは、その作成者のものの親にだけなれる。
 	let parentCandidates = $derived(
-		data.contents
+		contents
 			.filter((c) => c.type === 'group' && canHoldContentOf(c, content.createdBy))
 			.filter((c) => !selfAndAncestors(c.id, contentById).some((a) => a.id === content.id))
 			.map((c) => ({ id: c.id, label: ancestorPath(c.id, contentById) }))
 	);
 
-	function handleSubmit(e: SubmitEvent, part: ContentFormPart) {
+	/**
+	 * 今の値を取り直し、変えた項目だけを残してフォームの土台にする。開いた後に別の人が変えた項目を戻さず、
+	 * 確認の窓でも実際に保存する内容を見せるため。取れなければエラーを出して false を返す。
+	 */
+	async function syncWithLatest(part: ContentFormPart): Promise<boolean> {
+		savingPart = part;
+		try {
+			const latest = await fetchFreshContent(content.id);
+			if ('error' in latest) {
+				errorDialog.showError(latest.error);
+				return false;
+			}
+			({ content, contents } = latest);
+			form.rebase(content, canSeeFullPath);
+			if (!creatorDirty.dirty) {
+				creatorId = String(content.createdBy ?? '');
+				creatorDirty.markPristine();
+			}
+			return true;
+		} catch {
+			errorDialog.show(GENERIC_ERROR_MESSAGE());
+			return false;
+		} finally {
+			savingPart = null;
+		}
+	}
+
+	async function handleSubmit(e: SubmitEvent, part: ContentFormPart) {
 		e.preventDefault();
 		if (saving) return;
+		if (!(await syncWithLatest(part))) {
+			await resumeNavigationAfterSave();
+			return;
+		}
+		// 公開範囲の切り替え (上の `$effect`) を、確認の前に済ませる。
+		await tick();
 		confirmingPart = part;
 		if (part === 'common') {
-			if (visibilityError !== null) return;
+			// 取り直す間に止めた移動は、そのまま保存するときだけ保存の後に続ける。確認で取り消した後の保存で、急に移らせないため。
+			if (visibilityError !== null) {
+				await resumeNavigationAfterSave();
+				return;
+			}
 			if (loosened !== null) {
+				await resumeNavigationAfterSave();
 				loosenedNotice = loosened;
 				confirmLoosenedOpen = true;
 				return;
 			}
 		}
-		confirmRegisterOrSave();
+		await confirmRegisterOrSave();
 	}
 
-	function confirmRegisterOrSave() {
+	async function confirmRegisterOrSave() {
 		// 対象ファイル数と実効的な閲覧範囲を見せてから送る (→ docs/folders.md「登録前の確認」)。
 		if (needsRegisterConfirm(confirmingPart)) {
+			await resumeNavigationAfterSave();
 			confirmLoosenedOpen = false;
 			confirmRegisterOpen = true;
 			return;
@@ -471,7 +513,7 @@
 <!-- 消したものの編集ページには戻れないので、戻り先へ移る。 -->
 <ContentDeleteDialog
 	bind:content={deletingContent}
-	contents={data.contents}
+	{contents}
 	{contentById}
 	ondeleted={() =>
 		gotoWithoutLeaveConfirm(contentEditBack(page.data.user, content, contentById).href)

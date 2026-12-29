@@ -2,11 +2,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import AccountPage from './+page.svelte';
+import { shareJobs } from '#lib/share-jobs.svelte.ts';
 import { failure, field, ok } from '#lib/spec-support.ts';
 
-const { put, success } = vi.hoisted(() => ({ put: vi.fn(), success: vi.fn() }));
+const { put, del, success } = vi.hoisted(() => ({
+	put: vi.fn(),
+	del: vi.fn(),
+	success: vi.fn()
+}));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
-vi.mock('#lib/api/client.ts', () => ({ client: { PUT: put } }));
+vi.mock('#lib/api/client.ts', () => ({ client: { PUT: put, DELETE: del } }));
 vi.mock('svelte-sonner', () => ({ toast: { success } }));
 const me = {
 	id: 1,
@@ -17,7 +22,9 @@ const me = {
 	recoveryCodeCreatedAt: '2026-01-01T00:00:00Z'
 };
 afterEach(() => {
+	shareJobs.clear();
 	put.mockReset();
+	del.mockReset();
 	success.mockReset();
 });
 
@@ -67,4 +74,15 @@ it('パスワードの確かめ直しをやめると、失敗を知らせずに�
 	await expect.element(field('account-username')).toHaveValue('bob');
 	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
 	expect(success).not.toHaveBeenCalled();
+});
+
+it('アカウントを削除すると、共有の処理の進み具合を追うのをやめる', async () => {
+	del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+	await render(AccountPage, { params: {}, data: { me } as never });
+	shareJobs.track('job', 'copy', '「a」をコピーしています');
+	await page.getByRole('button', { name: '削除...' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: '削除' }).click();
+	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+	expect(del).toHaveBeenCalledWith('/api/v1/auth/account');
+	expect(shareJobs.jobs).toEqual([]);
 });

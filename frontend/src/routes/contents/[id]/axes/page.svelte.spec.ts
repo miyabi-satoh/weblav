@@ -144,3 +144,62 @@ it('辞書の行を上へ移すとその行の操作ボタンへフォーカス�
 	expect(moved.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	expect(put).not.toHaveBeenCalled();
 });
+
+it('表示タイトルの保存で、開いた後に別の所で変わった項目を戻さない', async () => {
+	const latest = {
+		...content,
+		title: '新しい題',
+		visibility: 'private',
+		parentId: 7,
+		path: '/srv/新しい場所',
+		includePatterns: '*.pdf',
+		excludePatterns: null,
+		autoRescan: { mode: 'off', hours: null, time: null }
+	};
+	get.mockResolvedValue(ok([latest]));
+	put.mockResolvedValue(ok({ ...latest, titleTemplate: '{種類} {fileName}' }));
+	await showPage();
+	const template = page.getByRole('textbox', { name: '表示タイトルのテンプレート' });
+	await userEvent.fill(template, '{種類} {fileName}');
+	await page
+		.getByRole('form', { name: '表示タイトルのテンプレート' })
+		.getByRole('button', { name: '保存' })
+		.click();
+	await expect.poll(() => put.mock.calls.length).toBe(1);
+	expect(get).toHaveBeenCalledWith('/api/v1/contents/manage');
+	expect(put.mock.calls[0][1].body).toMatchObject({
+		title: '新しい題',
+		visibility: 'private',
+		parentId: 7,
+		path: '/srv/新しい場所',
+		includePatterns: '*.pdf',
+		titleTemplate: '{種類} {fileName}'
+	});
+});
+
+it('分類の新しい名前に $ の記法が入っていても、書きかけのテンプレートをそのまま置き換える', async () => {
+	get.mockResolvedValue(ok([]));
+	put.mockResolvedValue(ok({ ...axis, name: 'A$$B$&' }));
+	await showPage();
+	const template = page.getByRole('textbox', { name: '表示タイトルのテンプレート' });
+	await userEvent.fill(template, '{種類} 書きかけ');
+	await page.getByRole('button', { name: '種類 の操作' }).click();
+	await page.getByRole('menuitem', { name: '編集...' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog).toBeVisible();
+	await userEvent.fill(field('axis-name'), 'A$$B$&');
+	await dialog.getByRole('button', { name: '保存' }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await expect.element(template).toHaveValue('{A$$B$&} 書きかけ');
+});
+
+it('階層の値の種類の数を3桁ごとに区切る', async () => {
+	get.mockResolvedValue(
+		ok([{ level: 1, itemCount: 5000, valueCount: 1234, samples: [{ value: '2024', count: 2 }] }])
+	);
+	await showPage();
+	await page.getByRole('button', { name: '分類を追加...' }).click();
+	await expect
+		.poll(() => document.getElementById('axis-dir-level-1-description')?.textContent)
+		.toMatch(/1,234\s種類/);
+});
