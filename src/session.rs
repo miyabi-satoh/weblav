@@ -216,7 +216,7 @@ pub async fn change_expiry(
     }
     let now = time::OffsetDateTime::now_utc();
     // 途中で失敗したときに、一部の行だけ新しい日数にしない。
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let sessions: Vec<(String, time::OffsetDateTime)> =
         sqlx::query_as("SELECT id, expiry_date FROM tower_sessions")
             .fetch_all(&mut *tx)

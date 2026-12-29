@@ -5,8 +5,7 @@ import path from 'node:path';
 import {
 	platform,
 	PORT,
-	occupyPort,
-	preferredLanguage,
+	occupyConfiguredPort,
 	HOME,
 	pressSubmenuItem,
 	readMenu,
@@ -15,7 +14,8 @@ import {
 } from '../lib/macos.mjs';
 import { changePortWhileRunning } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { LANGUAGE_NAMES, TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
+import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
+import { otherLanguage, trayLabels } from './fixtures.mjs';
 
 // メニューバーのアイコンのメニュー (src/tray/)。文言は OS の優先する言語で出る
 
@@ -24,7 +24,7 @@ const titles = (items) => items.map((item) => item.title);
 const { scenario } = defineScenarios(platform);
 
 scenario('メニューは OS の表示言語で出る', async (ctx) => {
-	const labels = labelsFor(await preferredLanguage());
+	const labels = await trayLabels();
 	const running = await ctx.launch();
 	const items = await readMenu(running.pid);
 	const shown = titles(items).map((title) =>
@@ -45,17 +45,16 @@ scenario('メニューは OS の表示言語で出る', async (ctx) => {
 scenario(
 	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
 	async (ctx) => {
-		const labels = labelsFor(await preferredLanguage());
+		const labels = await trayLabels();
 		const configured = PORT + 10;
-		const blocker = await occupyPort(configured);
-		ctx.defer(() => blocker.kill());
+		await occupyConfiguredPort(ctx, configured);
 		const running = await ctx.launch({ port: configured });
 		assert.equal(running.port, configured + 1);
 		const items = await readMenu(running.pid);
 		assert.equal(items[0].title, labels.portMoved(configured, configured + 1));
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].title, '', '知らせの下に区切りがある');
-		const other = labels === TRAY_LABELS.ja ? 'en' : 'ja';
+		const other = otherLanguage(labels);
 		await pressSubmenuItem(running.pid, labels.language, LANGUAGE_NAMES[other]);
 		await waitFor(
 			() => readMenu(running.pid),
@@ -73,7 +72,7 @@ scenario(
 );
 
 scenario('「表示言語」で選んだ言語にメニューが変わり、config.toml に残る', async (ctx) => {
-	const labels = labelsFor(await preferredLanguage());
+	const labels = await trayLabels();
 	const running = await ctx.launch();
 	assert.deepEqual(
 		(await readSubmenu(running.pid, labels.language)).map(({ title, checked }) => ({
@@ -87,7 +86,7 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 		]
 	);
 	// OS の表示言語と違うほうを選ぶ
-	const other = labels === TRAY_LABELS.ja ? 'en' : 'ja';
+	const other = otherLanguage(labels);
 	await pressSubmenuItem(running.pid, labels.language, LANGUAGE_NAMES[other]);
 	const chosen = TRAY_LABELS[other];
 	await waitFor(
@@ -119,8 +118,8 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 });
 
 scenario('config.toml で決めた言語で、OS の表示言語によらずメニューが出る', async (ctx) => {
-	const labels = labelsFor(await preferredLanguage());
-	const other = labels === TRAY_LABELS.ja ? 'en' : 'ja';
+	const labels = await trayLabels();
+	const other = otherLanguage(labels);
 	const running = await ctx.launch({ trayLanguage: other });
 	const items = await readMenu(running.pid);
 	assert.ok(titles(items).includes(TRAY_LABELS[other].quit), JSON.stringify(titles(items)));

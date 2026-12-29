@@ -1,9 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { client } from '#lib/api/client.ts';
 import { fetchOrError } from '#lib/api/load.ts';
-import { archiveListInit, axisFilters } from '#lib/archive-list-request.ts';
-import { parseArchiveSort } from '#lib/archive-sort.ts';
-import { LIST_FILTER_QUERY } from '#lib/list-filter.ts';
+import { archiveListConditions, archiveListInit } from '#lib/archive-list-request.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
 
@@ -15,10 +13,7 @@ export const load: PageLoad = async ({ parent, url }) => {
 		error(404, m.error_not_found());
 	}
 
-	const filters = axisFilters(url);
-	const sort = parseArchiveSort(url.searchParams.get('sort'));
-	const nameFilter = url.searchParams.get(LIST_FILTER_QUERY) ?? '';
-
+	const { filters, sort, nameFilter } = archiveListConditions(url);
 	const requestInit = archiveListInit(contentId, filters, sort, nameFilter);
 	const view = await fetchOrError(
 		client.GET('/api/v1/contents/{id}/manage-archive', requestInit),

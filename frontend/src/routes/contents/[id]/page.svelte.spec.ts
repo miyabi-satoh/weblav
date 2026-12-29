@@ -63,7 +63,7 @@ it('空白のタイトルを保存するとエラーを示し入力を残す', a
 });
 
 it('書きかけのコンテンツを削除すると離脱確認なしで一覧へ戻る', async () => {
-	del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+	del.mockResolvedValue(ok(undefined, 204));
 	const cancel = vi.fn();
 	goto.mockImplementation(() => {
 		navigateAway(beforeNavigate, new URL('http://localhost/admin/contents'), cancel);

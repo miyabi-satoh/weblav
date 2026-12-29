@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentDeleteDialog from './content-delete-dialog.svelte';
-import { failure } from '#lib/spec-support.ts';
+import { failure, ok } from '#lib/spec-support.ts';
 
 const { del } = vi.hoisted(() => ({ del: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { DELETE: del } }));
@@ -41,7 +41,7 @@ it('削除の処理中は Esc を無視し失敗したら確認を閉じてエ�
 });
 
 it('消し終えて一覧が取り直されても、閉じるまで見える範囲の広がる子を出し続ける', async () => {
-	del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+	del.mockResolvedValue(ok(undefined, 204));
 	const group = {
 		id: 1,
 		title: '教材',

@@ -28,9 +28,7 @@ async fn insert_archive_by(
 /// APIで作ったコンテンツには作成者が記録され、応答と管理画面の一覧に作成者名が出る。
 #[sqlx::test]
 async fn content_created_via_api_records_its_creator(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_json(
         app.clone(),
@@ -448,14 +446,7 @@ async fn management_endpoints_hide_others_private_from_regular_users(pool: Sqlit
         None,
     )
     .await;
-    let axis_id: i64 = sqlx::query_scalar(
-        "INSERT INTO archive_axes (archive_id, name, source, position) \
-         VALUES (?, '科目', 'filename_word', 0) RETURNING id",
-    )
-    .bind(archive_id)
-    .fetch_one(&pool)
-    .await
-    .expect("failed to insert axis");
+    let axis_id = insert_word_axis(&pool, archive_id).await;
     let item_id: i64 = sqlx::query_scalar(
         "INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'a.pdf') RETURNING id",
     )
@@ -553,14 +544,7 @@ async fn archive_endpoints_forbid_writes_to_others_archives(pool: SqlitePool) {
         None,
     )
     .await;
-    let axis_id: i64 = sqlx::query_scalar(
-        "INSERT INTO archive_axes (archive_id, name, source, position) \
-         VALUES (?, '科目', 'filename_word', 0) RETURNING id",
-    )
-    .bind(archive_id)
-    .fetch_one(&pool)
-    .await
-    .expect("failed to insert axis");
+    let axis_id = insert_word_axis(&pool, archive_id).await;
     let db = pool.clone();
     let app = test_app(pool).await;
     let cookie = login(app.clone(), "bob", "correct-password").await;
@@ -616,10 +600,8 @@ async fn archive_endpoints_forbid_writes_to_others_archives(pool: SqlitePool) {
 /// 書き換わるのは入れる側 (子) の行だけのため。
 #[sqlx::test]
 async fn regular_user_can_put_own_content_into_others_group(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let group_id = insert_group_under(&pool, "英検", "public", None).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_json(
         app.clone(),
@@ -731,9 +713,7 @@ async fn created_by_change_keeps_private_group_rule(pool: SqlitePool) {
 /// 一般ユーザーも、作成時に `private` を選べる (作成者は本人のため → docs/access.md「ロールと操作」)。
 #[sqlx::test]
 async fn regular_user_can_create_private_content(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_json(
         app,

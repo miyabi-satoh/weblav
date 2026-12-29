@@ -138,8 +138,7 @@ async fn restoring_a_backup_from_before_the_owner_makes_its_only_admin_the_owner
 /// セッションは全部消えるので、戻した人もログインし直す。
 #[sqlx::test]
 async fn restoring_a_backup_brings_back_the_data(pool: SqlitePool) {
-    let app = test_app(pool.clone()).await;
-    let cookie = admin_cookie(app.clone(), &pool).await;
+    let (app, cookie) = admin_app(&pool).await;
     insert_user(&pool, "taro", "password").await;
     let other_cookie = login(app.clone(), "taro", "password").await;
 
@@ -186,18 +185,10 @@ async fn restoring_a_backup_brings_back_the_data(pool: SqlitePool) {
 /// 項目と分類を写すと、版を数えるトリガーが `archive_versions` に行を作るので、その表を写すときに行が重ならないことを確かめる。
 #[sqlx::test]
 async fn restoring_a_backup_with_library_items_and_axes_succeeds(pool: SqlitePool) {
-    let app = test_app(pool.clone()).await;
-    let cookie = admin_cookie(app.clone(), &pool).await;
+    let (app, cookie) = admin_app(&pool).await;
     let dir = temp_test_dir("restore-archive");
     let archive_id = insert_folder_by(&pool, "教材", &dir, "public", None, None).await;
-    let axis_id: i64 = sqlx::query_scalar(
-        "INSERT INTO archive_axes (archive_id, name, source, position) \
-         VALUES (?, '科目', 'filename_word', 0) RETURNING id",
-    )
-    .bind(archive_id)
-    .fetch_one(&pool)
-    .await
-    .expect("分類を入れられなかった");
+    let axis_id = insert_word_axis(&pool, archive_id).await;
     sqlx::query(
         "INSERT INTO archive_axis_values (axis_id, raw_value, position) VALUES (?, '国語', 0)",
     )
@@ -328,6 +319,12 @@ async fn restoring_an_unknown_id_is_not_found(pool: SqlitePool) {
     let (status, _) = restore_backup(app, &cookie, "x").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+/// `ticket` を付けたダウンロードが 404 になることを確かめる。
+async fn assert_ticket_refused(app: Router, cookie: &str, ticket: &str) {
+    let uri = format!("{BACKUP_URI}?ticket={ticket}");
+    let (status, body) = send_empty(app, "GET", &uri, cookie).await;
+    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+}
 
 /// 引換券は一度だけ使え、違う券や券の無い要求には落とさせない。
 #[sqlx::test]
@@ -340,33 +337,12 @@ async fn backup_download_needs_its_ticket_and_the_ticket_works_once(pool: Sqlite
     let ticket = issue_ticket(app.clone(), &cookie).await;
     let (status, body) = send_empty(app.clone(), "GET", BACKUP_URI, &cookie).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
-    let (status, body) = send_empty(
-        app.clone(),
-        "GET",
-        &format!("{BACKUP_URI}?ticket={ticket}"),
-        &cookie,
-    )
-    .await;
-    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+    assert_ticket_refused(app.clone(), &cookie, &ticket).await;
 
     let ticket = issue_ticket(app.clone(), &cookie).await;
-    let (status, body) = send_empty(
-        app.clone(),
-        "GET",
-        &format!("{BACKUP_URI}?ticket=wrong"),
-        &cookie,
-    )
-    .await;
-    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+    assert_ticket_refused(app.clone(), &cookie, "wrong").await;
     // 違う券で問い合わせた時点で、受け取った券も使い済みになる。
-    let (status, body) = send_empty(
-        app.clone(),
-        "GET",
-        &format!("{BACKUP_URI}?ticket={ticket}"),
-        &cookie,
-    )
-    .await;
-    assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
+    assert_ticket_refused(app.clone(), &cookie, &ticket).await;
 
     let ticket = issue_ticket(app.clone(), &cookie).await;
     let uri = format!("{BACKUP_URI}?ticket={ticket}");

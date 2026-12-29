@@ -64,7 +64,7 @@ export async function activeWindow() {
 
 /** テキストエディターを開く。新しい窓は前面に出る */
 export async function launchOtherWindow() {
-	const child = spawn('gnome-text-editor', ['--new-window'], {
+	const child = spawn(OTHER_APP, ['--new-window'], {
 		stdio: 'ignore',
 		detached: true
 	});

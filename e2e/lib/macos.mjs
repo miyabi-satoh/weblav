@@ -22,6 +22,7 @@ import {
 } from './macos-jxa.mjs';
 
 import {
+	PORT,
 	runSql as runSqlOn,
 	readLogs,
 	writeTestConfig,
@@ -41,7 +42,9 @@ import {
 export {
 	assertMissing,
 	entryNames,
-	occupyPort,
+	occupyConfiguredPort,
+	PORT,
+	relaunch,
 	sleep,
 	waitExit,
 	waitFor,
@@ -66,8 +69,6 @@ export const CONTAINER = path.join(
 );
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
 const DATABASE = path.join(HOME, 'weblav.db');
-// 常用のもの (既定 8370) とぶつからない番号
-export const PORT = 18370;
 // このコンピューターのユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
 const ADMIN_USERNAME = 'e2e-admin';
 
@@ -586,8 +587,7 @@ async function launch({
 	trayLanguage,
 	openWindowOnLaunch = false,
 	reason,
-	firstRun = false,
-	preserveConfig = false
+	firstRun = false
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
@@ -596,11 +596,11 @@ async function launch({
 	const configExists = await fileExists(path.join(HOME, 'config.toml'));
 	// ADR: 起動し直し (fresh: false) は、前の起動とテストが書き換えた設定 (メニューで選んだ言語など) をそのまま使う。
 	// 設定を変える引数を一緒に渡したら、黙って捨てずに断る
-	if (preserveConfig && (port !== PORT || trayLanguage || openWindowOnLaunch))
+	if (!fresh && (port !== PORT || trayLanguage || openWindowOnLaunch))
 		throw new Error(
 			'起動し直し (fresh: false) では、設定を変える引数 (port・trayLanguage・openWindowOnLaunch) を渡さない'
 		);
-	if (!firstRun && !(preserveConfig && configExists))
+	if (!firstRun && (fresh || !configExists))
 		await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	await openApp({ reason, activate: firstRun });
@@ -902,7 +902,7 @@ export const platform = {
 				await fs.rm(path.join(CONTAINER, 'Library', name), { recursive: true, force: true });
 			}
 		}
-		return launch({ ...options, preserveConfig: options.fresh === false });
+		return launch(options);
 	},
 	stop: quit,
 	stopLeftover,

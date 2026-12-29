@@ -19,6 +19,7 @@
 	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { contentDownloadHref, contentRemoteHref, contentThumbnailHref } from '#lib/api/urls.ts';
+	import { byIdMap } from '#lib/content-tree.ts';
 	import { contentTypeIcon } from '#lib/content-types.ts';
 	import {
 		isAudioFileName,
@@ -44,7 +45,8 @@
 		browseRowPressClass,
 		browseRowTextClass,
 		browseRowTitleClass,
-		rowMenuSlotClass
+		rowMenuSlotClass,
+		type RowThumbnail
 	} from '#lib/list-row.ts';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
@@ -132,7 +134,7 @@
 	}
 
 	/** 画像でないファイルの行に縮小画像を出すなら、その URL (→ docs/ui.md「画像のプレビュー」)。 */
-	function rowThumbnail(content: ContentEntry): { src: string; original: string } | undefined {
+	function rowThumbnail(content: ContentEntry): RowThumbnail | undefined {
 		if (content.type !== 'file' || !content.thumbnail) return undefined;
 		return { src: contentThumbnailHref(content.id), original: contentDownloadHref(content.id) };
 	}
@@ -221,7 +223,7 @@
 	type AdminContent = components['schemas']['AdminContentResponse'];
 	// 窓が使う管理画面の一覧。押したときに取る (閲覧の応答には祖先の公開範囲が無いため)。
 	let contents = $state.raw<AdminContent[]>([]);
-	let contentById = $derived(new Map(contents.map((content) => [content.id, content])));
+	let contentById = $derived(byIdMap(contents));
 	let deletingContent = $state<AdminContent | null>(null);
 	let hasSharedFolders = $state(false);
 	let createDialog = $state<ReturnType<typeof ContentCreateDialog>>();

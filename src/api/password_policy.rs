@@ -8,7 +8,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::error_detail::ValidationDetail;
-use super::operations::{Op, OpRecord, changed_fields, record_or_warn};
+use super::operations::{Op, record_changes};
 use crate::auth::ConfirmedAdmin;
 use crate::error::{AppError, AppJson};
 use crate::state::AppState;
@@ -84,14 +84,14 @@ async fn update_password_policy(
     )
     .execute(&state.pool)
     .await?;
-    let fields = changed_fields(&before, &payload);
-    if !fields.is_empty() {
-        record_or_warn(
-            &state.pool,
-            &OpRecord::new(Op::UpdateSiteSettings, &admin).fields(fields),
-        )
-        .await;
-    }
+    record_changes(
+        &state.pool,
+        Op::UpdateSiteSettings,
+        &admin,
+        &before,
+        &payload,
+    )
+    .await;
     Ok(Json(payload))
 }
 

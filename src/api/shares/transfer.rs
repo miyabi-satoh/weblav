@@ -574,7 +574,7 @@ fn folded(name: &str) -> String {
 }
 
 impl Step {
-    /// ブロッキングI/Oを行うため、`spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、`run_blocking` の中で呼ぶこと。
     fn run(
         self,
         job: &Job,

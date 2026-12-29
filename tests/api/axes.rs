@@ -860,13 +860,11 @@ async fn axis_values_replace_rejects_duplicate_raw_value(pool: SqlitePool) {
 /// (→ docs/access.md「ロールと操作」)。
 #[sqlx::test]
 async fn axis_values_replace_is_limited_to_the_archive_creator(pool: SqlitePool) {
-    insert_admin(&pool, "admin-alice", "correct-password").await;
     insert_user(&pool, "bob", "correct-password").await;
     let dir = temp_test_dir("axis-values-regular-user");
     let own_dir = temp_test_dir("axis-values-own-archive");
 
-    let app = test_app(pool).await;
-    let admin_cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (app, admin_cookie) = admin_app(&pool).await;
     let id = create_archive(app.clone(), &admin_cookie, &dir, None).await;
     let axis = r#"{"name":"資料種別","source":"filenameWord","position":0}"#;
     let axis_id = create_axis(app.clone(), &admin_cookie, id, axis).await;
@@ -1326,8 +1324,7 @@ async fn axes_import_previews_without_saving_then_replaces_axes_and_template(poo
 async fn axes_import_rejects_invalid_definitions_and_other_users(pool: SqlitePool) {
     insert_user(&pool, "bob", "correct-password").await;
     let dir = temp_test_dir("axes-import-invalid");
-    let app = test_app(pool.clone()).await;
-    let cookie = admin_cookie(app.clone(), &pool).await;
+    let (app, cookie) = admin_app(&pool).await;
     let id = create_archive(app.clone(), &cookie, &dir, None).await;
     let preview_url = format!("/api/v1/contents/{id}/axes/import/preview");
     let replace_url = format!("/api/v1/contents/{id}/axes");

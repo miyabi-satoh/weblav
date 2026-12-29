@@ -501,6 +501,26 @@ async fn admin_app(pool: &SqlitePool) -> (Router, String) {
     (app, cookie)
 }
 
+/// `username` の一般ユーザーを1人作り、ログイン済みのアプリとセッションCookieを用意する。
+async fn user_app(pool: &SqlitePool, username: &str) -> (Router, String) {
+    insert_user(pool, username, "correct-password").await;
+    let app = test_app(pool.clone()).await;
+    let cookie = login(app.clone(), username, "correct-password").await;
+    (app, cookie)
+}
+
+/// 語で当てる分類の軸を1つ入れ、idを返す。
+async fn insert_word_axis(pool: &SqlitePool, archive_id: i64) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO archive_axes (archive_id, name, source, position) \
+         VALUES (?, '科目', 'filename_word', 0) RETURNING id",
+    )
+    .bind(archive_id)
+    .fetch_one(pool)
+    .await
+    .expect("分類を入れられなかった")
+}
+
 /// 管理者でログインし、アーカイブを作成・再走査してidを返す。
 async fn setup_archive(
     pool: &SqlitePool,

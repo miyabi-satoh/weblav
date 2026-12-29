@@ -711,6 +711,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "選んだ場所につながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2747,6 +2757,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2949,6 +2969,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3048,6 +3078,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3099,6 +3139,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3143,6 +3193,16 @@
           },
           "404": {
             "description": "管理できない・索引に無い・絞り込みで外れたアイテム、または実体が無い",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -4065,6 +4125,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4260,13 +4330,23 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/contents/{id}/excluded-items": {
       "get": {
-        "summary": "対象外のタブの一覧の、最初の区切り。パターンで外れるファイルを、パスの順に返す (→ docs/ui.md「対象外のタブ」)。\n書き換えられる人にだけ見せる。パターンを直す人のためのもので、見る人には存在を伏せるため。",
+        "summary": "対象外のタブの一覧の、最初の区切り。パターンで外れるファイルを、パスの順に返す (→ docs/archive.md「見せるアイテム」)。\n書き換えられる人にだけ見せる。パターンを直す人のためのもので、見る人には存在を伏せるため。",
         "operationId": "excluded_items",
         "parameters": [
           {
@@ -4333,6 +4413,16 @@
           },
           "404": {
             "description": "管理できない・存在しない・アーカイブでない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -4600,6 +4690,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4644,6 +4744,16 @@
           },
           "404": {
             "description": "管理できない・所属しない・存在しない・絞り込みで外れたアイテム、または実体が無い",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -4705,6 +4815,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4752,6 +4872,16 @@
           },
           "404": {
             "description": "所属しない・存在しない・絞り込みで外れたアイテム、実体が無い、またはプレビューしない画像",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -4954,6 +5084,16 @@
           },
           "404": {
             "description": "管理できない・存在しない・アーカイブでない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -5374,6 +5514,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -5483,6 +5633,16 @@
           },
           "404": {
             "description": "見えない・存在しない、またはプレビューしない画像",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -5652,6 +5812,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -5703,6 +5873,16 @@
           },
           "422": {
             "description": "パスが存在しない・ディレクトリでない・共有の外",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
               "application/json": {
                 "schema": {
@@ -8856,7 +9036,7 @@
       },
       "ExcludedItem": {
         "type": "object",
-        "description": "対象外のタブの1行。パスだけを見せる。開く口は無く、中身は共有の画面で確かめる (→ docs/ui.md「対象外のタブ」)。",
+        "description": "対象外のタブの1行。パスだけを見せる。開く口は無く、中身は共有の画面で確かめる (→ docs/archive.md「見せるアイテム」)。",
         "required": [
           "id",
           "relPath"

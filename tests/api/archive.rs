@@ -136,13 +136,11 @@ async fn folder_saves_the_auto_rescan_time_and_rejects_a_bad_one(pool: SqlitePoo
 /// 作成・更新の両方を見る (種別による admin 判定が無くなり、更新経路の検査が薄くなったため)。
 #[sqlx::test]
 async fn directory_contents_by_regular_user_are_confined_to_the_shared_folders(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     // `temp_test_dir` の外。土台として登録してあるのはその親だけ (→ `register_content_root`)。
     let outside = temp_root_dir("confined-outside");
     let inside = temp_test_dir("confined-inside");
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
     let json = |dir: &std::path::Path| json_string(&dir.display().to_string());
 
     // 作成: 外は 422。
@@ -202,12 +200,10 @@ async fn directory_contents_by_regular_user_are_confined_to_the_shared_folders(p
 /// 区別が残ると、任意の絶対パスの存在を確かめる道具になる。
 #[sqlx::test]
 async fn fs_dirs_does_not_tell_a_regular_user_whether_a_path_outside_exists(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let existing = temp_root_dir("oracle-existing");
     let missing = temp_root_path("oracle-missing");
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let mut bodies = Vec::new();
     for dir in [existing.path(), missing.as_path()] {
@@ -272,11 +268,9 @@ async fn title_template_can_be_changed_by_the_creator_and_an_admin(pool: SqliteP
 /// 編集者も、自分のフォルダーの一覧の表示を使う設定にできる (→ docs/access.md「ロールと操作」)。
 #[sqlx::test]
 async fn regular_user_turns_on_the_list_view_of_their_folder(pool: SqlitePool) {
-    insert_user(&pool, "bob", "correct-password").await;
     let dir = temp_test_dir("archive-by-user");
 
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "bob", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "bob").await;
 
     let id = create_archive(app, &cookie, &dir, None).await;
     assert!(id > 0);
@@ -285,7 +279,6 @@ async fn regular_user_turns_on_the_list_view_of_their_folder(pool: SqlitePool) {
 /// 走査は再帰的にファイルを拾い、ドット始まりを除き、拡張子で絞り込む。
 #[sqlx::test]
 async fn archive_rescan_indexes_files_recursively(pool: SqlitePool) {
-    insert_admin(&pool, "admin-alice", "correct-password").await;
     let dir = temp_test_dir("archive-rescan");
     let sub = dir.join("2024").join("第1回");
     std::fs::create_dir_all(&sub).expect("サブディレクトリを作れなかった");
@@ -294,8 +287,7 @@ async fn archive_rescan_indexes_files_recursively(pool: SqlitePool) {
     std::fs::write(dir.join(".DS_Store"), b"").expect("ファイルを作れなかった");
     std::fs::write(dir.join("readme.txt"), b"").expect("ファイルを作れなかった");
 
-    let app = test_app(pool.clone()).await;
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (app, cookie) = admin_app(&pool).await;
     let id = create_archive(app.clone(), &cookie, &dir, Some("mp3,pdf")).await;
 
     let (status, body) = rescan(app, &cookie, id).await;
@@ -351,12 +343,10 @@ async fn concurrent_rescans_of_different_archives_do_not_fail_with_database_lock
     weblav::db::migrate(&pool)
         .await
         .expect("マイグレーションを適用できなかった");
-    insert_admin(&pool, "admin-alice", "correct-password").await;
     // 登録先をこの実行専用の場所に作るので、そこも「共有」に入れる。
     register_root(&pool, base).await;
 
-    let app = test_app(pool.clone()).await;
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (app, cookie) = admin_app(&pool).await;
 
     let mut ids = Vec::with_capacity(ARCHIVES);
     for n in 0..ARCHIVES {

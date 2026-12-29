@@ -3,7 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import AccountPage from './+page.svelte';
 import { shareJobs } from '#lib/share-jobs.svelte.ts';
-import { failure, field } from '#lib/spec-support.ts';
+import { failure, field, ok } from '#lib/spec-support.ts';
 
 const { put, del, success } = vi.hoisted(() => ({
 	put: vi.fn(),
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 it('ユーザー名を保存して成功を知らせる', async () => {
-	put.mockResolvedValue({ params: {}, data: {}, response: new Response(null, { status: 200 }) });
+	put.mockResolvedValue(ok({}));
 	await render(AccountPage, { params: {}, data: { me } as never });
 	await userEvent.fill(field('account-username'), 'bob');
 	await page
@@ -41,7 +41,7 @@ it('ユーザー名を保存して成功を知らせる', async () => {
 });
 
 it('パスワードを保存して成功を知らせる', async () => {
-	put.mockResolvedValue({ params: {}, data: {}, response: new Response(null, { status: 200 }) });
+	put.mockResolvedValue(ok({}));
 	await render(AccountPage, { params: {}, data: { me } as never });
 	await userEvent.fill(field('account-new-password'), 'new-password');
 	await userEvent.fill(field('account-new-password-confirm'), 'new-password');

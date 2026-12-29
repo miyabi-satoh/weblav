@@ -49,6 +49,20 @@ pub(super) fn file_stem(rel_path: &str) -> &str {
         .unwrap_or_default()
 }
 
+/// コンテンツの索引をすべて消す。
+pub(super) async fn delete_index(
+    conn: &mut sqlx::SqliteConnection,
+    id: i64,
+) -> Result<(), AppError> {
+    sqlx::query!("DELETE FROM archive_items WHERE archive_id = ?", id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM archive_dirs WHERE archive_id = ?", id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// アーカイブの見えるアイテムの `rel_path`。並びは保証しない。
 /// 索引にはパターンで外れるファイルも入っているので、読むときに外す (→ docs/archive.md「見せるアイテム」)。
 pub(super) async fn load_item_rel_paths(
@@ -392,6 +406,7 @@ pub struct RescanResponse {
         (status = 404, body = crate::error::ErrorResponse, description = "存在しない・アーカイブでない"),
         (status = 409, body = crate::error::ErrorResponse, description = "同じアーカイブを走査中"),
         (status = 422, body = crate::error::ErrorResponse, description = "登録先が見つからない・読めない場所がある・大きすぎる"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn rescan(
@@ -453,12 +468,10 @@ async fn scan_and_sync(
     let roots = super::roots::load_roots(state).await?;
     let known = load_known_files(&state.pool, id).await?;
     let scan_root = archive.path.clone();
-    let rules = super::hidden::HiddenRules::load(state).await?;
     let scan_filter = filter.clone();
     let reader_progress = std::sync::Arc::clone(&progress);
-    let items = run_blocking(move || {
+    let items = super::hidden::with_hidden(state, move |hidden| {
         let progress = reader_progress;
-        let hidden = rules.resolve();
         // `canonical_dir_within_roots` より先に見分ける (→ docs/archive.md「スキャン」)。
         if super::archive_items::folder_missing(std::path::Path::new(&scan_root)) {
             return Err(AppError::ValidationDetailed {
@@ -467,7 +480,7 @@ async fn scan_and_sync(
             });
         }
         // 「共有」の外は再走査でも拒む (理由は `contents::resolve_path` と同じ)。
-        let root = super::fs::canonical_dir_within_roots(&scan_root, &roots, &hidden)?;
+        let root = super::fs::canonical_dir_within_roots(&scan_root, &roots, hidden)?;
         // 索引する件数では断らない (→ docs/archive.md「件数の上限」)。
         // パターンでは絞らない。見せるかは読むときに決める (→ docs/archive.md「スキャン」)。
         let result = super::fs::scan_files_until(
@@ -476,7 +489,7 @@ async fn scan_and_sync(
             &super::file_filter::FileFilter::default(),
             scan_limit.unwrap_or(usize::MAX),
             usize::MAX,
-            &hidden,
+            hidden,
             &|| progress.is_cancelled(),
         );
         // ファイルを集め終える前の中止は、読んだものが無いので何も書かない。
@@ -508,7 +521,7 @@ async fn scan_and_sync(
         }
         Ok(Some((items, complete, result.dirs, result.unreadable)))
     })
-    .await??;
+    .await?;
     let Some((items, complete, dirs, kept_dirs)) = items else {
         return cancelled_before_reading(&state.pool, id, &filter).await;
     };
@@ -1106,24 +1119,22 @@ async fn try_refresh_changed_dirs(
         return Ok(());
     }
     let roots = super::roots::load_roots(state).await?;
-    let rules = super::hidden::HiddenRules::load(state).await?;
     let filter = super::file_filter::FileFilter::parse(
         archive.include_patterns.as_deref(),
         archive.exclude_patterns.as_deref(),
     )?;
     let scan_root = archive.path.clone();
-    let changes = run_blocking(move || {
-        let hidden = rules.resolve();
-        let root = super::fs::canonical_dir_within_roots(&scan_root, &roots, &hidden)?;
+    let changes = super::hidden::with_hidden(state, move |hidden| {
+        let root = super::fs::canonical_dir_within_roots(&scan_root, &roots, hidden)?;
         let read_all = super::volume::stamps_may_stay(&root);
-        let changes = find_dir_changes(&root, &known, read_all, &filter, &hidden);
+        let changes = find_dir_changes(&root, &known, read_all, &filter, hidden);
         // 読み直しの途中で外れたなら、消えたと見たフォルダーも当てにならない (→ `scan_and_sync`)。
         if !root.is_dir() {
             return Ok(DirChanges::default());
         }
-        Ok::<_, AppError>(changes)
+        Ok(changes)
     })
-    .await??;
+    .await?;
     if changes.is_empty() {
         return Ok(());
     }

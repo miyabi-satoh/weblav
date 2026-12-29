@@ -17,10 +17,11 @@ import {
 } from '../lib/linux.mjs';
 import {
 	USER_MENU,
+	launchWindow,
+	openSiteSettings,
 	press,
-	waitElement,
-	waitFront,
 	waitSwitch,
+	waitWindowReady,
 	waitWindows
 } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -36,13 +37,9 @@ scenario(
 		}
 		await saveAutostart(ctx);
 		await fs.rm(AUTOSTART_FILE, { force: true });
-		const running = await ctx.launch({ openWindowOnLaunch: true, tray: false });
-		await waitElement(USER_MENU);
-		await waitFront();
+		const running = await launchWindow(ctx, { tray: false });
 
-		await press(USER_MENU);
-		await press({ role: 'menu item', name: 'Admin' });
-		await press({ role: 'link', name: 'Site settings' });
+		await openSiteSettings();
 		await press(await waitSwitch('Start at login'));
 		await waitFor(() => fileExists(AUTOSTART_FILE), Boolean, { label: '.desktop が置かれる' });
 
@@ -52,8 +49,7 @@ scenario(
 
 		await startSecond(ctx);
 		await waitWindows(1);
-		await waitElement(USER_MENU);
-		await waitFront();
+		await waitWindowReady();
 		await press(USER_MENU);
 		await press({ role: 'menu item', name: 'Quit WebLAV' });
 		await waitExit(running.pid);

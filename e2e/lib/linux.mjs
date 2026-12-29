@@ -13,6 +13,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import {
+	PORT,
 	writeTestConfig,
 	readAddrFile,
 	waitAddr,
@@ -32,7 +33,8 @@ import * as hyprland from './linux-hyprland.mjs';
 
 export {
 	entryNames,
-	occupyPort,
+	occupyConfiguredPort,
+	PORT,
 	sleep,
 	waitExit,
 	waitFor,
@@ -45,8 +47,6 @@ const execFileAsync = promisify(execFile);
 /** 配る .deb が入れる実行ファイル。ほかのものは環境変数 `WEBLAV_APP` で指す */
 export const APP = process.env.WEBLAV_APP ?? '/usr/bin/weblav';
 export const HOME = path.join(os.homedir(), 'weblav-e2e');
-// 常用のもの (既定 8370) とぶつからない番号
-export const PORT = 18370;
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config');
 const DATA_HOME = process.env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local', 'share');
@@ -462,13 +462,12 @@ export async function startSecond(ctx, options) {
 }
 
 /**
- * 確かめ用の WebLAV を起動し、応答できるまで待つ。`fresh` ならデータを消してから始める。
+ * 確かめ用の WebLAV をデータを消してから起動し、応答できるまで待つ。
  * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
  * `tray` を偽にすると、トレイのアイコンを待たない (トレイを出さないデスクトップ)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
 async function launch({
-	fresh = true,
 	port = PORT,
 	trayLanguage,
 	locale,
@@ -479,9 +478,9 @@ async function launch({
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
-	if (fresh) await fs.rm(HOME, { recursive: true, force: true });
+	await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
-	if (fresh && !firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
+	if (!firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
 	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	const pid = startApp({ locale, background });
 	try {
@@ -687,14 +686,7 @@ export const platform = {
 		}
 		return state;
 	},
-	async launch(options = {}) {
-		if (
-			options.fresh === false &&
-			(options.port !== undefined || options.trayLanguage !== undefined)
-		)
-			throw new Error('再起動時に設定を変更できません');
-		return launch(options);
-	},
+	launch,
 	stop: quit,
 	stopLeftover,
 	async captureEvidence(dir, ctx) {

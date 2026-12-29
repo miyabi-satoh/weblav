@@ -163,7 +163,7 @@ async fn browse_share(
 
 /// 一覧に出すシンボリックリンクの名前。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 fn read_links(dir: &FsPath, hidden: &Hidden) -> std::io::Result<Vec<String>> {
     let mut links = Vec::new();
     for entry in std::fs::read_dir(dir)? {
@@ -428,7 +428,7 @@ async fn list_share_dirs(
 
 /// `dir` 直下の、一覧に出すフォルダー。名前の順。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 fn read_subdirs(
     dir: &FsPath,
     dir_rel: &str,

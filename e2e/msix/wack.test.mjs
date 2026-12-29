@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readVersion } from '../../scripts/cargo-version.mjs';
 import { platform } from '../lib/windows.mjs';
-import { runPowerShell } from '../lib/powershell.mjs';
+import { runElevated } from '../lib/powershell.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 // 配る形の MSIX (`just msix` の dist/weblav-v<版>.msix) を WACK (Windows App Certification Kit) にかけ、必須のテストが
@@ -41,14 +41,7 @@ scenario(
 		await fs.rm(REPORT, { force: true });
 		// appcert は相対パスを受け付けないので、どちらも絶対パスで渡す
 		const script = `& '${APPCERT}' reset | Out-Null; & '${APPCERT}' test -appxpackagepath '${msix}' -reportoutputpath '${REPORT}' | Out-Null; exit $LASTEXITCODE`;
-		const exitCode = await runPowerShell(
-			`
-$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($args[0]))
-$p = Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -Verb RunAs -WindowStyle Hidden -Wait -PassThru
-[string]$p.ExitCode
-`,
-			[script]
-		);
+		const exitCode = await runElevated(script, { wait: true });
 		const xml = await fs.readFile(REPORT, 'utf8').catch(() => {
 			throw new Error(`WACK の報告がありません (終了コード ${exitCode.trim()})`);
 		});

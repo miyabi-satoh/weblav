@@ -19,8 +19,8 @@ use crate::config;
 /// ロックを保持している場合は `Ok(None)` を返す(これはエラーではない)。
 pub fn acquire(path: &Path) -> std::io::Result<Option<File>> {
     // `path` がファイル名だけ(カレントディレクトリ相対)の場合、`parent()` は
-    // 空文字列の `Path` を返す。`db::connect` に倣い、その場合は
-    // ディレクトリ作成をスキップする(空パスに対する作成はエラーになるため)。
+    // 空文字列の `Path` を返す。空パスに対する作成はエラーになるため、
+    // その場合はディレクトリ作成をスキップする。
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {

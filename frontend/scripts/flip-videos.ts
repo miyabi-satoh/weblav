@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
+import { escapeHtml } from '../src/lib/html.ts';
 import { startBackend, type Backend } from './backend-process.ts';
 import { stories, type Role, type Story } from './flip-stories.ts';
 import { setUpFixtures, writeFixtureFiles } from './shot-fixtures.ts';
@@ -67,9 +68,6 @@ if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0) {
 	console.error('ffmpeg が見つかりません。入れてから流し直してください。');
 	process.exit(1);
 }
-
-const escapeHtml = (text: string) =>
-	text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** 撮った画面の上に帯を付けて、コマとして書き出す。 */
 async function writeFrame(

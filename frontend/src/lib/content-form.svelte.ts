@@ -13,6 +13,7 @@ import type { components } from '#lib/api/schema.js';
 import { visibilityLabel } from '#lib/content-labels.ts';
 import { isPathContentType } from '#lib/content-types.ts';
 import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
+import { LatestRequest } from '#lib/latest-request.ts';
 import { contentPathLabel } from '#lib/root-location.ts';
 import { childrenFitPrivateGroup, effectiveVisibilityUnder } from '#lib/visibility.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -99,10 +100,9 @@ export class ContentFormState {
 	titleRefetchStatus = $state<'idle' | 'loading' | 'failed'>('idle');
 	descriptionRefetchStatus = $state<'idle' | 'loading' | 'failed'>('idle');
 
-	// 最新の再取得だけを反映するための世代番号 (表示には使わないのでリアクティブにしない)。
 	// 続けて押されたとき、古い応答が新しい取得の状態を巻き戻さないようにする。
-	private titleRefetchGeneration = 0;
-	private descriptionRefetchGeneration = 0;
+	private titleRefetchRequests = new LatestRequest();
+	private descriptionRefetchRequests = new LatestRequest();
 
 	/**
 	 * タイトル・説明の再取得に共通する、世代ガード付きの取得処理。
@@ -110,18 +110,16 @@ export class ContentFormState {
 	 * 共通処理で、値の当てはめ方だけ呼び出し側 (`applyValue`) に委ねる。
 	 */
 	private async refetchFromUrl(
-		getGeneration: () => number,
-		setGeneration: (generation: number) => void,
+		requests: LatestRequest,
 		setStatus: (status: 'idle' | 'loading' | 'failed') => void,
 		applyValue: (metadata: LinkMetadataResponse) => boolean
 	): Promise<void> {
-		const generation = getGeneration() + 1;
-		setGeneration(generation);
+		const isCurrent = requests.begin();
 		const url = this.url;
 		setStatus('loading');
 		const metadata = await fetchLinkMetadata(url);
 		// より新しい再取得が始まっていれば、この応答は捨てる (状態も触らない)。
-		if (generation !== getGeneration()) {
+		if (!isCurrent()) {
 			return;
 		}
 		// 取得中に URL が変わったら、古い URL の結果は捨てる (現在値を上書きしない)。
@@ -134,10 +132,7 @@ export class ContentFormState {
 
 	async refetchTitleFromUrl(): Promise<void> {
 		await this.refetchFromUrl(
-			() => this.titleRefetchGeneration,
-			(generation) => {
-				this.titleRefetchGeneration = generation;
-			},
+			this.titleRefetchRequests,
 			(status) => {
 				this.titleRefetchStatus = status;
 			},
@@ -151,10 +146,7 @@ export class ContentFormState {
 
 	async refetchDescriptionFromUrl(): Promise<void> {
 		await this.refetchFromUrl(
-			() => this.descriptionRefetchGeneration,
-			(generation) => {
-				this.descriptionRefetchGeneration = generation;
-			},
+			this.descriptionRefetchRequests,
 			(status) => {
 				this.descriptionRefetchStatus = status;
 			},
@@ -204,12 +196,12 @@ export class ContentFormState {
 	}
 
 	/**
-	 * 再取得の状態を初期化する (フォームの初期化・再読込時)。世代番号も進めて、
-	 * 開始済みの取得の応答が、新しく読み込んだタイトル・説明を上書きしないようにする。
+	 * 再取得の状態を初期化する (フォームの初期化・再読込時)。
+	 * 開始済みの取得も過去のものにし、その応答が、新しく読み込んだタイトル・説明を上書きしないようにする。
 	 */
 	private resetRefetchState(): void {
-		this.titleRefetchGeneration++;
-		this.descriptionRefetchGeneration++;
+		this.titleRefetchRequests.invalidate();
+		this.descriptionRefetchRequests.invalidate();
 		this.titleRefetchStatus = 'idle';
 		this.descriptionRefetchStatus = 'idle';
 	}

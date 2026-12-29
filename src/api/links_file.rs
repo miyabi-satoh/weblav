@@ -181,7 +181,7 @@ async fn read(file: &ServedFile) -> Result<Option<LinksFile>, AppError> {
 
 /// `read` のブロッキングの本体。検索がまとめて読むときにも使う。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn read_path(path: &std::path::Path) -> Option<LinksFile> {
     let metadata = std::fs::metadata(path).ok()?;
     if metadata.len() > MAX_LINKS_FILE_BYTES {

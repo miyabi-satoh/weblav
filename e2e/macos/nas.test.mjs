@@ -8,9 +8,11 @@ import {
 	mountSmb,
 	pickAndAddRoot,
 	quit,
+	relaunch,
 	smbMountPoint,
 	unmount
 } from '../lib/macos.mjs';
+import { assertNoTrash } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { closeDialogOnCleanup } from './fixtures.mjs';
 
@@ -51,9 +53,18 @@ async function launchUnmounted(ctx) {
 	const share = await pickAndAddRoot(before, folder);
 	await quit(before);
 	await unmount(await smbMountPoint(SMB));
-	const running = await ctx.launch({ fresh: false });
-	await running.api.login();
-	return { running, share };
+	return { running: await relaunch(ctx), share };
+}
+
+/** 取り出された共有を開くと、つなぎ直して中を見られることを見る */
+async function assertReconnected(running, share) {
+	const browse = await running.api.waitBrowse(share.id, {
+		label: 'つなぎ直して見られる',
+		timeout: 60_000,
+		interval: 2000
+	});
+	assert.deepEqual(names(browse), ['hello.txt']);
+	assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
 }
 
 scenario(
@@ -64,10 +75,7 @@ scenario(
 		const folder = await nasFolder(ctx);
 		const share = await pickAndAddRoot(running, folder);
 		assert.deepEqual(names(await running.api.browse(share.id)), ['hello.txt']);
-		const check = await running.api.json('POST', `/shares/${share.id}/delete/check`, {
-			json: { paths: ['hello.txt'] }
-		});
-		assert.equal(check.trash, false, '消すと元に戻せない');
+		await assertNoTrash(running.api, share.id, 'hello.txt');
 	}
 );
 
@@ -79,24 +87,12 @@ scenario('共有を取り出しても、開くとつなぎ直して見られる'
 	await unmount(await smbMountPoint(SMB));
 	assert.equal(await smbMountPoint(SMB), null, '取り出されている');
 	// つなぎ直しは開いたときに頼む。載るまでの間は、つながっていないと返ることがある
-	const browse = await running.api.waitBrowse(share.id, {
-		label: 'つなぎ直して見られる',
-		timeout: 60_000,
-		interval: 2000
-	});
-	assert.deepEqual(names(browse), ['hello.txt']);
-	assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
+	await assertReconnected(running, share);
 });
 
 scenario('起動の時に取り出されていた共有も、開くとつなぎ直して見られる', async (ctx) => {
 	const { running, share } = await launchUnmounted(ctx);
-	const browse = await running.api.waitBrowse(share.id, {
-		label: 'つなぎ直して見られる',
-		timeout: 60_000,
-		interval: 2000
-	});
-	assert.deepEqual(names(browse), ['hello.txt']);
-	assert.ok(await smbMountPoint(SMB), 'OS が共有を載せ直している');
+	await assertReconnected(running, share);
 });
 
 scenario('起動の時に取り出されていた共有も、後からほかのアプリが載せると開ける', async (ctx) => {

@@ -9,6 +9,7 @@ import {
 	platform,
 	waitFor
 } from '../lib/windows.mjs';
+import { assertNoTrash } from '../lib/common.mjs';
 import { runPowerShell } from '../lib/powershell.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
@@ -94,10 +95,7 @@ scenario(
 		const share = await running.api.addRoot(`${drive}\\${folderName}`);
 		assert.equal(share.path.toLowerCase(), path.join(SMB, folderName).toLowerCase());
 		assert.deepEqual(entryNames(await running.api.browse(share.id)), [FILE_NAME]);
-		const check = await running.api.json('POST', `/shares/${share.id}/delete/check`, {
-			json: { paths: [FILE_NAME] }
-		});
-		assert.equal(check.trash, false, '消すと元に戻せない');
+		await assertNoTrash(running.api, share.id, FILE_NAME);
 		// 登録は UNC のパスで、この先は割り当てを使わないので、ここで外す
 		await runPowerShell('net use $args[0] /delete /y | Out-Null', [drive]);
 		drive = null;

@@ -1,6 +1,8 @@
 //! 入力値の検証で繰り返し使う小さな判定。422 のメッセージは画面ごとに違うため、
 //! 呼び出し側から渡す。
 
+use std::collections::HashSet;
+
 use crate::error::AppError;
 
 /// 空文字列なら `message` の422にする。前後の空白は落とさない。
@@ -34,6 +36,12 @@ pub(super) fn first_free_name(base: &str, is_taken: impl Fn(&str) -> bool) -> St
         .map(|n| format!("{base} ({n})"))
         .find(|candidate| !is_taken(candidate))
         .expect("an unbounded range always yields a free name")
+}
+
+/// `first_free_name` の、`names` と大文字小文字を同一視して比べる版。
+pub(super) fn first_free_name_ignoring_case(base: &str, names: &[String]) -> String {
+    let taken: HashSet<String> = names.iter().map(|name| name.to_lowercase()).collect();
+    first_free_name(base, |candidate| taken.contains(&candidate.to_lowercase()))
 }
 
 #[cfg(test)]

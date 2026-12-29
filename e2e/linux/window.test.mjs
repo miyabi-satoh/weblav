@@ -25,9 +25,11 @@ import {
 	elements,
 	focus,
 	hasElement,
+	launchWindow,
+	openSiteSettings,
 	press,
 	waitElement,
-	waitFront,
+	waitWindowReady,
 	waitWindows
 } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
@@ -49,14 +51,6 @@ async function findInHome(name) {
 		if (await fileExists(file)) return file;
 	}
 	return null;
-}
-
-async function launchWindow(ctx) {
-	const running = await ctx.launch({ openWindowOnLaunch: true });
-	await waitElement(USER_MENU);
-	// キーを打つ前に、前面に出るまで待つ
-	await waitFront();
-	return running;
 }
 
 /** 共有を1つ作り、ウィンドウで開く */
@@ -93,8 +87,7 @@ scenario(
 		// 設定のとおりなら開かない形にして、開いていたことが引き継がれるのを見る
 		const running = await ctx.launch();
 		await pressMenuItem(running.pid, tray.appOpen);
-		await waitElement(USER_MENU);
-		await waitFront();
+		await waitWindowReady();
 		await press(USER_MENU);
 		await press({ role: 'menu item', name: 'Restart WebLAV' });
 		const next = await waitRestarted(running);
@@ -106,9 +99,7 @@ scenario(
 
 scenario('保存していない変更があると、閉じる前に確かめ、取り消せる', async (ctx) => {
 	await launchWindow(ctx);
-	await press(USER_MENU);
-	await press({ role: 'menu item', name: 'Admin' });
-	await press({ role: 'link', name: 'Site settings' });
+	await openSiteSettings();
 	await focus(SITE_NAME);
 	await typeText('e2e-unsaved');
 	await pressKeys(KEY.ctrl, KEY.w);

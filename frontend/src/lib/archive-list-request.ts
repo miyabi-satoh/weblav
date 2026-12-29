@@ -7,6 +7,7 @@ import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.js';
 import type { ChunkFetch, RenewFetch, ShuffleFetch } from '#lib/archive-paged-list.svelte.ts';
 import { ARCHIVE_CHUNK_SIZE } from '#lib/archive-paged-list.svelte.ts';
+import { type ArchiveSort, parseArchiveSort } from '#lib/archive-sort.ts';
 import { LIST_FILTER_QUERY } from '#lib/list-filter.ts';
 import { PREVIEW_QUERY } from '#lib/preview-query.ts';
 import { withQuery } from '#lib/href.ts';
@@ -18,9 +19,25 @@ type ExcludedItem = components['schemas']['ExcludedItem'];
  * 画面の URL の軸の絞り込み (`?科目=国語`)。共有されたリンクの形は変えないので、画面の URL は軸の名前をそのままキーにする。
  * 並び順 (`sort`)・名前の語 (`filter`)・開いているもの (`preview`) は軸でない。
  */
-export function axisFilters(url: URL, reserved: string[] = []): Record<string, string> {
-	const skip = new Set(['sort', LIST_FILTER_QUERY, PREVIEW_QUERY, ...reserved]);
+function axisFilters(url: URL): Record<string, string> {
+	const skip = new Set(['sort', LIST_FILTER_QUERY, PREVIEW_QUERY]);
 	return Object.fromEntries([...url.searchParams].filter(([key]) => !skip.has(key)));
+}
+
+/**
+ * 画面の URL が表す、一覧の条件。軸名に一致しないキーはサーバー側が無視するため、ここで検証せずそのまま渡す
+ * (→ docs/archive.md「エンドポイント一覧」、共有されたリンクを壊さないため)。
+ */
+export function archiveListConditions(url: URL): {
+	filters: Record<string, string>;
+	sort: ArchiveSort;
+	nameFilter: string;
+} {
+	return {
+		filters: axisFilters(url),
+		sort: parseArchiveSort(url.searchParams.get('sort')),
+		nameFilter: url.searchParams.get(LIST_FILTER_QUERY) ?? ''
+	};
 }
 
 /**
@@ -59,16 +76,24 @@ export function archiveListInit(
 	} as unknown as { params: { path: { id: number } } };
 }
 
+/** 区切りの続き・混ぜた結果の応答を読む。サーバーが結果を捨てていたら (409) `expired`。`name` は失敗の記録に残す名前。 */
+function resultOrExpired<T>(
+	{ data, response }: { data?: T; response: Response },
+	name: string
+): T | { expired: true } {
+	if (response.status === 409) return { expired: true };
+	if (!data) throw new Error(`${name} failed: ${response.status}`);
+	return data;
+}
+
 /** 閲覧用の一覧の、区切りの続きの取り方。 */
 export function viewChunks(id: number): ChunkFetch<ArchiveViewItem> {
 	return async (snapshot, offset, signal) => {
-		const { data, response } = await client.GET('/api/v1/contents/{id}/archive/page', {
+		const result = await client.GET('/api/v1/contents/{id}/archive/page', {
 			params: { path: { id }, query: { snapshot, offset, limit: ARCHIVE_CHUNK_SIZE } },
 			signal
 		});
-		if (response.status === 409) return { expired: true };
-		if (!data) throw new Error(`archive page failed: ${response.status}`);
-		return data;
+		return resultOrExpired(result, 'archive page');
 	};
 }
 
@@ -107,49 +132,41 @@ export function manageRenew(
 /** 管理用の一覧の、区切りの続きの取り方。 */
 export function manageChunks(id: number): ChunkFetch<ArchiveViewItem> {
 	return async (snapshot, offset, signal) => {
-		const { data, response } = await client.GET('/api/v1/contents/{id}/manage-archive/page', {
+		const result = await client.GET('/api/v1/contents/{id}/manage-archive/page', {
 			params: { path: { id }, query: { snapshot, offset, limit: ARCHIVE_CHUNK_SIZE } },
 			signal
 		});
-		if (response.status === 409) return { expired: true };
-		if (!data) throw new Error(`manage archive page failed: ${response.status}`);
-		return data;
+		return resultOrExpired(result, 'manage archive page');
 	};
 }
 
 /** 対象外のタブの一覧の、区切りの続きの取り方。 */
 export function excludedChunks(id: number): ChunkFetch<ExcludedItem> {
 	return async (snapshot, offset, signal) => {
-		const { data, response } = await client.GET('/api/v1/contents/{id}/excluded-items/page', {
+		const result = await client.GET('/api/v1/contents/{id}/excluded-items/page', {
 			params: { path: { id }, query: { snapshot, offset, limit: ARCHIVE_CHUNK_SIZE } },
 			signal
 		});
-		if (response.status === 409) return { expired: true };
-		if (!data) throw new Error(`excluded items page failed: ${response.status}`);
-		return data;
+		return resultOrExpired(result, 'excluded items page');
 	};
 }
 
 /** 閲覧用の一覧の、音声の行を混ぜた結果の作り方 (→ docs/archive.md「音声のシャッフル」)。 */
 export function viewShuffle(id: number): ShuffleFetch<ArchiveViewItem> {
 	return async (snapshot) => {
-		const { data, response } = await client.GET('/api/v1/contents/{id}/archive/shuffle', {
+		const result = await client.GET('/api/v1/contents/{id}/archive/shuffle', {
 			params: { path: { id }, query: { snapshot, limit: ARCHIVE_CHUNK_SIZE } }
 		});
-		if (response.status === 409) return { expired: true };
-		if (!data) throw new Error(`archive shuffle failed: ${response.status}`);
-		return data;
+		return resultOrExpired(result, 'archive shuffle');
 	};
 }
 
 /** 管理用の一覧の、音声の行を混ぜた結果の作り方。 */
 export function manageShuffle(id: number): ShuffleFetch<ArchiveViewItem> {
 	return async (snapshot) => {
-		const { data, response } = await client.GET('/api/v1/contents/{id}/manage-archive/shuffle', {
+		const result = await client.GET('/api/v1/contents/{id}/manage-archive/shuffle', {
 			params: { path: { id }, query: { snapshot, limit: ARCHIVE_CHUNK_SIZE } }
 		});
-		if (response.status === 409) return { expired: true };
-		if (!data) throw new Error(`manage archive shuffle failed: ${response.status}`);
-		return data;
+		return resultOrExpired(result, 'manage archive shuffle');
 	};
 }

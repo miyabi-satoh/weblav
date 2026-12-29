@@ -134,6 +134,22 @@ export function runPowerShell(script, args = []) {
 	return result;
 }
 
+/**
+ * UAC の確かめの窓を出して、管理者の PowerShell で `script` を流す。`wait` なら終わるまで待ち、終了コードを
+ * 文字列で返す (末尾に改行が付く)。待たなければ、始めたところで返る
+ */
+export function runElevated(script, { wait = false } = {}) {
+	const start =
+		"Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -Verb RunAs -WindowStyle Hidden";
+	return runPowerShell(
+		`
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($args[0]))
+${wait ? `$p = ${start} -Wait -PassThru\n[string]$p.ExitCode` : start}
+`,
+		[script]
+	);
+}
+
 /** 立ち上げたままの PowerShell を終わらせ、終わるまで待つ (テストファイルの後始末で呼ぶ。呼ばなくても、テストのプロセスが終われば終わる) */
 export async function stopPowerShell() {
 	const current = host;

@@ -172,7 +172,7 @@ async fn resolve_all(
 /// `resolve_existing` のうち、ファイルシステムに触る部分。`canonical_root` は canonicalize 済みの共有。
 /// 実体のパスと、共有からの相対パス (実体の綴り) を返す。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn resolve_under(
     canonical_root: &FsPath,
     rel: &str,
