@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -22,9 +21,10 @@ import {
 	waitSecondExit,
 	workDir
 } from '../lib/windows.mjs';
+import { serveOutsidePage } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsForLangId } from '../lib/tray-labels.mjs';
-import { clearTrayGhosts, clickTrayMenuItem, openTrayMenu } from '../lib/windows-tray.mjs';
+import { chooseTrayMenuItem, clearTrayGhosts } from '../lib/windows-tray.mjs';
 import { fill, press, reload, waitElement } from '../lib/windows-web.mjs';
 
 // アプリのウィンドウ (src/tray/app_window/)。中のページは CDP で読む (lib/windows-web.mjs)。画面の文言は、VM の表示言語の日本語
@@ -48,8 +48,7 @@ async function launchWindow(ctx) {
 
 async function chooseInTray(running, label) {
 	const labels = labelsForLangId(await uiLanguageId());
-	const { hwnd } = await openTrayMenu(running.pid);
-	await clickTrayMenuItem(hwnd, labels[label]);
+	await chooseTrayMenuItem(running.pid, labels[label]);
 }
 
 /** 共有を1つ作り、ウィンドウで開く */
@@ -165,22 +164,12 @@ scenario(
 	async (ctx) => {
 		const running = await launchWindow(ctx);
 		await running.api.createAdmin();
-		const requests = [];
-		const server = http.createServer((req, res) => {
-			requests.push(req.url);
-			res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-			res.end('<!doctype html><title>weblav e2e</title><script>window.close()</script>');
-		});
-		await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-		ctx.defer(async () => {
-			server.closeAllConnections();
-			await new Promise((resolve) => server.close(resolve));
-		});
+		const { port, requests } = await serveOutsidePage(ctx);
 		await running.api.json('POST', '/contents', {
 			json: {
 				type: 'link',
 				title: 'e2e-outside',
-				url: `http://127.0.0.1:${server.address().port}/outside`
+				url: `http://127.0.0.1:${port}/outside`
 			}
 		});
 		await reload();

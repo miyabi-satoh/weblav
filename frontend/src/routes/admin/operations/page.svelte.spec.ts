@@ -4,12 +4,13 @@ import { render } from 'vitest-browser-svelte';
 // 開いた一覧の高さの上限を見るため、画面と同じ CSS を当てる。
 import '../../layout.css';
 import OperationsPage from './+page.svelte';
+import { useViewport } from '#lib/spec-support.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), refreshAll: vi.fn() }));
 
 async function renderDeleted(paths: string[]) {
 	// 狭い幅と広い幅の一覧のどちらも描かれる。広い幅の側だけを見る。
-	await page.viewport(1280, 800);
+	await useViewport(1280, 800);
 	const operation = {
 		id: 1,
 		at: '2026-10-31T00:00:00Z',

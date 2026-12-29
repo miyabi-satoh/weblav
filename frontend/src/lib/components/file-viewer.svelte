@@ -38,6 +38,16 @@
 	// PDF・動画・テキストなどをページの上に重ねて表示するビューアー (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
 	// 画面に1つだけ置き (→ routes/+layout.svelte)、一覧の行は `#lib/viewer-items.ts` を通して開く。
 
+	type IconButton = {
+		Icon: typeof XIcon;
+		label: string;
+		shortcut?: string;
+		class: string;
+		iconClass?: string;
+		disabled: boolean;
+		onclick: () => void;
+	};
+
 	let zoom = $state<number | null>(null);
 	let scale = $state(1);
 	let fitScale = $state(1);
@@ -152,6 +162,25 @@
      (「幅に合わせる」・端の「次のファイル」) と、フォーカスがダイアログの外へ外れ、ダイアログに付けたのでは受けられないため。 -->
 <svelte:document onkeydown={handleKeydown} />
 
+{#snippet iconButton({
+	Icon,
+	label,
+	shortcut,
+	class: className,
+	iconClass = 'size-5',
+	disabled,
+	onclick
+}: IconButton)}
+	<WithTooltip onDark {label} {shortcut}>
+		{#snippet child({ props })}
+			<button {...props} type="button" class={[viewerButtonClass, className]} {disabled} {onclick}>
+				<Icon class={iconClass} />
+				<span class="sr-only">{label}</span>
+			</button>
+		{/snippet}
+	</WithTooltip>
+{/snippet}
+
 <DialogPrimitive.Root bind:open={() => fileViewer.open, setOpen}>
 	<DialogPrimitive.Portal>
 		<DialogPrimitive.Content
@@ -193,20 +222,13 @@
 						<!-- ADR: スマートフォンの幅では、拡大・縮小の操作を出さずピンチとダブルタップに任せる (画像のビューアーも同じ)。
 						     タッチ向けのビューアーはどれもボタンと倍率を持たず、Chrome の PDF ビューアーも狭い幅では消すため。
 						     ファイル名の幅も空く。 -->
-						<WithTooltip onDark label={m.viewer_zoom_out_button()}>
-							{#snippet child({ props })}
-								<button
-									{...props}
-									type="button"
-									class={[viewerButtonClass, 'max-sm:hidden']}
-									disabled={scale <= ZOOM_STEPS[0]}
-									onclick={() => changeZoom(-1)}
-								>
-									<ZoomOutIcon class="size-5" />
-									<span class="sr-only">{m.viewer_zoom_out_button()}</span>
-								</button>
-							{/snippet}
-						</WithTooltip>
+						{@render iconButton({
+							Icon: ZoomOutIcon,
+							label: m.viewer_zoom_out_button(),
+							class: 'max-sm:hidden',
+							disabled: scale <= ZOOM_STEPS[0],
+							onclick: () => changeZoom(-1)
+						})}
 						<!-- 倍率が変わったら読み上げる (`<output>` は role="status")。 -->
 						<output
 							aria-label={m.viewer_zoom_label()}
@@ -214,34 +236,20 @@
 						>
 							{Math.round(scale * 100)}%
 						</output>
-						<WithTooltip onDark label={m.viewer_zoom_in_button()}>
-							{#snippet child({ props })}
-								<button
-									{...props}
-									type="button"
-									class={[viewerButtonClass, 'max-sm:hidden']}
-									disabled={scale >= MAX_ZOOM}
-									onclick={() => changeZoom(1)}
-								>
-									<ZoomInIcon class="size-5" />
-									<span class="sr-only">{m.viewer_zoom_in_button()}</span>
-								</button>
-							{/snippet}
-						</WithTooltip>
-						<WithTooltip onDark label={m.file_viewer_fit_width()}>
-							{#snippet child({ props })}
-								<button
-									{...props}
-									type="button"
-									class={[viewerButtonClass, 'max-sm:hidden']}
-									disabled={zoom === null}
-									onclick={() => (zoom = null)}
-								>
-									<FitIcon class="size-5" />
-									<span class="sr-only">{m.file_viewer_fit_width()}</span>
-								</button>
-							{/snippet}
-						</WithTooltip>
+						{@render iconButton({
+							Icon: ZoomInIcon,
+							label: m.viewer_zoom_in_button(),
+							class: 'max-sm:hidden',
+							disabled: scale >= MAX_ZOOM,
+							onclick: () => changeZoom(1)
+						})}
+						{@render iconButton({
+							Icon: FitIcon,
+							label: m.file_viewer_fit_width(),
+							class: 'max-sm:hidden',
+							disabled: zoom === null,
+							onclick: () => (zoom = null)
+						})}
 					{/if}
 					{#if current.kind === 'text' && isMarkdownFileName(current.fileName) && !failed}
 						<!-- GitHub のファイルの表示の「Preview / Code」に倣い、選んでいる側を塗る。
@@ -402,62 +410,28 @@
 
 					{#if fileViewer.count > 1 && showArrows && !(current.kind === 'pdf' && viewerBars.hidden)}
 						<!-- 前後のファイルへ。画像のビューアーと同じく、左右の端の中ほどに置く。 -->
-						<WithTooltip
-							onDark
-							label={
-								fileViewer.previousIsImage
-									? m.image_viewer_previous_button()
-									: m.file_viewer_previous_button()
-							}
-							shortcut="←"
-						>
-							{#snippet child({ props })}
-								<button
-									{...props}
-									type="button"
-									class={[
-										viewerButtonClass,
-										'absolute top-1/2 left-1 -translate-y-1/2 bg-black/50'
-									]}
-									disabled={fileViewer.leaving || fileViewer.index === 0}
-									onclick={() => fileViewer.previous()}
-								>
-									<ChevronLeftIcon class="size-6" />
-									<span class="sr-only">
-										{fileViewer.previousIsImage
-											? m.image_viewer_previous_button()
-											: m.file_viewer_previous_button()}
-									</span>
-								</button>
-							{/snippet}
-						</WithTooltip>
-						<WithTooltip
-							onDark
-							label={
-								fileViewer.nextIsImage ? m.image_viewer_next_button() : m.file_viewer_next_button()
-							}
-							shortcut="→"
-						>
-							{#snippet child({ props })}
-								<button
-									{...props}
-									type="button"
-									class={[
-										viewerButtonClass,
-										'absolute top-1/2 right-1 -translate-y-1/2 bg-black/50'
-									]}
-									disabled={fileViewer.leaving || fileViewer.index === fileViewer.count - 1}
-									onclick={() => fileViewer.next()}
-								>
-									<ChevronRightIcon class="size-6" />
-									<span class="sr-only">
-										{fileViewer.nextIsImage
-											? m.image_viewer_next_button()
-											: m.file_viewer_next_button()}
-									</span>
-								</button>
-							{/snippet}
-						</WithTooltip>
+						{@render iconButton({
+							Icon: ChevronLeftIcon,
+							label: fileViewer.previousIsImage
+								? m.image_viewer_previous_button()
+								: m.file_viewer_previous_button(),
+							shortcut: '←',
+							class: 'absolute top-1/2 left-1 -translate-y-1/2 bg-black/50',
+							iconClass: 'size-6',
+							disabled: fileViewer.leaving || fileViewer.index === 0,
+							onclick: () => fileViewer.previous()
+						})}
+						{@render iconButton({
+							Icon: ChevronRightIcon,
+							label: fileViewer.nextIsImage
+								? m.image_viewer_next_button()
+								: m.file_viewer_next_button(),
+							shortcut: '→',
+							class: 'absolute top-1/2 right-1 -translate-y-1/2 bg-black/50',
+							iconClass: 'size-6',
+							disabled: fileViewer.leaving || fileViewer.index === fileViewer.count - 1,
+							onclick: () => fileViewer.next()
+						})}
 					{/if}
 				</div>
 			{/if}

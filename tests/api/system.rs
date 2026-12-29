@@ -157,9 +157,7 @@ async fn unknown_non_api_path_falls_back_to_spa(pool: SqlitePool) {
 /// SELECT/upsertが起きない(=Set-Cookieで確認できる再保存が起きない)ことを確認する。
 #[sqlx::test]
 async fn unknown_non_api_path_with_session_cookie_does_not_touch_session(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let response = send_raw(app, build_request("GET", "/nope", Some(&cookie), None)).await;
 

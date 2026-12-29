@@ -152,6 +152,24 @@ async fn session_expiry_takes_effect_without_a_restart(pool: SqlitePool) {
     .expect("期限を読めなかった");
     assert_eq!(shortened, [true, true]);
 }
+/// ポートを 3100 にして保存し、`config_path` のリンクが残っていることを確かめる。
+#[cfg(unix)]
+async fn save_through_symlink(app: Router, cookie: &str, config_path: &std::path::Path) {
+    let (status, body) = send_json(
+        app,
+        "PUT",
+        ADMIN_SERVER_SETTINGS_URI,
+        cookie,
+        r#"{"port":3100,"uploadMaxSizeMb":100,"sessionExpiryDays":14}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        std::fs::symlink_metadata(config_path)
+            .expect("config.toml の情報を読めなかった")
+            .is_symlink()
+    );
+}
 
 /// config.toml がシンボリックリンクなら、リンクを残してリンク先を書き換える。手で絞った権限も戻さない。
 #[cfg(unix)]
@@ -168,20 +186,7 @@ async fn server_settings_keep_symlink_and_permissions_of_config_file(pool: Sqlit
     std::os::unix::fs::symlink(&real_path, &config_path).expect("リンクを作れなかった");
     let cookie = admin_cookie(app.clone(), &pool).await;
 
-    let (status, body) = send_json(
-        app,
-        "PUT",
-        ADMIN_SERVER_SETTINGS_URI,
-        &cookie,
-        r#"{"port":3100,"uploadMaxSizeMb":100,"sessionExpiryDays":14}"#,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(
-        std::fs::symlink_metadata(&config_path)
-            .expect("config.toml の情報を読めなかった")
-            .is_symlink()
-    );
+    save_through_symlink(app, &cookie, &config_path).await;
     let config: Config =
         toml::from_str(&std::fs::read_to_string(&real_path).expect("リンク先を読めなかった"))
             .expect("書いた config.toml が読めない");
@@ -202,20 +207,7 @@ async fn server_settings_create_the_target_of_a_dangling_config_symlink(pool: Sq
     std::os::unix::fs::symlink("real.toml", &config_path).expect("リンクを作れなかった");
     let cookie = admin_cookie(app.clone(), &pool).await;
 
-    let (status, body) = send_json(
-        app,
-        "PUT",
-        ADMIN_SERVER_SETTINGS_URI,
-        &cookie,
-        r#"{"port":3100,"uploadMaxSizeMb":100,"sessionExpiryDays":14}"#,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(
-        std::fs::symlink_metadata(&config_path)
-            .expect("config.toml の情報を読めなかった")
-            .is_symlink()
-    );
+    save_through_symlink(app, &cookie, &config_path).await;
     let text = std::fs::read_to_string(dir.join("real.toml")).expect("リンク先を読めなかった");
     assert_eq!(
         toml::from_str::<Config>(&text)

@@ -562,6 +562,16 @@ pub struct AxisValueResponse {
     match_position: AxisMatchPosition,
 }
 
+impl From<super::archive::AxisDictRow> for AxisValueResponse {
+    fn from(row: super::archive::AxisDictRow) -> Self {
+        Self {
+            raw_value: row.raw_value,
+            display_name: row.display_name,
+            match_position: row.match_position,
+        }
+    }
+}
+
 /// 軸の値の辞書。`dir_level` 軸では、現在のアイテムに現れる生の値と辞書を
 /// 突き合わせて返す (→ docs/archive.md「軸の値の辞書と導出」)。`filename_word` 軸は辞書の行そのものが
 /// 照合語リストなので、辞書をそのまま返す。
@@ -586,14 +596,7 @@ async fn list_axis_values(
 
     let values = match axis.source {
         // 辞書行そのものが照合語リストなので、そのまま返す (→ docs/archive.md「軸の値の辞書と導出」)。
-        AxisSource::FilenameWord => dict
-            .into_iter()
-            .map(|row| AxisValueResponse {
-                raw_value: row.raw_value,
-                display_name: row.display_name,
-                match_position: row.match_position,
-            })
-            .collect(),
+        AxisSource::FilenameWord => dict.into_iter().map(AxisValueResponse::from).collect(),
         AxisSource::DirLevel | AxisSource::DateYear | AxisSource::DateMonth => {
             // 生の値を取り出すだけなので、辞書は空で組み立てる。
             let source = super::archive::AxisDict::new(axis.source, axis.dir_level, Vec::new())?;
@@ -713,13 +716,7 @@ async fn replace_axis_values(
     }
 
     Ok(Json(
-        rows.into_iter()
-            .map(|row| AxisValueResponse {
-                raw_value: row.raw_value,
-                display_name: row.display_name,
-                match_position: row.match_position,
-            })
-            .collect(),
+        rows.into_iter().map(AxisValueResponse::from).collect(),
     ))
 }
 
@@ -1111,9 +1108,8 @@ async fn preview_import_axes(
         let item_count = rel_paths.len();
         let mut counts = vec![0usize; index.len()];
         // 全体から間を空けて、ちょうど上限の件数を選ぶ (画面のプロンプトのパスの選び方と同じ)。
-        let example_positions: HashSet<usize> = (0..IMPORT_EXAMPLE_LIMIT.min(item_count))
-            .map(|i| i * item_count / IMPORT_EXAMPLE_LIMIT.min(item_count))
-            .collect();
+        let example_positions: HashSet<usize> =
+            super::fs::spread_positions(item_count, IMPORT_EXAMPLE_LIMIT).collect();
         let mut examples = Vec::new();
         for (position, (rel_path, dated_at)) in rel_paths.iter().enumerate() {
             let facts = super::archive::ItemFacts {

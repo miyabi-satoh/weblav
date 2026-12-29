@@ -746,11 +746,9 @@ async fn resolve_create_title(
         sqlx::query_scalar!("SELECT title FROM contents WHERE parent_id IS ?", parent_id)
             .fetch_all(pool)
             .await?;
-    let taken: std::collections::HashSet<String> =
-        siblings.iter().map(|title| title.to_lowercase()).collect();
-    Ok(super::validate::first_free_name(base, |candidate| {
-        taken.contains(&candidate.to_lowercase())
-    }))
+    Ok(super::validate::first_free_name_ignoring_case(
+        base, &siblings,
+    ))
 }
 
 /// フォルダーの絶対パスから付ける自動のタイトル。末尾のフォルダー名で、ドライブの
@@ -817,7 +815,7 @@ fn has_no_scheme(url: &str) -> bool {
 /// macOSの `/tmp` -> `/private/tmp` のようなシンボリックリンクを踏んでいても
 /// 一貫した比較ができるようにするため)。
 ///
-/// `std::fs::canonicalize` はブロッキングI/Oのため `spawn_blocking` に載せる。
+/// `std::fs::canonicalize` はブロッキングI/Oのため `run_blocking` に載せる。
 ///
 /// 選べるのは `user` が中を見られる共有の中だけ (→ `api::shares`)。ただし今の登録先 (`current`) の
 /// ままなら、確かめずに通す (ショートカットと同じ)。ほかの項目を直すたびに登録先を選び直させないためと、
@@ -877,7 +875,7 @@ async fn validate_target_path(
         return Ok(path);
     }
 
-    // 検証は全てブロッキングI/Oなので1つの `spawn_blocking` にまとめる。
+    // 検証は全てブロッキングI/Oなので1つの `run_blocking` にまとめる。
     // 「共有」はその前に読む (`run_blocking` の中ではDBに触れない)。
     super::roots::ensure_input_reachable(state, &path).await?;
     let roots = super::roots::load_roots_for(state, user).await?;
@@ -1164,6 +1162,7 @@ async fn list_admin_contents(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "作成する権限が無い"),
         (status = 422, body = crate::error::ErrorResponse, description = "コンテンツの指定が正しくない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn create_content(
@@ -1643,6 +1642,7 @@ async fn fetch_link_metadata(
         (status = 403, body = crate::error::ErrorResponse, description = "`user` から見て他人が作ったもの・admin が他人のものを変えるときのパスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないコンテンツ"),
         (status = 422, body = crate::error::ErrorResponse, description = "コンテンツの指定が正しくない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn update_content(
@@ -1824,12 +1824,7 @@ async fn update_content(
     .ok_or(AppError::NotFound)?;
 
     if path_changed {
-        sqlx::query!("DELETE FROM archive_items WHERE archive_id = ?", id)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query!("DELETE FROM archive_dirs WHERE archive_id = ?", id)
-            .execute(&mut *tx)
-            .await?;
+        super::archive::delete_index(&mut tx, id).await?;
         // 新しい場所はまだ読んでいないので、前の場所のスキャンの時刻を残さない。保存の後のスキャンが
         // 失敗したときに、自動の再スキャンが前の場所の時刻から数えて遅れないため。
         sqlx::query!(
@@ -2312,11 +2307,9 @@ pub(super) async fn resolve_path(
     super::roots::ensure_reachable(state, root).await?;
     let root = PathBuf::from(root);
     let roots = super::roots::load_roots(state).await?;
-    let rules = super::hidden::HiddenRules::load(state).await?;
 
     let rel_owned = rel.to_string();
-    let canonical_candidate = run_blocking(move || {
-        let hidden = rules.resolve();
+    super::hidden::with_hidden(state, move |hidden| {
         let canonical_root = std::fs::canonicalize(&root).map_err(|_| AppError::NotFound)?;
 
         // 「共有」の外は**配信の側でも**拒む。登録時の検証
@@ -2327,27 +2320,20 @@ pub(super) async fn resolve_path(
         // **候補パスに触る前に判定する**。触ってから弾くと、候補が実在するかどうかで
         // 応答までの時間が変わり、存在を推し量る手がかりになる。
         // 存在を伏せるため 422 ではなく 404 を返す (閲覧者に見せる経路のため)。
-        if !super::roots::is_shown_within_roots(&roots, &canonical_root, &hidden) {
+        if !super::roots::is_shown_within_roots(&roots, &canonical_root, hidden) {
             return Err(AppError::NotFound);
         }
 
-        let canonical_candidate = super::fs::resolve_within(&canonical_root, &rel_owned, &hidden)?;
+        let canonical_candidate = super::fs::resolve_within(&canonical_root, &rel_owned, hidden)?;
         if let Some(filter) = &filter {
             let rel = super::fs::rel_of(&canonical_root, &canonical_candidate)?;
-            let shown = if canonical_candidate.is_dir() {
-                filter.allows_dir(&rel)
-            } else {
-                filter.allows_file(&rel)
-            };
-            if !shown {
+            if !filter.allows(&rel, canonical_candidate.is_dir()) {
                 return Err(AppError::NotFound);
             }
         }
-        Ok::<_, AppError>(canonical_candidate)
+        Ok(canonical_candidate)
     })
-    .await??;
-
-    Ok(canonical_candidate)
+    .await
 }
 
 /// `dir` 直下のエントリを列挙する。表示しないもの (→ `api::hidden`) は除外し、
@@ -2382,17 +2368,10 @@ pub(super) fn read_entries(
         // ここまで来ればシンボリックリンクではないので、`std::fs::metadata` を呼んでも
         // 実体(非リンク)のメタデータがそのまま返る。取得自体が失敗した場合
         // (権限エラー等)はそのエントリだけ読み飛ばす。
-        if let Some(entry) = folder_entry(name, &entry.path()) {
-            let shown = filter.is_none_or(|filter| {
-                if entry.is_dir {
-                    filter.allows_dir(&rel)
-                } else {
-                    filter.allows_file(&rel)
-                }
-            });
-            if shown {
-                entries.push(entry);
-            }
+        if let Some(entry) = folder_entry(name, &entry.path())
+            && filter.is_none_or(|filter| filter.allows(&rel, entry.is_dir))
+        {
+            entries.push(entry);
         }
     }
     entries.sort_by(|a, b| compare_entries(a, b, order));
@@ -2425,7 +2404,7 @@ pub(super) fn compare_entries(
 
 /// 一覧の行の形にする。メタデータを読めなければ `None`。`path` はリンクでない実体のパス。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn folder_entry(name: String, path: &FsPath) -> Option<FolderEntry> {
     let metadata = std::fs::metadata(path).ok()?;
     let is_dir = metadata.is_dir();
@@ -2452,6 +2431,7 @@ pub(super) fn folder_entry(name: String, path: &FsPath) -> Option<FolderEntry> {
         (status = OK, body = FolderBrowseResponse, description = "フォルダーの中身"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、またはフォルダーでない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn browse_folder(
@@ -2468,24 +2448,23 @@ async fn browse_folder(
         return Err(AppError::NotFound);
     }
 
-    let rules = super::hidden::HiddenRules::load(&state).await?;
     let order = SortOrder::from_query(query.sort.as_deref());
     let filter = FileFilter::load(&state.pool, id).await?;
     let dir = target.clone();
-    let entries = run_blocking(move || {
+    let entries = super::hidden::with_hidden(&state, move |hidden| {
         let target = dir;
         // 登録先は `resolve_path` で読めることを確かめてある。
         let root = std::fs::canonicalize(&root).map_err(|_| AppError::NotFound)?;
         let dir_rel = super::fs::rel_of(&root, &target)?;
-        Ok::<_, AppError>(read_entries(
+        Ok(read_entries(
             &target,
             &dir_rel,
-            &rules.resolve(),
+            hidden,
             Some(&filter),
             order,
         )?)
     })
-    .await??;
+    .await?;
 
     let share = match &viewer {
         Viewer::User(user) => super::shares::folder_share(&state, user, &target).await?,
@@ -2931,7 +2910,6 @@ pub(super) async fn search_contents(
                         row.id,
                         row.title.clone(),
                         row.path.clone(),
-                        row.title_template.clone(),
                         groups.lineage(row.parent_id),
                     )),
                     ContentType::Folder => folders.push((
@@ -3010,7 +2988,7 @@ pub(super) async fn search_contents(
 
     let archives = archives
         .into_iter()
-        .map(|(id, title, path, _title_template, ancestors)| {
+        .map(|(id, title, path, ancestors)| {
             Ok(super::archive_items::SearchableArchive {
                 id,
                 title,
@@ -3055,12 +3033,7 @@ pub(super) async fn search_contents(
 /// FIX: mime_guess は未登録の `audio/m4a`・`audio/m4b` を返す。ダウンロード URL のパスに
 /// 拡張子がないため WebKit は MIME 型だけで判定し、再生できない。登録済みの `audio/mp4` を返す。
 pub(super) fn mime_for(file_name: &str) -> mime_guess::Mime {
-    let extension = std::path::Path::new(file_name)
-        .extension()
-        .and_then(|ext| ext.to_str());
-    if extension
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("m4a") || ext.eq_ignore_ascii_case("m4b"))
-    {
+    if crate::file_ext::has_extension_in(file_name, &["m4a", "m4b"]) {
         "audio/mp4".parse().expect("有効な MIME 型")
     } else {
         mime_guess::from_path(file_name).first_or_octet_stream()
@@ -3239,6 +3212,7 @@ pub(super) async fn resolve_file_under(
         (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "ファイルが無い、または見られない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn download_content(
@@ -3262,6 +3236,7 @@ async fn download_content(
         (status = 304, description = "ETag が一致した"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、またはプレビューしない画像"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn thumbnail_content(

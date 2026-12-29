@@ -19,6 +19,16 @@ import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 const { scenario } = defineScenarios(platform);
+
+/** フォルダー選択の窓を出させ (`startPick`)、後片付けで、開いたままなら閉じる */
+function pickWithCleanup(ctx, running) {
+	const pick = startPick(running);
+	ctx.defer(async () => {
+		if (pick.isOpen()) await cancelDialog();
+	});
+	return pick;
+}
+
 scenario(
 	'共有の追加で、OS の窓がほかのアプリより前に出て、選んだフォルダーが共有になり中を見られる',
 	async (ctx) => {
@@ -31,10 +41,7 @@ scenario(
 		ctx.defer(() => other.close());
 		const before = await activeWindow();
 		assert.equal(before?.app, other.app, 'ほかのアプリの窓が前面にある');
-		const { picked, isOpen } = startPick(running);
-		ctx.defer(async () => {
-			if (isOpen()) await cancelDialog();
-		});
+		const { picked, isOpen } = pickWithCleanup(ctx, running);
 		// 前面がほかのアプリの窓から外れ、打った場所が窓に届いて選ばれることで、窓がキーを受ける前面に出たことを見る
 		await waitDialog(before);
 		await chooseInDialog(folder, isOpen);
@@ -48,10 +55,7 @@ scenario('窓を取り消すと、何も選ばれない', async (ctx) => {
 	const running = await ctx.launch();
 	await running.api.createAdmin();
 	const before = await activeWindow();
-	const { picked, isOpen } = startPick(running);
-	ctx.defer(async () => {
-		if (isOpen()) await cancelDialog();
-	});
+	const { picked } = pickWithCleanup(ctx, running);
 	await waitDialog(before);
 	await sleep(1000);
 	await cancelDialog();

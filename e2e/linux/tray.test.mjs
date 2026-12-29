@@ -7,7 +7,7 @@ import {
 	KEY,
 	PORT,
 	appWindows,
-	occupyPort,
+	occupyConfiguredPort,
 	pressKeys,
 	pressMenuItem,
 	pressSubmenuItem,
@@ -22,7 +22,7 @@ import {
 	platform
 } from '../lib/linux.mjs';
 import { changePortWhileRunning } from '../lib/common.mjs';
-import { USER_MENU, waitElement, waitFront } from '../lib/linux-web.mjs';
+import { waitWindowReady, waitWindows } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
 
@@ -55,8 +55,7 @@ scenario(
 	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
 	async (ctx) => {
 		const configured = PORT + 10;
-		const blocker = await occupyPort(configured);
-		ctx.defer(() => blocker.kill());
+		await occupyConfiguredPort(ctx, configured);
 		const running = await ctx.launch({ port: configured });
 		assert.equal(running.port, configured + 1);
 		const items = await readMenu(running.pid);
@@ -121,10 +120,9 @@ scenario(
 		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await running.api.createAdmin();
-		await waitElement(USER_MENU);
-		await waitFront();
+		await waitWindowReady();
 		await pressKeys(KEY.ctrl, KEY.w);
-		await waitFor(appWindows, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
+		await waitWindows(0);
 		await pressMenuItem(running.pid, TRAY_LABELS.ja.restart);
 		const next = await waitRestarted(running);
 		ctx.defer(() => quit(next));

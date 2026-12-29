@@ -3,6 +3,12 @@ import { mdUp, smUp } from '#lib/breakpoints.ts';
 import { browseLayout } from '#lib/browse-layout.svelte.ts';
 
 /**
+ * 行に出す縮小画像 (→ docs/ui.md「画像のプレビュー」)。`src` は縮小画像、`original` は元のファイルの URL。
+ * 画像のビューアーは `original` で行の縮小画像を探し、開閉のアニメーションの起点にする (→ #lib/image-viewer.ts)。
+ */
+export type RowThumbnail = { src: string; original: string };
+
+/**
  * 閲覧側の一覧 (トップ・グループ・アーカイブ・フォルダー) で共有する class。
  * 1列リストとタイルの2つの並べ方を持ち、`browse*Class()` が端末で選んだ方を返す (→ #lib/browse-layout.svelte.ts)。
  * 行は枠 (`browseRowClass`) の中に、タイトルを包むリンクかボタン (`browseRowPressClass`) を1つ置き、

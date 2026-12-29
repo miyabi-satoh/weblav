@@ -54,7 +54,8 @@
 		browseRowTitleClass,
 		browseVirtualLineClass,
 		browseVirtualLineStyle,
-		browseVirtualListClass
+		browseVirtualListClass,
+		type RowThumbnail
 	} from '#lib/list-row.ts';
 	import ArchiveRowPlaceholder from '#lib/components/archive-row-placeholder.svelte';
 	import ListRowSubtitle from '#lib/components/list-row-subtitle.svelte';
@@ -330,7 +331,7 @@
 	}
 
 	/** 画像でない行に縮小画像を出すなら、その URL (→ docs/ui.md「画像のプレビュー」)。 */
-	function rowThumbnail(row: ArchiveViewRow<T>): { src: string; original: string } | undefined {
+	function rowThumbnail(row: ArchiveViewRow<T>): RowThumbnail | undefined {
 		if (!row.item.thumbnail) return undefined;
 		return {
 			src: urls.thumbnail(row.archiveId, row.item.id),

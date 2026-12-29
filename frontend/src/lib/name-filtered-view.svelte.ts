@@ -8,9 +8,7 @@
  */
 import { refreshAll } from '$app/navigation';
 import { untrack } from 'svelte';
-
-/** 打ち止めてから送るまでの間。 */
-const DEBOUNCE_MS = 300;
+import { URL_WRITE_DELAY_MS } from '#lib/href.ts';
 
 type Options<D, V> = {
 	data: () => D;
@@ -58,10 +56,11 @@ export class NameFilteredView<D extends { nameFilter: string }, V> {
 		$effect(() => {
 			const typed = options.typed().trim();
 			if (typed === this.applied.trim()) return;
+			// 打ち止めてから、URL に写すのと同じ間を置いて送る。
 			const timer = setTimeout(() => {
 				this.applied = typed;
 				if (!this.fromData) void this.refetch(false);
-			}, DEBOUNCE_MS);
+			}, URL_WRITE_DELAY_MS);
 			return () => clearTimeout(timer);
 		});
 

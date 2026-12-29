@@ -7,17 +7,17 @@ import {
 	sleep,
 	startSecond,
 	trayIconCount,
-	waitFor,
 	weblavPids,
 	platform
 } from '../lib/linux.mjs';
+import { waitWindows } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 const { scenario } = defineScenarios(platform);
 
 scenario('初めて開くと (設定ファイルが無い起動)、ウィンドウが開く', async (ctx) => {
 	await ctx.launch({ firstRun: true });
-	await waitFor(appWindows, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
+	await waitWindows(1);
 	assert.deepEqual(await openedUrls(), []);
 });
 
@@ -36,7 +36,7 @@ scenario(
 		assert.deepEqual(await appWindows(), []);
 
 		await startSecond(ctx);
-		await waitFor(appWindows, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
+		await waitWindows(1);
 		await startSecond(ctx);
 		assert.equal((await appWindows()).length, 1, '出ているウィンドウを使う');
 		assert.deepEqual(await openedUrls(), [], 'ブラウザーは開かない');

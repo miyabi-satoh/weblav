@@ -2,23 +2,46 @@
 
 use super::*;
 
+/// 公開のアーカイブを、ログインした人だけが見られるようにする。
+async fn make_authenticated(app: Router, cookie: &str, id: i64, dir: &std::path::Path) {
+    let path_json = json_string(&dir.display().to_string());
+    let (status, body) = send_json(
+        app,
+        "PUT",
+        &format!("/api/v1/contents/{id}"),
+        cookie,
+        &format!(r#"{{"title":"英検 過去問","path":{path_json},"visibility":"authenticated"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// 応答のアイテムのファイル名を、並びのまま取り出す。
+fn item_file_names(parsed: &serde_json::Value) -> Vec<&str> {
+    parsed["items"]
+        .as_array()
+        .expect("itemsが配列でなかった")
+        .iter()
+        .map(|item| {
+            item["fileName"]
+                .as_str()
+                .expect("fileNameが文字列でなかった")
+        })
+        .collect()
+}
+
 /// 軸を1本(`filenameWord`)持つアーカイブをセットアップし、
 /// `(app, cookie, archive_id, dir)` を返す。
 /// `dir` は Drop で消えるので、使わなくてもテストの終わりまで持つ (`_dir` で受ける。`_` だとすぐ消える)。
 async fn setup_archive_with_filename_word_axis(
     pool: SqlitePool,
 ) -> (Router, String, i64, test_support::TempDir) {
-    insert_admin(&pool, "admin-alice", "correct-password").await;
     let dir = temp_test_dir("archive-items");
     std::fs::write(dir.join("2024_kokugo.pdf"), b"").expect("ファイルを作れなかった");
     std::fs::write(dir.join("2024_eigo.pdf"), b"").expect("ファイルを作れなかった");
     std::fs::write(dir.join("2024_unknown.pdf"), b"").expect("ファイルを作れなかった");
 
-    let app = test_app(pool.clone()).await;
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
-    let id = create_archive(app.clone(), &cookie, &dir, None).await;
-    let (status, body) = rescan(app.clone(), &cookie, id).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    let (app, cookie, id) = setup_archive(&pool, &dir, None).await;
 
     let axis_id = create_axis(
         app.clone(),
@@ -48,16 +71,7 @@ async fn archive_view_anonymous_on_authenticated_archive_is_unauthorized(pool: S
     let id = create_archive(app.clone(), &cookie, &dir, None).await;
 
     // 既定は`public`なので、`authenticated`に変更してから検証する。
-    let path_json = json_string(&dir.display().to_string());
-    let (status, body) = send_json(
-        app.clone(),
-        "PUT",
-        &format!("/api/v1/contents/{id}"),
-        &cookie,
-        &format!(r#"{{"title":"英検 過去問","path":{path_json},"visibility":"authenticated"}}"#),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    make_authenticated(app.clone(), &cookie, id, &dir).await;
 
     let (status, body) = view_archive(app, "", id, &[]).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
@@ -111,16 +125,7 @@ async fn archive_view_accepts_sort_query(pool: SqlitePool) {
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let parsed = parse_json(&body);
-    let file_names: Vec<&str> = parsed["items"]
-        .as_array()
-        .expect("itemsが配列でなかった")
-        .iter()
-        .map(|item| {
-            item["fileName"]
-                .as_str()
-                .expect("fileNameが文字列でなかった")
-        })
-        .collect();
+    let file_names: Vec<&str> = item_file_names(&parsed);
     assert_eq!(
         file_names,
         vec!["2024_eigo.pdf", "2024_unknown.pdf", "2024_kokugo.pdf"],
@@ -129,16 +134,7 @@ async fn archive_view_accepts_sort_query(pool: SqlitePool) {
     let (status, body) = view_archive(app, "", id, &[("sort", "old")]).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let parsed = parse_json(&body);
-    let names: Vec<&str> = parsed["items"]
-        .as_array()
-        .expect("itemsが配列でなかった")
-        .iter()
-        .map(|item| {
-            item["fileName"]
-                .as_str()
-                .expect("fileNameが文字列でなかった")
-        })
-        .collect();
+    let names: Vec<&str> = item_file_names(&parsed);
     assert_eq!(
         names,
         ["2024_kokugo.pdf", "2024_unknown.pdf", "2024_eigo.pdf"]
@@ -185,16 +181,7 @@ async fn archive_download_item_anonymous_on_authenticated_archive_is_unauthorize
 ) {
     let (app, cookie, id, dir) = setup_archive_with_filename_word_axis(pool.clone()).await;
 
-    let path_json = json_string(&dir.display().to_string());
-    let (status, body) = send_json(
-        app.clone(),
-        "PUT",
-        &format!("/api/v1/contents/{id}"),
-        &cookie,
-        &format!(r#"{{"title":"英検 過去問","path":{path_json},"visibility":"authenticated"}}"#),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    make_authenticated(app.clone(), &cookie, id, &dir).await;
 
     let items = manage_items(app.clone(), &cookie, id).await;
     let item_id = items[0]["id"].as_i64().expect("idが返らなかった");

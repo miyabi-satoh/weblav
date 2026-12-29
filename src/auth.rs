@@ -1113,7 +1113,7 @@ mod tests {
     }
 
     /// 入力の区切り・空白・大文字小文字・紛らわしい字の違いを許し、ユーザー名も大文字小文字を区別しない。
-    /// 形の揃え方の場合分けは `recovery_code_normalization` で見る。
+    /// 形の揃え方の場合分けは `recovery_code_is_normalized_and_rejects_invalid_input` で見る。
     #[sqlx::test]
     async fn verify_recovery_code_accepts_formatting_differences(pool: SqlitePool) {
         insert_user(&pool, "admin", "password").await;

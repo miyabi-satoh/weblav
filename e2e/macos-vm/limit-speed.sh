@@ -2,6 +2,7 @@
 set -euo pipefail
 # 確かめ用の WebLAV のポートから送る速さを 240Mbit/s に絞る (prepare.sh が root で流す。理由は e2e/README.md「macOS の確認」)
 
+# e2e/lib/common.mjs の PORT と揃える
 PORT=18370
 
 (

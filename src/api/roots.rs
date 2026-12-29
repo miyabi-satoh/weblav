@@ -183,6 +183,7 @@ struct CreateRootRequest {
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "サーバーのPC以外からの要求"),
         (status = 422, body = crate::error::ErrorResponse, description = "パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・既存と重なる・同じ名前がある"),
+        (status = 503, body = crate::error::ErrorResponse, description = "選んだ場所につながらない"),
     )
 )]
 async fn create_root(
@@ -300,11 +301,7 @@ async fn free_name(
     )
     .fetch_all(&mut *tx)
     .await?;
-    let taken: std::collections::HashSet<String> =
-        names.iter().map(|name| name.to_lowercase()).collect();
-    Ok(super::validate::first_free_name(base, |candidate| {
-        taken.contains(&candidate.to_lowercase())
-    }))
+    Ok(super::validate::first_free_name_ignoring_case(base, &names))
 }
 
 /// 名前が、削除済みを除く他の行と重ならないか。`except` は名前を変える行自身。
@@ -908,14 +905,7 @@ pub(super) fn locate(records: &[RootRecord], path: &str) -> Option<RootLocation>
         .filter(|record| !record.deleted)
         .min_by_key(|record| record.path.len())
         .or_else(|| matching().max_by_key(|record| record.path.len()))?;
-    let rest = FsPath::new(path)
-        .strip_prefix(FsPath::new(&record.path))
-        .ok()?;
-    let path_in_root = rest
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/");
+    let path_in_root = super::fs::lossy_rel_of(FsPath::new(&record.path), FsPath::new(path))?;
     Some(RootLocation {
         root_name: record.name.clone(),
         path_in_root,
@@ -951,7 +941,7 @@ pub(super) fn is_within_roots(
 /// いちばん内側から見るのは、名前と共有の除外 (`Hidden::hides_path`) と同じく、外側の共有で隠した場所
 /// (macOS の `~/Library` など) の中に設置者が作った共有は見せるため。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn is_shown_within_roots(
     roots: &[Root],
     canonical: &FsPath,
@@ -993,7 +983,7 @@ pub(super) fn containing_root<'a>(roots: &'a [Root], canonical: &FsPath) -> Opti
 pub(super) struct OwnDirs(Vec<PathBuf>);
 
 impl OwnDirs {
-    /// ブロッキングI/Oを行うため、`spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、`run_blocking` の中で呼ぶこと。
     pub(super) fn resolve(dirs: &[PathBuf]) -> Self {
         Self(
             dirs.iter()
@@ -1199,10 +1189,9 @@ impl Default for RootPicks {
     /// 番号は乱数から振り始める。起動し直す前の画面が待ち直しても、起動し直した後に開いた
     /// 別の窓の結果を受け取らないため。画面の数値 (2^53 未満) で正確に扱えるよう、上の桁を落とす。
     fn default() -> Self {
-        let mut seed = [0u8; 8];
         // 乱数を取れないのは OS がおかしいときだけ。起動は止めず、起動した時刻で代える。
-        let start = match getrandom::fill(&mut seed) {
-            Ok(()) => u64::from_le_bytes(seed) >> 12,
+        let start = match crate::api::random_u64() {
+            Ok(seed) => seed >> 12,
             Err(_) => std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |elapsed| elapsed.as_millis() as u64),

@@ -89,23 +89,10 @@ pub(super) async fn item_counts_of(
     pool: &sqlx::SqlitePool,
     archive_id: i64,
 ) -> Result<ArchiveItemCounts, AppError> {
-    let filter = FileFilter::load(pool, archive_id).await?;
-    let rel_paths = sqlx::query_scalar!(
-        "SELECT rel_path FROM archive_items WHERE archive_id = ?",
-        archive_id
-    )
-    .fetch_all(pool)
-    .await?;
-    run_blocking(move || {
-        let total = rel_paths
-            .iter()
-            .filter(|rel| filter.allows_file(rel))
-            .count();
-        ArchiveItemCounts {
-            total: i64::try_from(total).unwrap_or(i64::MAX),
-        }
+    let total = archive::load_item_rel_paths(pool, archive_id).await?.len();
+    Ok(ArchiveItemCounts {
+        total: i64::try_from(total).unwrap_or(i64::MAX),
     })
-    .await
 }
 
 // --- GET /contents/{id}/archive (閲覧用) ---
@@ -190,11 +177,7 @@ fn preview_of(file_name: &str, stored: StoredPreview) -> thumbnails::FilePreview
     if stored.read {
         thumbnails::stored_preview(file_name, stored.image, stored.is_text)
     } else {
-        thumbnails::FilePreview {
-            image: None,
-            is_text: false,
-            thumbnail: false,
-        }
+        thumbnails::unread_preview()
     }
 }
 
@@ -270,6 +253,7 @@ fn snapshot_owner(viewer: &Viewer) -> Option<i64> {
         (status = OK, body = ArchiveViewResponse, description = "軸の選択肢と、絞り込み後のアイテムの先頭の区切り"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しない・アーカイブでない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn view_archive(
@@ -556,6 +540,7 @@ struct ManageArchiveViewResponse {
         (status = OK, body = ManageArchiveViewResponse, description = "軸の選択肢と絞り込み後のアイテムの先頭の区切り"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "管理できない・存在しない・アーカイブでない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn manage_view_archive(
@@ -652,7 +637,7 @@ async fn manage_view_archive_shuffle(
 
 // --- GET /contents/{id}/excluded-items (管理用: 対象外のタブ) ---
 
-/// 対象外のタブの1行。パスだけを見せる。開く口は無く、中身は共有の画面で確かめる (→ docs/ui.md「対象外のタブ」)。
+/// 対象外のタブの1行。パスだけを見せる。開く口は無く、中身は共有の画面で確かめる (→ docs/archive.md「見せるアイテム」)。
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ExcludedItem {
@@ -702,7 +687,7 @@ fn excluded_page_items(
         .collect()
 }
 
-/// 対象外のタブの一覧の、最初の区切り。パターンで外れるファイルを、パスの順に返す (→ docs/ui.md「対象外のタブ」)。
+/// 対象外のタブの一覧の、最初の区切り。パターンで外れるファイルを、パスの順に返す (→ docs/archive.md「見せるアイテム」)。
 /// 書き換えられる人にだけ見せる。パターンを直す人のためのもので、見る人には存在を伏せるため。
 #[utoipa::path(
     get,
@@ -713,6 +698,7 @@ fn excluded_page_items(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "書き換えられるのは管理者と作成者だけ"),
         (status = 404, body = crate::error::ErrorResponse, description = "管理できない・存在しない・アーカイブでない"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn excluded_items(
@@ -991,16 +977,6 @@ struct PathSamplesResponse {
     rel_paths: Vec<String>,
 }
 
-/// 全体から間を空けて `limit` 件を選ぶ (画面の `axes-ai-prompt` の `spread` と同じ選び方)。
-fn spread<T: Clone>(items: &[T], limit: usize) -> Vec<T> {
-    if items.len() <= limit {
-        return items.to_vec();
-    }
-    (0..limit)
-        .map(|i| items[i * items.len() / limit].clone())
-        .collect()
-}
-
 /// AI に渡す依頼文に載せる、アイテムのパスの例 (→ docs/archive.md「軸の定義を外部の AI で作成する」)。
 /// 依頼文に載せるのは例だけなので、全件を画面へ送らずにここで選ぶ (→ docs/archive.md「ほかに全件を前提にしているもの」)。
 #[utoipa::path(
@@ -1024,7 +1000,9 @@ async fn path_samples(
         rel_paths.sort();
         PathSamplesResponse {
             item_count: rel_paths.len(),
-            rel_paths: spread(&rel_paths, PATH_SAMPLE_LIMIT),
+            rel_paths: super::fs::spread_positions(rel_paths.len(), PATH_SAMPLE_LIMIT)
+                .map(|position| rel_paths[position].clone())
+                .collect(),
         }
     })
     .await?;
@@ -1060,6 +1038,7 @@ async fn item_rel_path(
         (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "所属しない・存在しない・絞り込みで外れたアイテム、または実体が無い"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn download_item(
@@ -1088,6 +1067,7 @@ struct ItemPathQuery {
         (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "索引に無い・絞り込みで外れたアイテム、または実体が無い"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn download_item_by_path(
@@ -1145,6 +1125,7 @@ async fn find_item_by_path(
         (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "管理できない・所属しない・存在しない・絞り込みで外れたアイテム、または実体が無い"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn manage_download_item(
@@ -1167,6 +1148,7 @@ async fn manage_download_item(
         (status = OK, description = "ファイルの内容"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "管理できない・索引に無い・絞り込みで外れたアイテム、または実体が無い"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn manage_download_item_by_path(
@@ -1194,6 +1176,7 @@ async fn manage_download_item_by_path(
         (status = 304, description = "ETag が一致した"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "管理できない・所属しない・存在しない・絞り込みで外れたアイテム、実体が無い、またはプレビューしない画像"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn manage_thumbnail_item(
@@ -1215,14 +1198,7 @@ async fn manage_item_file(
     item_id: i64,
 ) -> Result<contents::ServedFile, AppError> {
     let meta = archive::load_manageable_archive(&state.pool, user, id).await?;
-    let rel_path = sqlx::query_scalar!(
-        "SELECT rel_path FROM archive_items WHERE id = ? AND archive_id = ?",
-        item_id,
-        id
-    )
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let rel_path = item_rel_path(&state.pool, id, item_id).await?;
     contents::resolve_file_under(state, &meta.path, &rel_path, Some(id)).await
 }
 
@@ -1236,6 +1212,7 @@ async fn manage_item_file(
         (status = 304, description = "ETag が一致した"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "所属しない・存在しない・絞り込みで外れたアイテム、実体が無い、またはプレビューしない画像"),
+        (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
 async fn thumbnail_item(
@@ -1334,14 +1311,6 @@ mod tests {
             title: title.to_string(),
             item: 0,
         }
-    }
-
-    /// 間を空けて選ぶ。数が上限以下ならそのまま返す。
-    #[test]
-    fn spread_picks_evenly_spaced_items() {
-        let items: Vec<i32> = (0..10).collect();
-        assert_eq!(spread(&items, 4), [0, 2, 5, 7]);
-        assert_eq!(spread(&items[..3], 4), [0, 1, 2]);
     }
 
     /// タイトル順で、同じタイトルはアーカイブごとに軸の順に並ぶ (id の順ではない)。

@@ -20,10 +20,9 @@
 	import { ArchiveRescanState, provideArchiveRescan } from '#lib/archive-rescan.svelte.ts';
 	import { cancelScan } from '#lib/archive-scan.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import ContentViewMenuItem from '#lib/components/content-view-menu-item.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
 	import { contentTypeIcon } from '#lib/content-types.ts';
 	import { contentPathLabel } from '#lib/root-location.ts';
@@ -126,21 +125,7 @@
 							<RefreshCwIcon />{m.archive_items_rescan_button()}
 						</DropdownMenu.Item>
 					{/if}
-					<DropdownMenu.Item>
-						{#snippet child({ props })}
-							<!-- eslint-disable svelte/no-navigation-without-resolve -- contentViewHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」) -->
-							<a
-								href={view.href}
-								target={view.external ? '_blank' : undefined}
-								rel={view.external ? 'external noopener noreferrer' : undefined}
-								{...props}
-							>
-								{#if view.external}<ExternalLinkIcon />{:else}<BookOpenIcon />{/if}
-								{m.contents_menu_view()}
-							</a>
-							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-						{/snippet}
-					</DropdownMenu.Item>
+					<ContentViewMenuItem {view} />
 				</RowActionsMenu>
 			</div>
 		</div>

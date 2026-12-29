@@ -197,7 +197,7 @@ fn zip_name(root_name: &str, first_rel: &str, count: usize) -> String {
 /// 中のものは一覧と同じ規則で選ぶ (表示しないもの・シンボリックリンク・UTF-8 でない名前は入れない)。読めないものがあれば、
 /// 飛ばさずに失敗させる。欠けた zip を、全部入ったものとして渡さないため。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 fn write_zip<W: Write>(entries: &[TopEntry], hidden: &Hidden, out: W) -> io::Result<W> {
     let mut zip = ZipWriter::new_stream(BufWriter::with_capacity(IO_BUFFER_BYTES, out));
     let mut names = ZipNames::default();

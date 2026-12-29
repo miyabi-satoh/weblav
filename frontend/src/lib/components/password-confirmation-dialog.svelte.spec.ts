@@ -3,7 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import PasswordConfirmationDialog from './password-confirmation-dialog.svelte';
 import { passwordConfirmation } from '#lib/password-confirmation.svelte.ts';
-import { failure } from '#lib/spec-support.ts';
+import { failure, ok } from '#lib/spec-support.ts';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { POST: post } }));
@@ -26,7 +26,7 @@ it('誤ったパスワードはダイアログの中に表示し打ち直せる'
 });
 
 it('パスワードを確認すると待っている操作へ成功を返す', async () => {
-	post.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+	post.mockResolvedValue(ok(undefined, 204));
 	await render(PasswordConfirmationDialog);
 	const result = passwordConfirmation.request();
 	await userEvent.fill(page.getByLabelText('現在のパスワード'), 'password123');

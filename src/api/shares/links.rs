@@ -125,7 +125,7 @@ impl<'a> LinkResolver<'a> {
 
     /// `link` (実体のフォルダーの中のリンク) の先。開けなければ `None`。
     ///
-    /// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+    /// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
     pub(super) fn target(&self, link: &FsPath, walk: &LinkWalk) -> Option<ShareLinkTarget> {
         let real = follow(link, |path| self.may_touch(path) && walk.touch(path))?;
         if !self

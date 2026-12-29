@@ -1,5 +1,6 @@
 import { client } from '#lib/api/client.ts';
 import { GENERIC_ERROR_MESSAGE, errorDetail, errorMessage } from '#lib/api/errors.ts';
+import { fetchOrNull } from '#lib/api/load.ts';
 import type { components } from '#lib/api/schema.js';
 import { formatDuration, formatNumber } from '#lib/format.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -21,24 +22,20 @@ const PROGRESS_INTERVAL_MS = 1000;
 
 /** 走っているスキャンの進み具合の文言。走っていなければ `null`、見られなければ `undefined`。 */
 async function fetchProgress(id: number): Promise<string | null | undefined> {
-	try {
-		const { data } = await client.GET('/api/v1/contents/{id}/rescan', {
-			params: { path: { id } }
-		});
-		if (!data) return undefined;
-		if (!data.phase) return null;
-		const elapsed = formatDuration(data.elapsedSeconds);
-		return data.phase === 'listing'
-			? m.archive_scan_listing_progress({ elapsed })
-			: m.archive_scan_reading_progress({
-					done: formatNumber(data.done),
-					total: formatNumber(data.total),
-					elapsed
-				});
-	} catch {
-		// 進み具合が見られなくても、スキャンそのものは続く。
-		return undefined;
-	}
+	const progress = await fetchOrNull(
+		client.GET('/api/v1/contents/{id}/rescan', { params: { path: { id } } })
+	);
+	// 進み具合が見られなくても、スキャンそのものは続く。
+	if (!progress) return undefined;
+	if (!progress.phase) return null;
+	const elapsed = formatDuration(progress.elapsedSeconds);
+	return progress.phase === 'listing'
+		? m.archive_scan_listing_progress({ elapsed })
+		: m.archive_scan_reading_progress({
+				done: formatNumber(progress.done),
+				total: formatNumber(progress.total),
+				elapsed
+			});
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -100,14 +100,12 @@ async fn folder_inside_authenticated_group_is_unauthorized_anonymously(pool: Sql
 /// ショートカットの配信も、祖先のグループを開けなければ401になる。ログイン済みなら開ける。
 #[sqlx::test]
 async fn shortcut_inside_authenticated_group_is_unauthorized_anonymously(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let group_id = insert_group_under(&pool, "職員用", "authenticated", None).await;
     let dir = temp_test_dir("shortcut-inherited");
     let file = dir.join("doc.txt");
     std::fs::write(&file, b"hello").expect("ファイルを作れなかった");
     let id = insert_shortcut(&pool, "資料", &file, "public", Some(group_id)).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
     let uri = format!("/api/v1/contents/{id}/download");
 
     let (status, body) = send_anon(app.clone(), "GET", &uri).await;
@@ -289,13 +287,11 @@ async fn insert_group_chain(pool: &SqlitePool, n: usize) -> Vec<i64> {
 /// group以外のidを指定すると404になる。
 #[sqlx::test]
 async fn browse_group_returns_children_and_ancestors(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let group_a = insert_group_under(&pool, "A", "authenticated", None).await;
     let group_b = insert_group_under(&pool, "B", "authenticated", Some(group_a)).await;
     let group_c = insert_group_under(&pool, "C", "authenticated", Some(group_b)).await;
     insert_link_by(&pool, "Cの子リンク", "authenticated", None, Some(group_c)).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let response = send_raw(
         app.clone(),
@@ -338,12 +334,10 @@ async fn browse_group_returns_children_and_ancestors(pool: SqlitePool) {
 /// 途中で欠落しない(ルートまで正しく辿れる)ことを確認する。
 #[sqlx::test]
 async fn browse_group_ancestors_are_not_truncated_beyond_fifty_levels(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     const N: usize = 60;
     let chain = insert_group_chain(&pool, N).await;
     let leaf = *chain.last().expect("空でないはず");
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let response = send_raw(
         app,

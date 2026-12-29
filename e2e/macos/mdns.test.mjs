@@ -14,9 +14,8 @@ const { scenario } = defineScenarios(platform);
 scenario(
 	'案内する名前は OS のローカルホスト名で、起動し直して30秒たっても変わらない',
 	async (ctx) => {
-		let running;
 		const before = await localHostName();
-		running = await ctx.launch();
+		let running = await ctx.launch();
 		const first = await running.api.json('GET', '/connection-info');
 		assert.equal(first.mdnsHostname, `${before}.local`);
 

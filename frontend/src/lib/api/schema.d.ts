@@ -1128,7 +1128,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 対象外のタブの一覧の、最初の区切り。パターンで外れるファイルを、パスの順に返す (→ docs/ui.md「対象外のタブ」)。
+         * 対象外のタブの一覧の、最初の区切り。パターンで外れるファイルを、パスの順に返す (→ docs/archive.md「見せるアイテム」)。
          *     書き換えられる人にだけ見せる。パターンを直す人のためのもので、見る人には存在を伏せるため。
          */
         get: operations["excluded_items"];
@@ -2494,7 +2494,7 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
-        /** @description 対象外のタブの1行。パスだけを見せる。開く口は無く、中身は共有の画面で確かめる (→ docs/ui.md「対象外のタブ」)。 */
+        /** @description 対象外のタブの1行。パスだけを見せる。開く口は無く、中身は共有の画面で確かめる (→ docs/archive.md「見せるアイテム」)。 */
         ExcludedItem: {
             /** Format: int64 */
             id: number;
@@ -4334,6 +4334,15 @@ export interface operations {
             };
             /** @description パスが存在しない・ディレクトリでない・weblav 自身の保存先の中・既存と重なる・同じ名前がある */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 選んだ場所につながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6184,6 +6193,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list_hidden_contents: {
@@ -6352,6 +6370,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     delete_content: {
@@ -6439,6 +6466,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     download_item_by_path: {
@@ -6480,6 +6516,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     manage_download_item_by_path: {
@@ -6514,6 +6559,15 @@ export interface operations {
             };
             /** @description 管理できない・索引に無い・絞り込みで外れたアイテム、または実体が無い */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7181,6 +7235,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     set_creator: {
@@ -7330,6 +7393,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     excluded_items: {
@@ -7376,6 +7448,15 @@ export interface operations {
             };
             /** @description 管理できない・存在しない・アーカイブでない */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7571,6 +7652,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     manage_download_item: {
@@ -7603,6 +7693,15 @@ export interface operations {
             };
             /** @description 管理できない・所属しない・存在しない・絞り込みで外れたアイテム、または実体が無い */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7656,6 +7755,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     thumbnail_item: {
@@ -7695,6 +7803,15 @@ export interface operations {
             };
             /** @description 所属しない・存在しない・絞り込みで外れたアイテム、実体が無い、またはプレビューしない画像 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7847,6 +7964,15 @@ export interface operations {
             };
             /** @description 管理できない・存在しない・アーカイブでない */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8178,6 +8304,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     cancel_rescan: {
@@ -8272,6 +8407,15 @@ export interface operations {
             };
             /** @description 見えない・存在しない、またはプレビューしない画像 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8395,6 +8539,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list_dirs: {
@@ -8431,6 +8584,15 @@ export interface operations {
             };
             /** @description パスが存在しない・ディレクトリでない・共有の外 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description フォルダーのある NAS やディスクにつながらない */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

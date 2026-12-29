@@ -195,8 +195,8 @@
 		}
 	}
 
-	async function move(path: string): Promise<boolean> {
-		const result = await errorDialog.attempt(
+	async function move(path: string) {
+		await errorDialog.attempt(
 			() =>
 				client.PUT('/api/v1/admin/roots/{id}/path', {
 					params: { path: { id: root.id } },
@@ -204,7 +204,6 @@
 				}),
 			() => refreshAll()
 		);
-		return result !== null;
 	}
 
 	async function confirmMove() {

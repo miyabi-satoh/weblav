@@ -148,7 +148,7 @@ pub(super) async fn overwritten(
         let index_kept = scanning(row.id);
         if row.path.starts_with(&path) {
             if !index_kept {
-                delete_all(&mut *conn, row.id).await?;
+                crate::api::archive::delete_index(&mut *conn, row.id).await?;
                 if row.list_view {
                     // 索引のフォルダーが1つも無いと、まだ走査していないものとして読み直しが何もしない。
                     // 更新日時の分からない根を置いて、置き換わった中身を読ませる。
@@ -180,17 +180,6 @@ fn rel_under(root: &Path, path: &Path) -> Result<String, AppError> {
         return Err(AppError::NotFound);
     }
     crate::api::fs::rel_of(root, path)
-}
-
-/// コンテンツの索引をすべて消す。
-async fn delete_all(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
-    sqlx::query!("DELETE FROM archive_items WHERE archive_id = ?", id)
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query!("DELETE FROM archive_dirs WHERE archive_id = ?", id)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
 }
 
 /// `old` とその中の行の頭を `new` に付け替える。`new` の側の行は先に消してあること (一意の制約に掛かるため)。

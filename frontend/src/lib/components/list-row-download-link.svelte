@@ -1,7 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import FileIcon from '@lucide/svelte/icons/file';
-	import { browseRowClass, browseRowPressClass, browseRowTextClass } from '#lib/list-row.ts';
+	import {
+		browseRowClass,
+		browseRowPressClass,
+		browseRowTextClass,
+		type RowThumbnail
+	} from '#lib/list-row.ts';
 	import ListRowNewTab from '#lib/components/list-row-new-tab.svelte';
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -18,7 +23,7 @@
 		/** API への直リンク (→ #lib/api/urls.ts)。 */
 		href: string;
 		/** 縮小画像を出すなら、その URL (→ docs/ui.md「画像のプレビュー」)。 */
-		thumbnail?: { src: string; original: string };
+		thumbnail?: RowThumbnail;
 		/** フォルダー一覧の詰めた行 (`browseRowClass(true)`) にする。タイルには効かない。 */
 		compact?: boolean;
 		/** 行のタイトル。これを包むリンクの押せる範囲が、行いっぱいに広がる。 */

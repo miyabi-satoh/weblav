@@ -270,9 +270,7 @@ async fn me_returns_admin_role_for_admin_user(pool: SqlitePool) {
 /// `/me` が401を返すことを確認する(`AuthUser` がセッションだけでなくDB上の実在も確認する)。
 #[sqlx::test]
 async fn me_returns_401_after_user_is_deleted(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let app = test_app(pool.clone()).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     sqlx::query("DELETE FROM users WHERE username = ?")
         .bind("alice")
@@ -332,9 +330,7 @@ async fn create_recovery_code(app: Router, cookie: &str) -> String {
 /// パスワードの確かめ直しは求められない (→ docs/access.md「操作の前のパスワードの確認」)。
 #[sqlx::test]
 async fn user_changes_their_own_username_right_after_logging_in(pool: SqlitePool) {
-    insert_user(&pool, "bob", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "bob", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "bob").await;
 
     let (status, body) = send_json(
         app.clone(),

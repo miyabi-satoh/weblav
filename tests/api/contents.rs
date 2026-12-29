@@ -21,11 +21,9 @@ async fn contents_list_without_cookie_returns_only_public(pool: SqlitePool) {
 /// (visibilityの絞り込みを`= 'authenticated'`のままにすると公開分が消える、という退行の防止)。
 #[sqlx::test]
 async fn contents_list_for_logged_in_user_includes_public_and_authenticated(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     insert_link_by(&pool, "公開Wiki", "public", None, None).await;
     insert_link_by(&pool, "社内Wiki", "authenticated", None, None).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_empty(app, "GET", "/api/v1/contents", &cookie).await;
 
@@ -136,9 +134,7 @@ async fn group_browse_accepts_the_same_sort_query(pool: SqlitePool) {
 /// 一般ユーザーも link を作れて、公開範囲も選べる (→ docs/access.md「ロールと操作」)。
 #[sqlx::test]
 async fn contents_create_link_by_regular_user_keeps_requested_visibility(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_json(
         app,
@@ -187,10 +183,8 @@ async fn contents_at_the_root_keep_no_parent_on_create_and_update(pool: SqlitePo
 /// 誰が選んでも範囲は同じ (→ docs/access.md「ロールと操作」・docs/folders.md「共有」)。
 #[sqlx::test]
 async fn contents_create_folder_by_regular_user_succeeds(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let dir = temp_test_dir("create-folder-by-user");
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_json(
         app,
@@ -333,25 +327,10 @@ async fn contents_crud_round_trip_as_admin(pool: SqlitePool) {
     assert_eq!(redelete_status, StatusCode::NOT_FOUND);
 }
 
-/// 一般ユーザーも一覧(GET)は見えることを確認する。
-#[sqlx::test]
-async fn contents_list_succeeds_for_regular_user(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
-    insert_link_by(&pool, "社内Wiki", "authenticated", None, None).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
-
-    let (status, body) = send_empty(app, "GET", "/api/v1/contents", &cookie).await;
-
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("社内Wiki"), "{body}");
-}
-
 /// 一覧APIはルート直下(parent_id IS NULL)のみを返すことを確認する。ルート直下のgroupは
 /// 正当なtypeとして含まれる一方、そのgroup配下(非ルート)に置いたlinkは含まれない。
 #[sqlx::test]
 async fn contents_list_returns_root_group_and_excludes_grouped_link(pool: SqlitePool) {
-    insert_user(&pool, "alice", "correct-password").await;
     let group_id = insert_group_under(&pool, "グループ", "authenticated", None).await;
     insert_link_by(
         &pool,
@@ -362,8 +341,7 @@ async fn contents_list_returns_root_group_and_excludes_grouped_link(pool: Sqlite
     )
     .await;
     insert_link_by(&pool, "社内Wiki", "authenticated", None, None).await;
-    let app = test_app(pool).await;
-    let cookie = login(app.clone(), "alice", "correct-password").await;
+    let (app, cookie) = user_app(&pool, "alice").await;
 
     let (status, body) = send_empty(app, "GET", "/api/v1/contents", &cookie).await;
 

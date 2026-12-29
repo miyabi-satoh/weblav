@@ -1,6 +1,5 @@
 // アプリのウィンドウと macOS のメニューを確認する。
 import assert from 'node:assert/strict';
-import os from 'node:os';
 import {
 	countElements,
 	elementFrame,
@@ -16,7 +15,6 @@ import {
 	APP_NAME,
 	jxa,
 	onScreenWindowCount,
-	preferredLanguage,
 	pressMenuItem,
 	readMenu,
 	quit,
@@ -29,8 +27,16 @@ import {
 } from '../lib/macos.mjs';
 import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
-import { CLOSE_WINDOW, windowTitles, withShareWindow } from './fixtures.mjs';
+import { TRAY_LABELS } from '../lib/tray-labels.mjs';
+import {
+	CLOSE_WINDOW,
+	USER_MENU,
+	minimizeWindow,
+	openSiteSettings,
+	trayLabels,
+	waitTitles,
+	withShareWindow
+} from './fixtures.mjs';
 
 const { scenario } = defineScenarios(platform);
 
@@ -127,17 +133,11 @@ function assertInOrder(actual, expected) {
 }
 
 scenario('初回のウィンドウ、アプリのメニュー、閉じて開き直す操作と終了', async (ctx) => {
-	const tray = labelsFor(await preferredLanguage());
+	const tray = await trayLabels();
 	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { pid } = running;
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length > 0,
-		{
-			label: '初回のウィンドウが出る'
-		}
-	);
+	await waitTitles(pid, (titles) => titles.length > 0, '初回のウィンドウが出る');
 
 	// 先頭はシステムの Apple のメニュー。アプリのメニューの題は束の名前 (CFBundleName) で出る
 	// ウィンドウが出た直後は、メニューを読めないことがある
@@ -158,52 +158,28 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 	for (const menu of menus) assertInOrder(menu.items, labels.menus[menu.title]);
 
 	await pressAppMenuItem(pid, labels.help, labels.manual);
-	await waitFor(
-		() => windowTitles(pid),
+	await waitTitles(
+		pid,
 		(titles) => titles.includes(labels.manualTitle),
-		{
-			label: 'マニュアルがウィンドウに出る'
-		}
+		'マニュアルがウィンドウに出る'
 	);
 	await pressAppMenuItem(pid, labels.window, labels.close);
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length === 1,
-		{ label: 'マニュアルが閉じる' }
-	);
+	await waitTitles(pid, (titles) => titles.length === 1, 'マニュアルが閉じる');
 	await pressAppMenuItem(pid, labels.window, labels.close);
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length === 0,
-		{
-			label: 'ウィンドウが閉じる'
-		}
-	);
+	await waitTitles(pid, (titles) => titles.length === 0, 'ウィンドウが閉じる');
 	assert.ok((await weblavPids()).includes(pid), 'ウィンドウを閉じてもプロセスは動いている');
 	await pressMenuItem(pid, tray.manual);
-	await waitFor(
-		() => windowTitles(pid),
+	await waitTitles(
+		pid,
 		(titles) => titles.includes(labels.manualTitle),
-		{
-			label: 'トレイからマニュアルが開く'
-		}
+		'トレイからマニュアルが開く'
 	);
 	await pressAppMenuItem(pid, labels.window, labels.close);
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length === 0,
-		{ label: 'マニュアルが閉じる' }
-	);
+	await waitTitles(pid, (titles) => titles.length === 0, 'マニュアルが閉じる');
 	assert.ok((await readMenu(pid)).some((item) => item.title === tray.appOpen));
 	await pressMenuItem(pid, tray.appOpen);
 	// 開き直すとサイトの先頭を読む。
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length > 0,
-		{
-			label: 'トレイからウィンドウを開き直す'
-		}
-	);
+	await waitTitles(pid, (titles) => titles.length > 0, 'トレイからウィンドウを開き直す');
 	await pressAppMenuItem(pid, APP_NAME, labels.quit);
 	await waitExit(pid);
 	await waitFor(readLog, (text) => text.includes('quit menu item selected'), {
@@ -213,7 +189,7 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 
 scenario('ユーザーメニューの「WebLAV を終了」で終わる', async (ctx) => {
 	const { pid } = await ctx.launch({ openWindowOnLaunch: true });
-	await press(pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+	await press(pid, USER_MENU);
 	await press(pid, { role: 'AXMenuItem', name: 'WebLAV を終了' });
 	await waitExit(pid);
 });
@@ -221,39 +197,31 @@ scenario('ユーザーメニューの「WebLAV を終了」で終わる', async 
 scenario(
 	'ユーザーメニューの「WebLAV を再起動」で起動し直し、開いていたウィンドウを開き直す',
 	async (ctx) => {
-		const tray = labelsFor(await preferredLanguage());
+		const tray = await trayLabels();
 		// 設定のとおりなら開かない形にして、開いていたことが引き継がれるのを見る
 		const running = await ctx.launch();
 		await pressMenuItem(running.pid, tray.appOpen);
-		await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+		await press(running.pid, USER_MENU);
 		const next = await restartWith(running, () =>
 			press(running.pid, { role: 'AXMenuItem', name: 'WebLAV を再起動' })
 		);
 		ctx.defer(() => quit(next));
-		await waitFor(
-			() => windowTitles(next.pid),
-			(titles) => titles.length === 1,
-			{ label: 'ウィンドウを開き直す' }
-		);
-		await waitElement(next.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
+		await waitTitles(next.pid, (titles) => titles.length === 1, 'ウィンドウを開き直す');
+		await waitElement(next.pid, USER_MENU);
 	}
 );
 
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {
-	const tray = labelsFor(await preferredLanguage());
+	const tray = await trayLabels();
 	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { pid } = running;
-	await waitFor(
-		() => windowTitles(pid),
-		(titles) => titles.length === 1,
-		{ label: '初回のウィンドウが出る' }
-	);
+	await waitTitles(pid, (titles) => titles.length === 1, '初回のウィンドウが出る');
 	await pressAppMenuItem(pid, labels.help, labels.manual);
-	await waitFor(
-		() => windowTitles(pid),
+	await waitTitles(
+		pid,
 		(titles) => titles.length === 2 && titles.includes(labels.manualTitle),
-		{ label: '2つのウィンドウが出る' }
+		'2つのウィンドウが出る'
 	);
 	await pressAppMenuItem(pid, APP_NAME, labels.quit);
 	await waitExit(pid);
@@ -263,18 +231,11 @@ scenario('しまったウィンドウをトレイから開くと入力が残る'
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await withShareWindow(ctx);
 
-	const tray = labelsFor(await preferredLanguage());
-	await press(running.pid, { role: 'AXPopUpButton', name: os.userInfo().username });
-	await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
-	await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
+	const tray = await trayLabels();
+	await openSiteSettings(running);
 	ctx.defer(() => quit(running, { request: false }));
 	await typeInto(running.pid, { role: 'AXTextField', name: 'サイト名' }, 'e2e-minimized');
-	await pressAppMenuItem(running.pid, 'ウインドウ', 'しまう');
-	await waitFor(
-		() => onScreenWindowCount(running.pid),
-		(n) => n === 0,
-		{ label: 'ウィンドウをしまう' }
-	);
+	await minimizeWindow(running.pid);
 	await pressMenuItem(running.pid, tray.appOpen);
 	await waitFor(
 		() => onScreenWindowCount(running.pid),

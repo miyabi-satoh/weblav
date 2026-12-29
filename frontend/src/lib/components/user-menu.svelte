@@ -82,8 +82,8 @@
 					{/snippet}
 				</DropdownMenu.Item>
 			{/if}
-			<!-- ログイン後にマニュアルを引き直す導線がここにしかない (ログイン画面・
-			     フォルダー選択・軸の画面のリンクは、いずれも使っている最中にしか出ない)。 -->
+			<!-- どの画面からもマニュアルを引ける導線はここにしかない (ほかは、サイト設定の下と、
+			     分類の画面の、その説明のページへのリンクだけ)。 -->
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
 					<a href={resolve('help')} {...props}><CircleQuestionMarkIcon />{m.help_eyebrow()}</a>

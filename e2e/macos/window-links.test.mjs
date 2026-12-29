@@ -1,6 +1,5 @@
 // ウィンドウのリンクと既定のブラウザーとの連携を確認する。
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { callWithLimit } from '../lib/macos-call.mjs';
 import {
 	click,
@@ -11,6 +10,7 @@ import {
 	waitElement
 } from '../lib/macos-web.mjs';
 import { logCount, logLines, platform, sleep, waitFor } from '../lib/macos.mjs';
+import { serveOutsidePage } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
@@ -130,19 +130,8 @@ scenario(
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount } = windowActions(running, shareName);
-		// 既定のブラウザーが開く先。開いたタブは自分で閉じる (外から開いたタブは、履歴が1つなのでスクリプトで閉じられる)
-		const requests = [];
-		const server = http.createServer((req, res) => {
-			requests.push(req.url);
-			res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-			res.end('<!doctype html><title>weblav e2e</title><script>window.close()</script>');
-		});
-		await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-		ctx.defer(async () => {
-			server.closeAllConnections();
-			await new Promise((resolve) => server.close(resolve));
-		});
-		const url = `http://127.0.0.1:${server.address().port}/weblav-e2e-outside`;
+		const { port, requests } = await serveOutsidePage(ctx);
+		const url = `http://127.0.0.1:${port}/weblav-e2e-outside`;
 		const opened = () => logCount('opening in the default browser', url);
 		const before = await opened();
 		await running.api.json('POST', '/contents', {

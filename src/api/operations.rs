@@ -43,7 +43,7 @@ where
     F: std::future::Future + Send + 'static,
     F::Output: Send + 'static,
 {
-    let ip = CLIENT_IP.try_with(Clone::clone).ok().flatten();
+    let ip = current_client_ip();
     tokio::spawn(CLIENT_IP.scope(ip, future))
 }
 
@@ -235,7 +235,7 @@ impl OpRecord {
             renamed_to: None,
             part: None,
             fields: None,
-            client_ip: CLIENT_IP.try_with(Clone::clone).ok().flatten(),
+            client_ip: current_client_ip(),
             root: None,
             paths: Vec::new(),
             dest: None,
@@ -433,6 +433,20 @@ pub(crate) fn changed_fields<T: Serialize>(before: &T, after: &T) -> Vec<FieldCh
             (old != value).then(|| FieldChange::changed(&key, old, value))
         })
         .collect()
+}
+
+/// 設定を保存した後に、変わった項目だけを記録する。どれも変わっていなければ記録しない。
+pub(crate) async fn record_changes<T: Serialize>(
+    pool: &sqlx::SqlitePool,
+    op: Op,
+    user: &AuthUser,
+    before: &T,
+    after: &T,
+) {
+    let fields = changed_fields(before, after);
+    if !fields.is_empty() {
+        record_or_warn(pool, &OpRecord::new(op, user).fields(fields)).await;
+    }
 }
 
 fn to_json<T: Serialize>(value: &T) -> Result<String, AppError> {

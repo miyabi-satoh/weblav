@@ -113,6 +113,15 @@ impl FileFilter {
                 .as_ref()
                 .is_none_or(|include| include.is_match(rel))
     }
+
+    /// `rel` を見せるか。フォルダーなら `allows_dir`、ファイルなら `allows_file` で決める。
+    pub(super) fn allows(&self, rel: &str, is_dir: bool) -> bool {
+        if is_dir {
+            self.allows_dir(rel)
+        } else {
+            self.allows_file(rel)
+        }
+    }
 }
 
 /// 名前を NFC にそろえる。macOS は濁点を別の文字にした形 (NFD) で名前を保存するので、そろえないと、

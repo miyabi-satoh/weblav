@@ -1,6 +1,6 @@
 //! 共有の中のファイルを作る・名前を変える・コピー・移動・削除する処理 (ブロッキング)。
 //!
-//! どれもブロッキングI/Oなので、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+//! どれもブロッキングI/Oなので、呼び出し側は `run_blocking` の中で呼ぶこと。
 //! パスはどれも、共有の中であることを確かめ済みの実体のパス (→ `paths::resolve_existing`)。
 //!
 //! シンボリックリンクは辿らない。コピーではリンクを飛ばし、削除ではリンクそのものだけを消す。
@@ -70,7 +70,7 @@ pub(super) fn name_taken(name: &str) -> AppError {
 
 /// `path` がフォルダーでなければ 404。
 ///
-/// ブロッキングI/Oを行うため、呼び出し側は `spawn_blocking` の中で呼ぶこと。
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
 pub(super) fn ensure_dir(path: &Path) -> Result<(), AppError> {
     if !path.is_dir() {
         return Err(AppError::NotFound);

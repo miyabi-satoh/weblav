@@ -8,7 +8,10 @@ import ListRowImageLink from './list-row-image-link.svelte';
 const { openViewerItem } = vi.hoisted(() => ({
 	openViewerItem: vi.fn<(...args: unknown[]) => Promise<void>>(() => new Promise(() => {}))
 }));
-vi.mock('#lib/viewer-items.ts', () => ({ openViewerItem }));
+vi.mock('#lib/viewer-items.ts', async (original) => ({
+	...(await original<typeof import('#lib/viewer-items.ts')>()),
+	openViewerItem
+}));
 
 const children = createRawSnippet(() => ({ render: () => '<span>A</span>' }));
 

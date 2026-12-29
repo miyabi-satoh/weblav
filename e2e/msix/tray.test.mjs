@@ -4,7 +4,7 @@ import {
 	STARTUP_TASK_STATE,
 	appWindows,
 	closeWindow,
-	occupyPort,
+	occupyConfiguredPort,
 	openApp,
 	platform,
 	quit,
@@ -18,11 +18,11 @@ import {
 	waitSecondExit,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
-import { changePortWhileRunning } from '../lib/common.mjs';
+import { changePortWhileRunning, count } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
+	chooseTrayMenuItem,
 	clearTrayGhosts,
-	clickTrayMenuItem,
 	closeLeftoverTrayMenu,
 	closeTrayMenu,
 	closeTrayOverflow,
@@ -37,7 +37,6 @@ import { labelsForLangId } from '../lib/tray-labels.mjs';
 
 // 2つ目の起動が、動いているほうにウィンドウを出させたときのログ (src/tray/mod.rs の show_running_window)
 const SHOWN = 'asked the running instance to show its window';
-const count = (text, needle) => text.split(needle).length - 1;
 const texts = (items) => items.map((item) => (item.separator ? '' : item.text));
 
 /** メニューを出して読み、閉じる */
@@ -113,8 +112,7 @@ scenario(
 	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
 	async (ctx) => {
 		const configured = PORT + 10;
-		const blocker = await occupyPort(configured);
-		ctx.defer(() => blocker.kill());
+		await occupyConfiguredPort(ctx, configured);
 		const { labels, running } = await launchTray(ctx, { port: configured });
 		assert.equal(running.port, configured + 1);
 		const items = await menuOnce(running.pid);
@@ -142,8 +140,7 @@ scenario(
 		);
 		const wasOn = initial.find((item) => item.text === labels.signInItem).checked;
 		for (const expectOn of [!wasOn, wasOn]) {
-			const { hwnd } = await openTrayMenu(running.pid);
-			await clickTrayMenuItem(hwnd, labels.signInItem);
+			await chooseTrayMenuItem(running.pid, labels.signInItem);
 			await waitFor(
 				() => readStartupTaskState(running.pkg),
 				(state) => state === (expectOn ? STARTUP_TASK_STATE.enabled : STARTUP_TASK_STATE.disabled),
@@ -208,8 +205,7 @@ scenario(
 		});
 		await closeWindow(window.hwnd);
 		await waitFor(windows, (list) => list.length === 0, { label: 'ウィンドウが閉じる' });
-		const { hwnd } = await openTrayMenu(running.pid);
-		await clickTrayMenuItem(hwnd, labels.restart);
+		await chooseTrayMenuItem(running.pid, labels.restart);
 		// パッケージの外で動くと、データが見つからず、ログインできない
 		const next = await waitRestarted(running);
 		ctx.defer(() => quit(next));
@@ -224,7 +220,6 @@ scenario(
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
 	const { labels, running } = await launchTray(ctx);
-	const { hwnd } = await openTrayMenu(running.pid);
-	await clickTrayMenuItem(hwnd, labels.quit);
+	await chooseTrayMenuItem(running.pid, labels.quit);
 	await waitPackageExit(running.pkg, { timeout: 20_000 });
 });

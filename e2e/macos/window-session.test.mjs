@@ -1,18 +1,9 @@
 // ウィンドウ内のログインの再取得を確認する。
 import assert from 'node:assert/strict';
 import { hasElement, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import {
-	logCount,
-	platform,
-	preferredLanguage,
-	pressMenuItem,
-	runSql,
-	sleep,
-	waitFor
-} from '../lib/macos.mjs';
+import { logCount, platform, pressMenuItem, runSql, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { labelsFor } from '../lib/tray-labels.mjs';
-import { withShareWindow, windowActions } from './fixtures.mjs';
+import { trayLabels, withShareWindow, windowActions } from './fixtures.mjs';
 
 /** 鍵でのログインが効かなかったとみなす間 (src/tray/app_window/mod.rs の LOGIN_RETRY_INTERVAL) */
 const LOGIN_RETRY_INTERVAL = 10_000;
@@ -44,7 +35,7 @@ scenario(
 		const { shareName } = await withShareWindow(ctx);
 		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
 		ctx.defer(() => runSql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));
-		const tray = labelsFor(await preferredLanguage());
+		const tray = await trayLabels();
 		const stuck = 'window login did not stick';
 		// 入り直しの間隔はウィンドウごとに持つので、開き直したウィンドウで、初めに開いたときの入り直しの影響を受けずに見る
 		await closeFront();

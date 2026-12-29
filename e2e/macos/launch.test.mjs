@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
 	platform,
 	onScreenWindowCount,
-	preferredLanguage,
 	pressMenuItem,
 	reopenApp,
 	requestTerminate,
@@ -19,8 +18,9 @@ import {
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
-import { CLOSE_WINDOW, waitWindow, windowTitles } from './fixtures.mjs';
+import { count } from '../lib/common.mjs';
+import { TRAY_LABELS } from '../lib/tray-labels.mjs';
+import { CLOSE_WINDOW, trayLabels, waitTitles, waitWindow, windowTitles } from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
 // 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー」)。
@@ -29,7 +29,6 @@ import { CLOSE_WINDOW, waitWindow, windowTitles } from './fixtures.mjs';
 const ALREADY_RUNNING = 'another instance is already running';
 // 既定のブラウザーで開くときは、必ずこれを記録する (src/tray/app_window/mod.rs の open_in_browser)
 const OPENED = 'opening in the default browser';
-const count = (text, needle) => text.split(needle).length - 1;
 
 const { scenario } = defineScenarios(platform);
 
@@ -49,7 +48,7 @@ scenario('初めて開くと (設定ファイルが無く、前面に出す起�
 });
 
 scenario('起動の理由が付いた起動でも、ウィンドウが開き、終了できる', async (ctx) => {
-	const tray = labelsFor(await preferredLanguage());
+	const tray = await trayLabels();
 	const running = await ctx.launch({ openWindowOnLaunch: true, reason: 'svit' });
 	const { pid } = running;
 	await waitWindow(pid);
@@ -58,7 +57,7 @@ scenario('起動の理由が付いた起動でも、ウィンドウが開き、�
 });
 
 scenario('ログイン項目からの起動ではウィンドウを開かず、メニューバーから開ける', async (ctx) => {
-	const tray = labelsFor(await preferredLanguage());
+	const tray = await trayLabels();
 	const running = await ctx.launch({ openWindowOnLaunch: true, reason: 'lgit' });
 	const { pid } = running;
 	// 開くならこの間に出る (上の試験では、起動を待つ間に出ている)
@@ -69,8 +68,7 @@ scenario('ログイン項目からの起動ではウィンドウを開かず、�
 });
 
 scenario('既存のデータがある起動でもウィンドウが開く', async (ctx) => {
-	let running;
-	running = await ctx.launch({ openWindowOnLaunch: true });
+	let running = await ctx.launch({ openWindowOnLaunch: true });
 	await quit(running);
 	running = await ctx.launch({ fresh: false });
 	await waitWindow(running.pid);
@@ -139,17 +137,16 @@ scenario(
 scenario(
 	'メニューバーの「再起動」で起動し直し、同じデータで応答し、閉じていたウィンドウは開かない',
 	async (ctx) => {
-		const labels = labelsFor(await preferredLanguage());
+		const labels = await trayLabels();
 		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		await running.api.createAdmin();
-		const titles = () => windowTitles(running.pid);
-		await waitFor(titles, (windows) => windows.length === 1, { label: 'ウィンドウが出る' });
+		await waitTitles(running.pid, (titles) => titles.length === 1, 'ウィンドウが出る');
 		// ウィンドウが出た直後は、アプリのメニューを読めないことがある
 		await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
 		const menu = labels === TRAY_LABELS.ja ? CLOSE_WINDOW.ja : CLOSE_WINDOW.en;
 		await pressAppMenuItem(running.pid, menu.window, menu.close);
-		await waitFor(titles, (windows) => windows.length === 0, { label: 'ウィンドウが閉じる' });
+		await waitTitles(running.pid, (titles) => titles.length === 0, 'ウィンドウが閉じる');
 		const next = await restartWith(running, () => pressMenuItem(running.pid, labels.restart));
 		ctx.defer(() => quit(next));
 		await next.api.login();
@@ -159,7 +156,7 @@ scenario(
 );
 
 scenario('「終了」でプロセスが終わる', async (ctx) => {
-	const labels = labelsFor(await preferredLanguage());
+	const labels = await trayLabels();
 	const running = await ctx.launch();
 	const { pid } = running;
 	await pressMenuItem(pid, labels.quit);
