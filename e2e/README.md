@@ -12,7 +12,7 @@ just macos-check-vm macos-27 --no-build # Windows では just msix-check-vm win1
 just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win11-26h2 --no-build
 ```
 
-`--no-build` は、前に作ったアプリをそのまま使う。コードを変えたりコミットを切り替えたりしたら、先にビルドし直す。
+`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・コミットを切り替えたなど)、古いアプリで確認しないよう、VM を起こす前に止まる。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
 
 ## macOS の確認
 
@@ -46,8 +46,8 @@ just macos-check-vm macos-27 --no-build # アプリを作り直さずに回す
 単体テスト・`frontend/e2e/`・この確認で通った Rust の行を、`cargo llvm-cov` で1つの報告にまとめられる。
 OS とつながる所 (`src/tray/` など) は、この確認でしか通らない。
 
-1. `eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
-2. `node scripts/bundle-mac.mjs --check --binary target/debug/weblav` で確かめ用の束を作る。
+1. `node scripts/build-stamp.mjs start macos-check-build` でビルドを始めた時刻を控える。`eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
+2. `node scripts/bundle-mac.mjs --check --binary target/debug/weblav` で確かめ用の束を作り、`node scripts/build-stamp.mjs finish macos-check-build` を流す。
 3. `just macos-check-vm macos-27 --no-build --profile` で回す。通った行の記録は、記録の置き場の `cov/` に持ち帰る。サンドボックスの中のアプリはコンテナの外に書けないので、VM の中ではコンテナに書かせている。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
 4. `cov/` の `.profraw` を `target/` に写し、`cargo llvm-cov report` で報告を作る。
 
@@ -114,9 +114,9 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
   - 作る: `vm.sh create weblav-<VM> --os <VM> --setup e2e/vm-setup/<ubuntu か arch-hyprland>.sh` (ディスクは `~/VMs/vm-checks/weblav-<VM>`。流し手と同じく、環境変数 `VM_CHECKS_DIR` で `~/VMs/vm-checks` の代わりを指せる)。VM が無いと、`just linux-check-vm` が作るコマンドを出して止まる。`e2e/vm-setup/` を変えたら、ディスクのフォルダーを消してから作り直す (作るときの1回だけ流れる)。
   - OS を更新する: `vm.sh update weblav-<VM>`。回す側はディスクに書かないので、更新はこれでだけ残る。
   - 1回は45分までの見込みで回す (ふだんは5分ほど)。流し手の記録 (シリアルの出力 `console.log`・終わった時の画面 `end.png`) は `target/vm-checks/<VM>/<日時>-linux-check/` に残る。画面つきで見るときは `vm.sh start weblav-<VM>` (手元の入力を取るので、input-takeover の鍵を取ってから)。
-- **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`e2e/`・`justfile`・文書のほか) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
+- **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`lib/build-freshness.mjs` の `needsRebuild`) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
   - 当たる回が無ければ、push してから `gh workflow run release-linux.yml --ref <ブランチ>` で作る (PR で workflow や `packaging/` を変えたときは、PR の回が作る)。
-  - .deb に入る変更 (`e2e/`・`justfile`・文書のほかの変更) をコミットしていなければ、.deb と食い違うので止まる。
+  - .deb に入る変更をコミットしていなければ、.deb と食い違うので止まる。
 - **テストごとの作りは macOS と同じ** (docs/testing.md「OS ごとの確認の作り」)。各テストの前に、残った確かめ用の WebLAV と、前のテストが開いたほかのアプリを止め、フォルダー選択の窓が前面に残っていれば Esc で閉じる。ごみ箱を確かめるフォルダーは `~/weblav-e2e-tmp` に作る。WebLAV は、ホームと別のファイルシステムにあるフォルダーではごみ箱を使わないため。
 - **落ちたテストの材料は手元に写す**。回すたびに手元の `e2e/failures/linux/` を空にし、回し終えたら VM の中の同じ場所のものを写す (別の VM を続けて回すと、前の VM の材料は消える)。docs/testing.md「OS ごとの確認の作り」の材料に加えて、トレイのメニュー・ブラウザーの代わりが受けた URL・ジャーナルを残す。落ちたファイルの出力は `<ファイル>/test-output.log` に残る。画面の撮り方は下の「画面を撮る」。
 - **止める**: Ctrl+C で、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。テストを回す前 (VM の鍵の待ち・起動・.deb を入れる間) は、1度で VM を止めて終わる。回し終えて材料を写している間は、写し終えるのを待つ (3度目で写すのをやめて終わる)。

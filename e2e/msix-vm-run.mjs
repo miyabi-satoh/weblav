@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NEW_REVISION, OLD_REVISION, msixPath } from './lib/windows.mjs';
 import { VM_TESTS, parseCheckArgs, testName } from './lib/msix-places.mjs';
+import { assertBuildIsCurrent } from './lib/build-freshness.mjs';
 import { runInherited, runInVm, runOutDir, windowsRunner } from './lib/vm-runner.mjs';
 import { TEST_PUBLISHER } from '../scripts/msix.mjs';
 
@@ -46,6 +47,8 @@ if (build) {
 	// 配る形の MSIX (dist/) は WACK だけが使うので、ここでは作らない
 	if ((await runInherited('just', ['msix-check-build'])) !== 0)
 		fail('確かめ用の MSIX を作れませんでした');
+} else {
+	await assertBuildIsCurrent('msix-check-build').catch((error) => fail(error.message));
 }
 for (const file of msixFiles) {
 	await fs
