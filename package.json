@@ -1,7 +1,7 @@
 {
   "name": "weblav",
   "private": true,
-  "packageManager": "pnpm@12.10.1",
+  "packageManager": "pnpm@12.31.0",
   "devDependencies": {
     "lefthook": "^2.3.3",
     "sharp": "0.35.6"
