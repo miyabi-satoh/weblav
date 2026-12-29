@@ -12,7 +12,7 @@ just macos-check-vm macos-27 --no-build # Windows では just msix-check-vm win1
 just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win11-26h2 --no-build
 ```
 
-`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・コミットを切り替えたなど)、古いアプリで確認しないよう、VM を起こす前に止まる。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
+`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・消した・コミットを切り替えたなど)、古いアプリで確認しないよう、VM を起こす前に止まる。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
 
 ## macOS の確認
 
@@ -46,7 +46,7 @@ just macos-check-vm macos-27 --no-build # アプリを作り直さずに回す
 単体テスト・`frontend/e2e/`・この確認で通った Rust の行を、`cargo llvm-cov` で1つの報告にまとめられる。
 OS とつながる所 (`src/tray/` など) は、この確認でしか通らない。
 
-1. `node scripts/build-stamp.mjs start macos-check-build` でビルドを始めた時刻を控える。`eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
+1. `node scripts/build-stamp.mjs start macos-check-build` でビルドを始めた時刻を控え、`just frontend-build` で画面を作る。`eval "$(cargo llvm-cov show-env --sh)"` の後に、`cargo llvm-cov clean --workspace`・`cargo test`・`cargo build --bins --features debug-embed`・`(cd frontend && node scripts/run-e2e.ts)` を流す (計測つきのデバッグビルドになる)。`debug-embed` を付けないと、画面とマニュアルをソースの置き場から読むので、サンドボックスの中のアプリでは出ない。`just e2e-local` は使わない (feature を付けずに `weblav-service` を作り直し、計測の記録と実行ファイルが合わなくなる)。
 2. `node scripts/bundle-mac.mjs --check --binary target/debug/weblav` で確かめ用の束を作り、`node scripts/build-stamp.mjs finish macos-check-build` を流す。
 3. `just macos-check-vm macos-27 --no-build --profile` で回す。通った行の記録は、記録の置き場の `cov/` に持ち帰る。サンドボックスの中のアプリはコンテナの外に書けないので、VM の中ではコンテナに書かせている。記録は、アプリがふつうに終わるときに書かれる (確かめ用のアプリは、まず終了の要求で止める)。書き続ける形 (`%c`) は、macOS では Rust の計測の区画がページにそろわず、空の記録になる。
 4. `cov/` の `.profraw` を `target/` に写し、`cargo llvm-cov report` で報告を作る。

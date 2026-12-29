@@ -13,7 +13,8 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 
 const RECIPE = 'macos-check-build';
 const BEFORE = new Date('2026-01-01T00:00:00Z');
-const AFTER = new Date('2100-01-01T00:00:00Z');
+const STARTED = new Date('2026-01-01T01:00:00Z');
+const AFTER = new Date('2026-01-01T02:00:00Z');
 
 /** `src/main.rs` を追跡しているリポジトリ。`write` は、更新時刻を決めてファイルを書く */
 async function repository(t) {
@@ -38,6 +39,7 @@ test('アプリに入るファイルだけを、作り直しが要るものに�
 		'frontend/src/routes/+page.svelte',
 		'frontend/messages/ja.json',
 		'docs/manual/ja/02-setup.md',
+		'frontend/src/lib/axes-ai-prompt/ja.md',
 		'Cargo.lock',
 		'installer/msix/AppxManifest.xml'
 	])
@@ -55,35 +57,51 @@ test('アプリに入るファイルだけを、作り直しが要るものに�
 		assert.equal(needsRebuild(file), false, file);
 });
 
-test('ビルドの後に何も変わっていなければ通す', async (t) => {
-	const { root, write } = await repository(t);
+/** STARTED に始めたビルド。`during` は、始めてから終わるまでの間に流す */
+async function build(root, during = async () => {}) {
 	await startBuild(RECIPE, root);
+	await fs.utimes(path.join(root, `target/build-stamps/${RECIPE}.started`), STARTED, STARTED);
+	await during();
 	await finishBuild(RECIPE, root);
+}
+
+test('ビルドの後に、アプリに入らないファイルだけを変えたときは通す', async (t) => {
+	const { root, write } = await repository(t);
+	await build(root);
 	await write('e2e/lib/common.mjs', AFTER);
 	await assertBuildIsCurrent(RECIPE, root);
 });
 
-test('ビルドを始めた後に変えた・足した・消したファイルを知らせて止める', async (t) => {
+test('ビルドの途中と後に変えた・足したファイルを知らせて止める', async (t) => {
 	const { root, write } = await repository(t);
-	await startBuild(RECIPE, root);
-	await write('src/main.rs', AFTER);
-	await finishBuild(RECIPE, root);
+	await build(root, () => write('src/main.rs', AFTER));
 	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /src\/main\.rs が変わっています/);
 
 	await write('src/main.rs', BEFORE);
+	await assertBuildIsCurrent(RECIPE, root);
 	await write('src/added.rs', AFTER);
 	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /src\/added\.rs が変わっています/);
+});
 
-	await fs.rm(path.join(root, 'src/added.rs'));
+test('ビルドの後に消したファイルと、名前を変えたファイルで止め、作り直せば通す', async (t) => {
+	const { root, write } = await repository(t);
+	await write('src/old.rs', BEFORE);
+	await build(root);
 	await fs.rm(path.join(root, 'src/main.rs'));
 	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /src\/main\.rs が消えています/);
+	await build(root);
+	await assertBuildIsCurrent(RECIPE, root);
+
+	await fs.rename(path.join(root, 'src/old.rs'), path.join(root, 'src/new.rs'));
+	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /src\/old\.rs が消えています/);
+	await build(root);
+	await assertBuildIsCurrent(RECIPE, root);
 });
 
 test('ビルドが無いか、作り直しの途中で落ちていれば止める', async (t) => {
 	const { root } = await repository(t);
 	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /記録がありません/);
-	await startBuild(RECIPE, root);
-	await finishBuild(RECIPE, root);
+	await build(root);
 	await startBuild(RECIPE, root);
 	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /記録がありません/);
 });
