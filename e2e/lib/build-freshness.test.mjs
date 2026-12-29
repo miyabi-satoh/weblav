@@ -79,7 +79,7 @@ test('ビルドの途中と後に変えた・足したファイルを知らせ�
 
 	await write('src/main.rs', BEFORE);
 	await assertBuildIsCurrent(RECIPE, root);
-	await write('src/added.rs', AFTER);
+	await write('src/added.rs', BEFORE);
 	await assert.rejects(assertBuildIsCurrent(RECIPE, root), /src\/added\.rs が変わっています/);
 });
 
