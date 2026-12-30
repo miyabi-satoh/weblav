@@ -33,7 +33,7 @@ jobs:
       publish: ${{ steps.publish.outputs.publish }}
     steps:
       # ビルド番号は履歴のコミットの数 (build.rs) なので、履歴を全部取る。既定の浅い取得では 1 になる
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
@@ -78,18 +78,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
 
-      - uses: dtolnay/rust-toolchain@stable
+      # @master にする理由は ci.yml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
 
       # cargo-about はフロントエンドのビルドが Rust の依存のライセンス表示を作るのに使う。版は DEVELOPMENT.md のセットアップと揃える。
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@v2.91.12
         with:
           tool: cargo-deb@3.8.0,cargo-about@0.9.3
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         with:
           package_json_file: frontend/package.json
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: pnpm
@@ -108,7 +111,7 @@ jobs:
           dpkg-deb --info "$DEB"
           dpkg-deb --contents "$DEB"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: deb
           path: ${{ steps.version.outputs.deb }}
@@ -121,7 +124,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # 「Re-run failed jobs」は deb の判定を使い回すので、その間に新しい版が出ていないかを上げる前に見直す。
       # ここで止まれば、pages と aur も流れない
@@ -136,7 +139,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: deb
           path: dist
@@ -170,9 +173,9 @@ jobs:
     env:
       PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: deb
           path: dist
@@ -208,7 +211,7 @@ jobs:
           # 実行時に読む共有ライブラリが、入れた依存で揃っているか
           if ldd /usr/bin/weblav | grep 'not found'; then exit 1; fi
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@v5.0.1
         if: env.PUBLISH == 'true'
         with:
           path: site
@@ -225,7 +228,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v5.0.1
 
   aur:
     needs: [deb, release]
@@ -236,9 +239,9 @@ jobs:
     env:
       PUBLISH: ${{ needs.deb.outputs.publish }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: deb
           path: dist

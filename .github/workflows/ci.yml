@@ -26,14 +26,14 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # 文書だけ (ビルドもテストも読まないもの) の PR では、以降の手順を飛ばす。
       # docs/manual/ はバイナリに埋め込み、テストでも読むので文書だけに含めない。
       # pull_request 以外 (workflow_dispatch) ではこの手順が走らず、出力が空になるので全部流れる。
       - id: changes
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@v4.0.3
         with:
           predicate-quantifier: some-with-excludes
           filters: |
@@ -42,6 +42,13 @@ jobs:
               - '!*.md'
               - '!.claude/CLAUDE.md'
               - '!docs/*.md'
+            workflows:
+              - '.github/workflows/**'
+
+      # 部品 (アクション) を足したり替えたりした後に、gh actions-lock を実行し忘れていないかを見る (DEVELOPMENT.md「GitHub Actions の部品」)。
+      # ワークフローを変えない PR では見ない。GitHub の API に問い合わせるので、部品の側の変化や API の不調で、関係のない PR まで止まるため。
+      - if: steps.changes.outputs.workflows != 'false'
+        uses: github/gh-actions-lock@verify/v0.5.1
 
       # apt の配布元が遅い日に導入が長引かないように、main で集めた .deb (ci-cache.yml) を apt の置き場に入れておく。
       # apt は版が同じものをダウンロードせずに使い、上がったものだけをダウンロードする。
@@ -55,7 +62,7 @@ jobs:
 
       - if: steps.changes.outputs.code != 'false'
         id: apt
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ~/apt-packages
           key: apt-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}-
@@ -75,12 +82,15 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
 
       - if: steps.changes.outputs.code != 'false'
-        uses: dtolnay/rust-toolchain@stable
+        # FIX: @stable にしない。Rust の版が上がるたびに履歴ごと書き換わるブランチで、actions.lock に記録したコミットが
+        # 履歴から外れ、ジョブが始まらなくなる。@master は書き換わらない。
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: stable
           components: rustfmt, clippy
 
       - if: steps.changes.outputs.code != 'false'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           # キャッシュは main で作る (ci-cache.yml)。PR で作ったものはほかの PR から読めず、置き場の上限を使って
           # main のものを追い出すだけなので、ここでは読むだけにする。
@@ -90,7 +100,7 @@ jobs:
       # Rust の依存のライセンス表示。入力が同じなら作り直しても同じものになり、generate-rust-licenses.mjs が印を見て飛ばす。
       # path と key は ci-cache.yml と揃える。
       - if: steps.changes.outputs.code != 'false'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             frontend/static/third-party-licenses/rust.json
@@ -99,20 +109,20 @@ jobs:
 
       # フロントエンドのビルドが Rust の依存のライセンス表示を作るのに使う。版は DEVELOPMENT.md のセットアップと揃える。
       - if: steps.changes.outputs.code != 'false'
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.91.12
         with:
           tool: cargo-about@0.9.3
 
       - if: steps.changes.outputs.code != 'false'
-        uses: extractions/setup-just@v4
+        uses: extractions/setup-just@v4.0.0
 
       - if: steps.changes.outputs.code != 'false'
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@v6.1.1
         with:
           package_json_file: frontend/package.json
 
       - if: steps.changes.outputs.code != 'false'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
@@ -135,7 +145,7 @@ jobs:
       # テストが落ちたときの画面と trace を、後から見られるように残す。流し直して通ったテストの落ちた回の分も
       # 残るよう、成功したときも上げる (落ちたものが無ければ空なので上がらない)。
       - if: always() && steps.changes.outputs.code != 'false'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-failure-records
           path: |
