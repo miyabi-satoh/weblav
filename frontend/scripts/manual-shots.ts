@@ -1240,6 +1240,8 @@ async function shootAdmin() {
 				);
 				await gotoReady(phone, '/');
 				// 中身の無い PDF なので縮小画像は作れない。読み込み中の灰色の枠が写らないよう、アイコンに戻るのを待つ。
+				// 枠は行と一緒に描かれるので、先に行が出るのを待つ (一覧が出る前は、待つ画像がなく素通りする)。
+				await browseLink(phone, data().notice).waitFor();
 				await phone
 					.waitForFunction(
 						() =>
