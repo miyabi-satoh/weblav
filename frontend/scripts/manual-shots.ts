@@ -333,13 +333,14 @@ const macosSharedPath = () => data().macosPath;
 let browser!: Browser;
 async function launchBrowser() {
 	const isJapaneseOnMac = process.platform === 'darwin' && lang === 'ja';
-	if (isJapaneseOnMac) {
+	// 時刻の欄が写るのは folder-list-view だけなので、ほかの画像は OS の言語によらず撮れる。
+	if (isJapaneseOnMac && want('folder-list-view')) {
 		const osLanguages = execFileSync('defaults', ['read', '-g', 'AppleLanguages'], {
 			encoding: 'utf8'
 		});
 		if (!/^\(\s*"?ja\b/.test(osLanguages))
 			throw new Error(
-				'macOS で日本語の画像を撮るときは、OS の言語の先頭を日本語にしてください (時刻の欄が英語の書式で写るため)。'
+				'folder-list-view: macOS で日本語の画像を撮るときは、OS の言語の先頭を日本語にしてください (時刻の欄が英語の書式で写るため)。英語だけなら --lang=en で撮れます。'
 			);
 	}
 	browser = await chromium.launch({
@@ -1119,17 +1120,11 @@ async function shootAdmin() {
 			// メニューの下端が一覧の次の見出しに重なるので、見出しが途中で切れないよう、見出しの下端まで撮る。
 			// 見えているのは入力欄のラベル (見出しの要素は読み上げ用で、画面に出ない)。
 			const nextHeading = page.locator('label', { hasText: t('archive_axes_template_title') });
-			// 項目が増えてメニューのほうが下に出たら、メニューの下端まで撮る。
-			const bottomOf = async (locator: Locator) => {
-				const { y, height } = await box('axis-row-actions', locator);
-				return y + height;
-			};
-			const isMenuLower = (await bottomOf(menu)) > (await bottomOf(nextHeading));
 			await shotBetween(
 				page,
 				'axis-row-actions',
 				page.getByRole('heading', { name: t('archive_axes_section_title'), exact: true }),
-				isMenuLower ? menu : nextHeading,
+				nextHeading,
 				{ padTop: 20, padBottom: 6 }
 			);
 			await closeOverlay(menu);
