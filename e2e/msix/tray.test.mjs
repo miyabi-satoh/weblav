@@ -62,7 +62,10 @@ function menuUntil(pid, ok, label) {
  * 0 の間だけ待つ。2つ以上なら、待たずに落とす
  */
 async function assertOneIcon() {
-	const icons = await waitFor(countTrayIcons, (n) => n > 0, { label: 'トレイのアイコンが読める' });
+	const icons = await waitFor(countTrayIcons, (n) => n > 0, {
+		label: 'トレイのアイコンが読める',
+		timeout: 20_000
+	});
 	assert.equal(icons, 1);
 }
 
@@ -210,7 +213,10 @@ scenario(
 		const next = await waitRestarted(running);
 		ctx.defer(() => quit(next));
 		await next.api.login();
-		await waitFor(countTrayIcons, (n) => n === 1, { label: 'アイコンが出て、前のものは残らない' });
+		await waitFor(countTrayIcons, (n) => n === 1, {
+			label: 'アイコンが出て、前のものは残らない',
+			timeout: 20_000
+		});
 		await menuOnce(next.pid);
 		// ウィンドウを作り始めると、表示より先に書かれる。前のプロセスの1回だけのはず
 		assert.equal(count(await readLog(next.pkg), 'app window placed'), 1);

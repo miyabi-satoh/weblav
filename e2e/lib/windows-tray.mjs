@@ -56,16 +56,23 @@ function Find-Icon($window, [string]$name) {
         Select-Object -First 1
 }
 
+# 時計や音量など、アプリのアイコンでないタスクバーのボタン
+function Find-TrayButtons($window) {
+    if ($null -eq $window) { return }
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
+    $window.FindAll($descendants, $cond)
+}
+
 # 「非表示のアイコンを表示する」(英語版は Show Hidden Icons) のボタン。
 # 通知領域のアイコンと同じ SystemTray.NormalButton で、AutomationId も時計や音量と同じ SystemTrayIcon なので、
 # 名前で見分けるしかない
-function Find-Chevron($window) {
-    if ($null -eq $window) { return $null }
-    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
-    @($window.FindAll($descendants, $cond)) |
+function Select-Chevron($buttons) {
+    $buttons |
         Where-Object { $_.Current.Name -like '*非表示のアイコン*' -or $_.Current.Name -like '*Hidden icons*' -or $_.Current.Name -like '*hidden icons*' } |
         Select-Object -First 1
 }
+
+function Find-Chevron($window) { Select-Chevron @(Find-TrayButtons $window) }
 
 function Invoke-Element($element) {
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -496,7 +503,8 @@ export async function openTrayMenu(pid) {
 				}
 			},
 			(found) => found !== null,
-			{ label: `トレイのアイコン「${ICON_NAME}」を押す` }
+			// 探す呼び出しがまれに 10 秒ほど戻らない (setTrayOverflowOpen の FIX) ので、その後でも探し直せる長さにする
+			{ label: `トレイのアイコン「${ICON_NAME}」を押す`, timeout: 20_000 }
 		);
 	} catch (error) {
 		if (error === failedWhileReading) throw error;
@@ -651,11 +659,11 @@ async function describeTrayOverflow() {
 async function pressTrayOverflowChevron() {
 	const stdout = await runPowerShell(`${UIA_PRELUDE}
 $taskbar = Find-Window 'Shell_TrayWnd'
-$chevron = Find-Chevron $taskbar
-if ($null -ne $chevron) { Invoke-Element $chevron; return 'pressed' }
 if ($null -eq $taskbar) { return 'タスクバーが無い' }
-$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
-return 'ボタン: ' + (@($taskbar.FindAll($descendants, $cond) | ForEach-Object { $_.Current.Name }) -join '・')
+$buttons = @(Find-TrayButtons $taskbar)
+$chevron = Select-Chevron $buttons
+if ($null -ne $chevron) { Invoke-Element $chevron; return 'pressed' }
+return 'ボタン: ' + (@($buttons | ForEach-Object { $_.Current.Name }) -join '・')
 `);
 	const result = stdout.trim();
 	return result === 'pressed' ? null : result;
@@ -709,7 +717,9 @@ async function setTrayOverflowOpen(wanted) {
 	} catch (error) {
 		throw new Error(
 			`「非表示のアイコン」を${wanted ? '開け' : '閉じられ'}ませんでした。` +
-				(missing === null ? '' : `「非表示のアイコンを表示する」が見つかりません (${missing})。`) +
+				(missing === null
+					? ''
+					: `最後に押そうとしたとき、「非表示のアイコンを表示する」が見つかりませんでした (${missing})。`) +
 				`そのときの状態: ${await describeTrayOverflow()}`,
 			{ cause: error }
 		);
