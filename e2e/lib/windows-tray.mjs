@@ -673,9 +673,9 @@ return 'ボタン: ' + (@($taskbar.FindAll($descendants, $cond) | ForEach-Object
  * **1回押しただけでは変わらないことがある** (主に閉じる側)。
  * 何がそうさせるのかは掴めていないので、そうなるまで押し直す。
  *
- * FIX: 開いていると読んでから押すまでの間に、フライアウトが自分で閉じ、シェブロンも UI Automation の木から
- * 少しの間消えることがある (VM の win11-26h2 で、60 回に 1 回)。見つからなくてもすぐには落とさず、状態を読み直す。
- * 見つからないまま期限が過ぎたら、そのとき見えていたボタンの名前を添えて落とす
+ * FIX: シェブロンを探す呼び出しがまれに 10 秒ほど戻らず、見つからないまま返り、その間にフライアウトも閉じている
+ * ことがある (VM の win11-26h2 で、60 回に 1 回)。見つからなくてもすぐには落とさず、状態を読み直す。期限は、
+ * その呼び出しの後でも押し直せる長さにする。見つからないまま期限が過ぎたら、そのとき見えていたボタンの名前を添えて落とす
  */
 async function setTrayOverflowOpen(wanted) {
 	let presses = 0;
@@ -703,6 +703,7 @@ async function setTrayOverflowOpen(wanted) {
 	try {
 		await waitFor(pressThenRead, (open) => open === wanted, {
 			label: `「非表示のアイコン」が${wanted ? '開く' : '閉じる'}`,
+			timeout: 20_000,
 			interval: 300
 		});
 	} catch (error) {
