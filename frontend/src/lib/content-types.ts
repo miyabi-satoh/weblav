@@ -10,14 +10,12 @@ import type { components } from '#lib/api/schema.js';
 
 type ContentType = components['schemas']['ContentType'];
 
-/**
- * 画面で種類として見せるもの。Web サイトは、フォルダーを指すコンテンツの見方の1つ (`webSite`) で、
- * サーバーの種類は `folder` だが、開き方がほかと違うので、一覧と追加の窓では別の種類として見せる。
- */
-export type ContentKind = ContentType | 'webSite';
+/** フォルダーを指すコンテンツの見せ方。サーバーは2つの真偽値で持ち、同時には真にならない (→ docs/folders.md「3つの見せ方」)。 */
+export type FolderView = 'folder' | 'library' | 'html';
 
-export function contentKind(content: { type: ContentType; webSite?: boolean }): ContentKind {
-	return content.type === 'folder' && content.webSite ? 'webSite' : content.type;
+export function folderView(content: { listView?: boolean; htmlPages?: boolean }): FolderView {
+	if (content.htmlPages) return 'html';
+	return content.listView ? 'library' : 'folder';
 }
 
 /**
@@ -35,9 +33,9 @@ export function isPathContentType(type: ContentType): boolean {
 }
 
 /** 種類を表すアイコン。大きさや色は呼び出し側で決める。 */
-export function contentTypeIcon(type: ContentKind): typeof FileIcon {
+export function contentTypeIcon(type: ContentType, view: FolderView = 'folder'): typeof FileIcon {
 	// 地球儀はヘッダーの言語の切り替えが使っている。
-	if (type === 'webSite') return AppWindowIcon;
+	if (type === 'folder' && view === 'html') return AppWindowIcon;
 	if (type === 'link') return LinkIcon;
 	if (type === 'folder') return FolderIcon;
 	if (type === 'group') return FolderTreeIcon;

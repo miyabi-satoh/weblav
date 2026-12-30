@@ -63,9 +63,9 @@ export function isApiTarget(target: string): boolean {
 	return target.startsWith('/api/');
 }
 
-/** 戻り先が、フォルダーを Web サイトとして開く入口か (→ `src/api/sites.rs`)。API と同じく SvelteKit のルートではない。 */
-export function isWebSiteTarget(target: string): boolean {
-	return target.startsWith('/sites/');
+/** 戻り先が、フォルダーを HTML ページとして開く入口か (→ `src/api/html_pages.rs`)。API と同じく SvelteKit のルートではない。 */
+export function isHtmlPagesTarget(target: string): boolean {
+	return target.startsWith('/html/');
 }
 
 /**

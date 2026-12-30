@@ -13,7 +13,7 @@ const base = {
 	createdBy: 1,
 	createdByUsername: 'alice',
 	listView: false,
-	webSite: false,
+	htmlPages: false,
 	autoRescan: { mode: 'off', hours: null, time: null },
 	url: null
 };

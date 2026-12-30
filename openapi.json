@@ -7644,7 +7644,7 @@
           "rootDeleted",
           "visibility",
           "listView",
-          "webSite",
+          "htmlPages",
           "autoRescan"
         ],
         "properties": {
@@ -7697,6 +7697,10 @@
               "null"
             ],
             "description": "`type = 'shortcut'` の場合のみ`Some`。先のファイルの名前。"
+          },
+          "htmlPages": {
+            "type": "boolean",
+            "description": "`type = 'folder'` で、HTML ページとして開くか (→ `html_pages`)。ほかの種類は `false`。"
           },
           "id": {
             "type": "integer",
@@ -7766,10 +7770,6 @@
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"
-          },
-          "webSite": {
-            "type": "boolean",
-            "description": "`type = 'folder'` で、Web サイトとして開くか (→ `sites`)。ほかの種類は `false`。"
           }
         }
       },
@@ -8478,7 +8478,7 @@
               "effectiveVisibility",
               "canEdit",
               "listView",
-              "webSite",
+              "htmlPages",
               "type"
             ],
             "properties": {
@@ -8493,6 +8493,10 @@
               },
               "effectiveVisibility": {
                 "$ref": "#/components/schemas/Visibility"
+              },
+              "htmlPages": {
+                "type": "boolean",
+                "description": "HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}` を新しいタブで開く。"
               },
               "id": {
                 "type": "integer",
@@ -8510,10 +8514,6 @@
                 "enum": [
                   "folder"
                 ]
-              },
-              "webSite": {
-                "type": "boolean",
-                "description": "Web サイトとして開くか (→ `sites`)。開くなら、閲覧の入口は `/sites/{id}` を新しいタブで開く。"
               }
             }
           },
@@ -8652,13 +8652,18 @@
         "type": "object",
         "required": [
           "count",
-          "truncated"
+          "truncated",
+          "hasHtmlPages"
         ],
         "properties": {
           "count": {
             "type": "integer",
             "description": "数え上げたファイル数。`truncated` が `true` なら下限値。",
             "minimum": 0
+          },
+          "hasHtmlPages": {
+            "type": "boolean",
+            "description": "`index.html` か `index.htm` があるか。HTML ページとして開けることを、登録の前に知らせる。"
           },
           "truncated": {
             "type": "boolean",
@@ -8726,10 +8731,6 @@
                 "type": "null"
               }
             ]
-          },
-          "webSite": {
-            "type": "boolean",
-            "description": "`type = 'folder'` のみ。Web サイトとして開くか (→ `sites`)。"
           }
         }
       },
@@ -11863,6 +11864,13 @@
             ],
             "description": "`type = 'folder'` のみ。隠すファイル・フォルダーのパターン。1行に1つ。対象より優先する。"
           },
+          "htmlPages": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`type = 'folder'` のみ。HTML ページとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。"
+          },
           "includePatterns": {
             "type": [
               "string",
@@ -11917,13 +11925,6 @@
                 "type": "null"
               }
             ]
-          },
-          "webSite": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "`type = 'folder'` のみ。Web サイトとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。"
           }
         }
       },

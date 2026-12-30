@@ -1,5 +1,5 @@
 import { resolve } from '$app/paths';
-import { webSiteHref } from '#lib/api/urls.ts';
+import { htmlPagesHref } from '#lib/api/urls.ts';
 import type { components } from '#lib/api/schema.js';
 import { isLinksFileName } from '#lib/file-kind.ts';
 import { linksFileHref } from '#lib/links-file.ts';
@@ -12,7 +12,7 @@ type Content = Pick<
 	| 'url'
 	| 'fileName'
 	| 'listView'
-	| 'webSite'
+	| 'htmlPages'
 	| 'visibility'
 	| 'createdBy'
 >;
@@ -48,7 +48,7 @@ export function contentSelfHref(content: Content): ContentViewHref {
 			return { href: resolve('/groups/[id]', { id }), external: false };
 		// 一覧の表示を使うフォルダーは、閲覧画面と同じくそちらを開く (→ docs/folders.md「2つの表示」)。
 		case 'folder':
-			if (content.webSite) return { href: webSiteHref(content.id), external: true };
+			if (content.htmlPages) return { href: htmlPagesHref(content.id), external: true };
 			return {
 				href: content.listView
 					? resolve('/archives/[id]', { id })

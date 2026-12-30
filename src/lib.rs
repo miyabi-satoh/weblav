@@ -237,7 +237,7 @@ pub async fn build_app(
         listen,
         folder_picker,
         root_picks: Arc::default(),
-        site_keys: Arc::default(),
+        html_page_keys: Arc::default(),
     };
     api::spawn_auto_rescan(state.clone());
     api::spawn_operations_purge(state.pool.clone());

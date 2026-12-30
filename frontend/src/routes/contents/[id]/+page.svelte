@@ -24,7 +24,7 @@
 		fetchFreshContent
 	} from '#lib/content-form.svelte.ts';
 	import { ancestorPath, byIdMap, selfAndAncestors } from '#lib/content-tree.ts';
-	import { contentKind, isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
+	import { folderView, isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { cancelScan } from '#lib/archive-scan.ts';
 	import { archiveRescan } from '#lib/archive-rescan.svelte.ts';
 	import { parentPath } from '#lib/path-trail.ts';
@@ -179,7 +179,7 @@
 	function needsRegisterConfirm(part: ContentFormPart): boolean {
 		if (!isDirectoryContentType(form.type) || form.path === '') return false;
 		return part === 'specific'
-			? content.path !== form.path || (form.webSite && !content.webSite)
+			? content.path !== form.path
 			: content.visibility !== form.visibility;
 	}
 
@@ -529,7 +529,7 @@
 
 <ConfirmRegister
 	bind:open={confirmRegisterOpen}
-	contentType={confirmSpecific ? form.kind : contentKind(content)}
+	contentType={form.type}
 	path={confirmSpecific ? form.path : (content.path ?? '')}
 	pathLabel={confirmPathLabel}
 	visibility={confirmVisibility}
@@ -539,7 +539,7 @@
 	excludePatterns={
 		(confirmSpecific ? form.normalizedExcludePatterns : content.excludePatterns) ?? undefined
 	}
-	listView={confirmSpecific ? form.listView : content.listView}
+	view={confirmSpecific ? form.folderView : folderView(content)}
 	editing
 	countOptional={!confirmSpecific}
 	{saving}

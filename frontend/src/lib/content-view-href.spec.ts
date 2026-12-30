@@ -16,7 +16,7 @@ const folder = {
 	url: null,
 	fileName: null,
 	listView: false,
-	webSite: false,
+	htmlPages: false,
 	visibility: 'public',
 	createdBy: other
 } as const;
@@ -42,9 +42,9 @@ describe('contentViewHref', () => {
 		expect(contentViewHref({ ...folder, visibility: 'private', createdBy: me }, me).href).toBe('/');
 	});
 
-	it('opens a web site in another tab through the entry on the WebLAV port', () => {
-		expect(contentViewHref({ ...folder, visibility: 'hidden', webSite: true }, me)).toEqual({
-			href: '/sites/10',
+	it('opens HTML pages in another tab through the entry on the WebLAV port', () => {
+		expect(contentViewHref({ ...folder, visibility: 'hidden', htmlPages: true }, me)).toEqual({
+			href: '/html/10',
 			external: true
 		});
 	});

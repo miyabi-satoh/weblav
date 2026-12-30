@@ -4,7 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { contentTypeLabel } from '#lib/content-labels.ts';
-	import type { ContentKind } from '#lib/content-types.ts';
+	import type { FolderView } from '#lib/content-types.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -14,12 +14,13 @@
 	import WarningBand from '#lib/components/warning-band.svelte';
 	import { formatNumber } from '#lib/format.ts';
 
+	type ContentType = components['schemas']['ContentType'];
 	type Visibility = components['schemas']['Visibility'];
 
 	type Props = {
 		open: boolean;
 		/** 登録しようとしているコンテンツの種類。件数の数え方と文言が変わる。 */
-		contentType: ContentKind;
+		contentType: ContentType;
 		/** 件数を数える絶対パス。 */
 		path: string;
 		/** 画面に出す場所 (→ `#lib/root-location.ts`)。 */
@@ -32,8 +33,8 @@
 		/** 一覧の表示で索引する拡張子 (カンマ区切り)。件数の数え方を絞り込む。 */
 		includePatterns?: string;
 		excludePatterns?: string;
-		/** 一覧の表示を使うか。読めない場所があると索引できないことを伝える。 */
-		listView?: boolean;
+		/** フォルダーの見せ方。ライブラリでは、読めない場所があると索引できないことを伝える。 */
+		view?: FolderView;
 		/** 編集ページの保存か。作るときの「登録」でなく「保存」の言い方にする。 */
 		editing?: boolean;
 		/** 数えられなくても保存できるか。場所を変えない保存で、NAS などが外れている間も公開範囲を変えられるように渡す。 */
@@ -55,7 +56,7 @@
 		visibility,
 		includePatterns,
 		excludePatterns,
-		listView = false,
+		view = 'folder',
 		editing = false,
 		countOptional = false,
 		saving = false,
@@ -68,6 +69,7 @@
 	let truncated = $state(false);
 	/** 最初に読めなかった場所。読めない場所があると、アーカイブは再スキャンできない (→ docs/archive.md「スキャン」)。 */
 	let unreadable = $state<string | null>(null);
+	let hasHtmlPages = $state(false);
 	let loading = $state(false);
 	let loadError = $state('');
 
@@ -96,6 +98,7 @@
 		count = null;
 		truncated = false;
 		unreadable = null;
+		hasHtmlPages = false;
 		try {
 			const { data, error, response } = await client.GET('/api/v1/fs/count', {
 				params: {
@@ -110,6 +113,7 @@
 			count = data.count;
 			truncated = data.truncated;
 			unreadable = data.unreadable ?? null;
+			hasHtmlPages = data.hasHtmlPages;
 		} catch {
 			if (isCurrent()) loadError = GENERIC_ERROR_MESSAGE();
 		} finally {
@@ -118,7 +122,7 @@
 	}
 
 	let formattedCount = $derived(formatNumber(count));
-	let archiveUnscannable = $derived(listView && unreadable !== null);
+	let archiveUnscannable = $derived(view === 'library' && unreadable !== null);
 
 	/** 件数の見出し。打ち切られた場合は下限値であることを示す。 */
 	let countHeadline = $derived(
@@ -165,7 +169,7 @@
 					<dt class="w-16 shrink-0 text-xs text-muted-foreground">
 						{m.contents_type_label()}
 					</dt>
-					<dd class="flex-1">{contentTypeLabel(contentType, listView)}</dd>
+					<dd class="flex-1">{contentTypeLabel(contentType, view)}</dd>
 				</div>
 				<div class="flex min-w-0 gap-4 border-b border-divider py-4">
 					<dt class="w-16 shrink-0 text-xs text-muted-foreground">
@@ -205,13 +209,11 @@
 					>
 						{m.confirm_register_note_folder()}
 					</p>
-					<!-- 中のスクリプトは、開いた人のブラウザーで動く。だれが書いたものかを、配る前に確かめてもらう。 -->
-					{#if contentType === 'webSite'}
-						<p class="mt-1.5 text-xs leading-relaxed text-warning-muted">
-							{m.confirm_register_note_web_site()}
-						</p>
-					{/if}
 				</WarningBand>
+				<!-- 見せ方は登録した後に選ぶ (→ docs/folders.md「フォルダー」) ので、選べることをここで伝える。 -->
+				{#if hasHtmlPages && !editing}
+					<p class="text-sm text-muted-foreground">{m.confirm_register_note_html_pages()}</p>
+				{/if}
 			{/if}
 			{#if progress && oncancelscan}
 				<ScanProgress message={progress} oncancel={oncancelscan} />

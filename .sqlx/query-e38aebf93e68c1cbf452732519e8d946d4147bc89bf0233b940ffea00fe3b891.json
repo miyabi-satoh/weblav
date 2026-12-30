@@ -1,22 +1,11 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url, path,\n                  description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents\n           WHERE parent_id = ?",
+  "query": "SELECT type as \"content_type: ContentType\", path,\n                  visibility as \"visibility: Visibility\", created_by,\n                  parent_id, title, url, description, include_patterns, exclude_patterns,\n                  title_template,\n                  list_view as \"list_view: bool\", html_pages as \"html_pages: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents WHERE id = ?",
   "describe": {
     "columns": [
       {
-        "name": "id!",
-        "ordinal": 0,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "contents",
-            "name": "id"
-          }
-        }
-      },
-      {
         "name": "content_type: ContentType",
-        "ordinal": 1,
+        "ordinal": 0,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -26,41 +15,8 @@
         }
       },
       {
-        "name": "parent_id",
-        "ordinal": 2,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "contents",
-            "name": "parent_id"
-          }
-        }
-      },
-      {
-        "name": "title",
-        "ordinal": 3,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "contents",
-            "name": "title"
-          }
-        }
-      },
-      {
-        "name": "url",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "contents",
-            "name": "url"
-          }
-        }
-      },
-      {
         "name": "path",
-        "ordinal": 5,
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -70,30 +26,8 @@
         }
       },
       {
-        "name": "description",
-        "ordinal": 6,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "contents",
-            "name": "description"
-          }
-        }
-      },
-      {
-        "name": "created_at!",
-        "ordinal": 7,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "contents",
-            "name": "created_at"
-          }
-        }
-      },
-      {
         "name": "visibility: Visibility",
-        "ordinal": 8,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -104,7 +38,7 @@
       },
       {
         "name": "created_by",
-        "ordinal": 9,
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -114,8 +48,52 @@
         }
       },
       {
+        "name": "parent_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "url",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "name": "description",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "description"
+          }
+        }
+      },
+      {
         "name": "include_patterns",
-        "ordinal": 10,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -126,7 +104,7 @@
       },
       {
         "name": "exclude_patterns",
-        "ordinal": 11,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,7 +115,7 @@
       },
       {
         "name": "title_template",
-        "ordinal": 12,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +126,7 @@
       },
       {
         "name": "list_view: bool",
-        "ordinal": 13,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -158,19 +136,19 @@
         }
       },
       {
-        "name": "web_site: bool",
-        "ordinal": 14,
+        "name": "html_pages: bool",
+        "ordinal": 12,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "contents",
-            "name": "web_site"
+            "name": "html_pages"
           }
         }
       },
       {
         "name": "auto_rescan_mode: AutoMode",
-        "ordinal": 15,
+        "ordinal": 13,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -181,7 +159,7 @@
       },
       {
         "name": "auto_rescan_hours",
-        "ordinal": 16,
+        "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -192,7 +170,7 @@
       },
       {
         "name": "auto_rescan_time",
-        "ordinal": 17,
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -207,14 +185,12 @@
     },
     "nullable": [
       false,
-      false,
       true,
       false,
       true,
       true,
+      false,
       true,
-      false,
-      false,
       true,
       true,
       true,
@@ -226,5 +202,5 @@
       true
     ]
   },
-  "hash": "77e571414a9e51ccaca5e58de79b82a3e76a7174e4ec3126e1c25446f097b2d4"
+  "hash": "e38aebf93e68c1cbf452732519e8d946d4147bc89bf0233b940ffea00fe3b891"
 }

@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { isApiTarget, isWebSiteTarget, safeRedirectTarget } from '#lib/auth.ts';
+import { isApiTarget, isHtmlPagesTarget, safeRedirectTarget } from '#lib/auth.ts';
 import type { PageLoad } from './$types';
 
 /**
@@ -20,9 +20,9 @@ export const load: PageLoad = async ({ parent, url }) => {
 	if (user === null) return {};
 
 	const target = safeRedirectTarget(url.searchParams.get('redirect'));
-	// メールやほかのサイトのリンクから Web サイトを開くと、`SameSite=Strict` の Cookie が付かず、ログイン済みでも
+	// メールやほかのサイトのリンクから HTML ページを開くと、`SameSite=Strict` の Cookie が付かず、ログイン済みでも
 	// ここへ来る。このページから開き直せば Cookie が付く。サーバーが転送するので `redirect()` では送れない。
-	if (target !== null && isWebSiteTarget(target)) {
+	if (target !== null && isHtmlPagesTarget(target)) {
 		window.location.replace(target);
 		return {};
 	}

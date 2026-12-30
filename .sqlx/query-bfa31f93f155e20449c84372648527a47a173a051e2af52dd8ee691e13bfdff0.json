@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO contents (type, parent_id, title, url, path, description,\n                                  visibility, created_by, web_site)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)\n           RETURNING id as \"id!\", type as \"content_type: ContentType\", parent_id as \"parent_id?\", title, url,\n                     path, description, created_at as \"created_at!\",\n                     visibility as \"visibility: Visibility\", created_by as \"created_by?\", include_patterns, exclude_patterns, title_template,\n                     list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                     auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time",
+  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url, path,\n                  description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\", html_pages as \"html_pages: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents\n           WHERE parent_id IS NULL",
   "describe": {
     "columns": [
       {
@@ -26,7 +26,7 @@
         }
       },
       {
-        "name": "parent_id?",
+        "name": "parent_id",
         "ordinal": 2,
         "type_info": "Integer",
         "origin": {
@@ -103,7 +103,7 @@
         }
       },
       {
-        "name": "created_by?",
+        "name": "created_by",
         "ordinal": 9,
         "type_info": "Integer",
         "origin": {
@@ -158,13 +158,13 @@
         }
       },
       {
-        "name": "web_site: bool",
+        "name": "html_pages: bool",
         "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "contents",
-            "name": "web_site"
+            "name": "html_pages"
           }
         }
       },
@@ -203,19 +203,19 @@
       }
     ],
     "parameters": {
-      "Right": 9
+      "Right": 0
     },
     "nullable": [
       false,
       false,
-      false,
+      true,
       false,
       true,
       true,
       true,
       false,
       false,
-      false,
+      true,
       true,
       true,
       true,
@@ -226,5 +226,5 @@
       true
     ]
   },
-  "hash": "972998dc8a8979f368e7c3e5b57d2296dda9c2816c6f515bf1df8923a9057ce2"
+  "hash": "bfa31f93f155e20449c84372648527a47a173a051e2af52dd8ee691e13bfdff0"
 }

@@ -116,7 +116,7 @@ export function helpImageHref(name: string, locale: string): string {
 	return withQuery(`/api/v1/help/images/${name}`, { locale });
 }
 
-/** フォルダーを Web サイトとして開く入口。サーバーが、期限つきのアドレスへ転送する (→ `src/api/sites.rs`)。 */
-export function webSiteHref(id: number): string {
-	return `/sites/${id}`;
+/** フォルダーを HTML ページとして開く入口。サーバーが、期限つきのアドレスへ転送する (→ `src/api/html_pages.rs`)。 */
+export function htmlPagesHref(id: number): string {
+	return `/html/${id}`;
 }

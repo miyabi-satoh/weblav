@@ -1,4 +1,4 @@
-//! フォルダーを Web サイトとして開く (`contents.web_site`)。
+//! フォルダーを HTML ページとして開く (`contents.html_pages`)。
 //!
 //! 中の HTML を、作った人のスクリプトごと動かす。手元の HTML ファイルをブラウザーで直接開いたのと同じくらいに
 //! 動けばよいので、WebLAV と同じポートで配り、CSP の `sandbox` で WebLAV と別の、どこでもないオリジンにする。
@@ -7,10 +7,10 @@
 //! どこでもないオリジンのページからの要求には、`SameSite=Strict` のセッションの Cookie が付かない。画像・CSS・
 //! スクリプトも、中のリンクで移る次のページもそうなので、だれが見ているかを Cookie では確かめられない。
 //! そこで道を2つに分ける。
-//! - `/sites/{id}/…` (`enter_site`): 画面のリンク・QR コード・ブックマークが指す、変わらないアドレス。
+//! - `/html/{id}/…` (`enter`): 画面のリンク・QR コード・ブックマークが指す、変わらないアドレス。
 //!   Cookie で公開範囲を確かめ、推測できない鍵の入った下のアドレスへ送る。
-//! - `/site-files/{id}/{鍵}/…` (`serve_site`): ファイルを出す。鍵を受け取った人として、公開範囲をファイル1つごとに確かめる。
-//!   鍵は受け取った端末の IP アドレスでだけ使える。アドレスをほかの端末に送っても、`/sites/{id}/…` へ送り直され、
+//! - `/html-files/{id}/{鍵}/…` (`serve`): ファイルを出す。鍵を受け取った人として、公開範囲をファイル1つごとに確かめる。
+//!   鍵は受け取った端末の IP アドレスでだけ使える。アドレスをほかの端末に送っても、`/html/{id}/…` へ送り直され、
 //!   開いた人のログインで確かめられる。同じ IP アドレスに見える人 (同じ端末・同じ NAT の内側) がログインせずに
 //!   開いたときだけは、サイトの中からの要求と見分けられず、鍵が切れるまで渡した相手として見える。
 
@@ -43,7 +43,7 @@ const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'~');
 
 /// フォルダーを開いたときに出すファイル。先にあるものを使う。
-const INDEX_FILES: [&str; 2] = ["index.html", "index.htm"];
+pub(super) const INDEX_FILES: [&str; 2] = ["index.html", "index.htm"];
 
 /// 一覧に出す題を読む、HTML の先頭のバイト数。
 const TITLE_SNIFF_BYTES: u64 = 64 * 1024;
@@ -54,12 +54,12 @@ const SANDBOX: &str = "sandbox allow-scripts allow-forms allow-modals allow-popu
     allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation";
 
 /// 鍵を、最後に使ってからどれだけ残すか。開いたままのページで、後から読む画像が途切れない長さにする。
-/// 切れても、次にページを開いたときに `enter_site` からやり直すので、見る人は気づかない。
+/// 切れても、次にページを開いたときに `enter` からやり直すので、見る人は気づかない。
 const KEY_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
-/// 開いている Web サイトの鍵。プロセスを終えると消える (→ `restart_page`)。
+/// 開いている HTML ページの鍵。プロセスを終えると消える (→ `restart_page`)。
 #[derive(Default)]
-pub struct SiteKeys(Mutex<HashMap<String, Grant>>);
+pub struct PageKeys(Mutex<HashMap<String, Grant>>);
 
 /// 鍵を渡した相手。
 #[derive(Clone, PartialEq)]
@@ -75,7 +75,7 @@ struct Grant {
     last_used: Instant,
 }
 
-impl SiteKeys {
+impl PageKeys {
     /// `holder` の鍵。同じ相手には同じ鍵を渡し、開き直してもページのアドレスが変わらないようにする。
     fn issue(&self, holder: Holder, now: Instant) -> Result<String, AppError> {
         let mut keys = crate::sync::locked(&self.0);
@@ -113,45 +113,45 @@ impl SiteKeys {
 pub(super) fn router() -> OpenApiRouter<AppState> {
     super::browser::redirecting_errors(
         OpenApiRouter::new()
-            .route("/sites/{id}", get(enter_site))
-            .route("/sites/{id}/", get(enter_site))
-            .route("/sites/{id}/{*path}", get(enter_site)),
+            .route("/html/{id}", get(enter))
+            .route("/html/{id}/", get(enter))
+            .route("/html/{id}/{*path}", get(enter)),
     )
-    .merge(OpenApiRouter::new().route("/site-files/{id}/{*path}", get(serve_site)))
+    .merge(OpenApiRouter::new().route("/html-files/{id}/{*path}", get(serve)))
     .layer(axum::middleware::from_fn(super::operations::with_client_ip))
 }
 
 /// 開いてよいかを確かめ、鍵の入ったアドレスへ送る。見られないものは、ほかの閲覧の口と同じく
 /// ログインの画面かホームへ送る (→ `super::browser`)。
-async fn enter_site(
+async fn enter(
     viewer: Viewer,
     session: Session,
     State(state): State<AppState>,
     uri: Uri,
 ) -> Result<Response, AppError> {
-    let target = SiteTarget::parse(uri.path(), "/sites/").ok_or(AppError::NotFound)?;
-    site_root(&state, &viewer, target.id).await?;
+    let target = PageTarget::parse(uri.path(), "/html/").ok_or(AppError::NotFound)?;
+    pages_root(&state, &viewer, target.id).await?;
     let holder = Holder {
         content_id: target.id,
         session: session.id().filter(|_| viewer.is_authenticated()),
         ip: super::operations::current_client_ip(),
     };
-    let key = state.site_keys.issue(holder, Instant::now())?;
+    let key = state.html_page_keys.issue(holder, Instant::now())?;
     let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
     Ok(temporary_redirect(&format!(
-        "/site-files/{}/{key}/{}{query}",
+        "/html-files/{}/{key}/{}{query}",
         target.id, target.raw_rest
     )))
 }
 
-/// `/sites/5/a/b.html` のような、サイトの中の場所。
-struct SiteTarget<'a> {
+/// `/html/5/a/b.html` のような、サイトの中の場所。
+struct PageTarget<'a> {
     id: i64,
     /// 登録したフォルダーから先。アドレスに書かれたまま (`%XX` を戻していない)。
     raw_rest: &'a str,
 }
 
-impl<'a> SiteTarget<'a> {
+impl<'a> PageTarget<'a> {
     fn parse(path: &'a str, prefix: &str) -> Option<Self> {
         let rest = path.strip_prefix(prefix)?;
         let (id, raw_rest) = rest.split_once('/').unwrap_or((rest, ""));
@@ -170,14 +170,14 @@ impl<'a> SiteTarget<'a> {
     }
 }
 
-/// Web サイトとして開くコンテンツの、題と登録したフォルダー。見られなければ、ほかの閲覧の口と同じエラーにする。
-async fn site_root(
+/// HTML ページとして開くコンテンツの、題と登録したフォルダー。見られなければ、ほかの閲覧の口と同じエラーにする。
+async fn pages_root(
     state: &AppState,
     viewer: &Viewer,
     id: i64,
 ) -> Result<(String, String), AppError> {
     let row = sqlx::query!(
-        "SELECT title, path FROM contents WHERE id = ? AND type = ? AND web_site = 1",
+        "SELECT title, path FROM contents WHERE id = ? AND type = ? AND html_pages = 1",
         id,
         ContentType::Folder
     )
@@ -189,7 +189,7 @@ async fn site_root(
 }
 
 /// サイトのファイルを出す。エラーも、WebLAV の画面ではなく、その場の小さなページで伝える。
-async fn serve_site(
+async fn serve(
     viewer: Viewer,
     session: Session,
     State(state): State<AppState>,
@@ -197,16 +197,16 @@ async fn serve_site(
 ) -> Response {
     let headers = request.headers().clone();
     let uri = request.uri().clone();
-    let Some((target, key)) = SiteTarget::parse(uri.path(), "/site-files/").and_then(|target| {
+    let Some((target, key)) = PageTarget::parse(uri.path(), "/html-files/").and_then(|target| {
         // 鍵の後の `/` が無いと、中の相対パスの起点が1つ上にずれる。そのアドレスは配っていない。
         let (key, raw_rest) = target.raw_rest.split_once('/')?;
-        Some((SiteTarget { raw_rest, ..target }, key))
+        Some((PageTarget { raw_rest, ..target }, key))
     }) else {
         return message_page(&headers, StatusCode::NOT_FOUND, Message::NotFound);
     };
     let ip = super::operations::current_client_ip();
     let holder = state
-        .site_keys
+        .html_page_keys
         .holder(key, target.id, ip.as_deref(), Instant::now());
     let response = match holder {
         // 同じ端末を使うほかの人が、残っていたアドレスを開いた。自分のログインで入り直させる。
@@ -215,7 +215,7 @@ async fn serve_site(
             Err(AppError::Unauthorized)
         }
         Some(holder) => match viewer_of(&state, holder).await {
-            Ok(viewer) => site_response(&state, &viewer, &target, request).await,
+            Ok(viewer) => page_response(&state, &viewer, &target, request).await,
             Err(err) => Err(err),
         },
         None => Err(AppError::Unauthorized),
@@ -267,11 +267,11 @@ fn allow_from_sandbox(response: &mut Response) {
     );
 }
 
-/// `enter_site` からやり直させるページ。転送 (3xx) では、サイトの中のリンクから来たときに Cookie が付かないまま
-/// `/sites/` に届き、ログインしていない扱いになる。WebLAV のオリジンのこのページから移れば付く。
-fn restart_page(headers: &HeaderMap, target: &SiteTarget, uri: &Uri) -> Response {
+/// `enter` からやり直させるページ。転送 (3xx) では、サイトの中のリンクから来たときに Cookie が付かないまま
+/// `/html/` に届き、ログインしていない扱いになる。WebLAV のオリジンのこのページから移れば付く。
+fn restart_page(headers: &HeaderMap, target: &PageTarget, uri: &Uri) -> Response {
     let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
-    let location = format!("/sites/{}/{}{query}", target.id, target.raw_rest);
+    let location = format!("/html/{}/{}{query}", target.id, target.raw_rest);
     let ja = is_japanese(headers);
     page_with_head(
         ja,
@@ -294,13 +294,13 @@ fn temporary_redirect(location: &str) -> Response {
     response
 }
 
-async fn site_response(
+async fn page_response(
     state: &AppState,
     viewer: &Viewer,
-    target: &SiteTarget<'_>,
+    target: &PageTarget<'_>,
     request: Request,
 ) -> Result<Response, AppError> {
-    let (title, root) = site_root(state, viewer, target.id).await?;
+    let (title, root) = pages_root(state, viewer, target.id).await?;
     let rel = target.rel().ok_or(AppError::NotFound)?;
     let path = resolve_path(state, &root, &rel, Some(target.id)).await?;
     if !is_dir(&path).await? {
@@ -538,23 +538,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn site_target_splits_the_id_and_the_rest() {
+    fn page_target_splits_the_id_and_the_rest() {
         for (path, expected) in [
-            ("/sites/5", Some((5, ""))),
-            ("/sites/5/", Some((5, ""))),
-            ("/sites/5/a/b.html", Some((5, "a/b.html"))),
-            ("/sites/05/", None),
-            ("/sites/+5/", None),
-            ("/sites/x/", None),
+            ("/html/5", Some((5, ""))),
+            ("/html/5/", Some((5, ""))),
+            ("/html/5/a/b.html", Some((5, "a/b.html"))),
+            ("/html/05/", None),
+            ("/html/+5/", None),
+            ("/html/x/", None),
         ] {
-            let parsed = SiteTarget::parse(path, "/sites/").map(|t| (t.id, t.raw_rest));
+            let parsed = PageTarget::parse(path, "/html/").map(|t| (t.id, t.raw_rest));
             assert_eq!(parsed, expected, "{path}");
         }
     }
 
     #[test]
     fn a_key_works_only_for_its_content_and_device_until_it_expires() {
-        let keys = SiteKeys::default();
+        let keys = PageKeys::default();
         let start = Instant::now();
         let holder = Holder {
             content_id: 5,

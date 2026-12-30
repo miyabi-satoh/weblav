@@ -920,7 +920,7 @@ pub(super) fn one_line(text: &str, max: usize) -> String {
         .collect()
 }
 
-/// HTML のファイルの `<title>` (→ `sites` の一覧)。
+/// HTML のファイルの `<title>` (→ `html_pages` の一覧)。
 pub(super) fn html_title(html: &str) -> Option<String> {
     extract_title(html, &html.to_ascii_lowercase())
 }

@@ -17,11 +17,7 @@
 		contentFormVisibilityNote
 	} from '#lib/content-form.svelte.ts';
 	import { byIdMap } from '#lib/content-tree.ts';
-	import {
-		isDirectoryContentType,
-		isPathContentType,
-		type ContentKind
-	} from '#lib/content-types.ts';
+	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { offersAddRoot } from '#lib/root-location.ts';
 	import { selectableVisibilities } from '#lib/visibility.ts';
@@ -39,6 +35,7 @@
 	import RootAddButton from '#lib/components/root-add-button.svelte';
 
 	type Content = components['schemas']['AdminContentResponse'];
+	type ContentType = components['schemas']['ContentType'];
 
 	type Props = {
 		/** 管理画面の一覧の行。親グループの公開範囲を重ねた見え方を出すのに使う。 */
@@ -51,10 +48,10 @@
 
 	// 種別による制限は持たない。ログイン済みなら全部作れる (→ docs/access.md「ロールと操作」)。
 	// `folder` の行はショートカットとして出す。ピッカーでファイルを選ぶと `shortcut` になる。ライブラリはここに出さない。
-	const CREATABLE_TYPES: ContentKind[] = ['link', 'folder', 'webSite', 'group'];
+	const CREATABLE_TYPES: ContentType[] = ['link', 'folder', 'group'];
 
 	// 「共有」が0件なら、パスを持つ種別は選ばせない (→ docs/folders.md「共有」)。
-	let unavailableTypes = $derived(hasSharedFolders ? [] : (['folder', 'webSite'] as ContentKind[]));
+	let unavailableTypes = $derived(hasSharedFolders ? [] : (['folder'] as ContentType[]));
 	// 登録できるのはサーバーのパソコンの前にいる管理者だけなので、編集者には頼み先を示す。
 	let unavailableNote = $derived(
 		isAdmin(page.data.user)
@@ -90,7 +87,7 @@
 	 * 窓を開く。`type` を渡すと入力の段から始める。選べない種別 (共有が無いときのショートカット) なら、
 	 * 理由が見えるよう種別を選ぶ段から始める。
 	 */
-	export function start(parent: Content | null, type: ContentKind | null = null) {
+	export function start(parent: Content | null, type: ContentType | null = null) {
 		form.resetForCreate(parent === null ? 'root' : String(parent.id));
 		createParent = parent;
 		typeChosenBeforeOpen = type !== null && !unavailableTypes.includes(type);
@@ -102,12 +99,12 @@
 		open = true;
 	}
 
-	function chooseType(type: ContentKind) {
+	function chooseType(type: ContentType) {
 		// 種別を選んだだけでは入力途中として扱わない。外側のクリックで閉じられるようにするため。
 		const wasDirty = form.dirty;
 		form.chooseType(type);
 		// 公開範囲は場所を選ぶ種類の2段目にしか出ない。戻って別の種別を選んだときに、見えない値を残さない。
-		if (type !== 'folder' && type !== 'webSite') form.visibility = 'public';
+		if (type !== 'folder') form.visibility = 'public';
 		// 「作成者のみ」のグループの中には「作成者のみ」しか置けない (選択肢もそれだけ)。
 		if (createParent?.visibility === 'private') form.visibility = 'private';
 		if (!wasDirty) form.markPristine();
@@ -166,7 +163,7 @@
 			<Dialog.Title>
 				{createStep === 'type'
 					? m.contents_form_create_title()
-					: m.contents_create_form_title({ type: contentTypeLabel(form.kind) })}
+					: m.contents_create_form_title({ type: contentTypeLabel(form.type) })}
 			</Dialog.Title>
 			{#if createParent !== null}
 				<Dialog.Description>
@@ -224,13 +221,13 @@
 <DirPicker
 	bind:open={dirPickerOpen}
 	initialPath={form.pathIsFile ? parentPath(form.path) : form.path}
-	mode={form.kind === 'webSite' ? 'dir' : 'any'}
+	mode="any"
 	onselect={(path, label, isFile) => form.choosePath(path, label, isFile)}
 />
 
 <ConfirmRegister
 	bind:open={confirmRegisterOpen}
-	contentType={form.kind}
+	contentType={form.type}
 	path={form.path}
 	pathLabel={form.pathLabel}
 	visibility={effectiveFormVisibility}

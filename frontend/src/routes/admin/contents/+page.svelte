@@ -14,7 +14,7 @@
 	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
 	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import { ancestorPath, byIdMap, flattenTree, selfAndAncestors } from '#lib/content-tree.ts';
-	import { contentKind, contentTypeIcon } from '#lib/content-types.ts';
+	import { contentTypeIcon, folderView } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { canHoldContentOf, fitsParent, loosenedByReparent } from '#lib/visibility.ts';
 	import { ReparentDrag } from '#lib/reparent-drag.svelte.ts';
@@ -247,7 +247,7 @@
 				</Table.Header>
 				<Table.Body>
 					{#each rows as { content, depth } (content.id)}
-						{const TypeIcon = $derived(contentTypeIcon(contentKind(content)))}
+						{const TypeIcon = $derived(contentTypeIcon(content.type, folderView(content)))}
 						<!-- 行のどこを押しても編集ページへ移る。押せる範囲はタイトルのリンクの ::after で行いっぱいに広げる
 					     (つまみのある行は、つまみの下だけを空ける)。
 					     ⋮メニューは DOM で後ろにあるので、その上に重なって押せる (→ docs/ui.md「UI 全般」)。
@@ -320,7 +320,7 @@
 								</span>
 							</Table.Cell>
 							<Table.Cell class={[columnFromSmClass, fitColumnClass, 'text-muted-foreground']}>
-								{contentTypeLabel(contentKind(content), content.listView)}
+								{contentTypeLabel(content.type, folderView(content))}
 							</Table.Cell>
 							<Table.Cell class={[columnFromMdClass, cappedColumnClass, 'text-muted-foreground']}>
 								<span class={cappedValueClass}>{parentBreadcrumb(content)}</span>
@@ -364,7 +364,9 @@
 		     ポインターを通す。 -->
 		{#if reparentDrag.ghost && draggingRow}
 			{const ghost = $derived(reparentDrag.ghost)}
-			{const GhostTypeIcon = $derived(contentTypeIcon(contentKind(draggingRow.content)))}
+			{const GhostTypeIcon = $derived(
+				contentTypeIcon(draggingRow.content.type, folderView(draggingRow.content))
+			)}
 			<!-- 指がつまみの上に留まるよう、余白・字下げ・つまみの幅を行と揃える。 -->
 			<div
 				aria-hidden="true"

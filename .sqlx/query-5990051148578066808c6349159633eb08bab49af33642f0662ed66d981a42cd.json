@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url, path,\n                  description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents\n           WHERE visibility = ?1 AND (?2 OR created_by = ?3)",
+  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url, path,\n                  description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\", html_pages as \"html_pages: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents\n           WHERE visibility = ?1 AND (?2 OR created_by = ?3)",
   "describe": {
     "columns": [
       {
@@ -158,13 +158,13 @@
         }
       },
       {
-        "name": "web_site: bool",
+        "name": "html_pages: bool",
         "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "contents",
-            "name": "web_site"
+            "name": "html_pages"
           }
         }
       },
@@ -226,5 +226,5 @@
       true
     ]
   },
-  "hash": "7903c9ff5f961187a3241b4c5c40fc1b2f7cd3f611453735cc541fd86ad4ccd5"
+  "hash": "5990051148578066808c6349159633eb08bab49af33642f0662ed66d981a42cd"
 }

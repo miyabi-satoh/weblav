@@ -175,8 +175,8 @@ function fieldLabel(field: FieldChange): string {
 		// 記録からはサーバーの OS が分からないので、設定の画面と違って OS の名前を入れない。
 		windowsHidden: m.admin_operations_field_hidden_attribute,
 		titleTemplate: m.archive_axes_template_title,
-		listView: m.contents_form_list_view_label,
-		webSite: m.contents_form_web_site_label,
+		listView: m.contents_type_library,
+		htmlPages: m.contents_type_html_pages,
 		autoRescan: m.contents_form_auto_rescan_label,
 		createdBy: m.contents_form_creator_label,
 		role: m.admin_users_role_label,

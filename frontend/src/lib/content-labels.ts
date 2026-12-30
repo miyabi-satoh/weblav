@@ -7,26 +7,26 @@
 import { formatNumber } from '#lib/format.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema.js';
-import type { ContentKind } from '#lib/content-types.ts';
+import type { FolderView } from '#lib/content-types.ts';
 
+type ContentType = components['schemas']['ContentType'];
 type Visibility = components['schemas']['Visibility'];
 
 /**
- * 種類の呼び名。フォルダーを指すものは、一覧の表示を使うならライブラリ、使わないならショートカットと呼ぶ
- * (`listView`。→ docs/folders.md「呼び分け」)。ファイルを指すものもショートカット。
+ * 種類の呼び名。フォルダーを指すものは、見せ方ごとにライブラリ・HTML ページ・ショートカットと呼ぶ
+ * (→ docs/folders.md「呼び分け」)。ファイルを指すものもショートカット。
  */
-export function contentTypeLabel(type: ContentKind, listView = false): string {
-	if (type === 'webSite') return m.contents_type_web_site();
+export function contentTypeLabel(type: ContentType, view: FolderView = 'folder'): string {
 	if (type === 'link') return m.contents_type_link();
-	if (type === 'folder') return listView ? m.contents_type_library() : m.contents_type_shortcut();
-	if (type === 'shortcut') return m.contents_type_shortcut();
+	if (type === 'folder' && view === 'library') return m.contents_type_library();
+	if (type === 'folder' && view === 'html') return m.contents_type_html_pages();
+	if (type === 'folder' || type === 'shortcut') return m.contents_type_shortcut();
 	if (type === 'group') return m.contents_type_group();
 	return type;
 }
 
 /** 作成ダイアログで種別を選ぶときに添える、一行の説明。 */
-export function contentTypeDescription(type: ContentKind): string {
-	if (type === 'webSite') return m.contents_type_web_site_description();
+export function contentTypeDescription(type: ContentType): string {
 	if (type === 'link') return m.contents_type_link_description();
 	if (type === 'folder' || type === 'shortcut') return m.contents_type_shortcut_description();
 	if (type === 'group') return m.contents_type_group_description();

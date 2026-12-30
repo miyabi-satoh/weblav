@@ -29,6 +29,6 @@ it('一覧の表示を使うときだけ自動の再スキャンを出す', asyn
 	form.chooseType('folder');
 	await render(ContentForm, { form, variant: 'edit', onchoosepath: vi.fn() });
 	expect(document.getElementById('content-auto-rescan-legend')).toBeNull();
-	await field('content-list-view').click();
+	await field('content-view-library').click();
 	await expect.element(field('content-auto-rescan-legend')).toBeVisible();
 });

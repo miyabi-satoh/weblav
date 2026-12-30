@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url,\n                  path, description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents WHERE id = ?",
+  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url, path,\n                  description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\", html_pages as \"html_pages: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents",
   "describe": {
     "columns": [
       {
@@ -158,13 +158,13 @@
         }
       },
       {
-        "name": "web_site: bool",
+        "name": "html_pages: bool",
         "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "contents",
-            "name": "web_site"
+            "name": "html_pages"
           }
         }
       },
@@ -203,7 +203,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       false,
@@ -226,5 +226,5 @@
       true
     ]
   },
-  "hash": "5648095834d3bf140e95149c1d9116150e1f614444ed489a32da415be40a2763"
+  "hash": "aedc4860e95aa22cb14509e5c882feec41562164efcb1413c22061a4152e4594"
 }

@@ -18,6 +18,7 @@ mod fs;
 mod health;
 mod help;
 mod hidden;
+pub(crate) mod html_pages;
 pub mod link_preview;
 mod link_title;
 mod links_file;
@@ -34,7 +35,6 @@ mod search;
 pub mod server_settings;
 mod shares;
 mod site_settings;
-pub(crate) mod sites;
 mod sort;
 mod text_files;
 pub mod thumbnails;
@@ -139,7 +139,7 @@ fn routes() -> OpenApiRouter<AppState> {
 pub(crate) fn routed() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(<ApiDoc as utoipa::OpenApi>::openapi())
         .nest("/api/v1", routes())
-        .merge(sites::router())
+        .merge(html_pages::router())
 }
 
 /// OpenAPIドキュメントを組み立てる。DBには一切触れない。

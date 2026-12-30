@@ -11,7 +11,7 @@
 	import ListRowIcon from '#lib/components/list-row-icon.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
-	// 閲覧側の一覧の、ページ内では開かず新しいタブで開くファイルと Web サイトの行・タイル (→ #lib/list-row.ts)。
+	// 閲覧側の一覧の、ページ内では開かず新しいタブで開くファイルと HTML ページの行・タイル (→ #lib/list-row.ts)。
 	let {
 		href,
 		icon = FileIcon,

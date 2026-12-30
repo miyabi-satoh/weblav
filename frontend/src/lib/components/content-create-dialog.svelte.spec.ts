@@ -43,11 +43,7 @@ it('共有がないとショートカットを選べず、理由と共有を追�
 	});
 	component.start(null);
 	await expect.element(page.getByRole('button', { name: /ショートカット/ })).toBeDisabled();
-	for (const name of [/ショートカット/, /Web サイト/]) {
-		await expect
-			.element(page.getByRole('button', { name }).getByText('共有が必要です'))
-			.toBeVisible();
-	}
+	await expect.element(page.getByText('共有が必要です')).toBeVisible();
 	await expect.element(page.getByRole('button', { name: '共有を追加...' })).toBeVisible();
 });
 

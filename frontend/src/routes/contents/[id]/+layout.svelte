@@ -24,7 +24,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import ContentViewMenuItem from '#lib/components/content-view-menu-item.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
-	import { contentKind, contentTypeIcon } from '#lib/content-types.ts';
+	import { contentTypeIcon, folderView } from '#lib/content-types.ts';
 	import { contentPathLabel } from '#lib/root-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import BackLink from '#lib/components/back-link.svelte';
@@ -76,7 +76,7 @@
 	let location = $derived(
 		content.url ?? contentPathLabel(content, isAdmin(page.data.user)) ?? content.fileName
 	);
-	let TypeIcon = $derived(contentTypeIcon(contentKind(content)));
+	let TypeIcon = $derived(contentTypeIcon(content.type, folderView(content)));
 	function startRescan() {
 		void rescan.run(data.contentId, (message) => errorDialog.show(message));
 	}
@@ -134,7 +134,7 @@
 	     区切りの「·」は見た目だけのものなので読み上げない。 -->
 	<p class="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
 		<TypeIcon class="size-4 shrink-0" aria-hidden="true" />
-		<span>{contentTypeLabel(contentKind(content), content.listView)}</span>
+		<span>{contentTypeLabel(content.type, folderView(content))}</span>
 		{#if location}
 			<span aria-hidden="true">·</span>
 			<!-- パスは区切り以外に折り返せる場所が無く、そのままだと画面からはみ出す

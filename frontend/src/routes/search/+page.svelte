@@ -8,7 +8,7 @@
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
 	import HouseIcon from '@lucide/svelte/icons/house';
-	import { contentTypeIcon } from '#lib/content-types.ts';
+	import { contentTypeIcon, folderView } from '#lib/content-types.ts';
 	import { pathCrumbs } from '#lib/breadcrumb.ts';
 	import { withQuery } from '#lib/href.ts';
 	import { parentPath, pathSegments } from '#lib/relative-path.ts';
@@ -127,7 +127,8 @@
 	}
 	/** ホームに並ぶコンテンツの項目の絵柄。並ぶファイルはリンクの一覧だけ (→ `loadPlaces`)。 */
 	function homePlaceIcon(item: ContentEntry): typeof FolderIcon {
-		return item.type === 'file' ? LinksFileIcon : contentTypeIcon(item.type);
+		if (item.type === 'file') return LinksFileIcon;
+		return contentTypeIcon(item.type, item.type === 'folder' ? folderView(item) : 'folder');
 	}
 	/**
 	 * 開いていた場所の項目の絵柄。ホーム・共有の区画の項目と同じ絵柄にする。

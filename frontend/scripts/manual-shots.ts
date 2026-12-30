@@ -1018,7 +1018,7 @@ async function shootAdmin() {
 			await shotBetween(
 				page,
 				'folder-list-view',
-				page.getByText(t('contents_form_list_view_label'), { exact: true }),
+				page.getByText(t('contents_form_view_label'), { exact: true }),
 				// 自動の再スキャンの最後の行。英語では時刻の欄の後ろに言葉が無い。
 				t('schedule_daily_after') === ''
 					? page.getByLabel(t('schedule_time_label'))
