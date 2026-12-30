@@ -79,7 +79,7 @@ You can let people open a folder of HTML, images, and other files from Home like
 1. Create a shortcut to the folder that contains the HTML.
 2. On its edit page, under “Location and display”, choose “HTML Pages” for “Display as”, then select “Save” in that section.
 
-Selecting it on Home or in a group opens `index.html` at the top of the folder in a new tab. If there is no `index.html`, the HTML files inside are listed. Links in a page can lead to other pages in the folder.
+Selecting it on Home or in a group opens `index.html` at the top of the folder in a new tab. If there is no `index.html` or `index.htm`, the HTML files inside are listed, except those whose names start with `_`. Links in a page can lead to other pages in the folder.
 
 - Scripts in the HTML run in the browser of whoever opens it. Choose only HTML that you made or whose author you know. The scripts cannot operate WebLAV or read other files in it.
 - Features that store data in the browser (`localStorage` and cookies) and programs that run on a server (such as PHP) do not work.

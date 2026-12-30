@@ -2,6 +2,8 @@
 
 use super::*;
 
+const RESOURCE_POLICY: &str = "cross-origin-resource-policy";
+
 /// 見せ方を HTML ページにしたフォルダーを1つ用意し、idを返す。
 async fn insert_html_folder(pool: &SqlitePool, dir: &std::path::Path, visibility: &str) -> i64 {
     std::fs::create_dir_all(dir.join("sub")).expect("フォルダーを作れなかった");
@@ -67,6 +69,7 @@ async fn files_are_served_by_the_key_and_isolated_from_weblav(pool: SqlitePool) 
         assert!(csp.starts_with("sandbox "), "{path}: {csp}");
         assert!(!csp.contains("allow-same-origin"), "{path}: {csp}");
         assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*", "{path}");
+        assert_eq!(headers[RESOURCE_POLICY], "cross-origin", "{path}");
         let content_type = headers[header::CONTENT_TYPE]
             .to_str()
             .expect("種類を文字列にできるはず");
@@ -74,6 +77,10 @@ async fn files_are_served_by_the_key_and_isolated_from_weblav(pool: SqlitePool) 
     }
     let response = get(&app, &format!("{base}sub"), None).await;
     assert_eq!(location(&response), format!("{base}sub/"));
+
+    // ほかの応答は、別のオリジンのページに画像などとして埋め込ませない。
+    let response = get(&app, "/api/v1/contents", Some(&cookie)).await;
+    assert_eq!(response.headers()[RESOURCE_POLICY], "same-origin");
 }
 
 /// 見せないもの・フォルダーの外・ほかのコンテンツは、鍵があっても 404 か 401。
