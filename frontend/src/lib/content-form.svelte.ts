@@ -491,3 +491,20 @@ export async function fetchFreshContent(
 		? { content, contents: latest.data }
 		: { error: { error: { code: 'not_found', message: '' } } };
 }
+
+/**
+ * コンテンツ `id` の今の値を取り直し、`change` で変えた項目だけを書き換えて保存する。
+ * 失敗したら、今の値を取り直せなかったのか (`stage: 'fetch'`)、保存を断られたのか (`'replace'`) も返す。
+ */
+export async function updateContent(
+	id: number,
+	change: (form: ContentFormState, latest: Content) => void
+): Promise<{ content: Content } | { error: unknown; stage: 'fetch' | 'replace' }> {
+	const latest = await fetchFreshContent(id);
+	if ('error' in latest) return { error: latest.error, stage: 'fetch' };
+	const form = new ContentFormState();
+	form.loadFrom(latest.content, false);
+	change(form, latest.content);
+	const { data, error, response } = await form.replace(id);
+	return response.ok && data ? { content: data } : { error, stage: 'replace' };
+}

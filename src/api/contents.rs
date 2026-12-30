@@ -97,14 +97,6 @@ pub(super) struct HeadingVisibility {
     others_private: bool,
 }
 
-/// 閲覧者のユーザーid。匿名なら `None`。
-fn viewer_id(viewer: &Viewer) -> Option<i64> {
-    match viewer {
-        Viewer::User(user) => Some(user.id),
-        Viewer::Anonymous => None,
-    }
-}
-
 /// 閲覧の場の一覧に出すか (→ docs/access.md「匿名閲覧の受け口」)。
 ///
 /// 対象ノード自身だけを見る。祖先のグループの判定は、呼び出し側が親を開けることを
@@ -113,7 +105,7 @@ fn can_list(viewer: &Viewer, visibility: Visibility, created_by: Option<i64>) ->
     match visibility {
         Visibility::Public => true,
         Visibility::Authenticated => viewer.is_authenticated(),
-        Visibility::Private => viewer_id(viewer).is_some_and(|id| created_by == Some(id)),
+        Visibility::Private => viewer.user_id().is_some_and(|id| created_by == Some(id)),
         Visibility::Hidden => false,
     }
 }
@@ -202,7 +194,7 @@ impl Lineage {
             effective,
             others_private: effective == Visibility::Private
                 && self.0.iter().any(|row| {
-                    row.visibility == Visibility::Private && row.created_by != viewer_id(viewer)
+                    row.visibility == Visibility::Private && row.created_by != viewer.user_id()
                 }),
         }
     }
@@ -472,7 +464,9 @@ fn can_edit(viewer: &Viewer, created_by: Option<i64>) -> bool {
 /// グループの中に足せるか。ログインしていて、グループが他人の「作成者のみ」でないとき
 /// (→ docs/access.md「作成者のみのグループ」)。
 fn can_add(viewer: &Viewer, visibility: Visibility, created_by: Option<i64>) -> bool {
-    viewer_id(viewer).is_some_and(|id| visibility != Visibility::Private || created_by == Some(id))
+    viewer
+        .user_id()
+        .is_some_and(|id| visibility != Visibility::Private || created_by == Some(id))
 }
 
 impl ContentResponse {
@@ -2068,7 +2062,7 @@ async fn delete_content(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
-    // 配下の昇格からDELETE〜GCまでを直列化する (→ `AppState::contents_write_lock`)。
+    // 配下の昇格からDELETEまでを直列化する (→ `AppState::contents_write_lock`)。
     // typeによってロックの有無を変えない。
     let _write_guard = state.contents_write_lock.lock().await;
 
@@ -2269,7 +2263,7 @@ async fn check_path(path: &FsPath, check: fn(&FsPath) -> bool) -> Result<bool, A
     run_blocking(move || check(&path)).await
 }
 
-async fn path_is_dir(path: &FsPath) -> Result<bool, AppError> {
+pub(super) async fn path_is_dir(path: &FsPath) -> Result<bool, AppError> {
     check_path(path, FsPath::is_dir).await
 }
 
@@ -2307,7 +2301,7 @@ pub(super) fn reject_traversal_components(rel: &str) -> Result<(), AppError> {
 /// 検証に失敗した場合は一律404にする(403にはしない: パスの存在有無を教えないため)。
 ///
 /// 【既知の制限・運用上の前提(TOCTOU)】ここで得た canonicalize 済みパスは、その後
-/// `browse_folder`/`download_content` がパス文字列として`read_dir`/`ServeFile`に
+/// `browse_folder`/`download_content`/`html_pages` がパス文字列として`read_dir`/`ServeFile`に
 /// 再度渡す。検証(canonicalize)と実際のファイルオープンはアトミックではないため、
 /// 理論上はその間に対象を書き換えられると検証をすり抜けられる(TOCTOU)。これを厳密に
 /// 塞ぐには Unix の `openat` + `O_NOFOLLOW` でファイルディスクリプタを固定する再設計
@@ -3077,7 +3071,7 @@ pub(super) fn mime_for(file_name: &str) -> mime_guess::Mime {
 /// `text/html`・`image/svg+xml` はスクリプト実行が可能なため、インライン表示は
 /// セッションCookieを持つこのアプリのオリジン上でXSSの経路になり得る。ホワイトリストに
 /// 無いものは安全側で強制ダウンロード(`attachment`)にする。
-pub(super) fn is_inline_allowed(mime: &mime_guess::Mime) -> bool {
+fn is_inline_allowed(mime: &mime_guess::Mime) -> bool {
     if mime.essence_str() == "image/svg+xml" {
         return false;
     }
@@ -3086,6 +3080,16 @@ pub(super) fn is_inline_allowed(mime: &mime_guess::Mime) -> bool {
         mime_guess::mime::IMAGE | mime_guess::mime::AUDIO | mime_guess::mime::VIDEO
     ) || mime.essence_str() == "application/pdf"
         || mime.essence_str() == mime_guess::mime::TEXT_PLAIN.essence_str()
+}
+
+/// 配信するファイルの `Content-Disposition`。ブラウザーで開いてよい種類だけを `inline` にする。
+pub(super) fn served_disposition(mime: &mime_guess::Mime, file_name: &str) -> HeaderValue {
+    let disposition = if is_inline_allowed(mime) {
+        "inline"
+    } else {
+        "attachment"
+    };
+    content_disposition_header(disposition, file_name)
 }
 
 /// `Content-Disposition` ヘッダーの値を組み立てる。ファイル名は日本語等の非ASCII文字を
@@ -3154,8 +3158,30 @@ fn looks_like_utf8(head: &[u8]) -> bool {
     !valid.is_ascii()
 }
 
-/// `target`を`ServeFile`(ストリーミング・Rangeリクエスト対応)で配信し、
-/// `Content-Disposition`をホワイトリスト方式で上書きしたレスポンスを組み立てる。
+/// `target`を`ServeFile`(ストリーミング・Rangeリクエスト対応)で配信し、毎回 ETag で確かめさせる。
+///
+/// 共有フォルダーのファイルは同じ URL のまま差し替わる。指定が無いとブラウザーは更新日時から
+/// 決めた間は問い合わせずに古い中身を出すため (変わっていなければ 304)。
+pub(super) async fn serve_revalidated(
+    target: &FsPath,
+    mime: &mime_guess::Mime,
+    request: Request,
+) -> Response {
+    // `ServeFile::call` は `Infallible`(常に成功、エラーはレスポンス自体に変換される)。
+    let mut response = ServeFile::new_with_mime(target, mime)
+        .oneshot(request)
+        .await
+        .into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, PRIVATE_REVALIDATE);
+    response
+}
+
+/// 閲覧の権限を確かめて出すものの `Cache-Control`。共有のキャッシュには置かせず、使う前に毎回確かめさせる。
+pub(super) const PRIVATE_REVALIDATE: HeaderValue = HeaderValue::from_static("private, no-cache");
+
+/// `serve_revalidated` の応答に、ホワイトリスト方式で決めた`Content-Disposition`を付ける。
 /// `mime`は呼び出し側が決める。
 async fn serve_file_response(
     target: &FsPath,
@@ -3164,29 +3190,11 @@ async fn serve_file_response(
     request: Request,
 ) -> Response {
     let mime = with_text_charset(target, mime).await;
-    // `ServeFile::call` は `Infallible`(常に成功、エラーはレスポンス自体に変換される)。
-    let mut response = ServeFile::new_with_mime(target, &mime)
-        .oneshot(request)
-        .await
-        .into_response();
-
-    let disposition = if is_inline_allowed(&mime) {
-        "inline"
-    } else {
-        "attachment"
-    };
+    let mut response = serve_revalidated(target, &mime, request).await;
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
-        content_disposition_header(disposition, file_name),
+        served_disposition(&mime, file_name),
     );
-    // 共有フォルダーのファイルは同じ URL のまま差し替わる。指定が無いとブラウザーは更新日時から
-    // 決めた間は問い合わせずに古い中身を出すので、毎回 ETag で確かめさせる (変わっていなければ 304)。
-    // 閲覧の権限を確かめて出すものなので、共有のキャッシュには置かせない。
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-cache"),
-    );
-
     response
 }
 

@@ -58,7 +58,7 @@ const CONTENT_SECURITY_POLICY: &str =
     "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
 
 /// 圧縮しない応答の種類 (`Content-Type` の先頭)。
-/// `ServeFile` で返すファイル (contents.rs) とバックアップの zip は、圧縮すると `Content-Length` と
+/// `ServeFile` で返すファイル (`api::contents::serve_revalidated`) とバックアップの zip は、圧縮すると `Content-Length` と
 /// `Accept-Ranges` が外れ、ダウンロードの残り時間が出ず、途中から再開もできなくなる。
 /// 中身が既に圧縮されているので小さくもならず、CPU を使うだけになる。
 const NOT_COMPRESSED_CONTENT_TYPES: &[&str] = &[

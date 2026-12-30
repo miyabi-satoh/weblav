@@ -132,7 +132,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .layer(axum::middleware::from_fn(operations::with_client_ip))
 }
 
-/// `/api/v1` をnestしただけの、状態未確定のルーター。
+/// `/api/v1` と、HTML ページの道 (→ `html_pages`) を束ねただけの、状態未確定のルーター。
 /// `Router<AppState>` はまだ`AppState`の実体(DB接続プール)を必要とせず組み立てられる
 /// (実体が要るのは`.with_state()`する時、あるいは実際にリクエストを捌く時)ため、
 /// `--openapi` のようにDBに触れずOpenAPIドキュメントだけ欲しい場合はここで止めてよい。

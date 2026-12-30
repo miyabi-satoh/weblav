@@ -28,7 +28,7 @@ export const trayLabels = async () => labelsFor(await preferredLanguage());
 /** 文言 `labels` (`trayLabels`) と違うほうの言語 */
 export const otherLanguage = (labels) => (labels === TRAY_LABELS.ja ? 'en' : 'ja');
 
-export const windowCount = (running) =>
+const windowCount = (running) =>
 	appWindows(running.pid).then(
 		(windows) => windows.filter((window) => window.subrole === 'AXStandardWindow').length
 	);

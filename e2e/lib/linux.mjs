@@ -481,7 +481,6 @@ async function launch({
 	await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
 	if (!firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
-	await fs.rm(path.join(HOME, 'weblav.addr'), { force: true });
 	const pid = startApp({ locale, background });
 	try {
 		return await waitReady(pid, tray);

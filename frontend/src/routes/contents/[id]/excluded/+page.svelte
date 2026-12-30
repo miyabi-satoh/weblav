@@ -16,7 +16,7 @@
 	import { formatNumber } from '#lib/format.ts';
 	import { PAGE_LINES, VirtualPages } from '#lib/virtual-pages.svelte.ts';
 	import VirtualPageNav from '#lib/components/virtual-page-nav.svelte';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { NameFilteredView } from '#lib/name-filtered-view.svelte.ts';
 	import {
 		adminListBandClass,
@@ -34,8 +34,7 @@
 	// ファイルは開かない。中身は共有の画面で確かめる。
 	let { data }: PageProps = $props();
 
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 	const errorDialog = new ErrorDialogState();
 
 	const named = new NameFilteredView<typeof data, ExcludedItemsResponse>({

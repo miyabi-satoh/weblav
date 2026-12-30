@@ -304,6 +304,24 @@ async fn free_name(
     Ok(super::validate::first_free_name_ignoring_case(base, &names))
 }
 
+/// 削除済みを除く、共有の今のパスと名前。
+struct LiveRoot {
+    path: String,
+    name: String,
+}
+
+/// 書き換える前の共有を、書き換えと同じトランザクションの中で読む。無い・削除済みなら 404。
+async fn live_root(tx: &mut sqlx::SqliteConnection, id: i64) -> Result<LiveRoot, AppError> {
+    sqlx::query_as!(
+        LiveRoot,
+        "SELECT path, name FROM roots WHERE id = ? AND deleted_at IS NULL",
+        id
+    )
+    .fetch_optional(tx)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
 /// 名前が、削除済みを除く他の行と重ならないか。`except` は名前を変える行自身。
 /// インデックスと同じ NOCASE で比べる。
 async fn ensure_name_available(
@@ -359,13 +377,7 @@ async fn rename_root(
     AppJson(payload): AppJson<RenameRootRequest>,
 ) -> Result<Json<RootResponse>, AppError> {
     let mut tx = crate::db::begin_write(&state.pool).await?;
-    let before = sqlx::query!(
-        "SELECT path, name FROM roots WHERE id = ? AND deleted_at IS NULL",
-        id
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let before = live_root(&mut tx, id).await?;
     let path = before.path;
     let name = match super::validate::trimmed_or_none(Some(&payload.name)) {
         Some(name) => {
@@ -1409,13 +1421,7 @@ async fn move_root(
         let _write_guard = state.contents_write_lock.lock().await;
         let mut tx = crate::db::begin_write(&state.pool).await?;
         // 記録に写す名前も、同じトランザクションの中で読む (間に名前を変えられても、そのときの名前にする)。
-        let current = sqlx::query!(
-            "SELECT path, name FROM roots WHERE id = ? AND deleted_at IS NULL",
-            id
-        )
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(AppError::NotFound)?;
+        let current = live_root(&mut tx, id).await?;
         let old = current.path;
         let list_views = if old == path {
             moved = false;
@@ -1503,7 +1509,7 @@ pub(in crate::api) async fn rebase_content_path(
 ///
 /// `old` そのものは `new` そのものにする。空の相対パスを `join` すると末尾に区切りが付き、
 /// 保存してあるほかのパスと綴りが合わなくなるため。
-pub(super) fn rebase(path: &FsPath, old: &FsPath, new: &FsPath) -> Option<PathBuf> {
+fn rebase(path: &FsPath, old: &FsPath, new: &FsPath) -> Option<PathBuf> {
     let rest = path.strip_prefix(old).ok()?;
     Some(if rest.as_os_str().is_empty() {
         new.to_path_buf()

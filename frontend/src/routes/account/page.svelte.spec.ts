@@ -28,14 +28,19 @@ afterEach(() => {
 	success.mockReset();
 });
 
-it('ユーザー名を保存して成功を知らせる', async () => {
-	put.mockResolvedValue(ok({}));
+/** ページを開き、ユーザー名を `username` にして保存を押す。 */
+async function saveUsername(username: string) {
 	await render(AccountPage, { params: {}, data: { me } as never });
-	await userEvent.fill(field('account-username'), 'bob');
+	await userEvent.fill(field('account-username'), username);
 	await page
 		.getByRole('form', { name: 'ユーザー名' })
 		.getByRole('button', { name: '保存' })
 		.click();
+}
+
+it('ユーザー名を保存して成功を知らせる', async () => {
+	put.mockResolvedValue(ok({}));
+	await saveUsername('bob');
 	await expect.poll(() => success.mock.calls.length).toBe(1);
 	expect(put).toHaveBeenCalledWith('/api/v1/auth/username', { body: { username: 'bob' } });
 });
@@ -64,12 +69,7 @@ it('リカバリコードの作成日と作り直す操作を表示する', asyn
 it('パスワードの確かめ直しをやめると、失敗を知らせずに書きかけを残す', async () => {
 	// 確かめ直しをやめると、client は断られた応答をそのまま返す (→ #lib/api/client.ts)
 	put.mockResolvedValue(failure(403, 'password_confirmation_required'));
-	await render(AccountPage, { params: {}, data: { me } as never });
-	await userEvent.fill(field('account-username'), 'bob');
-	await page
-		.getByRole('form', { name: 'ユーザー名' })
-		.getByRole('button', { name: '保存' })
-		.click();
+	await saveUsername('bob');
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	await expect.element(field('account-username')).toHaveValue('bob');
 	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();

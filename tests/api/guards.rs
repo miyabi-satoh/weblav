@@ -1,4 +1,5 @@
-//! 全部の API にかかる守り (ログイン・管理者の権限・この PC の中からだけの口)。API の一覧を表にして回す。
+//! 全部の API にかかる守り (ログイン・管理者の権限・この PC の中からだけの口・ほかのオリジンのページからの書き換え)。
+//! 口ごとに要るかが違うものは、API の一覧を表にして回す。
 
 use super::*;
 
@@ -280,4 +281,19 @@ async fn local_only_apis_are_not_found_from_the_lan(pool: SqlitePool) {
             &format!("{method} {uri}"),
         );
     }
+}
+
+/// ほかのオリジンのページからの、書き換える要求を断る (→ `weblav::origin_guard`)。
+#[sqlx::test]
+async fn writes_from_another_origin_are_refused(pool: SqlitePool) {
+    let (app, cookie) = admin_app(&pool).await;
+    let mut request = build_request("POST", "/api/v1/auth/logout", Some(&cookie), None);
+    request.headers_mut().insert(
+        header::ORIGIN,
+        "null".parse().expect("ヘッダー値にできるはず"),
+    );
+    let (status, body) = send(app.clone(), request).await;
+    assert_error(status, &body, StatusCode::FORBIDDEN, "forbidden");
+    let (status, body) = send_empty(app, "GET", "/api/v1/auth/me", &cookie).await;
+    assert_eq!(status, StatusCode::OK, "ログインしたままのはず: {body}");
 }

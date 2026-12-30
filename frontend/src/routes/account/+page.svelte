@@ -34,6 +34,7 @@
 	import DeleteSection from '#lib/components/delete-section.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import SectionSaveButton from '#lib/components/section-save-button.svelte';
 	import RecoveryCodeDialog from '#lib/components/recovery-code-dialog.svelte';
 	import type { PageProps } from './$types';
 
@@ -246,15 +247,11 @@
 					{m.account_owner_username_description()}
 				</Field.FieldDescription>
 			{/if}
-			<div>
-				<LoadingButton
-					type="submit"
-					loading={sections.savingPart === 'username'}
-					disabled={sections.saving || !usernameForm.dirty || username.trim() === ''}
-				>
-					{m.action_save()}
-				</LoadingButton>
-			</div>
+			<SectionSaveButton
+				{sections}
+				part="username"
+				disabled={!usernameForm.dirty || username.trim() === ''}
+			/>
 		</form>
 
 		{#if ownerWindow && me.hasPassword}
@@ -297,15 +294,12 @@
 						{mismatch}
 					/>
 				</Field.FieldGroup>
-				<div>
-					<LoadingButton
-						type="submit"
-						loading={sections.savingPart === 'password'}
-						disabled={sections.saving || newPassword === '' || newPasswordConfirm === ''}
-					>
-						{ownerWindow ? m.account_owner_password_set_button() : m.action_save()}
-					</LoadingButton>
-				</div>
+				<SectionSaveButton
+					{sections}
+					part="password"
+					disabled={newPassword === '' || newPasswordConfirm === ''}
+					label={ownerWindow ? m.account_owner_password_set_button() : m.action_save()}
+				/>
 			</form>
 		{/if}
 

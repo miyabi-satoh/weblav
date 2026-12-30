@@ -3,11 +3,7 @@
 	 * 選んだいくつかへの操作のボタン (→ docs/ui.md「共有の中の画面」)。行の ⋮ と同じく、その人ができるものだけを出す。
 	 * 何も選んでいない間は、押せない形で出す。選ぶと何ができるかを、選ぶ前に見せるため。
 	 */
-	import CopyIcon from '@lucide/svelte/icons/copy';
-	import DownloadIcon from '@lucide/svelte/icons/download';
-	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
-	import TrashIcon from '@lucide/svelte/icons/trash';
-	import * as m from '#lib/paraglide/messages.js';
+	import { SHARE_ACTION_LOOKS } from '#lib/share-action-looks.ts';
 	import type { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import {
 		shareSelectionActions,
@@ -29,13 +25,6 @@
 
 	let actions = $derived(shareSelectionActions(ops.dir().access, ops.copyDestinationExists));
 
-	const LOOKS = {
-		move: { icon: FolderInputIcon, label: m.shares_move_menu },
-		copy: { icon: CopyIcon, label: m.shares_copy_menu },
-		download: { icon: DownloadIcon, label: m.action_download },
-		delete: { icon: TrashIcon, label: m.action_delete }
-	};
-
 	function run(action: ShareSelectionAction) {
 		if (action === 'download') void ops.download(targets);
 		else if (action === 'delete') ops.open({ kind: 'delete', targets });
@@ -44,7 +33,7 @@
 </script>
 
 {#each actions as action (action)}
-	{const look = $derived(LOOKS[action])}
+	{const look = $derived(SHARE_ACTION_LOOKS[action])}
 	<Button
 		variant="ghost"
 		size={stacked ? 'default' : 'lg'}

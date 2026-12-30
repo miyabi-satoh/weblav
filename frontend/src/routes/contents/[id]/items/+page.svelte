@@ -23,7 +23,7 @@
 	import { untrack } from 'svelte';
 	import ArchiveStaleNotice from '#lib/components/archive-stale-notice.svelte';
 	import ListFilterEmpty from '#lib/components/list-filter-empty.svelte';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { adminListBandClass, adminPageClass, pageEmptyTextClass } from '#lib/page-layout.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import ArchiveViewControls from '#lib/components/archive-view-controls.svelte';
@@ -43,8 +43,7 @@
 	// パスの表示と「パターンに追加...」を重ねる。見出し (タイトル・件数・再スキャン) とタブは [id]/+layout.svelte が出す。
 	let { data }: PageProps = $props();
 
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 
 	const errorDialog = new ErrorDialogState();
 

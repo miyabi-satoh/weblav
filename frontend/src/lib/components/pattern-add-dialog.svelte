@@ -7,7 +7,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
 	import type { components } from '#lib/api/schema.js';
-	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
+	import { updateContent } from '#lib/content-form.svelte.ts';
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
@@ -133,19 +133,12 @@
 		if (saving || trimmed === '' || invalid !== null || noChange) return;
 		saving = true;
 		try {
-			const latest = await fetchFreshContent(content.id);
-			if ('error' in latest) {
-				errorDialog.showError(latest.error);
-				return;
-			}
-			const fresh = latest.content;
-			const form = new ContentFormState();
-			form.loadFrom(fresh, false);
-			const next = patternsWith(fresh, trimmed, target);
-			form.includePatterns = next.includePatterns ?? '';
-			form.excludePatterns = next.excludePatterns ?? '';
-			const result = await form.replace(content.id);
-			if (!result.response.ok) {
+			const result = await updateContent(content.id, (form, latest) => {
+				const next = patternsWith(latest, trimmed, target);
+				form.includePatterns = next.includePatterns ?? '';
+				form.excludePatterns = next.excludePatterns ?? '';
+			});
+			if ('error' in result) {
 				errorDialog.showError(result.error);
 				return;
 			}

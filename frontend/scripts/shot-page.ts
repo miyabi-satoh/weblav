@@ -68,8 +68,8 @@ export async function gotoReady(page: Page, url: string): Promise<void> {
 }
 
 /**
- * 一覧の縮小画像が出そろうのを待つ。紹介の動画の筋書きと共有する。
- * 動画は `timeout` を渡さず、筋書きの1手の待ちに任せる。
+ * 一覧の縮小画像が出そろうのを待つ。
+ * `timeout` を渡さなければ、ページの既定の待ち時間に従う (flip-stories.ts は1手の待ちに任せる)。
  */
 export async function waitForThumbnails(
 	page: Page,

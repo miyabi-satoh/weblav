@@ -906,7 +906,7 @@ fn normalize_text(raw: &str, max_chars: usize) -> Option<String> {
 }
 
 /// 空白の並び (改行を含む) を1つの空白にし、制御文字を除いて、`max` 文字で切る。
-pub(super) fn one_line(text: &str, max: usize) -> String {
+fn one_line(text: &str, max: usize) -> String {
     // 制御文字は空白をつめる前に除く。後で除くと、両側の空白が2つ並んで残る。改行やタブは空白として扱う。
     let text: String = text
         .chars()

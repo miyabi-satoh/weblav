@@ -237,7 +237,7 @@ async fn walk_links(
 }
 
 /// 見られる場所だけを解決する。見られなければ 404。
-pub(super) async fn resolve_readable(
+async fn resolve_readable(
     state: &AppState,
     user: &AuthUser,
     id: i64,
@@ -434,20 +434,14 @@ fn read_subdirs(
     dir_rel: &str,
     hidden: &Hidden,
 ) -> std::io::Result<Vec<ShareDirEntry>> {
-    let mut entries = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let Some((name, file_type)) = hidden.visible_entry(&entry) else {
-            continue;
-        };
-        if !file_type.is_dir() {
-            continue;
-        }
-        let path = crate::api::fs::join_rel(dir_rel, &name);
-        entries.push(ShareDirEntry { name, path });
-    }
-    entries.sort_by(|a, b| crate::api::sort::title_cmp(&a.name, &b.name));
-    Ok(entries)
+    let children = crate::api::fs::visible_children(dir, hidden, std::fs::FileType::is_dir)?;
+    Ok(children
+        .into_iter()
+        .map(|(name, _)| ShareDirEntry {
+            path: crate::api::fs::join_rel(dir_rel, &name),
+            name,
+        })
+        .collect())
 }
 
 pub(super) fn router() -> OpenApiRouter<AppState> {

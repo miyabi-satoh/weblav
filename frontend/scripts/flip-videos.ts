@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
+import { logInByApi } from '../e2e/api-helpers.ts';
 import { escapeHtml } from '../src/lib/html.ts';
 import { startBackend, type Backend } from './backend-process.ts';
 import { stories, type Role, type Story } from './flip-stories.ts';
@@ -137,8 +138,7 @@ async function shootStory(
 		});
 		await mockConnectionInfo(context, 'home-pc.local');
 		if (account && !story.startsLoggedOut) {
-			const res = await context.request.post('/api/v1/auth/login', { data: account });
-			if (!res.ok()) throw new Error(`${role} でログインできませんでした (${res.status()})`);
+			await logInByApi(context.request, account.username, account.password);
 		}
 		const page = await context.newPage();
 		page.setDefaultTimeout(STEP_TIMEOUT_MS);

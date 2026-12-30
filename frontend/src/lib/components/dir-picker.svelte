@@ -5,7 +5,11 @@
 		pickerHeaderClass,
 		pickerNavClass,
 		pickerRowClass,
+		pickerChevronClass,
+		pickerEntryIconClass,
+		pickerEntryNameClass,
 		pickerErrorClass,
+		pickerUpIconClass,
 		pickerMessageClass,
 		pickerUpLabelClass
 	} from '#lib/dir-picker.ts';
@@ -148,13 +152,13 @@
 				? 'text-sub-foreground'
 				: 'text-muted-foreground/50'}"
 		/>
-		<span class="flex-1 truncate text-sm {entry.selectable ? '' : 'text-muted-foreground'}">
+		<span class={[pickerEntryNameClass, !entry.selectable && 'text-muted-foreground']}>
 			{entry.name}
 		</span>
 		{#if !entry.selectable}
 			<span class="shrink-0 text-xs text-muted-foreground">{m.dir_picker_not_selectable()}</span>
 		{/if}
-		<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+		<ChevronRightIcon class={pickerChevronClass} />
 	</button>
 {/snippet}
 
@@ -169,8 +173,8 @@
 		aria-pressed={selectedFile?.path === file.path}
 		onclick={() => (selectedFile = selectedFile?.path === file.path ? null : file)}
 	>
-		<FileIcon class="size-5 shrink-0 text-sub-foreground" />
-		<span class="flex-1 truncate text-sm">{file.name}</span>
+		<FileIcon class={pickerEntryIconClass} />
+		<span class={pickerEntryNameClass}>{file.name}</span>
 	</button>
 {/snippet}
 
@@ -224,7 +228,7 @@
 				{#if listing.parent !== null && listing.parent !== undefined}
 					{const parent = $derived(listing.parent)}
 					<button type="button" class={pickerRowClass} onclick={() => load(parent)}>
-						<ChevronLeftIcon class="size-5 shrink-0 text-muted-foreground" />
+						<ChevronLeftIcon class={pickerUpIconClass} />
 						<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>
 					</button>
 				{/if}

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import BrowseControls from '#lib/components/browse-controls.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { resolve } from '$app/paths';
-	import { withQuery } from '#lib/href.ts';
+	import { pathQuery, withQuery } from '#lib/href.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { archiveItemDownloadHref, contentDownloadHref } from '#lib/api/urls.ts';
 	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
@@ -20,8 +20,7 @@
 	let { data }: PageProps = $props();
 
 	// ページ内の絞り込み (→ docs/ui.md「一覧の絞り込み」)。一覧の部品が context から読む。
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	provideListFilter();
 
 	let contentId = $derived(data.contentId);
 	let target = $derived(data.target);
@@ -33,7 +32,7 @@
 	function folderHref(path: string): string {
 		return withQuery(resolve('/folders/[id]', { id: String(contentId) }), {
 			...data.listQuery,
-			...(path === '' ? {} : { path })
+			...pathQuery(path)
 		});
 	}
 

@@ -87,6 +87,10 @@ async function chooseFromBrowseAddMenu(page: Page, item: RegExp) {
 	await page.getByRole('dialog').waitFor();
 }
 
+/** 追加の窓の「追加」を押す。 */
+const submitAddDialog = (page: Page) =>
+	page.getByRole('dialog').getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME }).click();
+
 /** 開いているダイアログを「キャンセル」で閉じ、消えるまで待つ。 */
 async function cancelDialog(page: Page, role: 'dialog' | 'alertdialog' = 'dialog') {
 	const dialog = page.getByRole(role);
@@ -417,10 +421,7 @@ const contents: Story = {
 		{
 			caption: '「追加」を押す (編集のページへ移る)',
 			async run(page) {
-				await page
-					.getByRole('dialog')
-					.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME })
-					.click();
+				await submitAddDialog(page);
 				await page.waitForURL(/\/contents\/\d+$/);
 				await basicSaveButton(page).waitFor();
 			}
@@ -531,10 +532,7 @@ const contents: Story = {
 		{
 			caption: '「追加」を押す (登録の前の確認が出る)',
 			async run(page) {
-				await page
-					.getByRole('dialog')
-					.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME })
-					.click();
+				await submitAddDialog(page);
 				await page.getByRole('dialog', { name: CONFIRM_REGISTER_NAME }).waitFor();
 				await page.waitForFunction(() => !/ファイルを数えています/.test(document.body.innerText));
 			}
@@ -674,10 +672,7 @@ const admin: Story = {
 			caption: '追加する (そのユーザーの編集ページへ移る)',
 			roles: ADMIN_ONLY,
 			async run(page) {
-				await page
-					.getByRole('dialog')
-					.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME })
-					.click();
+				await submitAddDialog(page);
 				await page.waitForURL(/\/admin\/users\/\d+$/, { timeout: PASSWORD_HASH_TIMEOUT });
 				await waitForPageReady(page);
 			}

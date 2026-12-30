@@ -6,7 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { breadcrumbLinkClass, pathCrumbs } from '#lib/breadcrumb.ts';
 	import { SORT_OPTIONS, browsePathHref, type BrowseSort } from '#lib/browse-sort.ts';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { browseGutterClass, rowMenuSlotClass } from '#lib/list-row.ts';
 	import { mutedLinkClass, pageEmptyTextClass } from '#lib/page-layout.ts';
 	import { pageTitle } from '#lib/page-title.ts';
@@ -31,8 +31,7 @@
 	// その人に許された操作 (追加・⋮) を重ねる。
 	let { data }: PageProps = $props();
 
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 
 	let browse = $derived(data.browse);
 	let shareId = $derived(data.shareId);
@@ -55,18 +54,15 @@
 		selection
 	);
 
+	let base = $derived(resolve('/shares/[id]', { id: String(shareId) }));
+
 	// 並び順は階層を移っても保つ (フォルダーの画面と同じ)。
 	function browseHref(path: string): string {
-		return browsePathHref(resolve('/shares/[id]', { id: String(shareId) }), data.sort, path);
+		return browsePathHref(base, data.sort, path);
 	}
 
 	function sortHref(sort: BrowseSort): string {
-		return browsePathHref(
-			resolve('/shares/[id]', { id: String(shareId) }),
-			sort,
-			browse.path,
-			listFilter.query
-		);
+		return browsePathHref(base, sort, browse.path, listFilter.query);
 	}
 
 	type ShareEntry = (typeof browse.entries)[number];

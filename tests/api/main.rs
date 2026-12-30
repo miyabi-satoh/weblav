@@ -153,6 +153,28 @@ async fn insert_folder_by(
     .expect("folderを挿入できなかった")
 }
 
+/// 一覧の表示を使うフォルダー (`list_view`) にする。
+async fn show_as_list(pool: &SqlitePool, folder: i64) {
+    sqlx::query("UPDATE contents SET list_view = 1 WHERE id = ?")
+        .bind(folder)
+        .execute(pool)
+        .await
+        .expect("一覧の表示にできなかった");
+}
+
+/// フォルダーで見せるもののパターンを書き換える。
+async fn set_patterns(pool: &SqlitePool, id: i64, include: Option<&str>, exclude: Option<&str>) {
+    sqlx::query!(
+        "UPDATE contents SET include_patterns = ?, exclude_patterns = ? WHERE id = ?",
+        include,
+        exclude,
+        id
+    )
+    .execute(pool)
+    .await
+    .expect("設定を変えられなかった");
+}
+
 /// `test_app` の呼び出しごとに増える連番。テスト間で data_dir が衝突しないよう、
 /// data_dir の名前に使う (スレッドIDは再利用され得るので使わない)。
 static TEST_APP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -446,6 +468,31 @@ async fn send(app: Router, request: Request<Body>) -> (StatusCode, String) {
     let response = send_raw(app, request).await;
     let status = response.status();
     (status, body_string(response).await)
+}
+
+async fn get_with_headers(
+    app: Router,
+    uri: &str,
+    headers: &[(header::HeaderName, &str)],
+) -> Response {
+    let mut request = Request::get(uri);
+    for (name, value) in headers {
+        request = request.header(name, *value);
+    }
+    send_raw(
+        app,
+        request
+            .body(Body::empty())
+            .expect("リクエストを組み立てられなかった"),
+    )
+    .await
+}
+
+/// 転送の先。
+fn location(response: &Response) -> &str {
+    response.headers()[header::LOCATION]
+        .to_str()
+        .expect("Location を文字列にできるはず")
 }
 
 async fn body_string(response: Response) -> String {

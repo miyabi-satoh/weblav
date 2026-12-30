@@ -11,13 +11,13 @@
 	let options = $derived([
 		{
 			value: 'folder' as const,
-			label: m.folder_view_folder(),
+			label: m.contents_form_view_folder_label(),
 			icon: FolderIcon,
 			href: resolve('/folders/[id]', { id: String(contentId) })
 		},
 		{
 			value: 'list' as const,
-			label: m.folder_view_list(),
+			label: m.contents_type_library(),
 			icon: ListFilterIcon,
 			href: resolve('/archives/[id]', { id: String(contentId) })
 		}

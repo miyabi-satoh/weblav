@@ -8,7 +8,8 @@
  * アプリ内の遷移として横取りする。
  */
 
-import { withQuery } from '#lib/href.ts';
+import { pathQuery, withQuery } from '#lib/href.ts';
+import type { LinksFileTarget } from '#lib/links-file.ts';
 
 /**
  * `GET /api/v1/contents/{id}/download` へのリンク。
@@ -17,7 +18,7 @@ import { withQuery } from '#lib/href.ts';
  */
 export function contentDownloadHref(contentId: number, path?: string): string {
 	const base = `/api/v1/contents/${contentId}/download`;
-	return withQuery(base, path === undefined || path === '' ? {} : { path });
+	return withQuery(base, pathQuery(path));
 }
 
 /**
@@ -41,18 +42,25 @@ export function contentRemoteHref(contentId: number): string {
 	return `/api/v1/contents/${contentId}/remote`;
 }
 
+/** どの一覧のファイルかを指すクエリ。API と画面 (`/links/[id]`) で同じ形にする。 */
+export function linksFileQuery(target: LinksFileTarget): Record<string, string> {
+	return {
+		...pathQuery(target.path),
+		...(target.item === undefined ? {} : { item: String(target.item) })
+	};
+}
+
 /**
  * `GET /api/v1/contents/{id}/links/remote` へのリンク。リンクの一覧のファイルの中のリンクの URL のファイルを、
  * サーバーが取ってきて流す。一覧の指し方は `GET /contents/{id}/links` と同じ。
  */
 export function linksFileRemoteHref(
 	contentId: number,
-	target: { path?: string; item?: number },
+	target: LinksFileTarget,
 	url: string
 ): string {
 	return withQuery(`/api/v1/contents/${contentId}/links/remote`, {
-		...(target.path === undefined || target.path === '' ? {} : { path: target.path }),
-		...(target.item === undefined ? {} : { item: String(target.item) }),
+		...linksFileQuery(target),
 		url
 	});
 }
@@ -60,7 +68,7 @@ export function linksFileRemoteHref(
 /** `GET /api/v1/contents/{id}/thumbnail` へのリンク。`path` は `contentDownloadHref` と同じ。 */
 export function contentThumbnailHref(contentId: number, path?: string): string {
 	const base = `/api/v1/contents/${contentId}/thumbnail`;
-	return withQuery(base, path === undefined || path === '' ? {} : { path });
+	return withQuery(base, pathQuery(path));
 }
 
 /** `GET /api/v1/shares/{id}/download` へのリンク。`path` は共有の一番上からの相対パス。 */

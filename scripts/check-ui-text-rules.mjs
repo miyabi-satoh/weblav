@@ -3,7 +3,6 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { repoFiles, root } from './repo-files.mjs';
 
 const layout = 'frontend/src/routes/layout.css';
@@ -54,7 +53,7 @@ function checkFiles() {
 		.flatMap((file) => checkText(file, readFileSync(path.join(root, file), 'utf8')));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
 	const errors = checkFiles();
 	if (errors.length) {
 		console.error(errors.join('\n'));

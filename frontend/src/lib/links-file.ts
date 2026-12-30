@@ -1,4 +1,5 @@
 import { resolve } from '$app/paths';
+import { linksFileQuery } from '#lib/api/urls.ts';
 import { withQuery } from '#lib/href.ts';
 
 /** どの一覧のファイルか。フォルダーの中は `path`、アーカイブのアイテムは `item`、ショートカットは指さない。 */
@@ -15,8 +16,7 @@ export function linksFileHref(
 ): string {
 	const from = new URLSearchParams(listQuery).toString();
 	return withQuery(resolve('/links/[id]', { id: String(contentId) }), {
-		...(target.path ? { path: target.path } : {}),
-		...(target.item !== undefined ? { item: String(target.item) } : {}),
+		...linksFileQuery(target),
 		...(from ? { from } : {})
 	});
 }

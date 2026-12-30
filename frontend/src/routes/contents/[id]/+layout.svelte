@@ -11,7 +11,7 @@
 	import { pageTitle } from '#lib/page-title.ts';
 	import { archiveItemsSummary, contentTypeLabel } from '#lib/content-labels.ts';
 	import { byIdMap } from '#lib/content-tree.ts';
-	import { contentViewHref } from '#lib/content-view-href.ts';
+	import { contentViewHref, contentViewLinkAttrs } from '#lib/content-view-href.ts';
 	import { contentEditBack } from '#lib/content-edit-back.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import LoadingButton from '#lib/components/loading-button.svelte';
@@ -110,8 +110,7 @@
 				variant="outline"
 				size="sm"
 				href={view.href}
-				target={view.external ? '_blank' : undefined}
-				rel={view.external ? 'external noopener noreferrer' : undefined}
+				{...contentViewLinkAttrs(view)}
 			>
 				{m.contents_menu_view()}
 			</Button>

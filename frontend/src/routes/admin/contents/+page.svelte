@@ -11,7 +11,7 @@
 	import { page } from '$app/state';
 	import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
 	import { archiveItemsSummary, contentTypeLabel, visibilityLabel } from '#lib/content-labels.ts';
-	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
+	import { updateContent } from '#lib/content-form.svelte.ts';
 	import { keepLast } from '#lib/keep-last.svelte.ts';
 	import { ancestorPath, byIdMap, flattenTree, selfAndAncestors } from '#lib/content-tree.ts';
 	import { contentTypeIcon, folderView } from '#lib/content-types.ts';
@@ -48,6 +48,7 @@
 		dragHandleClass,
 		fitColumnClass,
 		rowLinkClass,
+		rowLinkRowClass,
 		truncatingColumnClass
 	} from '#lib/table-columns.ts';
 
@@ -96,8 +97,6 @@
 		loosened: { before: Visibility; after: Visibility };
 	} | null>(null);
 	const shownReparent = keepLast(() => pendingReparent);
-	// 送信内容の組み立てだけに使う (画面には出さない)。
-	const reparentForm = new ContentFormState();
 
 	function isValidDropTarget(dragged: Content, target: Content | null): boolean {
 		// ルート直下へは、今どこかのグループに入っているものだけ移せる。
@@ -150,17 +149,12 @@
 		reparenting = true;
 
 		try {
-			const latest = await fetchFreshContent(content.id);
-			if ('error' in latest) {
-				errorDialog.showError(latest.error);
-				await refreshAll();
-				return;
-			}
-			reparentForm.loadFrom(latest.content, true);
-			reparentForm.parentId = parentId === null ? 'root' : String(parentId);
-			const result = await reparentForm.replace(content.id);
-			if (!result.response.ok || !result.data) {
+			const result = await updateContent(content.id, (form) => {
+				form.parentId = parentId === null ? 'root' : String(parentId);
+			});
+			if ('error' in result) {
 				errorDialog.showError(result.error);
+				if (result.stage === 'fetch') await refreshAll();
 				return;
 			}
 			await refreshAll();
@@ -251,13 +245,11 @@
 						<!-- 行のどこを押しても編集ページへ移る。押せる範囲はタイトルのリンクの ::after で行いっぱいに広げる
 					     (つまみのある行は、つまみの下だけを空ける)。
 					     ⋮メニューは DOM で後ろにあるので、その上に重なって押せる (→ docs/ui.md「UI 全般」)。
-					     ドロップ先の当たり判定に使うので、行の要素は全行に付ける (→ reparent-drag.svelte.ts)。
-					     FIX: 古い iOS の WebKit は tr の relative を ::after の基準にせず、どの行も表全体を覆って
-					     最後の行に当たる (WebKit Bug 240961)。transform なら基準にするので併せて付ける。 -->
+					     ドロップ先の当たり判定に使うので、行の要素は全行に付ける (→ reparent-drag.svelte.ts)。 -->
 						<Table.Row
 							{@attach reparentDrag.row(content)}
 							class={[
-								'relative transform-gpu',
+								rowLinkRowClass,
 								reparentDrag.draggingId === content.id && 'opacity-60',
 								reparentDrag.dropTargetId === content.id &&
 									'bg-accent/50 outline-2 -outline-offset-2 outline-ring'

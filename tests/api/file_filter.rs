@@ -3,18 +3,6 @@
 
 use super::*;
 
-async fn set_patterns(pool: &SqlitePool, id: i64, include: Option<&str>, exclude: Option<&str>) {
-    sqlx::query!(
-        "UPDATE contents SET include_patterns = ?, exclude_patterns = ? WHERE id = ?",
-        include,
-        exclude,
-        id
-    )
-    .execute(pool)
-    .await
-    .expect("設定を変えられなかった");
-}
-
 /// 外れるファイルは、見る人にも編集できる人にも、一覧・ダウンロード・検索のどれにも出ない。
 /// 対象だけを書いたとき、当てはまるファイルの無いサブフォルダーは並ぶ。
 #[sqlx::test]

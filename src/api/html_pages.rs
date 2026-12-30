@@ -25,14 +25,15 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
 use html_escape::{encode_double_quoted_attribute, encode_text};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
-use tower::ServiceExt;
-use tower_http::services::ServeFile;
 use tower_sessions::Session;
 use utoipa_axum::router::OpenApiRouter;
 
-use super::contents::{ContentType, ensure_viewable, folder_path, resolve_path};
+use super::contents::{
+    ContentType, ensure_viewable, folder_path, modified_at_millis, path_is_dir, resolve_path,
+    serve_revalidated,
+};
 use crate::auth::{AuthUser, Viewer};
-use crate::error::{AppError, run_blocking};
+use crate::error::AppError;
 use crate::state::AppState;
 
 /// パスの1区切りとして書けない文字だけを `%XX` にする。
@@ -84,7 +85,7 @@ impl PageKeys {
             grant.last_used = now;
             return Ok(key.clone());
         }
-        let key = format!("{:016x}{:016x}", super::random_u64()?, super::random_u64()?);
+        let key = super::random_hex::<16>()?;
         keys.insert(
             key.clone(),
             Grant {
@@ -177,6 +178,8 @@ impl<'a> PageTarget<'a> {
 }
 
 /// HTML ページとして開くコンテンツの、題と登録したフォルダー。見られなければ、ほかの閲覧の口と同じエラーにする。
+/// `contents::folder_root` で引いてから `html_pages` を見ると、HTML ページでないフォルダーのうち、ログインの
+/// 要るものだけが 404 でなく 401 になるので、行を引くときに絞る。
 async fn pages_root(
     state: &AppState,
     viewer: &Viewer,
@@ -316,7 +319,7 @@ async fn page_response(
     let (title, root) = pages_root(state, viewer, target.id).await?;
     let rel = target.rel().ok_or(AppError::NotFound)?;
     let path = resolve_path(state, &root, &rel, Some(target.id)).await?;
-    if !is_dir(&path).await? {
+    if !path_is_dir(&path).await? {
         return serve_file(&path, request).await;
     }
     if !target.raw_rest.is_empty() && !target.raw_rest.ends_with('/') {
@@ -336,7 +339,7 @@ async fn page_response(
         )
         .await
         {
-            Ok(index) if !is_dir(&index).await? => return serve_file(&index, request).await,
+            Ok(index) if !path_is_dir(&index).await? => return serve_file(&index, request).await,
             Ok(_) | Err(AppError::NotFound) => {}
             Err(err) => return Err(err),
         }
@@ -349,11 +352,6 @@ async fn page_response(
     Ok(list_page(request.headers(), &heading, &pages))
 }
 
-async fn is_dir(path: &FsPath) -> Result<bool, AppError> {
-    let path = path.to_path_buf();
-    run_blocking(move || path.is_dir()).await
-}
-
 /// PDF を出した応答の印。`sandbox` を付けるとブラウザーが表示しないので、外すのに使う (中のスクリプトは、
 /// ブラウザーのページとしては動かない)。変わっていないと答える応答 (304) には種類が付かず、アドレスの名前は
 /// 中身と違いうる (`a.pdf/index.html`・リンク) ので、出したファイルの種類で付ける。
@@ -364,18 +362,10 @@ struct ServedPdf;
 async fn serve_file(path: &FsPath, request: Request) -> Result<Response, AppError> {
     let name = super::fs::file_name_lossy(path).unwrap_or_default();
     let mime = super::contents::with_utf8_charset(path, super::contents::mime_for(&name)).await;
-    let mut response = ServeFile::new_with_mime(path, &mime)
-        .oneshot(request)
-        .await
-        .into_response();
+    let mut response = serve_revalidated(path, &mime, request).await;
     if mime == "application/pdf" {
         response.extensions_mut().insert(ServedPdf);
     }
-    // 書き直したらすぐ出るよう、毎回確かめさせる。公開範囲を確かめて出すので、共有のキャッシュには置かせない。
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-cache"),
-    );
     Ok(response)
 }
 
@@ -435,9 +425,8 @@ async fn pages_in(
                     .unwrap_or(name);
                 let modified_ms = std::fs::metadata(&file)
                     .ok()
-                    .and_then(|metadata| super::fs::modified_ns(&metadata))
-                    .unwrap_or_default()
-                    / 1_000_000;
+                    .and_then(|metadata| modified_at_millis(&metadata))
+                    .unwrap_or_default();
                 Some(Page {
                     href,
                     title,

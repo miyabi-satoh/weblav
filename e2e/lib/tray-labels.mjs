@@ -29,8 +29,27 @@ export const TRAY_LABELS = {
 	}
 };
 
+/** メニューの項目の並び (区切りは空)。`loginItem` は、ログイン時の起動の項目の文言 (Windows は `signInItem`) */
+export const menuTitles = (labels, loginItem = labels.loginItem) => [
+	labels.appOpen,
+	labels.manual,
+	'',
+	labels.language,
+	loginItem,
+	'',
+	labels.restart,
+	labels.quit
+];
+
 /** 言語の選択肢の名前 (src/tray/mod.rs の JAPANESE_LABEL・ENGLISH_LABEL と同じ)。メニューの言語によらない */
 export const LANGUAGE_NAMES = { ja: '日本語', en: 'English' };
+
+/** 言語を選ぶ前の、「表示言語」のサブメニューの項目 */
+export const initialLanguageItems = (labels) => [
+	{ title: labels.systemLanguage, checked: true },
+	{ title: LANGUAGE_NAMES.ja, checked: false },
+	{ title: LANGUAGE_NAMES.en, checked: false }
+];
 
 /** OS の優先する言語 (`ja-JP` など) から、トレイの表示言語を決める (src/tray/mod.rs の locale_from_name と同じ) */
 export function labelsFor(languageTag) {

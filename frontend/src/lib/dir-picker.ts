@@ -25,5 +25,13 @@ export const pickerRowClass =
 export const pickerErrorClass = 'px-4 py-4 text-sm text-destructive';
 /** 一覧の代わりに出す知らせ (空など)。 */
 export const pickerMessageClass = 'px-4 py-4 text-sm text-muted-foreground';
+/** 選べる行の頭のアイコン。 */
+export const pickerEntryIconClass = 'size-5 shrink-0 text-sub-foreground';
+/** 行の名前。 */
+export const pickerEntryNameClass = 'flex-1 truncate text-sm';
+/** 中へ進める行の右端のアイコン。 */
+export const pickerChevronClass = 'size-4 shrink-0 text-muted-foreground';
+/** 「上へ」の行の頭のアイコン。 */
+export const pickerUpIconClass = 'size-5 shrink-0 text-muted-foreground';
 /** 「上へ」の行の文字。 */
 export const pickerUpLabelClass = 'flex-1 text-sm text-muted-foreground';

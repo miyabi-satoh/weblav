@@ -4,6 +4,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { rmSync, mkdirSync, readFileSync, writeFileSync, utimesSync } from 'node:fs';
 import path from 'node:path';
+import { request, type APIRequestContext } from 'playwright';
+import { createContent, logInByApi, send } from '../e2e/api-helpers.ts';
 import { withDatabase, type Backend } from './backend-process.ts';
 import { setMtimes } from './mtimes.ts';
 import { textPdf } from './pdf.ts';
@@ -165,63 +167,26 @@ function seedDatabase(dbPath: string): { groupId: number; folderId: number } {
  * スキーマや導出ロジックの変更に追従し忘れて乖離しうる)。
  */
 async function setupArchiveFixtures(
-	baseURL: string,
+	api: APIRequestContext,
 	groupId: number
 ): Promise<{ archiveId: number }> {
-	const loginRes = await fetch(`${baseURL}/api/v1/auth/login`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ username: TEST_ADMIN.username, password: TEST_ADMIN.password })
-	});
-	if (!loginRes.ok) {
-		throw new Error(`フィクスチャ用のログインに失敗しました: ${loginRes.status}`);
-	}
-	// node-fetchはクッキーを自動で持ち回らないため、Set-Cookieを自前で引き回す。
-	const cookie = loginRes.headers
-		.getSetCookie()
-		.map((c) => c.split(';')[0])
-		.join('; ');
-
-	async function api(apiPath: string, init: RequestInit = {}): Promise<Response> {
-		const res = await fetch(`${baseURL}/api/v1${apiPath}`, {
-			...init,
-			headers: { ...init.headers, Cookie: cookie }
-		});
-		if (!res.ok) {
-			throw new Error(
-				`${init.method ?? 'GET'} ${apiPath} が失敗しました(${res.status}): ${await res.text()}`
-			);
-		}
-		return res;
-	}
-
-	async function apiJson(apiPath: string, method: string, body: unknown): Promise<Response> {
-		return api(apiPath, {
-			method,
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body)
-		});
-	}
+	await logInByApi(api, TEST_ADMIN.username, TEST_ADMIN.password);
 
 	const ARCHIVE_TITLE = '英検・共通テスト索引';
 	// フォルダーを作ってから、一覧の表示を使い、新しいファイルを公開しない設定にする (→ docs/folders.md「3つの見せ方」)。
-	const created = (await (
-		await apiJson('/contents', 'POST', {
-			type: 'folder',
-			parentId: groupId,
-			title: ARCHIVE_TITLE,
-			path: FIXTURE_DIR,
-			description: '分類による絞り込み・表示タイトルのスクリーンショット用のフィクスチャです。',
-			visibility: 'authenticated'
-		})
-	).json()) as { id: number };
-	const archive = (await (
-		await apiJson(`/contents/${created.id}`, 'PUT', {
-			...created,
-			listView: true,
-			includePatterns: '*.mp3\n*.pdf'
-		})
-	).json()) as { id: number };
+	const created = await createContent(api, {
+		type: 'folder',
+		parentId: groupId,
+		title: ARCHIVE_TITLE,
+		path: FIXTURE_DIR,
+		description: '分類による絞り込み・表示タイトルのスクリーンショット用のフィクスチャです。',
+		visibility: 'authenticated'
+	});
+	const archive = (await send(api, 'put', `/contents/${created.id}`, {
+		...created,
+		listView: true,
+		includePatterns: '*.mp3\n*.pdf'
+	})) as { id: number };
 	const archiveId = archive.id;
 
 	async function createAxis(
@@ -230,9 +195,12 @@ async function setupArchiveFixtures(
 		dirLevel: number | undefined,
 		position: number
 	): Promise<{ id: number }> {
-		return (await (
-			await apiJson(`/contents/${archiveId}/axes`, 'POST', { name, source, dirLevel, position })
-		).json()) as { id: number };
+		return (await send(api, 'post', `/contents/${archiveId}/axes`, {
+			name,
+			source,
+			dirLevel,
+			position
+		})) as { id: number };
 	}
 
 	// 種別(英検/共通テスト)・年度(2024/2023、共通テストは階層が無く「未設定」)の
@@ -243,18 +211,18 @@ async function setupArchiveFixtures(
 	await createAxis('年度', 'dirLevel', 2, 1);
 	const levelAxis = await createAxis('級', 'filenameWord', undefined, 2);
 
-	await apiJson(`/contents/${archiveId}/axes/${levelAxis.id}/values`, 'PUT', {
+	await send(api, 'put', `/contents/${archiveId}/axes/${levelAxis.id}/values`, {
 		values: [{ rawValue: '1級' }, { rawValue: '2級' }]
 	});
 
 	// テンプレートは軸が揃ってから設定する(作成時点では軸が無く422になるため)。
 	// 完全上書き型PUTなので、作成時のレスポンスをそのまま送り直す。
-	await apiJson(`/contents/${archiveId}`, 'PUT', {
+	await send(api, 'put', `/contents/${archiveId}`, {
 		...archive,
 		titleTemplate: '{年度}年度 {種別} {級}'
 	});
 
-	await api(`/contents/${archiveId}/rescan`, { method: 'POST' });
+	await send(api, 'post', `/contents/${archiveId}/rescan`);
 
 	return { archiveId };
 }
@@ -263,7 +231,8 @@ async function setupArchiveFixtures(
 export async function setUpFixtures(backend: Backend): Promise<ShotFixtures> {
 	// startBackend は migrate の完了 (=DBファイル作成) を待って返すので、すぐシードを入れられる。
 	const { groupId, folderId } = seedDatabase(backend.dbPath);
-	const { archiveId } = await setupArchiveFixtures(backend.baseURL, groupId);
+	const api = await request.newContext({ baseURL: backend.baseURL });
+	const { archiveId } = await setupArchiveFixtures(api, groupId).finally(() => api.dispose());
 	return {
 		groupId,
 		folderId,

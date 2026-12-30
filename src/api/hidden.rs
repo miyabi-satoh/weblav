@@ -32,7 +32,7 @@ use crate::state::AppState;
 
 /// サイト全体で表示しないものの既定。OS と NAS が勝手に作るもので、見せても利用者の役に立たないもの。
 /// ドット始まりは、macOS の `.DS_Store` や設定のフォルダーなど、隠すつもりで付けた名前のため。
-pub(super) const DEFAULT_SITE_PATTERNS: &str = ".*
+const DEFAULT_SITE_PATTERNS: &str = ".*
 @eaDir/
 #recycle/
 #snapshot/
@@ -48,7 +48,7 @@ desktop.ini";
 pub(super) const WORK_FILE_PREFIX: &str = ".weblav-";
 
 /// サイトの設定のパターンを読む。名前に当てるので、`/` は末尾 (フォルダーにだけ当てる印) にしか書けない。
-pub(super) fn site_filter(raw: Option<&str>) -> Result<FileFilter, AppError> {
+fn site_filter(raw: Option<&str>) -> Result<FileFilter, AppError> {
     let raw = raw.unwrap_or(DEFAULT_SITE_PATTERNS);
     for pattern in lines(Some(raw)) {
         if pattern.trim_end_matches('/').contains('/') {

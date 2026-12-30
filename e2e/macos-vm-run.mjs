@@ -1,17 +1,16 @@
 // `just macos-check-vm <VM> [--no-build] [--profile] [テスト...]` の入口。macOS の確認 (macos-run.mjs) を VM の中で流す。
 // 手元の画面・キーボード・フォーカスは使わない (→ e2e/README.md「macOS の確認」)。
-import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { testFiles } from './lib/common.mjs';
+import { CHECK_BUNDLE, CHECK_BUNDLE_ID } from './lib/check-apps.mjs';
+import { missingTests } from './lib/common.mjs';
 import { guest, GUEST_HOME, runEntry, runOnHost, VMS } from './lib/macos-vm.mjs';
 import { runOutDir } from './lib/vm-runner.mjs';
 
-const APP = 'target/release/bundle-check/WebLAV Check.app';
 // 共有の名前は macos-vm/prepare.sh、ポートは macos-vm/smb-relay.mjs、番地の全体は macos-vm/connect-nas.js と揃える
 const SMB = 'smb://admin@localhost:10445/weblav-e2e';
 const RECORDS = `${GUEST_HOME}/weblav-records`;
 // サンドボックスの中のアプリは、コンテナの外に書けない
-const COVERAGE = `${GUEST_HOME}/Library/Containers/com.amiiby.weblav.macos-check/Data/cov`;
+const COVERAGE = `${GUEST_HOME}/Library/Containers/${CHECK_BUNDLE_ID}/Data/cov`;
 
 async function inVm(archive, args) {
 	const profile = args.includes('--profile');
@@ -20,7 +19,7 @@ async function inVm(archive, args) {
 	const g = guest();
 	try {
 		g.vm('prepare', '--japanese', '--no-notifications', '--node');
-		await g.unpack(archive, APP);
+		await g.unpack(archive, CHECK_BUNDLE);
 		g.sh('bash e2e/macos-vm/prepare.sh "$@"', ...(nas ? ['--nas'] : []));
 	} catch (error) {
 		g.screenshot();
@@ -53,15 +52,13 @@ async function onHost(args) {
 	const [vm, ...rest] = args;
 	const flags = rest.filter((arg) => arg.startsWith('-'));
 	const tests = rest.filter((arg) => !arg.startsWith('-'));
-	const missing = testFiles(path.join(import.meta.dirname, 'macos'), tests).filter(
-		(file) => !existsSync(file)
-	);
+	const missing = missingTests(path.join(import.meta.dirname, 'macos'), tests);
 	if (
 		!VMS.includes(vm) ||
 		flags.some((flag) => !['--no-build', '--profile'].includes(flag)) ||
 		missing.length
 	) {
-		for (const file of missing) console.error(`テストがありません: ${path.basename(file)}`);
+		for (const name of missing) console.error(`テストがありません: ${name}`);
 		console.error(usage);
 		return 2;
 	}
@@ -70,7 +67,7 @@ async function onHost(args) {
 		vm,
 		build: !flags.includes('--no-build'),
 		recipe: 'macos-check-build',
-		app: APP,
+		app: CHECK_BUNDLE,
 		minutes: 60,
 		out,
 		script: import.meta.filename,

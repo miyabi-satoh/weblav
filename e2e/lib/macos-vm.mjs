@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { assertBuildIsCurrent } from './build-freshness.mjs';
-import { vmChecksRunner } from './vm-runner.mjs';
+import { LOCAL_ONLY_DIRS, vmChecksRunner } from './vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
@@ -75,9 +75,8 @@ export async function runOnHost({ vm, build, recipe, app, staging, minutes, out,
 	await fs.mkdir(out, { recursive: true });
 	const archive = path.join(out, 'weblav.tar');
 	try {
-		hostRun('tar', ['-cf', archive, '--exclude=e2e/failures', 'e2e', MEDIA, app], {
-			COPYFILE_DISABLE: '1'
-		});
+		const excludes = LOCAL_ONLY_DIRS.map((dir) => `--exclude=e2e/${dir}`);
+		hostRun('tar', ['-cf', archive, ...excludes, 'e2e', MEDIA, app], { COPYFILE_DISABLE: '1' });
 		const child = spawn(
 			'bash',
 			[

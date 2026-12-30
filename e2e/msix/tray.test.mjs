@@ -30,7 +30,7 @@ import {
 	openTrayMenu,
 	readTrayMenu
 } from '../lib/windows-tray.mjs';
-import { labelsForLangId } from '../lib/tray-labels.mjs';
+import { labelsForLangId, menuTitles } from '../lib/tray-labels.mjs';
 
 // システムトレイ (src/tray/)・サインイン時に起動 (src/tray/login_item.rs の StartupTask)・多重起動 (src/single_instance.rs)。
 // 文言は OS の表示言語で出る。メニューの項目は本物のマウスで押す
@@ -93,16 +93,7 @@ scenario('メニューは OS の表示言語で出て、「サインイン時に
 		(found) => texts(found).includes(labels.signInItem),
 		'「サインイン時に起動」が出る'
 	);
-	assert.deepEqual(texts(items), [
-		labels.appOpen,
-		labels.manual,
-		'',
-		labels.language,
-		labels.signInItem,
-		'',
-		labels.restart,
-		labels.quit
-	]);
+	assert.deepEqual(texts(items), menuTitles(labels, labels.signInItem));
 	assert.equal(items.find((item) => item.text === labels.signInItem).checked, false);
 });
 

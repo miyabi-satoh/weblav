@@ -172,7 +172,7 @@ const RECOVERY_CODE_LEN: usize = 20;
 const RECOVERY_CODE_GROUP: usize = 5;
 
 /// 新しいリカバリコードを作る (→ docs/access.md「リカバリコード」)。見せる形 (5文字ずつ `-` で区切る) で返す。
-pub fn generate_recovery_code() -> Result<String, getrandom::Error> {
+fn generate_recovery_code() -> Result<String, getrandom::Error> {
     let mut bytes = [0u8; RECOVERY_CODE_LEN];
     getrandom::fill(&mut bytes)?;
     // 256 は 32 で割り切れるので、下位5ビットを取っても偏らない。
@@ -189,7 +189,7 @@ pub fn generate_recovery_code() -> Result<String, getrandom::Error> {
 
 /// 入力されたリカバリコードを、ハッシュを取る形に揃える。区切り・空白・大文字小文字・
 /// 紛らわしい字 (`O`→`0`、`I`/`L`→`1`) の違いを許す。コードになりえない入力は `None`。
-pub fn normalize_recovery_code(input: &str) -> Option<String> {
+fn normalize_recovery_code(input: &str) -> Option<String> {
     let normalized: String = input
         .chars()
         .filter(|c| *c != '-' && !c.is_whitespace())
@@ -285,7 +285,7 @@ pub async fn mark_session_generation(session: &Session, generation: i64) -> Resu
 /// パスワードを確かめてから、聞き直さずに通す長さ。続けて直す1回の作業 (数分) に足り、
 /// 教室の共有 PC で席を立った隙に使われる時間は短くしたいため 10 分にした。
 /// GitHub の sudo mode (2 時間) は自分専用の端末を前提にした長さなので採らない。
-pub const PASSWORD_CONFIRMATION_WINDOW: Duration = Duration::from_secs(10 * 60);
+const PASSWORD_CONFIRMATION_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 /// セッションに残す、パスワードを確かめた記録。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -354,7 +354,7 @@ async fn password_confirmation(
 /// 確かめ直しが要る操作の前に呼ぶ。今のパスワードで最後に確かめてから
 /// `PASSWORD_CONFIRMATION_WINDOW` の内なら時刻を今に延ばして通し、そうでなければ
 /// `PasswordConfirmationRequired` を返す。
-pub async fn require_password_confirmation(
+async fn require_password_confirmation(
     session: &Session,
     credential: &str,
 ) -> Result<(), AppError> {
@@ -757,6 +757,14 @@ impl Viewer {
     /// ログイン済みかどうか。閲覧レベルの判定に使う。
     pub fn is_authenticated(&self) -> bool {
         matches!(self, Viewer::User(_))
+    }
+
+    /// ログインしているユーザーのid。匿名なら `None`。
+    pub(crate) fn user_id(&self) -> Option<i64> {
+        match self {
+            Viewer::User(user) => Some(user.id),
+            Viewer::Anonymous => None,
+        }
     }
 }
 

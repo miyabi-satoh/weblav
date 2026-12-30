@@ -406,11 +406,6 @@ fn relay_response(
     // 名前は、URL の拡張子か、対象の種類だけから決めたもの (→ `file_name_from_response`)。
     // インラインで出すかの判定も、ファイルの配信と同じものを使う。
     let mime = contents::mime_for(file_name);
-    let disposition = if contents::is_inline_allowed(&mime) {
-        "inline"
-    } else {
-        "attachment"
-    };
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_str(mime.as_ref())
@@ -418,7 +413,7 @@ fn relay_response(
     );
     headers.insert(
         header::CONTENT_DISPOSITION,
-        contents::content_disposition_header(disposition, file_name),
+        contents::served_disposition(&mime, file_name),
     );
     // 閲覧の権限を確かめて流すものなので、共有のキャッシュには置かせない。
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private"));

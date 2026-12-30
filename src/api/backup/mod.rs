@@ -109,7 +109,7 @@ impl RestoreStaging {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Staged>> {
-        self.staged.lock().expect("restore staging lock poisoned")
+        crate::sync::locked(&self.staged)
     }
 }
 

@@ -420,7 +420,7 @@ impl FieldChange {
 }
 
 /// 前と後で値が変わった項目と、その値 (JSON にしたときの項目名)。設定のように、短い値の項目をまとめて保存するものに使う。
-pub(crate) fn changed_fields<T: Serialize>(before: &T, after: &T) -> Vec<FieldChange> {
+fn changed_fields<T: Serialize>(before: &T, after: &T) -> Vec<FieldChange> {
     let (Ok(serde_json::Value::Object(before)), Ok(serde_json::Value::Object(after))) =
         (serde_json::to_value(before), serde_json::to_value(after))
     else {

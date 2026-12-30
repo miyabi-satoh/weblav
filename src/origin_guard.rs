@@ -44,10 +44,7 @@ fn is_same_origin(uri: &Uri, headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
         return true;
     };
-    let host = uri
-        .authority()
-        .map(|authority| authority.as_str())
-        .or_else(|| headers.get(header::HOST)?.to_str().ok());
+    let host = crate::api::local::request_host(uri, headers);
     // `null` (sandbox の iframe など) は `://` を持たないので、ここで落ちる。
     let origin = origin
         .to_str()

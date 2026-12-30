@@ -13,7 +13,7 @@ pub fn os_hostname() -> Option<String> {
 
 /// `os_hostname` の `.local` の前の部分 (例: `my-pc`)。読めなければ `None`。
 #[cfg(target_os = "macos")]
-pub fn os_host_label() -> Option<String> {
+fn os_host_label() -> Option<String> {
     use objc2_system_configuration::SCDynamicStore;
 
     // Bonjour の名前は「共有」のローカルホスト名 (LocalHostName)。`gethostname` は
@@ -24,7 +24,7 @@ pub fn os_host_label() -> Option<String> {
 
 /// `os_hostname` の `.local` の前の部分 (例: `desktop-abc123`)。読めなければ `None`。
 #[cfg(not(target_os = "macos"))]
-pub fn os_host_label() -> Option<String> {
+fn os_host_label() -> Option<String> {
     hostname_label(&gethostname::gethostname().to_string_lossy())
 }
 

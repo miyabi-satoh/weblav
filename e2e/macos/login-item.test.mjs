@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import {
 	APP,
+	GUEST_SUDO,
 	platform,
 	pressIcon,
 	pressMenuItem,
@@ -105,12 +106,9 @@ scenario(
 	}
 );
 
-/** ログイン項目の問い合わせに答える OS のプロセスを、`STOP` で止めるか `CONT` で動かす。sudo のパスワードは、公開の画像の既定のもの */
+/** ログイン項目の問い合わせに答える OS のプロセスを、`STOP` で止めるか `CONT` で動かす */
 const signalLoginItemDaemon = (signal) =>
-	execFileAsync('/bin/bash', [
-		'-c',
-		`echo admin | sudo -S -p '' pkill -${signal} -x backgroundtaskmanagementd`
-	]);
+	execFileAsync('/bin/bash', ['-c', `${GUEST_SUDO} pkill -${signal} -x backgroundtaskmanagementd`]);
 
 scenario('OS の答えが遅れて前の状態で開いても、閉じた後に正しい状態に揃う', async (ctx) => {
 	await ctx.launch();

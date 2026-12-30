@@ -100,11 +100,11 @@ pub(super) fn file_preview(name: &str, path: &Path, metadata: &Metadata) -> File
     let image = is_image_file_name(name)
         .then(|| read_image_size(path))
         .flatten();
-    FilePreview {
+    preview_from(
+        name,
         image,
-        is_text: super::text_files::is_text_file(name, path, size),
-        thumbnail: shows_thumbnail(name, image),
-    }
+        super::text_files::is_text_file(name, path, size),
+    )
 }
 
 /// スキャンで残す、プレビューの情報と写真の撮影日 (EXIF、Unix 秒)。撮影日は日付の軸が使う
@@ -139,11 +139,7 @@ pub(super) fn scan_preview(name: &str, path: &Path, metadata: &Metadata) -> Scan
             false
         });
     ScannedPreview {
-        preview: FilePreview {
-            image,
-            is_text,
-            thumbnail: shows_thumbnail(name, image),
-        },
+        preview: preview_from(name, image, is_text),
         taken_at,
         read_failed: failed.get(),
     }
@@ -214,8 +210,8 @@ pub(super) fn unread_preview() -> FilePreview {
     }
 }
 
-/// 前に `file_preview` で読んで残しておいた値から、プレビューの情報を組み立てる。ファイルは開かない。
-pub(super) fn stored_preview(name: &str, image: Option<ImageSize>, is_text: bool) -> FilePreview {
+/// 読んだ値 (スキャンで残しておいたものを含む) から、プレビューの情報を組み立てる。ファイルは開かない。
+pub(super) fn preview_from(name: &str, image: Option<ImageSize>, is_text: bool) -> FilePreview {
     FilePreview {
         image,
         is_text,
@@ -445,11 +441,7 @@ pub(super) async fn thumbnail_response(
 fn with_cache_headers(mut response: Response, etag: HeaderValue) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::ETAG, etag);
-    // 公開範囲で見えるかが変わるので、共有のキャッシュには置かせない。
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-cache"),
-    );
+    headers.insert(header::CACHE_CONTROL, super::contents::PRIVATE_REVALIDATE);
     response
 }
 
@@ -470,15 +462,10 @@ fn if_none_match_contains(headers: &HeaderMap, etag: &HeaderValue) -> bool {
 /// 拡張子は `file_name` から取る。縮小画像の作り方 (画像として読むか、OS にどの種類として頼むか) は拡張子で決まるため。
 fn cache_key(source: &Path, file_name: &str) -> Result<String, AppError> {
     let metadata = std::fs::metadata(source)?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |duration| duration.as_nanos());
-    let extension = Path::new(file_name)
-        .extension()
-        .map(|ext| ext.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
+    let modified = super::fs::modified_ns(&metadata).unwrap_or(0);
+    let extension = crate::file_ext::extension(file_name)
+        .unwrap_or_default()
+        .to_lowercase();
     let mut hasher = Sha256::new();
     hasher.update(
         format!(

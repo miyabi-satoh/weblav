@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { CHECK_BUNDLE, CHECK_BUNDLE_ID, CHECK_BUNDLE_NAME } from './check-apps.mjs';
 import { callWithLimit } from './macos-call.mjs';
 import {
 	AX_IMPORTS,
@@ -53,18 +53,16 @@ export {
 
 const execFileAsync = promisify(execFile);
 
-// パス・名前・識別子は scripts/bundle-mac.mjs と揃える。撮影 (../macos-vm/scenes.mjs) では、配るものと同じ名前の束を使う
+// 撮影 (../macos-vm/scenes.mjs) では、配るものと同じ名前の束を使う。名前と識別子は scripts/mac-app.mjs と揃える
 const CAPTURE_APP = process.env.WEBLAV_E2E_APP;
-export const APP_NAME = CAPTURE_APP ? 'WebLAV' : 'WebLAV Check';
-export const APP =
-	CAPTURE_APP ??
-	fileURLToPath(new URL('../../target/release/bundle-check/WebLAV%20Check.app', import.meta.url));
+export const APP_NAME = CAPTURE_APP ? 'WebLAV' : CHECK_BUNDLE_NAME;
+export const APP = CAPTURE_APP ?? path.resolve(import.meta.dirname, '..', '..', CHECK_BUNDLE);
 // サンドボックスのコンテナは識別子で分かれるので、常用の WebLAV のデータには触れない
 export const CONTAINER = path.join(
 	os.homedir(),
 	'Library',
 	'Containers',
-	CAPTURE_APP ? 'com.amiiby.weblav' : 'com.amiiby.weblav.macos-check',
+	CAPTURE_APP ? 'com.amiiby.weblav' : CHECK_BUNDLE_ID,
 	'Data'
 );
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
@@ -614,6 +612,9 @@ async function launch({
 	}
 }
 
+/** VM の中の bash で、続くコマンドを管理者の権限で流す頭。パスワードは、公開の画像の既定のもの */
+export const GUEST_SUDO = "echo admin | sudo -S -p ''";
+
 /**
  * 速さの絞り (macos-vm/limit-speed.sh) と WebLAV のポートの状態。API が応えないとき、絞りで止まったのか、
  * アプリの側なのかを決めるために、失敗の記録に残す。取れなければ、その理由を返す
@@ -624,7 +625,7 @@ async function networkState() {
 			'/bin/bash',
 			[
 				'-c',
-				`echo admin | sudo -S -p '' bash -c 'dnctl show; sysctl net.inet.ip.dummynet; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep ${PORT}' 2>&1 || true`
+				`${GUEST_SUDO} bash -c 'dnctl show; sysctl net.inet.ip.dummynet; pfctl -s info; pfctl -s dummynet -v; netstat -anv -p tcp | grep ${PORT}' 2>&1 || true`
 			],
 			{ timeout: 15_000 }
 		);

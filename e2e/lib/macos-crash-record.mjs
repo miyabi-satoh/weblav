@@ -1,5 +1,6 @@
 // 確認の間に WebLAV が落ちたら、OS のクラッシュの記録 (.ips) を集める (→ e2e/README.md「macOS の確認」)。
-// 集めるのに失敗しても、知らせるだけにする。落ちた回は流し直さず、通ったテストの途中で落ちていても全体を失敗にするのは、run-files.mjs (crashesSince) が受け持つ
+// 集めるのに失敗しても、知らせるだけにする。落ちた回を流し直さないのは run-files.mjs (crashesSince) が受け持つ。
+// 通ったテストの途中で落ちていても全体を失敗にするのは、run-files.mjs と、集めた記録があれば macos-run.mjs がする
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';

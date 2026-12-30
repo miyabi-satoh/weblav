@@ -16,6 +16,7 @@
 		actionColumnClass,
 		columnFromSmClass,
 		fitColumnClass,
+		rowLinkRowClass,
 		rowLinkStretchClass
 	} from '#lib/table-columns.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -97,10 +98,8 @@
 							})
 						)}
 						<!-- 行のどこを押しても編集ページへ移る (コンテンツ管理の表と同じ)。押せる範囲は名前のリンクの
-						     ::after で行いっぱいに広げ、⋮は DOM で後ろに置いてその上に重ねる (→ docs/ui.md「UI 全般」)。
-						     FIX: 古い iOS の WebKit は tr の relative を ::after の基準にしない (WebKit Bug 240961)。
-						     transform なら基準にするので併せて付ける。 -->
-						<Table.Row class="relative transform-gpu">
+						     ::after で行いっぱいに広げ、⋮は DOM で後ろに置いてその上に重ねる (→ docs/ui.md「UI 全般」)。 -->
+						<Table.Row class={rowLinkRowClass}>
 							<!-- パスと警告は読めないと困るので、ほかの表のタイトルと違って切らずに折り返す (→ docs/ui.md「UI 全般」)。 -->
 							<Table.Cell class="whitespace-normal">
 								<a

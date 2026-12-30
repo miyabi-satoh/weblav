@@ -1,7 +1,7 @@
 <script lang="ts">
 	import FolderViewSwitch from '#lib/components/folder-view-switch.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import { URL_WRITE_DELAY_MS } from '#lib/href.ts';
@@ -35,8 +35,7 @@
 
 	// ページ内の絞り込み (→ docs/ui.md「一覧の絞り込み」)。語はサーバーで照らし (→ docs/archive.md「一覧の API を区切って返す」)、
 	// 強調だけを一覧の部品が context から読んで出す。
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 
 	let contentId = $derived(data.contentId);
 

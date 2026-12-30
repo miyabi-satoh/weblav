@@ -14,7 +14,12 @@ import {
 } from '../lib/macos.mjs';
 import { changePortWhileRunning } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
+import {
+	initialLanguageItems,
+	LANGUAGE_NAMES,
+	menuTitles,
+	TRAY_LABELS
+} from '../lib/tray-labels.mjs';
 import { otherLanguage, trayLabels } from './fixtures.mjs';
 
 // メニューバーのアイコンのメニュー (src/tray/)。文言は OS の優先する言語で出る
@@ -30,16 +35,7 @@ scenario('メニューは OS の表示言語で出る', async (ctx) => {
 	const shown = titles(items).map((title) =>
 		title === labels.loginItemNeedsApproval ? labels.loginItem : title
 	);
-	assert.deepEqual(shown, [
-		labels.appOpen,
-		labels.manual,
-		'',
-		labels.language,
-		labels.loginItem,
-		'',
-		labels.restart,
-		labels.quit
-	]);
+	assert.deepEqual(shown, menuTitles(labels));
 });
 
 scenario(
@@ -79,11 +75,7 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 			title,
 			checked
 		})),
-		[
-			{ title: labels.systemLanguage, checked: true },
-			{ title: LANGUAGE_NAMES.ja, checked: false },
-			{ title: LANGUAGE_NAMES.en, checked: false }
-		]
+		initialLanguageItems(labels)
 	);
 	// OS の表示言語と違うほうを選ぶ
 	const other = otherLanguage(labels);

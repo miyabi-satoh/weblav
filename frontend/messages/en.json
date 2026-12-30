@@ -534,8 +534,6 @@
 	"home_first_share_note": "Add a folder as a share to view it on your other devices.",
 	"contents_fetch_failed": "Failed to load the content list. Please try again later.",
 	"folder_view_label": "View",
-	"folder_view_folder": "Folder",
-	"folder_view_list": "Library",
 	"folder_browse_fetch_failed": "Failed to load the folder contents. Please try again later.",
 	"folder_browse_empty": "This folder has nothing to show.",
 	"breadcrumb_home": "Home",
