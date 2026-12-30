@@ -54,7 +54,8 @@ async function menuOnce(pid) {
  * 替わり、出ている間には替わらないことがあるため
  */
 function menuUntil(pid, ok, label) {
-	return waitFor(() => menuOnce(pid), ok, { label, timeout: 20_000, interval: 500 });
+	// メニューを出すだけで 20 秒近くかかることがある (openTrayMenu) ので、その後でも読み直せる長さにする
+	return waitFor(() => menuOnce(pid), ok, { label, timeout: 40_000, interval: 500 });
 }
 
 /**
