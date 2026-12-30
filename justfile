@@ -38,7 +38,7 @@ frontend-build:
 build: frontend-build
     {{ cargo }} build --release
 
-# OS ごとの確認の --no-build が、古いアプリで確認しないために見る印を置く。ビルドより先に流し、できたら同じ名前で finish を流す
+# VM の確認の --no-build が、古いアプリで確認しないために見る印を置く。ビルドより先に流し、できたら同じ名前で finish を流す
 [private]
 start-build recipe:
     node scripts/build-stamp.mjs start {{ recipe }}
