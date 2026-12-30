@@ -24,7 +24,7 @@
 		fetchFreshContent
 	} from '#lib/content-form.svelte.ts';
 	import { ancestorPath, byIdMap, selfAndAncestors } from '#lib/content-tree.ts';
-	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
+	import { contentKind, isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { cancelScan } from '#lib/archive-scan.ts';
 	import { archiveRescan } from '#lib/archive-rescan.svelte.ts';
 	import { parentPath } from '#lib/path-trail.ts';
@@ -179,7 +179,7 @@
 	function needsRegisterConfirm(part: ContentFormPart): boolean {
 		if (!isDirectoryContentType(form.type) || form.path === '') return false;
 		return part === 'specific'
-			? content.path !== form.path
+			? content.path !== form.path || (form.webSite && !content.webSite)
 			: content.visibility !== form.visibility;
 	}
 
@@ -529,7 +529,7 @@
 
 <ConfirmRegister
 	bind:open={confirmRegisterOpen}
-	contentType={form.type}
+	contentType={confirmSpecific ? form.kind : contentKind(content)}
 	path={confirmSpecific ? form.path : (content.path ?? '')}
 	pathLabel={confirmPathLabel}
 	visibility={confirmVisibility}

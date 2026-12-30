@@ -11,7 +11,7 @@ import { client } from '#lib/api/client.ts';
 import { fetchOrNull } from '#lib/api/load.ts';
 import type { components } from '#lib/api/schema.js';
 import { visibilityLabel } from '#lib/content-labels.ts';
-import { isPathContentType } from '#lib/content-types.ts';
+import { contentKind, isPathContentType, type ContentKind } from '#lib/content-types.ts';
 import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
 import { LatestRequest } from '#lib/latest-request.ts';
 import { contentPathLabel } from '#lib/root-location.ts';
@@ -54,6 +54,7 @@ type FormSnapshot = {
 	includePatterns: string;
 	excludePatterns: string;
 	listView: boolean;
+	webSite: boolean;
 	autoRescanMode: AutoMode;
 	autoRescanHours: number;
 	autoRescanTime: string;
@@ -80,6 +81,8 @@ export class ContentFormState {
 	excludePatterns = $state('');
 	/** `folder` 専用。軸で絞り込む一覧の表示を使うか (→ docs/folders.md「2つの表示」)。 */
 	listView = $state(false);
+	/** `folder` 専用。中の HTML を Web サイトとして開くか。`listView` とは同時に使えない。 */
+	webSite = $state(false);
 	/** `folder` の一覧の表示で、自動で再スキャンする間隔。 */
 	autoRescanMode = $state<AutoMode>('off');
 	autoRescanHours = $state(AUTO_RESCAN_DEFAULT_HOURS);
@@ -177,6 +180,7 @@ export class ContentFormState {
 			includePatterns: this.includePatterns,
 			excludePatterns: this.excludePatterns,
 			listView: this.listView,
+			webSite: this.webSite,
 			autoRescanMode: this.autoRescanMode,
 			autoRescanHours: this.autoRescanHours,
 			autoRescanTime: this.autoRescanTime
@@ -228,6 +232,7 @@ export class ContentFormState {
 		this.includePatterns = '';
 		this.excludePatterns = '';
 		this.listView = false;
+		this.webSite = false;
 		this.autoRescanMode = 'off';
 		this.autoRescanHours = AUTO_RESCAN_DEFAULT_HOURS;
 		this.autoRescanTime = AUTO_RESCAN_DEFAULT_TIME;
@@ -246,8 +251,20 @@ export class ContentFormState {
 	}
 
 	/** 追加の窓で種類を選ぶ。ショートカットは、選んだ場所がファイルならファイルを指す種類にする。 */
-	chooseType(type: ContentType): void {
-		this.type = type === 'folder' && this.pathIsFile ? 'shortcut' : type;
+	chooseType(type: ContentKind): void {
+		this.webSite = type === 'webSite';
+		if (this.webSite && this.pathIsFile) {
+			this.path = '';
+			this.pathLabel = '';
+			this.pathIsFile = false;
+		}
+		if (type === 'webSite') this.type = 'folder';
+		else this.type = type === 'folder' && this.pathIsFile ? 'shortcut' : type;
+	}
+
+	/** 画面で種類として見せるもの。 */
+	get kind(): ContentKind {
+		return contentKind(this);
 	}
 
 	/** 選んだ親グループの id。ルート直下は `null`。 */
@@ -289,7 +306,8 @@ export class ContentFormState {
 			includePatterns: this.normalizedIncludePatterns,
 			excludePatterns: this.normalizedExcludePatterns,
 			titleTemplate: this.titleTemplate,
-			listView: folder ? this.listView : null,
+			listView: folder ? this.listView && !this.webSite : null,
+			webSite: folder ? this.webSite : null,
 			autoRescan: folder
 				? {
 						mode: this.autoRescanMode,
@@ -305,7 +323,11 @@ export class ContentFormState {
 	 * 種別を選び直しても、前の種別で打ったタイトルが残らないようにする。
 	 */
 	createRequestFields() {
-		return { ...this.commonFields(), title: this.type === 'group' ? this.title : null };
+		return {
+			...this.commonFields(),
+			title: this.type === 'group' ? this.title : null,
+			webSite: this.kind === 'webSite'
+		};
 	}
 
 	/** 既存のコンテンツ `id` をフォームの値で置き換える。 */
@@ -358,6 +380,7 @@ export class ContentFormState {
 			this.includePatterns = source.includePatterns;
 			this.excludePatterns = source.excludePatterns;
 			this.listView = source.listView;
+			this.webSite = source.webSite;
 			this.autoRescanMode = source.autoRescanMode;
 			this.autoRescanHours = source.autoRescanHours;
 			this.autoRescanTime = source.autoRescanTime;
@@ -409,6 +432,7 @@ export class ContentFormState {
 		this.includePatterns = content.includePatterns ?? '';
 		this.excludePatterns = content.excludePatterns ?? '';
 		this.listView = content.listView;
+		this.webSite = content.webSite;
 		this.autoRescanMode = content.autoRescan.mode;
 		this.autoRescanHours = content.autoRescan.hours ?? AUTO_RESCAN_DEFAULT_HOURS;
 		this.autoRescanTime = content.autoRescan.time ?? AUTO_RESCAN_DEFAULT_TIME;

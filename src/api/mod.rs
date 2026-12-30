@@ -34,6 +34,7 @@ mod search;
 pub mod server_settings;
 mod shares;
 mod site_settings;
+pub(crate) mod sites;
 mod sort;
 mod text_files;
 pub mod thumbnails;
@@ -136,7 +137,9 @@ fn routes() -> OpenApiRouter<AppState> {
 /// (実体が要るのは`.with_state()`する時、あるいは実際にリクエストを捌く時)ため、
 /// `--openapi` のようにDBに触れずOpenAPIドキュメントだけ欲しい場合はここで止めてよい。
 pub(crate) fn routed() -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(<ApiDoc as utoipa::OpenApi>::openapi()).nest("/api/v1", routes())
+    OpenApiRouter::with_openapi(<ApiDoc as utoipa::OpenApi>::openapi())
+        .nest("/api/v1", routes())
+        .merge(sites::entry_router())
 }
 
 /// OpenAPIドキュメントを組み立てる。DBには一切触れない。

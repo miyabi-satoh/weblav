@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT type as \"content_type: ContentType\", path,\n                  visibility as \"visibility: Visibility\", created_by,\n                  parent_id, title, url, description, include_patterns, exclude_patterns,\n                  title_template,\n                  list_view as \"list_view: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents WHERE id = ?",
+  "query": "SELECT type as \"content_type: ContentType\", path,\n                  visibility as \"visibility: Visibility\", created_by,\n                  parent_id, title, url, description, include_patterns, exclude_patterns,\n                  title_template,\n                  list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -136,8 +136,19 @@
         }
       },
       {
-        "name": "auto_rescan_mode: AutoMode",
+        "name": "web_site: bool",
         "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "web_site"
+          }
+        }
+      },
+      {
+        "name": "auto_rescan_mode: AutoMode",
+        "ordinal": 13,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +159,7 @@
       },
       {
         "name": "auto_rescan_hours",
-        "ordinal": 13,
+        "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -159,7 +170,7 @@
       },
       {
         "name": "auto_rescan_time",
-        "ordinal": 14,
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -186,9 +197,10 @@
       true,
       false,
       false,
+      false,
       true,
       true
     ]
   },
-  "hash": "d9305ba183cc0a5f939650dca1dd2623c056a75e344561d247a90c4751b981be"
+  "hash": "a117dedd8c24f0610fad92aa652a0e8d60f1456a0475a2d847548b0406d9d42c"
 }

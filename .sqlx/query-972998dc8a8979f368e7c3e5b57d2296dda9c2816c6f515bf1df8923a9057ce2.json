@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!\", type as \"content_type: ContentType\", parent_id, title, url, path,\n                  description, created_at as \"created_at!\",\n                  visibility as \"visibility: Visibility\", created_by, include_patterns, exclude_patterns, title_template,\n                  list_view as \"list_view: bool\",\n                  auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time\n           FROM contents\n           WHERE parent_id IS NULL",
+  "query": "INSERT INTO contents (type, parent_id, title, url, path, description,\n                                  visibility, created_by, web_site)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)\n           RETURNING id as \"id!\", type as \"content_type: ContentType\", parent_id as \"parent_id?\", title, url,\n                     path, description, created_at as \"created_at!\",\n                     visibility as \"visibility: Visibility\", created_by as \"created_by?\", include_patterns, exclude_patterns, title_template,\n                     list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                     auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time",
   "describe": {
     "columns": [
       {
@@ -26,7 +26,7 @@
         }
       },
       {
-        "name": "parent_id",
+        "name": "parent_id?",
         "ordinal": 2,
         "type_info": "Integer",
         "origin": {
@@ -103,7 +103,7 @@
         }
       },
       {
-        "name": "created_by",
+        "name": "created_by?",
         "ordinal": 9,
         "type_info": "Integer",
         "origin": {
@@ -158,8 +158,19 @@
         }
       },
       {
-        "name": "auto_rescan_mode: AutoMode",
+        "name": "web_site: bool",
         "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "web_site"
+          }
+        }
+      },
+      {
+        "name": "auto_rescan_mode: AutoMode",
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -170,7 +181,7 @@
       },
       {
         "name": "auto_rescan_hours",
-        "ordinal": 15,
+        "ordinal": 16,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -181,7 +192,7 @@
       },
       {
         "name": "auto_rescan_time",
-        "ordinal": 16,
+        "ordinal": 17,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -192,27 +203,28 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 9
     },
     "nullable": [
       false,
       false,
-      true,
-      false,
-      true,
-      true,
-      true,
       false,
       false,
       true,
       true,
       true,
+      false,
+      false,
+      false,
       true,
+      true,
+      true,
+      false,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "a643f4fda96a6c737506c061ce02eeada6e49c8919c9fb30d84ad242935c3b84"
+  "hash": "972998dc8a8979f368e7c3e5b57d2296dda9c2816c6f515bf1df8923a9057ce2"
 }

@@ -24,7 +24,7 @@ use crate::state::AppState;
 /// ブラウザーのトップレベルナビゲーションは `text/html` を候補の先頭に置く。
 /// `fetch` の既定は `*/*` なので、`text/html` を名指ししているかどうかで見分けられる。
 /// ワイルドカード (`*/*`) を HTML 扱いにしないのは、それを送るのが API クライアント側だから。
-fn wants_html(headers: &HeaderMap) -> bool {
+pub(super) fn wants_html(headers: &HeaderMap) -> bool {
     headers
         .get(header::ACCEPT)
         .and_then(|value| value.to_str().ok())

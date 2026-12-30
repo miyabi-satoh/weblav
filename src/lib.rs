@@ -14,6 +14,7 @@ pub mod folder_reach;
 pub mod listen;
 pub mod logging;
 pub mod mdns;
+mod origin_guard;
 pub mod os_thumbnail;
 pub mod owner;
 pub mod server;
@@ -32,7 +33,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderName, HeaderValue, header};
 use sqlx::SqlitePool;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, Predicate};
@@ -130,6 +131,42 @@ pub async fn build_app(
     trash: api::TrashPolicy,
     owner: Option<owner::OwnerMode>,
 ) -> Result<Router, Box<dyn std::error::Error + Send + Sync>> {
+    let apps = build_apps(
+        pool,
+        session_key,
+        config,
+        dirs,
+        listen,
+        folder_picker,
+        trash,
+        owner,
+    )
+    .await?;
+    Ok(apps.main)
+}
+
+/// 待ち受けるポートごとの `Router`。
+pub struct Apps {
+    /// WebLAV の画面と API。
+    pub main: Router,
+    /// フォルダーを Web サイトとして開くポート (→ `api::sites`)。
+    pub sites: Router,
+    /// `sites` を提供する待ち受け。使うコンテンツができたときに届く。
+    pub site_listeners: tokio::sync::mpsc::UnboundedReceiver<std::net::TcpListener>,
+}
+
+/// `build_app` に、フォルダーを Web サイトとして開くポートの分を加えたもの。
+#[allow(clippy::too_many_arguments)]
+pub async fn build_apps(
+    pool: SqlitePool,
+    session_key: Key,
+    config: &Config,
+    dirs: &AppDirs,
+    listen: listen::ListenPort,
+    folder_picker: folder_picker::FolderPicker,
+    trash: api::TrashPolicy,
+    owner: Option<owner::OwnerMode>,
+) -> Result<Apps, Box<dyn std::error::Error + Send + Sync>> {
     let session_store = session::Store::new(pool.clone());
     session_store.migrate().await?;
 
@@ -187,7 +224,15 @@ pub async fn build_app(
             running_settings.clone(),
             session::apply_running_expiry,
         ))
-        .route_layer(session_layer);
+        .route_layer(session_layer.clone())
+        // ほかのポートのページから操作させず、画像などとしても埋め込ませない (→ `origin_guard`)。
+        .layer(axum::middleware::from_fn(
+            origin_guard::reject_cross_origin_writes,
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("same-origin"),
+        ));
     let app = if config.session.secure_cookie {
         app.route_layer(axum::middleware::from_fn(
             session::allow_plain_http_on_this_computer,
@@ -200,6 +245,7 @@ pub async fn build_app(
         let _guard = users_write_lock.lock().await;
         owner::ensure_owner_account(&pool, &owner.os_name).await?;
     }
+    let (site_port, site_listeners) = listen::SitePort::new(listen.clone(), config);
     let state = AppState {
         pool,
         login_rate_limiter,
@@ -228,13 +274,34 @@ pub async fn build_app(
         listen,
         folder_picker,
         root_picks: Arc::default(),
+        site_port,
     };
     api::spawn_auto_rescan(state.clone());
     api::spawn_operations_purge(state.pool.clone());
     api::spawn_thumbnails_sweep(state.thumbnails.clone());
-    let app = app.with_state(state);
-
-    Ok(app)
+    if sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM contents WHERE web_site = 1) as "exists!: bool""#
+    )
+    .fetch_one(&state.pool)
+    .await?
+    {
+        state.site_port.ensure_open();
+    }
+    let sites = Router::new()
+        .fallback(api::sites::serve_site)
+        .layer(TraceLayer::new_for_http())
+        .layer(CompressionLayer::new().compress_when(DefaultPredicate::new().and(compressible)))
+        .layer(axum::middleware::from_fn_with_state(
+            state.running_settings.clone(),
+            session::apply_running_expiry,
+        ))
+        .layer(session_layer)
+        .with_state(state.clone());
+    Ok(Apps {
+        main: app.with_state(state),
+        sites,
+        site_listeners,
+    })
 }
 
 #[cfg(test)]

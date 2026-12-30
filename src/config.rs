@@ -590,6 +590,26 @@ pub struct Config {
     pub session: SessionConfig,
     pub upload: UploadConfig,
     pub tray: TrayConfig,
+    pub sites: SitesConfig,
+}
+
+/// フォルダーを Web サイトとして開くポート (→ `api::sites`)。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SitesConfig {
+    pub port: u16,
+    /// ほかの端末から見た、サイト用のポートのアドレス。HTTPS の前段を置いたときだけ書く。空なら使わない。
+    pub public_url: String,
+}
+
+impl Default for SitesConfig {
+    fn default() -> Self {
+        Self {
+            // 理由は `config.example.toml` の [sites] の port コメント参照
+            port: 8360,
+            public_url: String::new(),
+        }
+    }
 }
 
 impl Config {
@@ -663,6 +683,8 @@ mod tests {
         assert_eq!(config.session.expiry_days, 14);
         assert_eq!(config.upload.max_size_mb, None);
         assert!(config.tray.open_window_on_launch);
+        assert_eq!(config.sites.port, 8360);
+        assert_eq!(config.sites.public_url, "");
     }
 
     /// e2e が書く設定 (`e2e/lib/*.mjs`) で、起動したときにウィンドウを開かなくなる。

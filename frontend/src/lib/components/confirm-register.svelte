@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { contentTypeLabel } from '#lib/content-labels.ts';
+	import type { ContentKind } from '#lib/content-types.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -13,13 +14,12 @@
 	import WarningBand from '#lib/components/warning-band.svelte';
 	import { formatNumber } from '#lib/format.ts';
 
-	type ContentType = components['schemas']['ContentType'];
 	type Visibility = components['schemas']['Visibility'];
 
 	type Props = {
 		open: boolean;
 		/** 登録しようとしているコンテンツの種類。件数の数え方と文言が変わる。 */
-		contentType: ContentType;
+		contentType: ContentKind;
 		/** 件数を数える絶対パス。 */
 		path: string;
 		/** 画面に出す場所 (→ `#lib/root-location.ts`)。 */
@@ -205,6 +205,12 @@
 					>
 						{m.confirm_register_note_folder()}
 					</p>
+					<!-- 中のスクリプトは、開いた人のブラウザーで動く。だれが書いたものかを、配る前に確かめてもらう。 -->
+					{#if contentType === 'webSite'}
+						<p class="mt-1.5 text-xs leading-relaxed text-warning-muted">
+							{m.confirm_register_note_web_site()}
+						</p>
+					{/if}
 				</WarningBand>
 			{/if}
 			{#if progress && oncancelscan}

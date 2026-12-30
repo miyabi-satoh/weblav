@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE contents\n           SET created_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')\n           WHERE id = ?\n           RETURNING id as \"id!\", type as \"content_type: ContentType\", parent_id as \"parent_id?\", title, url,\n                     path, description, created_at as \"created_at!\",\n                     visibility as \"visibility: Visibility\", created_by as \"created_by?\", include_patterns, exclude_patterns, title_template,\n                     list_view as \"list_view: bool\",\n                     auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time",
+  "query": "UPDATE contents\n           SET created_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')\n           WHERE id = ?\n           RETURNING id as \"id!\", type as \"content_type: ContentType\", parent_id as \"parent_id?\", title, url,\n                     path, description, created_at as \"created_at!\",\n                     visibility as \"visibility: Visibility\", created_by as \"created_by?\", include_patterns, exclude_patterns, title_template,\n                     list_view as \"list_view: bool\", web_site as \"web_site: bool\",\n                     auto_rescan_mode as \"auto_rescan_mode: AutoMode\", auto_rescan_hours, auto_rescan_time",
   "describe": {
     "columns": [
       {
@@ -158,8 +158,19 @@
         }
       },
       {
-        "name": "auto_rescan_mode: AutoMode",
+        "name": "web_site: bool",
         "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "web_site"
+          }
+        }
+      },
+      {
+        "name": "auto_rescan_mode: AutoMode",
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -170,7 +181,7 @@
       },
       {
         "name": "auto_rescan_hours",
-        "ordinal": 15,
+        "ordinal": 16,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -181,7 +192,7 @@
       },
       {
         "name": "auto_rescan_time",
-        "ordinal": 16,
+        "ordinal": 17,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -210,9 +221,10 @@
       true,
       false,
       false,
+      false,
       true,
       true
     ]
   },
-  "hash": "a6de128076a98e3c04ce5ca7965776bd04ef0147d37b041633e1ba8cc0dabcd4"
+  "hash": "85aa10a1e67e6686f114ca646cd42ac8e6b9f87906e1fdf0368f721cf4d02731"
 }

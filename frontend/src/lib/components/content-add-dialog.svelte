@@ -7,11 +7,11 @@
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { fetchContentDialogData } from '#lib/content-dialog-data.ts';
 	import type { components } from '#lib/api/schema.js';
+	import type { ContentKind } from '#lib/content-types.ts';
 	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 
 	type Content = components['schemas']['AdminContentResponse'];
-	type ContentType = components['schemas']['ContentType'];
 
 	type Props = {
 		/** 中に足すグループ。ホームなら `null` (ルート直下)。 */
@@ -28,7 +28,7 @@
 	let createDialog = $state<ReturnType<typeof ContentCreateDialog>>();
 	const errorDialog = new ErrorDialogState();
 
-	export async function openFor(type: ContentType) {
+	export async function openFor(type: ContentKind) {
 		if (loading) return;
 		loading = true;
 		try {

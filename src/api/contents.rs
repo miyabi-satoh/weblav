@@ -374,6 +374,8 @@ struct ContentRow {
     title_template: Option<String>,
     /// `type = 'folder'` で、一覧の表示 (索引して軸で絞り込む) を使うか。
     list_view: bool,
+    /// `type = 'folder'` で、中の HTML を Web サイトとして開くか (→ `sites`)。
+    web_site: bool,
     auto_rescan_mode: AutoMode,
     auto_rescan_hours: Option<i64>,
     auto_rescan_time: Option<String>,
@@ -416,6 +418,8 @@ pub enum ContentResponse {
         can_edit: bool,
         /// 一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。
         list_view: bool,
+        /// Web サイトとして開くか (→ `sites`)。開くなら、閲覧の入口は `/sites/{id}` を新しいタブで開く。
+        web_site: bool,
     },
     /// 共有の中のファイルを指すショートカット (`ContentType::Shortcut`)。閲覧の場では、フォルダーの中のファイルと同じく
     /// ファイルとして見せる (フォルダーを指すものが `Folder` で返るのと同じく、指す先の種類で返す)。
@@ -500,6 +504,7 @@ impl ContentResponse {
                 effective_visibility,
                 can_edit,
                 list_view: row.list_view,
+                web_site: row.web_site,
             }),
             // 大きさとプレビューは `with_previews` で埋める。
             ContentType::Shortcut => {
@@ -577,6 +582,8 @@ pub struct AdminContentResponse {
     pub title_template: Option<String>,
     /// `type = 'folder'` で、一覧の表示 (索引して軸で絞り込む) を使うか。ほかの種類は `false`。
     pub list_view: bool,
+    /// `type = 'folder'` で、Web サイトとして開くか (→ `sites`)。ほかの種類は `false`。
+    pub web_site: bool,
     /// 一覧の表示を使うフォルダーを、自動で再スキャンする時刻 (→ docs/archive.md「スキャン」)。
     pub auto_rescan: AutoRefresh,
     /// 一覧の表示を使うフォルダーの場合のみ`Some`。アイテムの数。
@@ -625,6 +632,7 @@ impl AdminContentResponse {
             exclude_patterns: row.exclude_patterns,
             title_template: row.title_template,
             list_view: row.list_view,
+            web_site: row.web_site,
             auto_rescan: AutoRefresh::from_columns(
                 row.auto_rescan_mode,
                 row.auto_rescan_hours,
@@ -684,6 +692,9 @@ pub struct CreateContentRequest {
     /// 公開範囲。省略時は既定値 (→ docs/access.md「ロールと操作」)。
     #[serde(default)]
     pub visibility: Option<Visibility>,
+    /// `type = 'folder'` のみ。Web サイトとして開くか。オンにできるのは管理者だけ (→ `ensure_can_make_web_site`)。
+    #[serde(default)]
+    pub web_site: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -714,6 +725,9 @@ pub struct UpdateContentRequest {
     /// `type = 'folder'` のみ。一覧の表示を使うか。省略時は現在値のまま。
     #[serde(default)]
     pub list_view: Option<bool>,
+    /// `type = 'folder'` のみ。Web サイトとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。
+    #[serde(default)]
+    pub web_site: Option<bool>,
     /// `type = 'folder'` のみ。自動で再スキャンする時刻。省略時は現在値のまま。
     #[serde(default)]
     pub auto_rescan: Option<AutoRefresh>,
@@ -1080,7 +1094,7 @@ async fn list_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            WHERE parent_id IS NULL"#,
@@ -1118,7 +1132,7 @@ async fn list_admin_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            ORDER BY id"#,
@@ -1220,6 +1234,7 @@ async fn create_content(
             path: payload.path,
             description: link_description.or(payload.description),
             visibility: payload.visibility,
+            web_site: payload.web_site,
         },
     )
     .await?;
@@ -1247,6 +1262,17 @@ struct NewContent {
     path: Option<String>,
     description: Option<String>,
     visibility: Option<Visibility>,
+    web_site: bool,
+}
+
+/// Web サイトとして開くようにできるのは管理者だけ。中のスクリプトは、開いた人のブラウザーで、その人が見られる
+/// ほかの Web サイトの中身まで読めるため (→ `sites`)。
+fn ensure_can_make_web_site(user: &AuthUser) -> Result<(), AppError> {
+    if user.is_admin() {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
 /// フォルダーを指すコンテンツか、ファイルを指すショートカットを、ルート直下に作る。共有の画面の「ホームに載せる」から使う。
@@ -1271,6 +1297,7 @@ async fn create_path_content(
             path: Some(path),
             description: None,
             visibility,
+            web_site: false,
         },
     )
     .await?;
@@ -1518,7 +1545,7 @@ pub(super) async fn list_path_on_home(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url,
                   path, description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents WHERE id = ?"#,
         id,
@@ -1534,6 +1561,10 @@ async fn insert_content(
     user: &AuthUser,
     new: NewContent,
 ) -> Result<ContentRow, AppError> {
+    let web_site = new.web_site && new.content_type == ContentType::Folder;
+    if web_site {
+        ensure_can_make_web_site(user)?;
+    }
     // 親の検証からINSERTまでを直列化する (→ `AppState::contents_write_lock`)。
     let _write_guard = state.contents_write_lock.lock().await;
     let parent = validate_parent(&state.pool, user, new.parent_id, None).await?;
@@ -1565,12 +1596,12 @@ async fn insert_content(
     let created = sqlx::query_as!(
         ContentRow,
         r#"INSERT INTO contents (type, parent_id, title, url, path, description,
-                                  visibility, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                  visibility, created_by, web_site)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            RETURNING id as "id!", type as "content_type: ContentType", parent_id as "parent_id?", title, url,
                      path, description, created_at as "created_at!",
                      visibility as "visibility: Visibility", created_by as "created_by?", include_patterns, exclude_patterns, title_template,
-                     list_view as "list_view: bool",
+                     list_view as "list_view: bool", web_site as "web_site: bool",
                      auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time"#,
         content_type,
         parent_id,
@@ -1580,9 +1611,13 @@ async fn insert_content(
         description,
         visibility,
         user.id,
+        web_site,
     )
     .fetch_one(&state.pool)
     .await?;
+    if web_site {
+        state.site_port.ensure_open();
+    }
     Ok(created)
 }
 
@@ -1680,7 +1715,7 @@ async fn update_content(
                   visibility as "visibility: Visibility", created_by,
                   parent_id, title, url, description, include_patterns, exclude_patterns,
                   title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents WHERE id = ?"#,
         id
@@ -1768,7 +1803,12 @@ async fn update_content(
         ContentType::Group => (None, None, None, None, None),
     };
     let is_folder = existing_type == ContentType::Folder;
-    let list_view = is_folder && payload.list_view.unwrap_or(existing.list_view);
+    let web_site = is_folder && payload.web_site.unwrap_or(existing.web_site);
+    // 場所を変えると別のものを配ることになるので、オンにするときと同じ人に限る。
+    if web_site && (!existing.web_site || existing.path != path) {
+        ensure_can_make_web_site(&user)?;
+    }
+    let list_view = is_folder && !web_site && payload.list_view.unwrap_or(existing.list_view);
     let auto_rescan = match payload.auto_rescan {
         Some(auto) => parse_auto_refresh(auto)?,
         None => AutoRefresh::from_columns(
@@ -1795,14 +1835,14 @@ async fn update_content(
         r#"UPDATE contents
            SET parent_id = ?, title = ?, url = ?, path = ?, description = ?,
                visibility = ?, include_patterns = ?, exclude_patterns = ?, title_template = ?,
-               list_view = ?,
+               list_view = ?, web_site = ?,
                auto_rescan_mode = ?, auto_rescan_hours = ?, auto_rescan_time = ?,
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
            WHERE id = ?
            RETURNING id as "id!", type as "content_type: ContentType", parent_id as "parent_id?", title, url,
                      path, description, created_at as "created_at!",
                      visibility as "visibility: Visibility", created_by as "created_by?", include_patterns, exclude_patterns, title_template,
-                     list_view as "list_view: bool",
+                     list_view as "list_view: bool", web_site as "web_site: bool",
                      auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time"#,
         parent_id,
         title,
@@ -1814,6 +1854,7 @@ async fn update_content(
         exclude_patterns,
         title_template,
         list_view,
+        web_site,
         auto_rescan.mode,
         auto_rescan_hours,
         auto_rescan.time,
@@ -1836,6 +1877,9 @@ async fn update_content(
     }
 
     tx.commit().await?;
+    if web_site {
+        state.site_port.ensure_open();
+    }
 
     // 変えた項目を残す。短い値は前と後の値も、長い文は名前だけ (→ docs/operations.md「1件に持つもの」)。
     // 何も変えずに保存したものは残さない。
@@ -1895,6 +1939,13 @@ async fn update_content(
             "listView",
             existing.list_view,
             row.list_view,
+        ));
+    }
+    if existing.web_site != row.web_site {
+        fields.push(FieldChange::changed(
+            "webSite",
+            existing.web_site,
+            row.web_site,
         ));
     }
     let auto_rescan = |mode: AutoMode, hours: Option<i64>, time: &Option<String>| serde_json::json!({ "mode": mode, "hours": hours, "time": time });
@@ -1999,7 +2050,7 @@ async fn set_creator(
            RETURNING id as "id!", type as "content_type: ContentType", parent_id as "parent_id?", title, url,
                      path, description, created_at as "created_at!",
                      visibility as "visibility: Visibility", created_by as "created_by?", include_patterns, exclude_patterns, title_template,
-                     list_view as "list_view: bool",
+                     list_view as "list_view: bool", web_site as "web_site: bool",
                      auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time"#,
         payload.created_by,
         id,
@@ -2550,7 +2601,7 @@ async fn browse_group(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            WHERE parent_id = ?"#,
@@ -2844,7 +2895,7 @@ pub(super) async fn search_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents"#,
     )
@@ -3087,6 +3138,14 @@ async fn with_text_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_gues
     if mime.essence_str() != mime_guess::mime::TEXT_PLAIN.essence_str() {
         return mime;
     }
+    with_utf8_charset(target, mime).await
+}
+
+/// `with_text_charset` の、どのテキストの種類 (HTML・CSS・JavaScript など) にも付けるもの。
+pub(super) async fn with_utf8_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_guess::Mime {
+    if mime.type_() != mime_guess::mime::TEXT {
+        return mime;
+    }
     let path = target.to_path_buf();
     let is_utf8 = run_blocking(move || {
         super::fs::read_head(&path, CHARSET_SNIFF_BYTES).is_ok_and(|head| looks_like_utf8(&head))
@@ -3094,7 +3153,9 @@ async fn with_text_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_gues
     .await
     .unwrap_or(false);
     if is_utf8 {
-        mime_guess::mime::TEXT_PLAIN_UTF_8
+        format!("{}; charset=utf-8", mime.essence_str())
+            .parse()
+            .expect("有効な MIME 型")
     } else {
         mime
     }
@@ -3375,7 +3436,7 @@ async fn list_hidden_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", web_site as "web_site: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            WHERE visibility = ?1 AND (?2 OR created_by = ?3)"#,
@@ -3673,6 +3734,7 @@ mod tests {
             exclude_patterns: None,
             title_template: None,
             list_view: false,
+            web_site: false,
             auto_rescan_mode: AutoMode::Off,
             auto_rescan_hours: None,
             auto_rescan_time: None,

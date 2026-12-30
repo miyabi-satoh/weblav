@@ -4,27 +4,24 @@
 	 * 種別の名前だけでは、フォルダーとアーカイブのように違いが分からないものがあるため。
 	 */
 	import { contentTypeDescription, contentTypeLabel } from '#lib/content-labels.ts';
-	import { contentTypeIcon } from '#lib/content-types.ts';
+	import { contentTypeIcon, type ContentKind } from '#lib/content-types.ts';
 	import type { Snippet } from 'svelte';
-	import type { components } from '#lib/api/schema.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-
-	type ContentType = components['schemas']['ContentType'];
 
 	type Props = {
 		/** 並べる種別。並びは画面に出す順。 */
-		types: ContentType[];
+		types: ContentKind[];
 		/** 一覧の読み上げ用の名前。 */
 		label: string;
 		/** いまは選べない種別。行は残したまま押せなくし、理由を添える。 */
-		disabledTypes?: ContentType[];
+		disabledTypes?: ContentKind[];
 		/** 押せない行に添える短い理由。`disabledTypes` があるときだけ使う。 */
 		disabledReason?: string;
 		/** 一覧の下に出す、どうすれば選べるようになるかの案内。 */
 		disabledNote?: string;
 		/** 案内の下に置く、その場で直せる操作。 */
 		disabledAction?: Snippet;
-		onselect: (type: ContentType) => void;
+		onselect: (type: ContentKind) => void;
 	};
 
 	let {

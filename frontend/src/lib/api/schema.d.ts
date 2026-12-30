@@ -2034,6 +2034,8 @@ export interface components {
             type: components["schemas"]["ContentType"];
             url?: string | null;
             visibility: components["schemas"]["Visibility"];
+            /** @description `type = 'folder'` で、Web サイトとして開くか (→ `sites`)。ほかの種類は `false`。 */
+            webSite: boolean;
         };
         ArchiveAxisOption: {
             /**
@@ -2299,6 +2301,8 @@ export interface components {
             title: string;
             /** @enum {string} */
             type: "folder";
+            /** @description Web サイトとして開くか (→ `sites`)。開くなら、閲覧の入口は `/sites/{id}` を新しいタブで開く。 */
+            webSite: boolean;
         } | {
             canEdit: boolean;
             description?: string | null;
@@ -2386,6 +2390,8 @@ export interface components {
             type: components["schemas"]["ContentType"];
             url?: string | null;
             visibility?: components["schemas"]["Visibility"] | null;
+            /** @description `type = 'folder'` のみ。Web サイトとして開くか。オンにできるのは管理者だけ (→ `ensure_can_make_web_site`)。 */
+            webSite?: boolean;
         };
         CreateRootRequest: {
             /** @description 名前。前後の空白は除く。省くか空ならフォルダー名にする。 */
@@ -3500,6 +3506,8 @@ export interface components {
             titleTemplate?: string | null;
             url?: string | null;
             visibility?: components["schemas"]["Visibility"] | null;
+            /** @description `type = 'folder'` のみ。Web サイトとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。 */
+            webSite?: boolean | null;
         };
         UpdateHiddenSettingsRequest: {
             /** @description 1行に1つ。既定と同じ内容なら既定のままにする。省略したら今のまま。 */

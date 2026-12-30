@@ -18,6 +18,7 @@ function savedLink(overrides: Partial<Content> = {}): Content {
 		parentId: null,
 		autoRescan: { mode: 'off', hours: null, time: null },
 		listView: false,
+		webSite: false,
 		rootDeleted: false,
 		...overrides
 	};

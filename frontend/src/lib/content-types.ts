@@ -1,6 +1,7 @@
 /**
  * コンテンツの種類ごとの扱いの違い。表示ラベルは `content-labels.ts`。
  */
+import AppWindowIcon from '@lucide/svelte/icons/app-window';
 import FileIcon from '@lucide/svelte/icons/file';
 import FolderIcon from '@lucide/svelte/icons/folder';
 import FolderTreeIcon from '@lucide/svelte/icons/folder-tree';
@@ -8,6 +9,16 @@ import LinkIcon from '@lucide/svelte/icons/link';
 import type { components } from '#lib/api/schema.js';
 
 type ContentType = components['schemas']['ContentType'];
+
+/**
+ * 画面で種類として見せるもの。Web サイトは、フォルダーを指すコンテンツの見方の1つ (`webSite`) で、
+ * サーバーの種類は `folder` だが、開き方がほかと違うので、一覧と追加の窓では別の種類として見せる。
+ */
+export type ContentKind = ContentType | 'webSite';
+
+export function contentKind(content: { type: ContentType; webSite?: boolean }): ContentKind {
+	return content.type === 'folder' && content.webSite ? 'webSite' : content.type;
+}
 
 /**
  * サーバー上のディレクトリを登録する種類 (`folder`) か。
@@ -24,7 +35,9 @@ export function isPathContentType(type: ContentType): boolean {
 }
 
 /** 種類を表すアイコン。大きさや色は呼び出し側で決める。 */
-export function contentTypeIcon(type: ContentType): typeof FileIcon {
+export function contentTypeIcon(type: ContentKind): typeof FileIcon {
+	// 地球儀はヘッダーの言語の切り替えが使っている。
+	if (type === 'webSite') return AppWindowIcon;
 	if (type === 'link') return LinkIcon;
 	if (type === 'folder') return FolderIcon;
 	if (type === 'group') return FolderTreeIcon;

@@ -6,6 +6,8 @@
 	 * 値は `ContentFormState` が持ち、この部品は見た目と入力だけを受け持つ。
 	 * 送信ボタンとダイアログの枠は置かない。呼び出し側が自分の形で用意する。
 	 */
+	import { page } from '$app/state';
+	import { isAdmin } from '#lib/auth.ts';
 	import { visibilityLabel } from '#lib/content-labels.ts';
 	import type { ContentFormPart, ContentFormState } from '#lib/content-form.svelte.ts';
 	import { isPathContentType } from '#lib/content-types.ts';
@@ -232,16 +234,32 @@
 			emptyText={m.common_none()}
 			bind:value={form.excludePatterns}
 		/>
-		<Field.Field orientation="horizontal">
+		{#if isAdmin(page.data.user) || form.webSite}
+			<Field.Field orientation="horizontal">
+				<Field.FieldContent>
+					<Field.FieldLabel for="content-web-site">
+						{m.contents_form_web_site_label()}
+					</Field.FieldLabel>
+					<Field.FieldDescription>{m.contents_form_web_site_description()}</Field.FieldDescription>
+				</Field.FieldContent>
+				<Switch id="content-web-site" bind:checked={form.webSite} />
+			</Field.Field>
+		{/if}
+		<!-- Web サイトとして開く間は、ライブラリは使えない。 -->
+		<Field.Field orientation="horizontal" data-disabled={form.webSite}>
 			<Field.FieldContent>
 				<Field.FieldLabel for="content-list-view">
 					{m.contents_form_list_view_label()}
 				</Field.FieldLabel>
 				<Field.FieldDescription>{m.contents_form_list_view_description()}</Field.FieldDescription>
 			</Field.FieldContent>
-			<Switch id="content-list-view" bind:checked={form.listView} />
+			<Switch
+				id="content-list-view"
+				bind:checked={() => form.listView && !form.webSite, (checked) => (form.listView = checked)}
+				disabled={form.webSite}
+			/>
 		</Field.Field>
-		{#if form.listView}
+		{#if form.listView && !form.webSite}
 			<AutoScheduleField
 				id="content-auto-rescan"
 				label={m.contents_form_auto_rescan_label()}

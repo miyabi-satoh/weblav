@@ -920,6 +920,11 @@ pub(super) fn one_line(text: &str, max: usize) -> String {
         .collect()
 }
 
+/// HTML のファイルの `<title>` (→ `sites` の一覧)。
+pub(super) fn html_title(html: &str) -> Option<String> {
+    extract_title(html, &html.to_ascii_lowercase())
+}
+
 /// 最初の `<title>` の中身。実体参照を戻し、空白をつめる。
 fn extract_title(html: &str, lower: &str) -> Option<String> {
     let title = elements(html, lower, "title").next()?;

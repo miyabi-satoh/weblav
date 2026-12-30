@@ -90,7 +90,7 @@ pub(crate) fn is_local(uri: &Uri, headers: &HeaderMap, extensions: &Extensions) 
 
 /// プロキシが転送した印があるか。Caddy は既定で `X-Forwarded-For` を付ける。
 /// nginx は既定では付けないので、マニュアルで足すよう案内する。
-fn is_forwarded(headers: &HeaderMap) -> bool {
+pub(super) fn is_forwarded(headers: &HeaderMap) -> bool {
     [header::FORWARDED.as_str(), "x-forwarded-for", "x-real-ip"]
         .into_iter()
         .any(|name| headers.contains_key(name))
@@ -123,7 +123,7 @@ fn host_ip(host: &str) -> Option<IpAddr> {
 }
 
 /// `Host` からポートを落とす。IPv6 は `[::1]:3000` の形なので、角括弧の後ろだけを見る。
-fn host_without_port(host: &str) -> &str {
+pub(super) fn host_without_port(host: &str) -> &str {
     if let Some(end) = host.rfind(']') {
         return &host[..=end];
     }

@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { client } from '#lib/api/client.ts';
-	import { isApiTarget, safeRedirectTarget } from '#lib/auth.ts';
+	import { isApiTarget, isWebSiteTarget, safeRedirectTarget } from '#lib/auth.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -41,6 +41,10 @@
 					const target = safeRedirectTarget(page.url.searchParams.get('redirect'));
 					if (target === null) {
 						await goto(resolve('/'));
+					} else if (isWebSiteTarget(target)) {
+						// サーバーがサイト用のポートへ送る。必ず別のページへ移るので、下の API と違って画面は更新しない
+						// (更新すると、ログイン済みのときの転送 (`+page.ts`) と二重に開く)。
+						window.location.assign(target);
 					} else if (isApiTarget(target)) {
 						// ファイルを直接開こうとして 401 になった場合の戻り先。SvelteKit の
 						// ルートではないので `goto` では解決できず、ブラウザーに開かせる。

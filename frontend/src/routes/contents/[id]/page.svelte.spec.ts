@@ -24,6 +24,7 @@ const content = {
 	visibility: 'public',
 	createdBy: 1,
 	listView: false,
+	webSite: false,
 	autoRescan: { mode: 'off', hours: null, time: null }
 };
 /** `latest` は、保存を押して取り直したときの値。 */

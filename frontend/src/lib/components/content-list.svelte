@@ -18,7 +18,12 @@
 	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
 	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { contentDownloadHref, contentRemoteHref, contentThumbnailHref } from '#lib/api/urls.ts';
+	import {
+		contentDownloadHref,
+		contentRemoteHref,
+		contentThumbnailHref,
+		webSiteHref
+	} from '#lib/api/urls.ts';
 	import { byIdMap } from '#lib/content-tree.ts';
 	import { contentTypeIcon } from '#lib/content-types.ts';
 	import {
@@ -337,6 +342,12 @@
 						</span>
 						{@render rowTrailing(content)}
 					</div>
+				{:else if content.type === 'folder' && content.webSite}
+					<ListRowDownloadLink href={webSiteHref(content.id)} icon={contentTypeIcon('webSite')}>
+						{@render rowTitle(content)}
+						{#snippet subtitle()}{@render rowSubtitle(content)}{/snippet}
+						{#snippet trailing()}{@render rowTrailing(content)}{/snippet}
+					</ListRowDownloadLink>
 				{:else if
 					content.type === 'folder' ||
 					content.type === 'group' ||
