@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { load } from './+page';
 
 async function loadFor(target: string) {
@@ -10,12 +10,21 @@ async function loadFor(target: string) {
 	});
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('ログイン画面の読み込み', () => {
 	it('ログイン済みなら指定した画面へ送る', async () => {
 		await expect(loadFor('/admin/contents')).rejects.toMatchObject({
 			status: 307,
 			location: '/admin/contents'
 		});
+	});
+
+	it('戻り先が HTML ページなら、アドレスの #… を付けてブラウザーに開かせる', async () => {
+		const replace = vi.fn();
+		vi.stubGlobal('window', { location: { hash: '#day2', replace } });
+		await loadFor('/html/5/app.html');
+		expect(replace).toHaveBeenCalledWith('/html/5/app.html#day2');
 	});
 
 	it('戻り先がログイン画面自身ならホームへ送る', async () => {

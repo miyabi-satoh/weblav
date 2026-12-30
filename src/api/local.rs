@@ -123,7 +123,7 @@ fn host_ip(host: &str) -> Option<IpAddr> {
 }
 
 /// `Host` からポートを落とす。IPv6 は `[::1]:3000` の形なので、角括弧の後ろだけを見る。
-pub(crate) fn host_without_port(host: &str) -> &str {
+fn host_without_port(host: &str) -> &str {
     if let Some(end) = host.rfind(']') {
         return &host[..=end];
     }

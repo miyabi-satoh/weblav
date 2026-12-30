@@ -43,8 +43,8 @@
 						await goto(resolve('/'));
 					} else if (isHtmlPagesTarget(target)) {
 						// サーバーが期限つきのアドレスへ送る。必ず別のページへ移るので、下の API と違って画面は更新しない
-						// (更新すると、ログイン済みのときの転送 (`+page.ts`) と二重に開く)。
-						window.location.assign(target);
+						// (更新すると、ログイン済みのときの転送 (`+page.ts`) と二重に開く)。`#…` を足す理由も `+page.ts`。
+						window.location.assign(target + window.location.hash);
 					} else if (isApiTarget(target)) {
 						// ファイルを直接開こうとして 401 になった場合の戻り先。SvelteKit の
 						// ルートではないので `goto` では解決できず、ブラウザーに開かせる。

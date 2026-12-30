@@ -22,8 +22,9 @@ export const load: PageLoad = async ({ parent, url }) => {
 	const target = safeRedirectTarget(url.searchParams.get('redirect'));
 	// メールやほかのサイトのリンクから HTML ページを開くと、`SameSite=Strict` の Cookie が付かず、ログイン済みでも
 	// ここへ来る。このページから開き直せば Cookie が付く。サーバーが転送するので `redirect()` では送れない。
+	// アドレスの `#…` は `?redirect=` に入らず、転送されてきたこのページのアドレスに付いている。
 	if (target !== null && isHtmlPagesTarget(target)) {
-		window.location.replace(target);
+		window.location.replace(target + window.location.hash);
 		return {};
 	}
 	// トップへ落とす場合:

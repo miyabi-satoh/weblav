@@ -151,7 +151,7 @@ API のエラーは共通の envelope で返す。
 - **CSP は `frame-ancestors 'none'` などに絞る**。ほかのサイトの枠 (iframe) に入れて押させること (クリックジャッキング) を防ぐ。
   スクリプトとスタイルの出どころ (`script-src`・`style-src`) は絞らない。PDF と Office の表示が wasm・`data:` の Worker・差し込みのスタイルを使い、どこまで許せば壊れないかを自動の検査で確認しきれないため。
   HTML ページのファイルだけは、代わりに `sandbox` の CSP を付ける (→ folders.md「HTML ページ」)。
-- **ほかのオリジンのページからの、書き換える要求を断る** (`src/origin_guard.rs`)。セッションの Cookie は `SameSite=Strict` だが、同じホストの別のポートのページからの要求には付くため、`Sec-Fetch-Site` か `Origin` で要求元を確認する。どちらもない要求は、ブラウザーではないので通す。
+- **ほかのオリジンのページからの、書き換える要求を断る** (`src/origin_guard.rs`)。セッションの Cookie は `SameSite=Strict` だが、同じホストの別のポートのページからの要求には付くため、`Sec-Fetch-Site` か `Origin` で要求元を確認する。どちらもない要求は、ブラウザーではないので通す。`Origin` は `Host` とポートまで比べるので、リバースプロキシは `Host` のポートを落とさずに渡す (→ マニュアルの詳しい設定「HTTPS で使う」)。
 - **`Cross-Origin-Resource-Policy: same-origin` を付ける**。ほかのオリジンのページが、開いた人のログインのまま、画像などを埋め込めないようにするため。HTML ページのファイルだけは `cross-origin` にする。
 
 ### 「このページを共有」のダイアログの見た目
