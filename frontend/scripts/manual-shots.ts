@@ -1117,7 +1117,7 @@ async function shootAdmin() {
 				.click();
 			const menu = page.getByRole('menu');
 			await menu.waitFor();
-			// メニューの下端が一覧の次の見出しに重なるので、見出しが途中で切れないよう、見出しの下端まで撮る。
+			// メニューは次の見出しの高さあたりで終わる。そこで切ると見出しが途中で切れるので、見出しの下端まで撮る。
 			// 見えているのは入力欄のラベル (見出しの要素は読み上げ用で、画面に出ない)。
 			const nextHeading = page.locator('label', { hasText: t('archive_axes_template_title') });
 			await shotBetween(
