@@ -1,30 +1,37 @@
 //! フォルダーを Web サイトとして開く (`contents.web_site`)。
 //!
-//! 中の HTML は、作った人のスクリプトごと、ふつうの Web サーバーから出したときと同じに動かす。
-//! そのため WebLAV の画面とは別のポート (別のオリジン) で配り、WebLAV の画面と API を読めないようにする。
-//! ブラウザーは Cookie をポートで分けないので、ログインしているかはこのポートでも分かり、公開範囲は
-//! ファイル1つごとに確かめる。逆に、中のスクリプトが WebLAV の API へ送る要求にも Cookie が付くので、
-//! WebLAV の側で要求元を確かめて断る (→ `crate::origin_guard`)。
+//! 中の HTML を、作った人のスクリプトごと動かす。手元の HTML ファイルをブラウザーで直接開いたのと同じくらいに
+//! 動けばよいので、WebLAV と同じポートで配り、CSP の `sandbox` で WebLAV と別の、どこでもないオリジンにする。
+//! スクリプトは WebLAV の画面・API・Cookie のどれにも届かない (代わりに `localStorage` も使えない)。
 //!
-//! 道は2つ。
-//! - WebLAV のポートの `/sites/{id}/…` (`entry_router`): 画面のリンク・QR コード・ブックマークが指す、変わらないアドレス。
-//!   公開範囲を確かめてから、今のサイト用のポートへ送る。
-//! - サイト用のポートの `/~{id}/…` (`serve_site`): ファイルを出すだけで、ほかの口は持たない。
+//! どこでもないオリジンのページからの要求には、`SameSite=Strict` のセッションの Cookie が付かない。画像・CSS・
+//! スクリプトも、中のリンクで移る次のページもそうなので、だれが見ているかを Cookie では確かめられない。
+//! そこで道を2つに分ける。
+//! - `/sites/{id}/…` (`enter_site`): 画面のリンク・QR コード・ブックマークが指す、変わらないアドレス。
+//!   Cookie で公開範囲を確かめ、推測できない鍵の入った下のアドレスへ送る。
+//! - `/site-files/{id}/{鍵}/…` (`serve_site`): ファイルを出す。鍵を受け取った人として、公開範囲をファイル1つごとに確かめる。
+//!   鍵は受け取った端末の IP アドレスでだけ使える。アドレスをほかの端末に送っても、`/sites/{id}/…` へ送り直され、
+//!   開いた人のログインで確かめられる。同じ IP アドレスに見える人 (同じ端末・同じ NAT の内側) がログインせずに
+//!   開いたときだけは、サイトの中からの要求と見分けられず、鍵が切れるまで渡した相手として見える。
 
+use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
 use html_escape::{encode_double_quoted_attribute, encode_text};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
+use tower_sessions::Session;
 use utoipa_axum::router::OpenApiRouter;
 
 use super::contents::{ContentType, ensure_viewable, folder_path, resolve_path};
-use crate::auth::Viewer;
+use crate::auth::{AuthUser, Viewer};
 use crate::error::{AppError, run_blocking};
 use crate::state::AppState;
 
@@ -41,87 +48,118 @@ const INDEX_FILES: [&str; 2] = ["index.html", "index.htm"];
 /// 一覧に出す題を読む、HTML の先頭のバイト数。
 const TITLE_SNIFF_BYTES: u64 = 64 * 1024;
 
-/// WebLAV のポートに置く入口。
-pub(super) fn entry_router() -> OpenApiRouter<AppState> {
+/// サイトのファイルに付ける CSP。`allow-same-origin` を付けないことで、WebLAV と別のオリジンにする。
+/// `allow-popups-to-escape-sandbox` は、新しいタブで開いた外のサイトを、ふつうに動かすため。
+const SANDBOX: &str = "sandbox allow-scripts allow-forms allow-modals allow-popups \
+    allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation";
+
+/// 鍵を、最後に使ってからどれだけ残すか。開いたままのページで、後から読む画像が途切れない長さにする。
+/// 切れても、次にページを開いたときに `enter_site` からやり直すので、見る人は気づかない。
+const KEY_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
+
+/// 開いている Web サイトの鍵。プロセスを終えると消える (→ `restart_page`)。
+#[derive(Default)]
+pub struct SiteKeys(Mutex<HashMap<String, Grant>>);
+
+/// 鍵を渡した相手。
+#[derive(Clone, PartialEq)]
+struct Holder {
+    content_id: i64,
+    /// ログインしていれば、そのセッション。ログアウトすると鍵も使えなくなる。
+    session: Option<tower_sessions::session::Id>,
+    ip: Option<String>,
+}
+
+struct Grant {
+    holder: Holder,
+    last_used: Instant,
+}
+
+impl SiteKeys {
+    /// `holder` の鍵。同じ相手には同じ鍵を渡し、開き直してもページのアドレスが変わらないようにする。
+    fn issue(&self, holder: Holder, now: Instant) -> Result<String, AppError> {
+        let mut keys = crate::sync::locked(&self.0);
+        keys.retain(|_, grant| now.duration_since(grant.last_used) < KEY_LIFETIME);
+        if let Some((key, grant)) = keys.iter_mut().find(|(_, grant)| grant.holder == holder) {
+            grant.last_used = now;
+            return Ok(key.clone());
+        }
+        let key = format!("{:016x}{:016x}", super::random_u64()?, super::random_u64()?);
+        keys.insert(
+            key.clone(),
+            Grant {
+                holder,
+                last_used: now,
+            },
+        );
+        Ok(key)
+    }
+
+    /// `key` を渡した相手。`content_id` のものでない・`ip` の端末に渡していない・期限が切れたものは `None`。
+    fn holder(&self, key: &str, content_id: i64, ip: Option<&str>, now: Instant) -> Option<Holder> {
+        let mut keys = crate::sync::locked(&self.0);
+        let grant = keys.get_mut(key)?;
+        if grant.holder.content_id != content_id
+            || grant.holder.ip.as_deref() != ip
+            || now.duration_since(grant.last_used) >= KEY_LIFETIME
+        {
+            return None;
+        }
+        grant.last_used = now;
+        Some(grant.holder.clone())
+    }
+}
+
+pub(super) fn router() -> OpenApiRouter<AppState> {
     super::browser::redirecting_errors(
         OpenApiRouter::new()
             .route("/sites/{id}", get(enter_site))
             .route("/sites/{id}/", get(enter_site))
             .route("/sites/{id}/{*path}", get(enter_site)),
     )
+    .merge(OpenApiRouter::new().route("/site-files/{id}/{*path}", get(serve_site)))
+    .layer(axum::middleware::from_fn(super::operations::with_client_ip))
 }
 
-/// 開いてよいかを確かめ、サイト用のポートの同じ場所へ送る。見られないものは、ほかの閲覧の口と同じく
+/// 開いてよいかを確かめ、鍵の入ったアドレスへ送る。見られないものは、ほかの閲覧の口と同じく
 /// ログインの画面かホームへ送る (→ `super::browser`)。
 async fn enter_site(
     viewer: Viewer,
+    session: Session,
     State(state): State<AppState>,
     uri: Uri,
-    headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let target = SiteTarget::parse(uri.path(), "/sites/").ok_or(AppError::NotFound)?;
     site_root(&state, &viewer, target.id).await?;
-    let Some(origin) = site_origin(&state, &uri, &headers) else {
-        // エラーのステータスで返すと `redirecting_errors` がホームへ送り、直し方を読めない。
-        return Ok(message_page(
-            &headers,
-            StatusCode::OK,
-            Message::NoSiteAddress,
-        ));
+    let holder = Holder {
+        content_id: target.id,
+        session: session.id().filter(|_| viewer.is_authenticated()),
+        ip: super::operations::current_client_ip(),
     };
+    let key = state.site_keys.issue(holder, Instant::now())?;
     let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
-    let location = format!("{origin}/~{}/{}{query}", target.id, target.raw_rest);
-    let mut response = Redirect::to(&location).into_response();
-    // ポートを変えた後に、前のポートへ送り続けないようにする。
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(response)
+    Ok(temporary_redirect(&format!(
+        "/site-files/{}/{key}/{}{query}",
+        target.id, target.raw_rest
+    )))
 }
 
-/// サイト用のアドレスの、スキームからポートまで。`config.toml` に書いてあればそれ (HTTPS の前段を置いた構成)。
-/// 無ければ、今開いているアドレスのホストのまま、ポートだけを替える。Cookie がホストごとに分かれるため。
-fn site_origin(state: &AppState, uri: &Uri, headers: &HeaderMap) -> Option<String> {
-    if let Some(url) = state.site_port.public_url() {
-        return Some(url.trim_end_matches('/').to_string());
-    }
-    // 前段越しに開いているときは、サイト用のポートに直に届くとは限らず、`Secure` の Cookie も HTTP では送られない。
-    if super::local::is_forwarded(headers) || state.site_port.requires_public_url() {
-        return None;
-    }
-    let host = uri
-        .authority()
-        .map(|authority| authority.as_str())
-        .or_else(|| headers.get(header::HOST)?.to_str().ok())?;
-    let port = state.site_port.ensure_open()?;
-    Some(format!(
-        "http://{}:{port}",
-        super::local::host_without_port(host)
-    ))
-}
-
-/// `/~5/a/b.html` のような、サイトの中の場所。
+/// `/sites/5/a/b.html` のような、サイトの中の場所。
 struct SiteTarget<'a> {
     id: i64,
-    /// id の後の `/` から先。アドレスに書かれたまま (`%XX` を戻していない)。
+    /// 登録したフォルダーから先。アドレスに書かれたまま (`%XX` を戻していない)。
     raw_rest: &'a str,
-    /// id の後に `/` があるか。無いと、中の相対パスの起点が1つ上にずれる。
-    has_slash: bool,
 }
 
 impl<'a> SiteTarget<'a> {
     fn parse(path: &'a str, prefix: &str) -> Option<Self> {
         let rest = path.strip_prefix(prefix)?;
-        let (id, raw_rest, has_slash) = match rest.split_once('/') {
-            Some((id, rest)) => (id, rest, true),
-            None => (rest, "", false),
-        };
+        let (id, raw_rest) = rest.split_once('/').unwrap_or((rest, ""));
         // `+5` や `05` のように、同じものを指す別の書き方を作らない。
         let parsed: i64 = id.parse().ok()?;
         (parsed.to_string() == id).then_some(Self {
             id: parsed,
             raw_rest,
-            has_slash,
         })
     }
 
@@ -150,74 +188,110 @@ async fn site_root(
     Ok((row.title, folder_path(row.path)?))
 }
 
-/// サイト用のポートに来た要求のすべてを受ける。
-pub(crate) async fn serve_site(
+/// サイトのファイルを出す。エラーも、WebLAV の画面ではなく、その場の小さなページで伝える。
+async fn serve_site(
     viewer: Viewer,
+    session: Session,
     State(state): State<AppState>,
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
     let uri = request.uri().clone();
-    if !matches!(*request.method(), Method::GET | Method::HEAD) {
-        return StatusCode::METHOD_NOT_ALLOWED.into_response();
-    }
-    let Some(target) = SiteTarget::parse(uri.path(), "/~") else {
-        return match rescue_root_path(&uri, &headers) {
-            Some(location) => temporary_redirect(&location),
-            None => message_page(&headers, StatusCode::NOT_FOUND, Message::NotFound),
-        };
+    let Some((target, key)) = SiteTarget::parse(uri.path(), "/site-files/").and_then(|target| {
+        // 鍵の後の `/` が無いと、中の相対パスの起点が1つ上にずれる。そのアドレスは配っていない。
+        let (key, raw_rest) = target.raw_rest.split_once('/')?;
+        Some((SiteTarget { raw_rest, ..target }, key))
+    }) else {
+        return message_page(&headers, StatusCode::NOT_FOUND, Message::NotFound);
     };
-    match site_response(&state, &viewer, &target, request).await {
+    let ip = super::operations::current_client_ip();
+    let holder = state
+        .site_keys
+        .holder(key, target.id, ip.as_deref(), Instant::now());
+    let response = match holder {
+        // 同じ端末を使うほかの人が、残っていたアドレスを開いた。自分のログインで入り直させる。
+        // サイトの中のリンクや画像の要求には Cookie が付かないので、ここには当たらない。
+        Some(holder) if viewer.is_authenticated() && session.id() != holder.session => {
+            Err(AppError::Unauthorized)
+        }
+        Some(holder) => match viewer_of(&state, holder).await {
+            Ok(viewer) => site_response(&state, &viewer, &target, request).await,
+            Err(err) => Err(err),
+        },
+        None => Err(AppError::Unauthorized),
+    };
+    let mut response = match response {
         Ok(response) => response,
-        Err(AppError::Unauthorized) => login_response(&state, &headers, &target),
+        // 鍵が使えない (期限切れ・再起動・ほかの端末から届いたアドレス) か、ログインが要る。
+        Err(AppError::Unauthorized) if super::browser::wants_html(&headers) => {
+            return restart_page(&headers, &target, &uri);
+        }
+        Err(AppError::Unauthorized) => {
+            message_page(&headers, StatusCode::UNAUTHORIZED, Message::LoginRequired)
+        }
         Err(AppError::NotFound) => message_page(&headers, StatusCode::NOT_FOUND, Message::NotFound),
         Err(err) => message_page(&headers, err.into_response().status(), Message::Unavailable),
-    }
+    };
+    allow_from_sandbox(&mut response);
+    response
 }
 
-/// `/assets/app.js` のように、サイトの一番上から書いた参照を救う。1つのサイトだけを出すサーバーのつもりで
-/// 作られたページは `/` から書くが、ここでは `/~{id}/` の下に置くため。どのサイトから来たかは `Referer` で分かる。
-fn rescue_root_path(uri: &Uri, headers: &HeaderMap) -> Option<String> {
-    let referer: Uri = headers.get(header::REFERER)?.to_str().ok()?.parse().ok()?;
-    let host = headers.get(header::HOST)?.to_str().ok()?;
-    if referer.authority()?.as_str() != host {
-        return None;
-    }
-    let from = SiteTarget::parse(referer.path(), "/~")?;
-    Some(format!("/~{}{}", from.id, uri.path_and_query()?))
+/// 鍵を渡した相手の、今の姿。渡した後のログアウト・削除・権限の変更が、次のファイルから効く。
+async fn viewer_of(state: &AppState, holder: Holder) -> Result<Viewer, AppError> {
+    let Some(id) = holder.session else {
+        return Ok(Viewer::Anonymous);
+    };
+    let store = Arc::new(crate::session::Store::new(state.pool.clone()));
+    Viewer::from_user(AuthUser::from_session(Session::new(Some(id), store, None), state).await)
 }
 
-/// メソッドを変えず、ブラウザーに覚えさせない転送。
+/// サイトのページを別のオリジンにし、そのページから中のファイルを読めるようにする。
+fn allow_from_sandbox(response: &mut Response) {
+    let pdf = response.extensions().get::<ServedPdf>().is_some();
+    let headers = response.headers_mut();
+    if !pdf {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(SANDBOX),
+        );
+    }
+    // どこでもないオリジンから見ると、中のファイルもほかのサイトのもの。ES モジュール・フォント・`fetch` は CORS が要る。
+    // 鍵を知らないページからは読めないので、だれにでも許してよい。
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("cross-origin"),
+    );
+}
+
+/// `enter_site` からやり直させるページ。転送 (3xx) では、サイトの中のリンクから来たときに Cookie が付かないまま
+/// `/sites/` に届き、ログインしていない扱いになる。WebLAV のオリジンのこのページから移れば付く。
+fn restart_page(headers: &HeaderMap, target: &SiteTarget, uri: &Uri) -> Response {
+    let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let location = format!("/sites/{}/{}{query}", target.id, target.raw_rest);
+    let ja = is_japanese(headers);
+    page_with_head(
+        ja,
+        "WebLAV",
+        &format!(
+            "<meta http-equiv=\"refresh\" content=\"0;url={}\">",
+            encode_double_quoted_attribute(&location)
+        ),
+        "",
+    )
+    .into_response()
+}
+
+/// ブラウザーに覚えさせない転送。鍵が切れた後に、前の鍵へ送り続けないようにする。
 fn temporary_redirect(location: &str) -> Response {
-    let mut response = Redirect::temporary(location).into_response();
+    let mut response = Redirect::to(location).into_response();
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    // 行き先は、どのページから来たかで変わる。
     response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static("Referer"));
-    response
-}
-
-/// ログインが要るとき。ページを開いたのなら WebLAV の入口へ送り、ログインの後に戻って来られるようにする。
-fn login_response(state: &AppState, headers: &HeaderMap, target: &SiteTarget) -> Response {
-    let navigating = super::browser::wants_html(headers);
-    let direct = state.site_port.public_url().is_none() && !super::local::is_forwarded(headers);
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok());
-    match host {
-        Some(host) if navigating && direct => Redirect::to(&format!(
-            "http://{}:{}/sites/{}/{}",
-            super::local::host_without_port(host),
-            state.listen.port(),
-            target.id,
-            target.raw_rest
-        ))
-        .into_response(),
-        _ => message_page(headers, StatusCode::UNAUTHORIZED, Message::LoginRequired),
-    }
 }
 
 async fn site_response(
@@ -232,9 +306,7 @@ async fn site_response(
     if !is_dir(&path).await? {
         return serve_file(&path, request).await;
     }
-    let ends_with_slash =
-        target.has_slash && (target.raw_rest.is_empty() || target.raw_rest.ends_with('/'));
-    if !ends_with_slash {
+    if !target.raw_rest.is_empty() && !target.raw_rest.ends_with('/') {
         // 題の付いたフォルダーを `/` なしで開くと、中の相対パスが1つ上を起点に読まれる。
         return Ok(temporary_redirect(&format!("{}/", request.uri().path())));
     }
@@ -265,6 +337,12 @@ async fn is_dir(path: &FsPath) -> Result<bool, AppError> {
     run_blocking(move || path.is_dir()).await
 }
 
+/// PDF を出した応答の印。`sandbox` を付けるとブラウザーが表示しないので、外すのに使う (中のスクリプトは、
+/// ブラウザーのページとしては動かない)。変わっていないと答える応答 (304) には種類が付かず、アドレスの名前は
+/// 中身と違いうる (`a.pdf/index.html`・リンク) ので、出したファイルの種類で付ける。
+#[derive(Clone)]
+struct ServedPdf;
+
 /// ファイルを、ふつうの Web サーバーと同じに出す。WebLAV の画面で付ける制限 (添付にする・CSP) は付けない。
 async fn serve_file(path: &FsPath, request: Request) -> Result<Response, AppError> {
     let name = super::fs::file_name_lossy(path).unwrap_or_default();
@@ -273,6 +351,9 @@ async fn serve_file(path: &FsPath, request: Request) -> Result<Response, AppErro
         .oneshot(request)
         .await
         .into_response();
+    if mime == "application/pdf" {
+        response.extensions_mut().insert(ServedPdf);
+    }
     // 書き直したらすぐ出るよう、毎回確かめさせる。公開範囲を確かめて出すので、共有のキャッシュには置かせない。
     response.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -309,11 +390,18 @@ async fn pages_in(
                 }
                 let encoded = utf8_percent_encode(&name, SEGMENT);
                 let (file, href) = if kind.is_dir() {
-                    let index = INDEX_FILES.into_iter().find(|index| {
-                        filter.allows(&super::fs::join_rel(&rel, index), false)
-                            && entry.path().join(index).is_file()
+                    // 開いたときと同じ条件で選ぶ。リンクで外を指す index.html の題を、一覧に出さないため。
+                    let index = INDEX_FILES.into_iter().find_map(|index| {
+                        let file = super::fs::resolve_within(
+                            &dir,
+                            &super::fs::join_rel(&name, index),
+                            hidden,
+                        )
+                        .ok()?;
+                        (filter.allows(&super::fs::join_rel(&rel, index), false) && file.is_file())
+                            .then_some(file)
                     })?;
-                    (entry.path().join(index), format!("{encoded}/"))
+                    (index, format!("{encoded}/"))
                 } else if crate::file_ext::has_extension_in(&name, &["html", "htm"]) {
                     (entry.path(), encoded.to_string())
                 } else {
@@ -350,11 +438,10 @@ enum Message {
     NotFound,
     LoginRequired,
     Unavailable,
-    NoSiteAddress,
     NoPages,
 }
 
-/// 画面の表示言語。WebLAV の画面で選んだ言語の Cookie はこのポートにも届くので、それに合わせる。
+/// 画面の表示言語。WebLAV の画面で選んだ言語の Cookie が付いていれば、それに合わせる (サイトの中のリンクから来たときは付かない)。
 fn is_japanese(headers: &HeaderMap) -> bool {
     let chosen = headers
         .get_all(header::COOKIE)
@@ -380,12 +467,6 @@ impl Message {
             (Self::LoginRequired, false) => "Log in and open this page from WebLAV.",
             (Self::Unavailable, true) => "ページを開けません。",
             (Self::Unavailable, false) => "This page can't be opened.",
-            (Self::NoSiteAddress, true) => {
-                "このアドレスからは開けません。config.toml の [sites] に public_url を書いてください。"
-            }
-            (Self::NoSiteAddress, false) => {
-                "This page can't be opened from this address. Set public_url under [sites] in config.toml."
-            }
             (Self::NoPages, true) => "ページがありません。",
             (Self::NoPages, false) => "No pages.",
         }
@@ -424,10 +505,14 @@ fn list_page(headers: &HeaderMap, heading: &str, pages: &[Page]) -> Response {
 }
 
 fn page(ja: bool, title: &str, body: &str) -> impl IntoResponse + use<> {
+    page_with_head(ja, title, "", body)
+}
+
+fn page_with_head(ja: bool, title: &str, head: &str, body: &str) -> impl IntoResponse + use<> {
     let html = format!(
         "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <title>{}</title><style>{PAGE_STYLE}</style></head><body><main>{body}</main></body></html>",
+         <title>{}</title>{head}<style>{PAGE_STYLE}</style></head><body><main>{body}</main></body></html>",
         if ja { "ja" } else { "en" },
         encode_text(title),
     );
@@ -455,38 +540,68 @@ mod tests {
     #[test]
     fn site_target_splits_the_id_and_the_rest() {
         for (path, expected) in [
-            ("/~5/", Some((5, "", true))),
-            ("/~5", Some((5, "", false))),
-            ("/~5/a/b.html", Some((5, "a/b.html", true))),
-            ("/~05/", None),
-            ("/~+5/", None),
-            ("/~x/", None),
-            ("/5/", None),
+            ("/sites/5", Some((5, ""))),
+            ("/sites/5/", Some((5, ""))),
+            ("/sites/5/a/b.html", Some((5, "a/b.html"))),
+            ("/sites/05/", None),
+            ("/sites/+5/", None),
+            ("/sites/x/", None),
         ] {
-            let parsed = SiteTarget::parse(path, "/~").map(|t| (t.id, t.raw_rest, t.has_slash));
+            let parsed = SiteTarget::parse(path, "/sites/").map(|t| (t.id, t.raw_rest));
             assert_eq!(parsed, expected, "{path}");
         }
     }
 
     #[test]
-    fn root_paths_are_rescued_only_from_a_page_of_a_site() {
-        let rescued = |referer: Option<&str>| {
-            let mut headers = HeaderMap::new();
-            headers.insert(header::HOST, HeaderValue::from_static("pc.local:8360"));
-            if let Some(referer) = referer {
-                headers.insert(
-                    header::REFERER,
-                    referer.parse().expect("ヘッダー値にできるはず"),
-                );
-            }
-            rescue_root_path(&Uri::from_static("/assets/app.js?v=1"), &headers)
+    fn a_key_works_only_for_its_content_and_device_until_it_expires() {
+        let keys = SiteKeys::default();
+        let start = Instant::now();
+        let holder = Holder {
+            content_id: 5,
+            session: None,
+            ip: Some("192.168.1.10".to_string()),
         };
-        assert_eq!(
-            rescued(Some("http://pc.local:8360/~5/docs/")).as_deref(),
-            Some("/~5/assets/app.js?v=1")
+        let key = keys.issue(holder.clone(), start).expect("鍵を作れるはず");
+        let ip = Some("192.168.1.10");
+        assert!(keys.holder(&key, 5, ip, start).is_some());
+        assert!(keys.holder(&key, 6, ip, start).is_none(), "ほかのサイト");
+        assert!(
+            keys.holder(&key, 5, Some("192.168.1.11"), start).is_none(),
+            "ほかの端末"
         );
-        assert_eq!(rescued(None), None);
-        assert_eq!(rescued(Some("http://pc.local:8370/~5/")), None);
-        assert_eq!(rescued(Some("http://pc.local:8360/other")), None);
+        assert!(keys.holder("0", 5, ip, start).is_none(), "知らない鍵");
+        assert_eq!(
+            keys.issue(holder.clone(), start).expect("鍵を作れるはず"),
+            key,
+            "同じ相手には同じ鍵"
+        );
+        for other in [
+            Holder {
+                content_id: 6,
+                ..holder.clone()
+            },
+            Holder {
+                session: Some(tower_sessions::session::Id(1)),
+                ..holder.clone()
+            },
+            Holder {
+                ip: Some("192.168.1.11".to_string()),
+                ..holder.clone()
+            },
+        ] {
+            assert_ne!(
+                keys.issue(other, start).expect("鍵を作れるはず"),
+                key,
+                "違う相手には違う鍵"
+            );
+        }
+        // 使うたびに延びる。
+        let used = start + KEY_LIFETIME - Duration::from_secs(1);
+        assert!(keys.holder(&key, 5, ip, used).is_some());
+        let used_again = used + KEY_LIFETIME - Duration::from_secs(1);
+        assert!(keys.holder(&key, 5, ip, used_again).is_some());
+        let expired = used_again + KEY_LIFETIME;
+        assert!(keys.holder(&key, 5, ip, expired).is_none(), "期限切れ");
+        assert_ne!(keys.issue(holder, expired).expect("鍵を作れるはず"), key);
     }
 }

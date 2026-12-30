@@ -388,11 +388,6 @@ impl AppWindow {
                 INITIALIZATION_SCRIPT.replace("NEW_WINDOW_MODIFIER", platform::NEW_WINDOW_MODIFIER),
             )
             .with_navigation_handler(move |url| {
-                // フォルダーを Web サイトとして開いたページ (→ docs/folders.md「Web サイト」)。ログインは WebLAV の
-                // ウィンドウが持つので、既定のブラウザーに渡すと、もう一度ログインを求められる。
-                if is_site_page(&url, &own_origin, weblav::listen::open_site_port()) {
-                    return true;
-                }
                 if is_own_page(&url, &own_origin) {
                     if let Ok(parsed) = Url::parse(&url)
                         && is_login_path(parsed.path())
@@ -740,17 +735,6 @@ fn opens_in_app_window(url: &str, origin: &str) -> bool {
     !EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) && is_own_page(url, origin)
 }
 
-/// フォルダーを Web サイトとして開いたページか。ホストは WebLAV と同じで、ポートが違う (→ `weblav::listen::SitePort`)。
-fn is_site_page(url: &str, origin: &str, site_port: Option<u16>) -> bool {
-    let (Ok(url), Ok(origin)) = (Url::parse(url), Url::parse(origin)) else {
-        return false;
-    };
-    site_port.is_some()
-        && url.port_or_known_default() == site_port
-        && url.scheme() == origin.scheme()
-        && url.host() == origin.host()
-}
-
 /// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
 /// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
 fn is_own_page(url: &str, origin: &str) -> bool {
@@ -869,27 +853,6 @@ mod tests {
         ] {
             assert!(!is_own_page(url, origin), "{url}");
         }
-    }
-
-    #[test]
-    fn site_pages_are_on_the_same_host_and_the_site_port() {
-        let origin = "http://localhost:8370";
-        assert!(is_site_page(
-            "http://localhost:8360/~5/",
-            origin,
-            Some(8360)
-        ));
-        assert!(!is_site_page("http://localhost:8360/~5/", origin, None));
-        assert!(!is_site_page(
-            "http://localhost:8361/~5/",
-            origin,
-            Some(8360)
-        ));
-        assert!(!is_site_page(
-            "http://example.com:8360/~5/",
-            origin,
-            Some(8360)
-        ));
     }
 
     #[test]

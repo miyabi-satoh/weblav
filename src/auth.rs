@@ -667,6 +667,13 @@ impl FromRequestParts<AppState> for AuthUser {
             .await
             .map_err(|(_, msg)| AppError::Internal(Error::MissingSessionLayer(msg)))?;
 
+        Self::from_session(session, state).await
+    }
+}
+
+impl AuthUser {
+    /// `session` でログインしているユーザー。ログインしていないか、もう使えないセッションなら `Unauthorized`。
+    pub(crate) async fn from_session(session: Session, state: &AppState) -> Result<Self, AppError> {
         let user_id: i64 = session
             .get(SESSION_USER_ID_KEY)
             .await
@@ -738,6 +745,15 @@ pub enum Viewer {
 }
 
 impl Viewer {
+    /// ログインしているユーザーを求めた結果から作る。未ログインだけを `Anonymous` にし、ほかのエラーはそのまま返す。
+    pub(crate) fn from_user(user: Result<AuthUser, AppError>) -> Result<Self, AppError> {
+        match user {
+            Ok(user) => Ok(Viewer::User(user)),
+            Err(AppError::Unauthorized) => Ok(Viewer::Anonymous),
+            Err(err) => Err(err),
+        }
+    }
+
     /// ログイン済みかどうか。閲覧レベルの判定に使う。
     pub fn is_authenticated(&self) -> bool {
         matches!(self, Viewer::User(_))
@@ -751,11 +767,7 @@ impl FromRequestParts<AppState> for Viewer {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        match AuthUser::from_request_parts(parts, state).await {
-            Ok(user) => Ok(Viewer::User(user)),
-            Err(AppError::Unauthorized) => Ok(Viewer::Anonymous),
-            Err(err) => Err(err),
-        }
+        Self::from_user(AuthUser::from_request_parts(parts, state).await)
     }
 }
 

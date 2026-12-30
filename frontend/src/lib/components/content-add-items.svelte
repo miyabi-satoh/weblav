@@ -1,7 +1,5 @@
 <script lang="ts">
 	/** 閲覧の画面から追加するコンテンツの種別の項目。ホームの「追加」とグループの見出しの⋮で共有する。 */
-	import { page } from '$app/state';
-	import { isAdmin } from '#lib/auth.ts';
 	import { contentTypeIcon, type ContentKind } from '#lib/content-types.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -21,11 +19,9 @@
 <DropdownMenu.Item onSelect={() => onSelect('folder')}>
 	<FolderIcon />{m.contents_add_shortcut_menu()}
 </DropdownMenu.Item>
-{#if isAdmin(page.data.user)}
-	<DropdownMenu.Item onSelect={() => onSelect('webSite')}>
-		<WebSiteIcon />{m.contents_add_web_site_menu()}
-	</DropdownMenu.Item>
-{/if}
+<DropdownMenu.Item onSelect={() => onSelect('webSite')}>
+	<WebSiteIcon />{m.contents_add_web_site_menu()}
+</DropdownMenu.Item>
 <DropdownMenu.Item onSelect={() => onSelect('group')}>
 	<GroupIcon />{m.contents_add_group_menu()}
 </DropdownMenu.Item>

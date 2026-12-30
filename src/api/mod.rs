@@ -139,7 +139,7 @@ fn routes() -> OpenApiRouter<AppState> {
 pub(crate) fn routed() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(<ApiDoc as utoipa::OpenApi>::openapi())
         .nest("/api/v1", routes())
-        .merge(sites::entry_router())
+        .merge(sites::router())
 }
 
 /// OpenAPIドキュメントを組み立てる。DBには一切触れない。

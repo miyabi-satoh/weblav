@@ -8729,7 +8729,7 @@
           },
           "webSite": {
             "type": "boolean",
-            "description": "`type = 'folder'` のみ。Web サイトとして開くか。オンにできるのは管理者だけ (→ `ensure_can_make_web_site`)。"
+            "description": "`type = 'folder'` のみ。Web サイトとして開くか (→ `sites`)。"
           }
         }
       },

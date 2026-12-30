@@ -1,7 +1,6 @@
 //! 待ち受けのポート。プロセスを終えずに、別のポートへ切り替えられる (→ docs/architecture.md「ポートの切り替え」)。
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -117,100 +116,6 @@ impl ListenPort {
             state.port = opened.port;
         }
         state.moved_from.take().is_some()
-    }
-}
-
-/// フォルダーを Web サイトとして開くポート (→ `api::sites`)。使うコンテンツができてから待ち受ける。
-#[derive(Clone)]
-pub struct SitePort(Arc<Mutex<SiteState>>);
-
-struct SiteState {
-    listen: ListenPort,
-    /// 設定のポート。
-    wanted: u16,
-    /// 待ち受けているポート。
-    port: Option<u16>,
-    public_url: Option<String>,
-    secure_cookie: bool,
-    added: UnboundedSender<TcpListener>,
-}
-
-/// サイト用に待ち受けているポート。0 なら待ち受けていない。アプリのウィンドウが、サイトのページを既定のブラウザーに
-/// 渡さず中で開くかを決めるのに、別のスレッドから読む (→ `tray::app_window`)。
-static OPEN_SITE_PORT: AtomicU16 = AtomicU16::new(0);
-
-pub fn open_site_port() -> Option<u16> {
-    Some(OPEN_SITE_PORT.load(Ordering::Relaxed)).filter(|port| *port != 0)
-}
-
-/// 設定のポートが使えないときに試す、上の番号の数。
-const SITE_PORT_ATTEMPTS: u16 = 10;
-
-impl SitePort {
-    pub fn new(
-        listen: ListenPort,
-        config: &crate::config::Config,
-    ) -> (Self, UnboundedReceiver<TcpListener>) {
-        let (added, receiver) = unbounded_channel();
-        let public_url = Some(config.sites.public_url.trim())
-            .filter(|url| !url.is_empty())
-            .map(str::to_string);
-        let port = Self(Arc::new(Mutex::new(SiteState {
-            listen,
-            wanted: config.sites.port,
-            port: None,
-            public_url,
-            secure_cookie: config.session.secure_cookie,
-            added,
-        })));
-        (port, receiver)
-    }
-
-    pub fn public_url(&self) -> Option<String> {
-        crate::sync::locked(&self.0).public_url.clone()
-    }
-
-    /// `public_url` が無いと開けない構成か。`Secure` の Cookie は HTTP のポートに送られず、ログインが分からないため。
-    pub fn requires_public_url(&self) -> bool {
-        crate::sync::locked(&self.0).secure_cookie
-    }
-
-    /// 待ち受けていなければ始め、待ち受けているポートを返す。どの番号も使えなければ `None`。
-    pub fn ensure_open(&self) -> Option<u16> {
-        let mut state = crate::sync::locked(&self.0);
-        if state.port.is_some() {
-            return state.port;
-        }
-        let ip = {
-            let listen = state.listen.state();
-            // `Router` だけを使うテストでは待ち受けない (→ `ListenPort::detached`)。
-            if listen.added.is_none() {
-                return Some(state.wanted);
-            }
-            listen.ip
-        };
-        let wanted = state.wanted;
-        let candidates = (0..=SITE_PORT_ATTEMPTS).filter_map(|offset| wanted.checked_add(offset));
-        for port in candidates {
-            if crate::api::server_settings::BROWSER_BLOCKED_PORTS.contains(&port) {
-                continue;
-            }
-            let opened = TcpListener::bind((ip, port)).and_then(|listener| {
-                listener.set_nonblocking(true)?;
-                Ok((listener.local_addr()?.port(), listener))
-            });
-            match opened {
-                Ok((port, listener)) => {
-                    let _ = state.added.send(listener);
-                    state.port = Some(port);
-                    OPEN_SITE_PORT.store(port, Ordering::Relaxed);
-                    tracing::info!(port, "serving web sites");
-                    return state.port;
-                }
-                Err(err) => tracing::warn!(port, %err, "the port for web sites is unavailable"),
-            }
-        }
-        None
     }
 }
 

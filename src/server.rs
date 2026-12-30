@@ -17,7 +17,7 @@ use crate::config::{self, AppDirs, Config, TrayLanguage};
 use crate::error::error_chain;
 use crate::folder_picker::FolderPicker;
 use crate::listen::ListenPort;
-use crate::{build_apps, db, logging, session, single_instance};
+use crate::{build_app, db, logging, session, single_instance};
 
 /// 停止を指示してから、処理中の応答を待つ上限。動画の再生などで接続が続くと、いつまでも止まらないため。
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
@@ -468,7 +468,7 @@ fn spawn(
                 .await?;
                 db::update(&pool, &dirs).await?;
                 crate::folder_access::restore(&pool).await;
-                build_apps(
+                build_app(
                     pool.clone(),
                     session_key,
                     &config,
@@ -482,14 +482,12 @@ fn spawn(
             }
             .await;
 
-            let apps = match setup {
+            let app = match setup {
                 // 特定のアドレスだけで待ち受けているとき、この PC からの要求を見分けるのに要る (→ `api::local`)。
-                Ok(mut apps) => {
-                    if let Some(own) = crate::api::local::OwnAddress::of(addr) {
-                        apps.main = apps.main.layer(axum::Extension(own));
-                    }
-                    apps
-                }
+                Ok(app) => match crate::api::local::OwnAddress::of(addr) {
+                    Some(own) => app.layer(axum::Extension(own)),
+                    None => app,
+                },
                 Err(err) => {
                     pool.close().await;
                     let _ = ready_tx.send(Err(err));
@@ -527,7 +525,7 @@ fn spawn(
                 }
             });
 
-            serve_until_stopped(apps, listener, added_listeners, shutdown_rx).await;
+            serve_until_stopped(app, listener, added_listeners, shutdown_rx).await;
 
             // 打ち切った接続のタスクがまだ DB 接続を握っていると、close は返ってこない。
             if tokio::time::timeout(POOL_CLOSE_GRACE, pool.close())
@@ -549,18 +547,13 @@ fn spawn(
 /// `listener` と、後から `added` に届いた待ち受け (→ `ListenPort::switch_to`) のすべてで `app` を提供し、
 /// `shutdown` が届いたら、まとめて止める。
 async fn serve_until_stopped(
-    apps: crate::Apps,
+    app: axum::Router,
     listener: tokio::net::TcpListener,
     mut added: UnboundedReceiver<TcpListener>,
     mut shutdown: tokio::sync::oneshot::Receiver<()>,
 ) {
-    let crate::Apps {
-        main,
-        sites,
-        mut site_listeners,
-    } = apps;
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
-    let serve = |app: &axum::Router, listener: tokio::net::TcpListener| {
+    let serve = |listener: tokio::net::TcpListener| {
         let mut stop = stop_rx.clone();
         // 接続元のアドレスをハンドラに渡す (`ConnectInfo`)。この PC の中からだけの口が
         // ループバックからの要求だけを通すのに要る (→ `api::local`)。
@@ -575,22 +568,15 @@ async fn serve_until_stopped(
         .into_future()
     };
     let mut serving = tokio::task::JoinSet::new();
-    serving.spawn(serve(&main, listener));
+    serving.spawn(serve(listener));
     loop {
         tokio::select! {
             _ = &mut shutdown => break,
             Some(listener) = added.recv() => match tokio::net::TcpListener::from_std(listener) {
                 Ok(listener) => {
-                    serving.spawn(serve(&main, listener));
+                    serving.spawn(serve(listener));
                 }
                 Err(err) => tracing::error!(%err, "failed to serve on the new port"),
-            },
-            // フォルダーを Web サイトとして開くポート (→ `ListenPort` ではなく `SitePort`)。
-            Some(listener) = site_listeners.recv() => match tokio::net::TcpListener::from_std(listener) {
-                Ok(listener) => {
-                    serving.spawn(serve(&sites, listener));
-                }
-                Err(err) => tracing::error!(%err, "failed to serve web sites"),
             },
             // 停止を指示していないのに終わった。
             Some(result) = serving.join_next() => {
@@ -846,16 +832,7 @@ mod tests {
         let (added_tx, added_rx) = tokio::sync::mpsc::unbounded_channel();
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
         let first = tokio::net::TcpListener::from_std(first).expect("tokio に渡せるはず");
-        let server = tokio::spawn(serve_until_stopped(
-            crate::Apps {
-                main: app,
-                sites: axum::Router::new(),
-                site_listeners: tokio::sync::mpsc::unbounded_channel().1,
-            },
-            first,
-            added_rx,
-            shutdown_rx,
-        ));
+        let server = tokio::spawn(serve_until_stopped(app, first, added_rx, shutdown_rx));
 
         added_tx.send(second).expect("待ち受けを渡せるはず");
         for addr in [second_addr, first_addr] {

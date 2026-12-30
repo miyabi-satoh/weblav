@@ -51,10 +51,7 @@
 
 	// 種別による制限は持たない。ログイン済みなら全部作れる (→ docs/access.md「ロールと操作」)。
 	// `folder` の行はショートカットとして出す。ピッカーでファイルを選ぶと `shortcut` になる。ライブラリはここに出さない。
-	// Web サイトは管理者だけが作れる (→ `src/api/contents.rs` の `ensure_can_make_web_site`)。
-	let creatableTypes = $derived<ContentKind[]>(
-		isAdmin(page.data.user) ? ['link', 'folder', 'webSite', 'group'] : ['link', 'folder', 'group']
-	);
+	const CREATABLE_TYPES: ContentKind[] = ['link', 'folder', 'webSite', 'group'];
 
 	// 「共有」が0件なら、パスを持つ種別は選ばせない (→ docs/folders.md「共有」)。
 	let unavailableTypes = $derived(hasSharedFolders ? [] : (['folder', 'webSite'] as ContentKind[]));
@@ -180,7 +177,7 @@
 		{#if createStep === 'type'}
 			<Dialog.Body>
 				<ContentTypeChooser
-					types={creatableTypes}
+					types={CREATABLE_TYPES}
 					label={m.contents_type_label()}
 					disabledTypes={unavailableTypes}
 					disabledReason={m.contents_create_type_needs_shared_folder()}

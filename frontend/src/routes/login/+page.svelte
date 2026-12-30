@@ -42,7 +42,7 @@
 					if (target === null) {
 						await goto(resolve('/'));
 					} else if (isWebSiteTarget(target)) {
-						// サーバーがサイト用のポートへ送る。必ず別のページへ移るので、下の API と違って画面は更新しない
+						// サーバーが期限つきのアドレスへ送る。必ず別のページへ移るので、下の API と違って画面は更新しない
 						// (更新すると、ログイン済みのときの転送 (`+page.ts`) と二重に開く)。
 						window.location.assign(target);
 					} else if (isApiTarget(target)) {

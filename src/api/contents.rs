@@ -692,7 +692,7 @@ pub struct CreateContentRequest {
     /// 公開範囲。省略時は既定値 (→ docs/access.md「ロールと操作」)。
     #[serde(default)]
     pub visibility: Option<Visibility>,
-    /// `type = 'folder'` のみ。Web サイトとして開くか。オンにできるのは管理者だけ (→ `ensure_can_make_web_site`)。
+    /// `type = 'folder'` のみ。Web サイトとして開くか (→ `sites`)。
     #[serde(default)]
     pub web_site: bool,
 }
@@ -1265,16 +1265,6 @@ struct NewContent {
     web_site: bool,
 }
 
-/// Web サイトとして開くようにできるのは管理者だけ。中のスクリプトは、開いた人のブラウザーで、その人が見られる
-/// ほかの Web サイトの中身まで読めるため (→ `sites`)。
-fn ensure_can_make_web_site(user: &AuthUser) -> Result<(), AppError> {
-    if user.is_admin() {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden)
-    }
-}
-
 /// フォルダーを指すコンテンツか、ファイルを指すショートカットを、ルート直下に作る。共有の画面の「ホームに載せる」から使う。
 /// 作ったら、応答を組み立てる前に `record` を残す (組み立てに失敗しても、作ったことは残す)。
 async fn create_path_content(
@@ -1562,9 +1552,6 @@ async fn insert_content(
     new: NewContent,
 ) -> Result<ContentRow, AppError> {
     let web_site = new.web_site && new.content_type == ContentType::Folder;
-    if web_site {
-        ensure_can_make_web_site(user)?;
-    }
     // 親の検証からINSERTまでを直列化する (→ `AppState::contents_write_lock`)。
     let _write_guard = state.contents_write_lock.lock().await;
     let parent = validate_parent(&state.pool, user, new.parent_id, None).await?;
@@ -1615,9 +1602,6 @@ async fn insert_content(
     )
     .fetch_one(&state.pool)
     .await?;
-    if web_site {
-        state.site_port.ensure_open();
-    }
     Ok(created)
 }
 
@@ -1804,10 +1788,6 @@ async fn update_content(
     };
     let is_folder = existing_type == ContentType::Folder;
     let web_site = is_folder && payload.web_site.unwrap_or(existing.web_site);
-    // 場所を変えると別のものを配ることになるので、オンにするときと同じ人に限る。
-    if web_site && (!existing.web_site || existing.path != path) {
-        ensure_can_make_web_site(&user)?;
-    }
     let list_view = is_folder && !web_site && payload.list_view.unwrap_or(existing.list_view);
     let auto_rescan = match payload.auto_rescan {
         Some(auto) => parse_auto_refresh(auto)?,
@@ -1877,9 +1857,6 @@ async fn update_content(
     }
 
     tx.commit().await?;
-    if web_site {
-        state.site_port.ensure_open();
-    }
 
     // 変えた項目を残す。短い値は前と後の値も、長い文は名前だけ (→ docs/operations.md「1件に持つもの」)。
     // 何も変えずに保存したものは残さない。

@@ -92,8 +92,8 @@ pub struct AppState {
     pub root_picks: Arc<crate::api::roots::RootPicks>,
     /// 待ち受けのポート。管理画面から切り替える (→ `api::server_settings`)。
     pub listen: crate::listen::ListenPort,
-    /// フォルダーを Web サイトとして開くポート (→ `api::sites`)。
-    pub site_port: crate::listen::SitePort,
+    /// 開いている Web サイトの鍵 (→ `api::sites`)。
+    pub site_keys: Arc<crate::api::sites::SiteKeys>,
 }
 
 /// フォルダーごとの鍵。同じフォルダーに同時に置くアップロードが、同じ空きの名前を選ばないよう順に並べる。
@@ -318,11 +318,6 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         data_dir: dir.join("data"),
     };
     let config = crate::config::Config::default();
-    let listen = crate::listen::ListenPort::detached(
-        (std::net::Ipv4Addr::LOCALHOST, config.server.port).into(),
-        None,
-    );
-    let (site_port, _) = crate::listen::SitePort::new(listen.clone(), &config);
     AppState {
         pool,
         login_rate_limiter: Arc::new(crate::auth::LoginRateLimiter::new(
@@ -358,10 +353,13 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         owner: None,
         backup_work_dir: dirs.backup_work_dir(),
         restore_staging: Arc::default(),
-        listen,
-        site_port,
+        listen: crate::listen::ListenPort::detached(
+            (std::net::Ipv4Addr::LOCALHOST, config.server.port).into(),
+            None,
+        ),
         folder_picker: crate::folder_picker::FolderPicker::new(|| Ok(None)),
         root_picks: Arc::default(),
+        site_keys: Arc::default(),
     }
 }
 

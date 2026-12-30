@@ -131,42 +131,6 @@ pub async fn build_app(
     trash: api::TrashPolicy,
     owner: Option<owner::OwnerMode>,
 ) -> Result<Router, Box<dyn std::error::Error + Send + Sync>> {
-    let apps = build_apps(
-        pool,
-        session_key,
-        config,
-        dirs,
-        listen,
-        folder_picker,
-        trash,
-        owner,
-    )
-    .await?;
-    Ok(apps.main)
-}
-
-/// 待ち受けるポートごとの `Router`。
-pub struct Apps {
-    /// WebLAV の画面と API。
-    pub main: Router,
-    /// フォルダーを Web サイトとして開くポート (→ `api::sites`)。
-    pub sites: Router,
-    /// `sites` を提供する待ち受け。使うコンテンツができたときに届く。
-    pub site_listeners: tokio::sync::mpsc::UnboundedReceiver<std::net::TcpListener>,
-}
-
-/// `build_app` に、フォルダーを Web サイトとして開くポートの分を加えたもの。
-#[allow(clippy::too_many_arguments)]
-pub async fn build_apps(
-    pool: SqlitePool,
-    session_key: Key,
-    config: &Config,
-    dirs: &AppDirs,
-    listen: listen::ListenPort,
-    folder_picker: folder_picker::FolderPicker,
-    trash: api::TrashPolicy,
-    owner: Option<owner::OwnerMode>,
-) -> Result<Apps, Box<dyn std::error::Error + Send + Sync>> {
     let session_store = session::Store::new(pool.clone());
     session_store.migrate().await?;
 
@@ -224,7 +188,7 @@ pub async fn build_apps(
             running_settings.clone(),
             session::apply_running_expiry,
         ))
-        .route_layer(session_layer.clone())
+        .route_layer(session_layer)
         // ほかのポートのページから操作させず、画像などとしても埋め込ませない (→ `origin_guard`)。
         .layer(axum::middleware::from_fn(
             origin_guard::reject_cross_origin_writes,
@@ -245,7 +209,6 @@ pub async fn build_apps(
         let _guard = users_write_lock.lock().await;
         owner::ensure_owner_account(&pool, &owner.os_name).await?;
     }
-    let (site_port, site_listeners) = listen::SitePort::new(listen.clone(), config);
     let state = AppState {
         pool,
         login_rate_limiter,
@@ -274,34 +237,14 @@ pub async fn build_apps(
         listen,
         folder_picker,
         root_picks: Arc::default(),
-        site_port,
+        site_keys: Arc::default(),
     };
     api::spawn_auto_rescan(state.clone());
     api::spawn_operations_purge(state.pool.clone());
     api::spawn_thumbnails_sweep(state.thumbnails.clone());
-    if sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM contents WHERE web_site = 1) as "exists!: bool""#
-    )
-    .fetch_one(&state.pool)
-    .await?
-    {
-        state.site_port.ensure_open();
-    }
-    let sites = Router::new()
-        .fallback(api::sites::serve_site)
-        .layer(TraceLayer::new_for_http())
-        .layer(CompressionLayer::new().compress_when(DefaultPredicate::new().and(compressible)))
-        .layer(axum::middleware::from_fn_with_state(
-            state.running_settings.clone(),
-            session::apply_running_expiry,
-        ))
-        .layer(session_layer)
-        .with_state(state.clone());
-    Ok(Apps {
-        main: app.with_state(state),
-        sites,
-        site_listeners,
-    })
+    let app = app.with_state(state);
+
+    Ok(app)
 }
 
 #[cfg(test)]

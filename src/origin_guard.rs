@@ -1,10 +1,11 @@
 //! ほかのオリジンのページから、WebLAV を操作させない。
 //!
 //! セッションの Cookie は `SameSite=Strict` だが、同じホスト名の別のポートは「同じサイト」なので付く。
-//! フォルダーを Web サイトとして開くポート (→ `api::sites`) や、同じ PC で動くほかの Web サーバーのページが、
-//! 開いた人のログインのまま API を呼べてしまうので、書き換える要求は、どのページから来たかを見て断る。
+//! 同じ PC で動くほかの Web サーバーのページが、開いた人のログインのまま API を呼べてしまうので、
+//! 書き換える要求は、どのページから来たかを見て断る。フォルダーを Web サイトとして開いたページ (→ `api::sites`) も、
+//! `Origin: null` になるので、ここで断る。
 //! 読む要求は、CORS を許していないのでページから中身を読めない。画像などとして埋め込むことは
-//! `Cross-Origin-Resource-Policy` で断る (→ `crate::build_apps`)。
+//! `Cross-Origin-Resource-Policy` で断る (→ `crate::build_app`)。
 
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, Uri, header};

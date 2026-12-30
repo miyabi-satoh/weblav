@@ -2390,7 +2390,7 @@ export interface components {
             type: components["schemas"]["ContentType"];
             url?: string | null;
             visibility?: components["schemas"]["Visibility"] | null;
-            /** @description `type = 'folder'` のみ。Web サイトとして開くか。オンにできるのは管理者だけ (→ `ensure_can_make_web_site`)。 */
+            /** @description `type = 'folder'` のみ。Web サイトとして開くか (→ `sites`)。 */
             webSite?: boolean;
         };
         CreateRootRequest: {
