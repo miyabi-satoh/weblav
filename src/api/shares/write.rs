@@ -23,6 +23,7 @@ use utoipa_axum::routes;
 
 use crate::api::contents::{
     AdminContentResponse, RestoredContent, Visibility, find_restorable, path_content_type,
+    path_is_dir,
 };
 use crate::api::hidden::HiddenRules;
 use crate::auth::AuthUser;
@@ -464,8 +465,7 @@ async fn rename_share_entry(
         .parent()
         .ok_or(AppError::NotFound)?
         .to_path_buf();
-    let entry_path = entry.canonical.clone();
-    let is_dir = run_blocking(move || entry_path.is_dir()).await?;
+    let is_dir = path_is_dir(&entry.canonical).await?;
     let rules = HiddenRules::load(&state).await?;
     ensure_placed_shown(&rules, &parent_dir, &name, is_dir, Some(&entry.canonical)).await?;
     let from = entry.canonical.clone();

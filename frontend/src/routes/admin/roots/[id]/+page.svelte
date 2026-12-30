@@ -15,6 +15,7 @@
 	import {
 		sectionHeadingClass,
 		adminPageClass,
+		confirmPathClass,
 		editPageHeaderClass,
 		editPageHeadingRowClass,
 		pageHeadingInRowClass,
@@ -42,6 +43,7 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import SectionSaveButton from '#lib/components/section-save-button.svelte';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import RootDeleteDialog from '#lib/components/root-delete-dialog.svelte';
 	import RowActionsMenu from '#lib/components/row-actions-menu.svelte';
@@ -288,15 +290,7 @@
 				</Field.FieldLabel>
 			</h2>
 			<Input id="root-name" autocomplete="off" bind:value={name} required />
-			<div>
-				<LoadingButton
-					type="submit"
-					loading={sections.savingPart === 'name'}
-					disabled={sections.saving || !nameForm.dirty || name.trim() === ''}
-				>
-					{m.action_save()}
-				</LoadingButton>
-			</div>
+			<SectionSaveButton {sections} part="name" disabled={!nameForm.dirty || name.trim() === ''} />
 		</form>
 
 		<section aria-labelledby="on-home-section-heading" class={sectionCardClass}>
@@ -425,15 +419,7 @@
 					<p class="text-sm text-muted-foreground">{m.admin_roots_access_no_candidates()}</p>
 				{/if}
 			</div>
-			<div>
-				<LoadingButton
-					type="submit"
-					loading={sections.savingPart === 'access'}
-					disabled={sections.saving || !accessForm.dirty}
-				>
-					{m.action_save()}
-				</LoadingButton>
-			</div>
+			<SectionSaveButton {sections} part="access" disabled={!accessForm.dirty} />
 		</form>
 
 		<!-- 見える範囲を広げられるので、共有の追加と同じくサーバーの PC から開いたときだけ変えられる (→ docs/folders.md「登録と削除」)。 -->
@@ -474,7 +460,7 @@
 	onconfirm={confirmMove}
 >
 	{m.admin_roots_edit_move_confirm_description({ name: root.name })}
-	<span class="my-1 block text-xs wrap-anywhere">{shownMovingTo.value ?? ''}</span>
+	<span class={confirmPathClass}>{shownMovingTo.value ?? ''}</span>
 	{#if root.contentCount > 0}
 		{m.admin_roots_edit_move_confirm_contents_note({
 			count: formatNumber(root.contentCount)

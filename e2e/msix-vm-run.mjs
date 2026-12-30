@@ -11,7 +11,13 @@ import path from 'node:path';
 import { NEW_REVISION, OLD_REVISION, msixPath } from './lib/windows.mjs';
 import { VM_TESTS, parseCheckArgs, testName } from './lib/msix-places.mjs';
 import { assertBuildIsCurrent } from './lib/build-freshness.mjs';
-import { runInherited, runInVm, runOutDir, windowsRunner } from './lib/vm-runner.mjs';
+import {
+	LOCAL_ONLY_DIRS,
+	runInherited,
+	runInVm,
+	runOutDir,
+	windowsRunner
+} from './lib/vm-runner.mjs';
 import { TEST_PUBLISHER } from '../scripts/msix.mjs';
 
 const log = (message) => console.log(`[msix-check-vm] ${message}`);
@@ -61,11 +67,7 @@ const stage = path.join(repoRoot, 'target', 'vm-checks', 'stage-msix');
 await fs.rm(stage, { recursive: true, force: true });
 await fs.cp(e2eDir, path.join(stage, 'e2e'), {
 	recursive: true,
-	// 手元で作られるもの (失敗の記録・撮った画面) は写さない
-	filter: (source) => {
-		const rel = path.relative(e2eDir, source).split(path.sep)[0];
-		return rel !== 'failures' && rel !== 'screenshots' && rel !== 'node_modules';
-	}
+	filter: (source) => !LOCAL_ONLY_DIRS.includes(path.relative(e2eDir, source).split(path.sep)[0])
 });
 for (const file of msixFiles) {
 	await fs.mkdir(path.join(stage, path.dirname(file)), { recursive: true });

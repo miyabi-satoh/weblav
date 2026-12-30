@@ -333,7 +333,7 @@
 						<span class={browseRowTextClass()}>
 							<button
 								type="button"
-								class={[browseRowPressClass(), 'block w-full text-left']}
+								class={[browseRowPressClass(), 'text-left']}
 								onclick={() => errorDialog.show(m.contents_shortcut_missing())}
 							>
 								{@render rowTitle(content)}

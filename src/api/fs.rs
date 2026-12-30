@@ -36,7 +36,7 @@ pub(super) const COUNT_LIMIT: usize = 100_000;
 /// `COUNT_LIMIT` より大きくしてあるのは、パターンで絞った場合でも数え上げの上限までは数え切れる余地を残すため。
 pub(super) const SCAN_LIMIT: usize = 500_000;
 
-/// Windowsの隠し属性が付いているか (→ 実機テスト 14)。
+/// Windowsの隠し属性が付いているか。
 ///
 /// Windowsでは `AppData` のように名前がドットで始まらない隠しディレクトリがあり、
 /// ドット始まりの除外だけでは一覧に出てしまう。
@@ -120,15 +120,7 @@ fn top_entries(roots: &[Root], hidden: &Hidden) -> Vec<DirEntryItem> {
 /// weblav 自身の保存先 (設定とデータ) は、選んでも中身が出ないので並べない (→ docs/folders.md「共有」)。
 fn read_dirs(dir: &FsPath, roots: &[Root], hidden: &Hidden) -> std::io::Result<Vec<DirEntryItem>> {
     let mut entries = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let Some((name, file_type)) = hidden.visible_entry(&entry) else {
-            continue;
-        };
-        if !file_type.is_dir() {
-            continue;
-        }
-        let path = entry.path();
+    for (name, path) in visible_children(dir, hidden, std::fs::FileType::is_dir)? {
         // 一覧に出す名前・パスは辿ってきた `dir` からの見た目のままにし、
         // `selectable` の判定だけ実体パスに対して行う。canonicalize できない
         // (権限が無い等) エントリは、開こうとした時点でエラーになれば足りるので
@@ -153,32 +145,43 @@ fn read_dirs(dir: &FsPath, roots: &[Root], hidden: &Hidden) -> std::io::Result<V
             selectable: entry_selectable,
         });
     }
-    entries.sort_by(|a, b| super::sort::title_cmp(&a.name, &b.name));
     Ok(entries)
+}
+
+/// `dir` 直下の一覧に出すもの (→ `Hidden::visible_entry`) のうち、種類が `wanted` のものの名前とパス。名前の順。
+///
+/// ブロッキングI/Oを行うため、呼び出し側は `run_blocking` の中で呼ぶこと。
+pub(super) fn visible_children(
+    dir: &FsPath,
+    hidden: &Hidden,
+    wanted: fn(&std::fs::FileType) -> bool,
+) -> std::io::Result<Vec<(String, PathBuf)>> {
+    let mut children = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if let Some((name, file_type)) = hidden.visible_entry(&entry)
+            && wanted(&file_type)
+        {
+            children.push((name, entry.path()));
+        }
+    }
+    children.sort_by(|(a, _), (b, _)| super::sort::title_cmp(a, b));
+    Ok(children)
 }
 
 /// `dir` 直下のファイルを列挙する。除外の規則は `read_dirs` と同じ。
 fn read_files(dir: &FsPath, hidden: &Hidden) -> std::io::Result<Vec<DirEntryItem>> {
-    let mut entries = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let Some((name, file_type)) = hidden.visible_entry(&entry) else {
-            continue;
-        };
-        if !file_type.is_file() {
-            continue;
-        }
-        let Ok(path) = path_to_string(entry.path()) else {
-            continue;
-        };
-        entries.push(DirEntryItem {
-            name,
-            path,
-            selectable: true,
-        });
-    }
-    entries.sort_by(|a, b| super::sort::title_cmp(&a.name, &b.name));
-    Ok(entries)
+    let children = visible_children(dir, hidden, std::fs::FileType::is_file)?;
+    Ok(children
+        .into_iter()
+        .filter_map(|(name, path)| {
+            Some(DirEntryItem {
+                name,
+                path: path_to_string(path).ok()?,
+                selectable: true,
+            })
+        })
+        .collect())
 }
 
 /// 入力された絶対パスを canonicalize する。存在しない・アクセスできない・
@@ -315,7 +318,7 @@ pub(super) fn unreadable_dir(dir: &FsPath) -> AppError {
 /// Windowsの `canonicalize` が返す verbatim パス (`\\?\C:\...`) を、人が読める形に戻す。
 ///
 /// この形のまま画面に出すと、パンくず・登録確認・管理一覧のどこでも接頭辞が邪魔になり、
-/// 折り返しも効かない (→ 実機テスト 5・20・23)。DBにもこの形で溜まる。
+/// 折り返しも効かない。DBにもこの形で溜まる。
 /// 保存した値は読み出すたびに `canonicalize` し直してから比較するので、接頭辞を
 /// 落としても突き合わせは崩れない。
 ///

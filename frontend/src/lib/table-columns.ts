@@ -25,10 +25,17 @@ export const actionMenuTriggerClass =
 /**
  * 行のどこを押しても編集ページへ移る表 (コンテンツ・ユーザー・共有) の、名前のリンク。押せる範囲を ::after で行の右端まで広げ、
  * フォーカスの枠もそこに出す。左端は画面ごとに決める (`after:left-0`。つまみのある行はつまみの下を空ける)。
- * 行の要素に `relative transform-gpu` を付け、⋮は DOM で後ろに置いて上に重ねる (→ docs/ui.md「UI 全般」)。
+ * 行の要素に `rowLinkRowClass` を付け、⋮は DOM で後ろに置いて上に重ねる (→ docs/ui.md「UI 全般」)。
  */
 export const rowLinkStretchClass =
 	'font-medium outline-none after:absolute after:inset-y-0 after:right-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset';
+
+/**
+ * `rowLinkStretchClass` のリンクを置く行 (`Table.Row`)。
+ * FIX: 古い iOS の WebKit は tr の relative を ::after の基準にせず、どの行も表全体を覆って
+ * 最後の行に当たる (WebKit Bug 240961)。transform なら基準にするので併せて付ける。
+ */
+export const rowLinkRowClass = 'relative transform-gpu';
 
 /** `rowLinkStretchClass` の、収まらなければ「…」で切る形。切らずに折り返す行 (共有) は元のほうを使う。 */
 export const rowLinkClass = `truncate ${rowLinkStretchClass}`;

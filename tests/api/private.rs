@@ -11,18 +11,9 @@ async fn insert_archive_by(
     created_by: Option<i64>,
     parent_id: Option<i64>,
 ) -> i64 {
-    sqlx::query_scalar(
-        "INSERT INTO contents (type, parent_id, title, path, visibility, created_by, list_view) \
-         VALUES ('folder', ?, ?, ?, ?, ?, 1) RETURNING id",
-    )
-    .bind(parent_id)
-    .bind(title)
-    .bind(canonical_path_as_api_returns_it(path.as_ref()))
-    .bind(visibility)
-    .bind(created_by)
-    .fetch_one(pool)
-    .await
-    .expect("archiveを挿入できなかった")
+    let id = insert_folder_by(pool, title, path, visibility, created_by, parent_id).await;
+    show_as_list(pool, id).await;
+    id
 }
 
 /// APIで作ったコンテンツには作成者が記録され、応答と管理画面の一覧に作成者名が出る。

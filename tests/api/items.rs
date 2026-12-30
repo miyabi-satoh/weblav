@@ -373,14 +373,7 @@ async fn archive_view_pages_through_a_snapshot(pool: SqlitePool) {
         .as_str()
         .expect("fileName が返らなかった");
 
-    sqlx::query!(
-        "UPDATE contents SET exclude_patterns = ? WHERE id = ?",
-        last_name,
-        id
-    )
-    .execute(&pool)
-    .await
-    .expect("パターンを書けなかった");
+    set_patterns(&pool, id, None, Some(last_name)).await;
 
     let (status, body) = send(app.clone(), build_request("GET", &page_uri, None, None)).await;
     assert_eq!(status, StatusCode::OK, "{body}");

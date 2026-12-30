@@ -67,16 +67,7 @@ pub(crate) fn is_local(uri: &Uri, headers: &HeaderMap, extensions: &Extensions) 
     let peer = extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(addr)| *addr);
-    // HTTP/1.1 は `Host` ヘッダ、HTTP/2 は `:authority` (hyper が URI に入れる)。
-    let host = uri
-        .authority()
-        .map(|authority| authority.as_str())
-        .or_else(|| {
-            headers
-                .get(header::HOST)
-                .and_then(|value| value.to_str().ok())
-        });
-
+    let host = request_host(uri, headers);
     let own = extensions.get::<OwnAddress>().copied();
     let is_local = match (peer, host) {
         (Some(peer), Some(host)) => {
@@ -86,6 +77,13 @@ pub(crate) fn is_local(uri: &Uri, headers: &HeaderMap, extensions: &Extensions) 
         _ => false,
     };
     is_local && !is_forwarded(headers)
+}
+
+/// 要求の宛先のホスト (ポートを含む)。HTTP/1.1 は `Host` ヘッダ、HTTP/2 は `:authority` (hyper が URI に入れる)。
+pub(crate) fn request_host<'a>(uri: &'a Uri, headers: &'a HeaderMap) -> Option<&'a str> {
+    uri.authority()
+        .map(|authority| authority.as_str())
+        .or_else(|| headers.get(header::HOST)?.to_str().ok())
 }
 
 /// プロキシが転送した印があるか。Caddy は既定で `X-Forwarded-For` を付ける。

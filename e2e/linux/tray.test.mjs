@@ -24,7 +24,12 @@ import {
 import { changePortWhileRunning } from '../lib/common.mjs';
 import { waitWindowReady, waitWindows } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
+import {
+	initialLanguageItems,
+	LANGUAGE_NAMES,
+	menuTitles,
+	TRAY_LABELS
+} from '../lib/tray-labels.mjs';
 
 const titles = (items) => items.map((item) => item.title);
 
@@ -32,16 +37,7 @@ const { scenario } = defineScenarios(platform);
 
 async function checkLocale(ctx, locale, labels) {
 	const running = await ctx.launch({ locale });
-	assert.deepEqual(titles(await readMenu(running.pid)), [
-		labels.appOpen,
-		labels.manual,
-		'',
-		labels.language,
-		labels.loginItem,
-		'',
-		labels.restart,
-		labels.quit
-	]);
+	assert.deepEqual(titles(await readMenu(running.pid)), menuTitles(labels));
 }
 
 scenario('LANG=ja_JP.UTF-8 では、メニューが日本語で出る', (ctx) =>
@@ -80,11 +76,7 @@ scenario('「表示言語」で選んだ言語にメニューが変わり、conf
 			title,
 			checked
 		})),
-		[
-			{ title: labels.systemLanguage, checked: true },
-			{ title: LANGUAGE_NAMES.ja, checked: false },
-			{ title: LANGUAGE_NAMES.en, checked: false }
-		]
+		initialLanguageItems(labels)
 	);
 	await pressSubmenuItem(running.pid, labels.language, LANGUAGE_NAMES.en);
 	const chosen = TRAY_LABELS.en;

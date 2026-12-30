@@ -146,6 +146,15 @@ export function testFiles(dir, names) {
 		.map((name) => path.join(dir, name));
 }
 
+/** `testFiles` のうち、無いファイルの名前。VM を起こす前に、打ち間違えた名前を見つけるため */
+export const missingTests = (dir, names) =>
+	testFiles(dir, names)
+		.filter((file) => !fsSync.existsSync(file))
+		.map((file) => path.basename(file));
+
+/** mDNS の名前の衝突が見つかるまで待つ長さ。名乗ってから数秒〜数十秒で見つかる */
+export const MDNS_SETTLE_MS = 30_000;
+
 export async function waitFor(read, ok, { label, timeout = 10_000, interval = 200 } = {}) {
 	const deadline = Date.now() + timeout;
 	let last;
@@ -243,7 +252,8 @@ export async function changePortWhileRunning(api, port) {
 
 /**
  * データを残したまま起動し直し、ログインした状態にする。
- * データを残す起動 (`fresh: false`) は macOS と Windows の `launch` だけが受け付ける
+ * データを残す起動 (`fresh: false`) は macOS と Windows の `launch` だけが受け付ける。設定は、macOS では前の起動の
+ * まま残り、Windows では既定で書き直す
  */
 export async function relaunch(ctx) {
 	const running = await ctx.launch({ fresh: false });

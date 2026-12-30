@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { sleep, waitFor } from './common.mjs';
-import { runPowerShell } from './powershell.mjs';
+import { DPI_AWARE_MEMBERS, runPowerShell } from './powershell.mjs';
 
 // システムトレイ (通知領域) のアイコンとメニューを操作する。
 //
@@ -48,13 +48,14 @@ function Find-Window([string]$className) {
 }
 
 # 通知領域のアイコンは AutomationId が NotifyItemIcon。名前はツールチップ
-function Find-Icon($window, [string]$name) {
-    if ($null -eq $window) { return $null }
+function Find-Icons($window, [string]$name) {
+    if ($null -eq $window) { return }
     $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'NotifyItemIcon')
     @($window.FindAll($descendants, $cond)) |
-        Where-Object { $_.Current.Name -eq $name } |
-        Select-Object -First 1
+        Where-Object { $_.Current.Name -eq $name }
 }
+
+function Find-Icon($window, [string]$name) { Find-Icons $window $name | Select-Object -First 1 }
 
 # 時計や音量など、アプリのアイコンでないタスクバーのボタン
 function Find-TrayButtons($window) {
@@ -68,7 +69,7 @@ function Find-TrayButtons($window) {
 # 名前で見分けるしかない
 function Select-Chevron($buttons) {
     $buttons |
-        Where-Object { $_.Current.Name -like '*非表示のアイコン*' -or $_.Current.Name -like '*Hidden icons*' -or $_.Current.Name -like '*hidden icons*' } |
+        Where-Object { $_.Current.Name -like '*非表示のアイコン*' -or $_.Current.Name -like '*Hidden icons*' } |
         Select-Object -First 1
 }
 
@@ -81,6 +82,8 @@ function Invoke-Element($element) {
 
 // 「非表示のアイコン」の入れ物。Windows 11 は XAML の島、Windows 10 は NotifyIconOverflowWindow
 const OVERFLOW_CLASSES = ['TopLevelWindowForOverflowXamlIsland', 'NotifyIconOverflowWindow'];
+/** PowerShell の配列に書く並び */
+const OVERFLOW_CLASS_LIST = OVERFLOW_CLASSES.map((c) => `'${c}'`).join(', ');
 
 // フライアウトが開いているかを読む。閉じてもウィンドウ自体は残る (実測で、開いているときは
 // visible=True、閉じると visible=False になり、ウィンドウは消えない) ので、見えているかどうかで見る。
@@ -174,12 +177,7 @@ public static class E2ETray {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetMenuStringW(IntPtr menu, uint item, StringBuilder buffer, int max, uint flags);
     [DllImport("user32.dll")] public static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
     [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr hWnd, IntPtr menu, uint item, out RECT rect);
-    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-
-    public static void BeDpiAware() {
-        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
-    }
+${DPI_AWARE_MEMBERS}
 
     // FindWindow ではメニューのウィンドウを拾えないことがあるので、全部数えて持ち主のプロセスで絞る。
     // ほかのアプリが同時にメニューを出していても取り違えない。
@@ -216,8 +214,7 @@ public static class E2EInput {
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [DllImport("user32.dll", SetLastError = true)] static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+${DPI_AWARE_MEMBERS}
 
     static void Send(INPUT[] inputs) {
         if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT))) != inputs.Length) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -225,7 +222,7 @@ public static class E2EInput {
 
     // 画面の点 (物理ピクセル。GetMenuItemRect と同じ) を左クリックする
     public static void Click(int x, int y) {
-        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+        BeDpiAware();
         if (!SetCursorPos(x, y)) throw new Win32Exception(Marshal.GetLastWin32Error());
         INPUT down = new INPUT(); down.type = 0; down.u.mi.dwFlags = 0x0002;
         INPUT up = new INPUT(); up.type = 0; up.u.mi.dwFlags = 0x0004;
@@ -253,10 +250,9 @@ public static class E2ETrayRect {
     [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public uint cbSize; public IntPtr hWnd; public uint uID; public Guid guidItem; }
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
     [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
-    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+${DPI_AWARE_MEMBERS}
     public static string Locate(string guid) {
-        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+        BeDpiAware();
         NOTIFYICONIDENTIFIER id = new NOTIFYICONIDENTIFIER();
         id.cbSize = (uint)Marshal.SizeOf(typeof(NOTIFYICONIDENTIFIER));
         id.guidItem = new Guid(guid);
@@ -300,10 +296,9 @@ public static class E2ETraySweep {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string name);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+${DPI_AWARE_MEMBERS}
     public static int Sweep() {
-        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+        BeDpiAware();
         IntPtr notify = FindWindowExW(FindWindowW("Shell_TrayWnd", null), IntPtr.Zero, "TrayNotifyWnd", null);
         RECT r;
         if (notify == IntPtr.Zero || !GetWindowRect(notify, out r)) return 0;
@@ -380,7 +375,7 @@ async function invokeTrayIcon() {
 $name = $args[0]
 $icon = Find-Icon (Find-Window 'Shell_TrayWnd') $name
 if ($null -ne $icon) { Invoke-Element $icon; return 'taskbar' }
-foreach ($class in @(${OVERFLOW_CLASSES.map((c) => `'${c}'`).join(', ')})) {
+foreach ($class in @(${OVERFLOW_CLASS_LIST})) {
     $icon = Find-Icon (Find-Window $class) $name
     if ($null -ne $icon) { Invoke-Element $icon; return 'overflow' }
 }
@@ -404,12 +399,9 @@ async function countVisibleTrayIcons() {
 	const stdout = await runPowerShell(
 		`${UIA_PRELUDE}
 $name = $args[0]
-$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'NotifyItemIcon')
 $count = 0
-foreach ($class in @('Shell_TrayWnd', ${OVERFLOW_CLASSES.map((c) => `'${c}'`).join(', ')})) {
-    $window = Find-Window $class
-    if ($null -eq $window) { continue }
-    $count += @($window.FindAll($descendants, $cond) | Where-Object { $_.Current.Name -eq $name }).Count
+foreach ($class in @('Shell_TrayWnd', ${OVERFLOW_CLASS_LIST})) {
+    $count += @(Find-Icons (Find-Window $class) $name).Count
 }
 [string]$count
 `,

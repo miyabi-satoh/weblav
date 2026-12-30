@@ -31,6 +31,7 @@
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
+	import SectionSaveButton from '#lib/components/section-save-button.svelte';
 	import DeleteSection from '#lib/components/delete-section.svelte';
 	import UserDeleteDialog from '#lib/components/user-delete-dialog.svelte';
 	import BackLink from '#lib/components/back-link.svelte';
@@ -186,15 +187,11 @@
 			</h2>
 			<!-- ブラウザーのパスワードマネージャーが管理者自身の資格情報を入れないよう、自動入力を切る。 -->
 			<Input id="user-username" autocomplete="off" bind:value={username} required />
-			<div>
-				<LoadingButton
-					type="submit"
-					loading={sections.savingPart === 'username'}
-					disabled={sections.saving || !usernameForm.dirty || username.trim() === ''}
-				>
-					{m.action_save()}
-				</LoadingButton>
-			</div>
+			<SectionSaveButton
+				{sections}
+				part="username"
+				disabled={!usernameForm.dirty || username.trim() === ''}
+			/>
 		</form>
 
 		<form
@@ -220,15 +217,7 @@
 					{/each}
 				</RadioGroup.Root>
 			</div>
-			<div>
-				<LoadingButton
-					type="submit"
-					loading={sections.savingPart === 'role'}
-					disabled={sections.saving || !roleForm.dirty}
-				>
-					{m.action_save()}
-				</LoadingButton>
-			</div>
+			<SectionSaveButton {sections} part="role" disabled={!roleForm.dirty} />
 		</form>
 	</div>
 	<DeleteSection

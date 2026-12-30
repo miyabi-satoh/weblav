@@ -652,26 +652,26 @@ mod tests {
         );
     }
 
-    #[test]
-    fn spawn_reports_error_via_ready_channel_on_db_connect_failure() {
-        let tmp = TempDir::new("connect-failure");
-        // 親ディレクトリになるべき場所が既に(ディレクトリではなく)ファイルだと、
-        // create_dir_all が失敗する。DB接続失敗を再現するための手軽な方法。
-        let blocker = tmp.path().join("blocker");
-        std::fs::write(&blocker, b"").expect("ファイルを書けなかった");
+    /// `spawn` で起こしたサーバー。受け口は、サーバーが送る前に閉じないよう一緒に持つ。
+    struct Spawned {
+        handle: std::thread::JoinHandle<()>,
+        ready_rx: mpsc::Receiver<StartupResult>,
+        shutdown_tx: tokio::sync::oneshot::Sender<()>,
+        _exited_rx: mpsc::Receiver<()>,
+    }
 
+    fn spawn_for_test(config_dir: &std::path::Path, data_dir: PathBuf) -> Spawned {
         let (ready_tx, ready_rx) = mpsc::channel();
         let (exited_tx, _exited_rx) = mpsc::channel();
-        let (_shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
+        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
         let addr = unused_loopback_addr();
-
         let handle = spawn(
             TcpListener::bind(addr).expect("空いているはずのポートで待ち受けられなかった"),
             Key::generate(),
             Config::default(),
             AppDirs {
-                config_dir: tmp.path().to_path_buf(),
-                data_dir: blocker,
+                config_dir: config_dir.to_path_buf(),
+                data_dir,
             },
             FolderPicker::new(|| Ok(None)),
             None,
@@ -681,13 +681,31 @@ mod tests {
                 exited_tx,
             },
         );
+        Spawned {
+            handle,
+            ready_rx,
+            shutdown_tx,
+            _exited_rx,
+        }
+    }
 
-        let result = ready_rx
+    #[test]
+    fn spawn_reports_error_via_ready_channel_on_db_connect_failure() {
+        let tmp = TempDir::new("connect-failure");
+        // 親ディレクトリになるべき場所が既に(ディレクトリではなく)ファイルだと、
+        // create_dir_all が失敗する。DB接続失敗を再現するための手軽な方法。
+        let blocker = tmp.path().join("blocker");
+        std::fs::write(&blocker, b"").expect("ファイルを書けなかった");
+
+        let spawned = spawn_for_test(tmp.path(), blocker);
+
+        let result = spawned
+            .ready_rx
             .recv_timeout(Duration::from_secs(10))
             .expect("ready_txから応答が来なかった");
         assert!(result.is_err(), "DB接続失敗のはずがOkだった");
 
-        join_with_timeout(handle, Duration::from_secs(10));
+        join_with_timeout(spawned.handle, Duration::from_secs(10));
     }
 
     /// `Fail` では、設定のポートが使えなければずらさずに失敗する。
@@ -791,37 +809,18 @@ mod tests {
     fn spawn_reports_ready_then_shuts_down_gracefully_on_signal() {
         let tmp = TempDir::new("graceful-shutdown");
 
-        let (ready_tx, ready_rx) = mpsc::channel();
-        let (exited_tx, _exited_rx) = mpsc::channel();
-        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
-        let addr = unused_loopback_addr();
+        let spawned = spawn_for_test(tmp.path(), tmp.path().to_path_buf());
 
-        let handle = spawn(
-            TcpListener::bind(addr).expect("空いているはずのポートで待ち受けられなかった"),
-            Key::generate(),
-            Config::default(),
-            AppDirs {
-                config_dir: tmp.path().to_path_buf(),
-                data_dir: tmp.path().to_path_buf(),
-            },
-            FolderPicker::new(|| Ok(None)),
-            None,
-            Lifecycle {
-                ready_tx,
-                shutdown_rx,
-                exited_tx,
-            },
-        );
-
-        let result = ready_rx
+        let result = spawned
+            .ready_rx
             .recv_timeout(Duration::from_secs(10))
             .expect("ready_txから応答が来なかった");
         assert!(result.is_ok(), "起動に成功したはずがErrだった: {result:?}");
 
         // シャットダウン通知後、pool.close()まで含めてスレッドが終了することを確認する。
         // ここでハングするなら with_graceful_shutdown の配線が壊れている。
-        shutdown_tx.send(()).expect("停止を送れるはず");
-        join_with_timeout(handle, Duration::from_secs(10));
+        spawned.shutdown_tx.send(()).expect("停止を送れるはず");
+        join_with_timeout(spawned.handle, Duration::from_secs(10));
     }
 
     /// ポートを切り替えると新しいポートでも応答し、前のポートでも応答し続け、停止で両方が止まる。

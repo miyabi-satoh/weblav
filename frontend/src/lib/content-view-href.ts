@@ -17,8 +17,13 @@ type Content = Pick<
 	| 'createdBy'
 >;
 
-/** 閲覧画面での開き先。`external` なら外のサイトなので、閲覧画面と同じく別のタブで開く。 */
+/** 閲覧画面での開き先。`external` は、閲覧画面と同じく別のタブで開くもの (外のサイトと、HTML ページとして開くフォルダー)。 */
 export type ContentViewHref = { href: string; external: boolean };
+
+/** `view` を開くリンクに、`href` と一緒に付ける属性。 */
+export function contentViewLinkAttrs(view: ContentViewHref): { target?: '_blank'; rel?: string } {
+	return view.external ? { target: '_blank', rel: 'external noopener noreferrer' } : {};
+}
 
 function parentHref(content: Content): string {
 	return content.parentId == null

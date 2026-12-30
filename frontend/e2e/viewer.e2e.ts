@@ -14,6 +14,17 @@ const FIRST_PDF_TIMEOUT = 15_000;
 const publishFolder = (api: APIRequestContext, path: string) =>
 	createContent(api, { type: 'folder', title: 'Week 1', path, visibility: 'public' });
 
+/** `path` のフォルダーの `a-handout.pdf` をビューアーで開く。`fitWidth` は開いたときのページの幅。 */
+async function openHandout(page: Page, api: APIRequestContext, path: string) {
+	const folder = await publishFolder(api, path);
+	await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
+	const viewer = page.getByRole('dialog', { name: 'a-handout.pdf' });
+	const pdfPage = viewer.getByLabel('Page 1');
+	await expect(pdfPage).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
+	const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
+	return { viewer, pdfPage, width, fitWidth: await width() };
+}
+
 /**
  * ダブルタップする。`recordTapEvents` と `page.clock.install()` をしたページで使う。
  * FIX: ダブルタップとみなす間隔 (300ms まで。→ pdf-view.svelte の `DOUBLE_TAP_MS`) は、click の時刻の差で決まる。
@@ -210,17 +221,7 @@ test.describe('スマートフォンの幅', () => {
 		makeShare
 	}) => {
 		const share = await makeShare('Handouts', { 'a-handout.pdf': pdfDocument('Handout') });
-		const folder = await createContent(adminApi, {
-			type: 'folder',
-			title: 'Week 1',
-			path: share.path,
-			visibility: 'public'
-		});
-		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
-		const pdfPage = page.getByRole('dialog', { name: 'a-handout.pdf' }).getByLabel('Page 1');
-		await expect(pdfPage).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
-		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
-		const fitWidth = await width();
+		const { width, fitWidth } = await openHandout(page, adminApi, share.path);
 
 		await doubleTap(page, 195, 400);
 		await expect.poll(async () => (await width()) / fitWidth).toBeCloseTo(3, 1);
@@ -249,18 +250,7 @@ test.describe('スマートフォンの幅', () => {
 			'b-handout.pdf': pdfDocument('Second'),
 			'c-photo.png': pngImage(64, 48, [200, 40, 40])
 		});
-		const folder = await createContent(adminApi, {
-			type: 'folder',
-			title: 'Week 1',
-			path: share.path,
-			visibility: 'public'
-		});
-		await page.goto(`/folders/${folder.id}?preview=a-handout.pdf`);
-		const viewer = page.getByRole('dialog', { name: 'a-handout.pdf' });
-		const pdfPage = viewer.getByLabel('Page 1');
-		await expect(pdfPage).toBeVisible({ timeout: FIRST_PDF_TIMEOUT });
-		const width = () => pdfPage.evaluate((element) => element.getBoundingClientRect().width);
-		const fitWidth = await width();
+		const { viewer, pdfPage, width, fitWidth } = await openHandout(page, adminApi, share.path);
 		// 狭い幅では、拡大・縮小のボタンと倍率を出さない。
 		// タッチの端末で前後の矢印を出さないことは見ない。Chromium のデスクトップでは、タッチを有効にしてもホバーできる
 		// (`any-hover: hover`) ので、マウスのある端末として出す (画像のビューアーの PhotoSwipe も同じ)。

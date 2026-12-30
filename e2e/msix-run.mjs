@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { finishBuild, startBuild } from './lib/build-freshness.mjs';
+import { DAILY_PACKAGE_NAME } from './lib/check-apps.mjs';
 import { sleep } from './lib/common.mjs';
 import { HOST_TESTS, VM_TESTS, inVm, parseCheckArgs, testName } from './lib/msix-places.mjs';
 import { runInherited } from './lib/vm-runner.mjs';
@@ -24,7 +25,6 @@ if (process.platform !== 'win32') {
 const e2eDir = import.meta.dirname;
 const {
 	crashEvents,
-	DAILY_PACKAGE_NAME,
 	assertUnlocked,
 	buildTestPackages,
 	packagePids,

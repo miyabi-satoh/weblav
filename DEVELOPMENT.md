@@ -104,9 +104,9 @@ mkdir -p data/dev-runtime && cargo sqlx database setup  # migrations/ を適用�
 just sqlx-prepare                                       # .sqlx/ を再生成する (クエリ変更のたびに実行してコミット)
 ```
 
-再生成漏れは pre-commit hook(lefthook)が検知する
-(DB 接続が必要なため `just ci` には含めていない)。
-CI の `just ci` は `SQLX_OFFLINE=true` で実行し (`.github/workflows/ci.yml`)、キャッシュでも検査する。
+再生成漏れは pre-commit hook(lefthook)と GitHub の CI が検知する。
+CI の `just ci` は `SQLX_OFFLINE=true` で実行し (`.github/workflows/ci.yml`)、キャッシュで検査する。
+手元の `just ci` は開発用の DB を見るので、検知しない。
 
 この DB (`data/dev-runtime/weblav.db`) は `just dev-backend` が使う DB と同じもの。
 `.env` の `DATABASE_URL` は相対パスなので、git worktree の中では開けない。
@@ -121,7 +121,7 @@ worktree で `cargo check` などを直に実行するときは `SQLX_OFFLINE=tr
 - **`.sqlx` の再生成漏れ**。
   スキーマを変えると、既存の `sqlx::query!` が全て再チェックの対象になる。
   `just sqlx-prepare` をコミットのたびに実行する。
-  検知するのは lefthook だけ (→ docs/architecture.md「アーキテクチャ」)。
+  検知するのは lefthook と GitHub の CI (→ docs/architecture.md「アーキテクチャ」)。
   マイグレーションを書いたら、先に `sqlx migrate run` で開発用 DB に当ててから `cargo check` する。
 - **開発用の DB は `data/dev-runtime/weblav.db` の1つ**。
   sqlx のコンパイル時検査 (`DATABASE_URL`) と `just dev-backend` (`WEBLAV_HOME` 配下) が共用する。

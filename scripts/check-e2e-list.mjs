@@ -187,7 +187,7 @@ function checkOneList(root, markdown, { heading, directory: relative, suffix, na
 	return errors;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
 	try {
 		const errors = checkList(fileURLToPath(new URL('..', import.meta.url)));
 		if (errors.length) {

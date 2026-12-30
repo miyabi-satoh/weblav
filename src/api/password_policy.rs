@@ -15,7 +15,7 @@ use crate::state::AppState;
 
 /// 下限の上限。パスワードの長さの上限を設けるサービスでも、少なくとも 64 文字は受けるよう求められる
 /// (NIST SP 800-63B-4 3.1.1.2)。これを超える下限は、打ち間違いでだれも新しいパスワードを決められなくなるだけのため。
-pub(crate) const MAX_PASSWORD_MIN_LENGTH: u32 = 64;
+const MAX_PASSWORD_MIN_LENGTH: u32 = 64;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { CHECK_BUNDLE, CHECK_BUNDLE_ID, CHECK_BUNDLE_NAME } from '../e2e/lib/check-apps.mjs';
 import { readVersion } from './cargo-version.mjs';
 import {
 	APP_NAME,
@@ -25,17 +26,15 @@ try {
 	console.error('使い方: node scripts/bundle-mac.mjs [--check] [--binary <path>]');
 	process.exit(2);
 }
-const appDir = options.check
-	? 'target/release/bundle-check/WebLAV Check.app'
-	: 'target/release/bundle/WebLAV.app';
+const appDir = options.check ? CHECK_BUNDLE : 'target/release/bundle/WebLAV.app';
 const version = readVersion();
 await assembleApp({
 	binary: options.binary ?? join('target/release', EXECUTABLE),
 	appDir,
 	version,
 	build: readBuildNumber(),
-	identifier: options.check ? `${BUNDLE_ID}.macos-check` : BUNDLE_ID,
-	name: options.check ? 'WebLAV Check' : APP_NAME
+	identifier: options.check ? CHECK_BUNDLE_ID : BUNDLE_ID,
+	name: options.check ? CHECK_BUNDLE_NAME : APP_NAME
 });
 // 名前でなくハッシュで指す。更新した証明書と古いものが同じ名前で並ぶと、名前では codesign が曖昧で断るため
 let identities = '';

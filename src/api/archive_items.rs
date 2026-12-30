@@ -175,7 +175,7 @@ impl ArchiveViewItem {
 
 fn preview_of(file_name: &str, stored: StoredPreview) -> thumbnails::FilePreview {
     if stored.read {
-        thumbnails::stored_preview(file_name, stored.image, stored.is_text)
+        thumbnails::preview_from(file_name, stored.image, stored.is_text)
     } else {
         thumbnails::unread_preview()
     }
@@ -232,11 +232,63 @@ fn page_limit(limit: Option<usize>) -> usize {
     limit.map_or(PAGE_LIMIT, |limit| limit.clamp(1, PAGE_LIMIT))
 }
 
-fn snapshot_owner(viewer: &Viewer) -> Option<i64> {
-    match viewer {
-        Viewer::Anonymous => None,
-        Viewer::User(user) => Some(user.id),
-    }
+/// 一覧の最初の区切り。
+struct FirstPage {
+    axes: Vec<ArchiveAxisResponse>,
+    /// 続きを引くときに渡す、絞って並べた結果の名前。
+    snapshot: String,
+    total: usize,
+    total_all: usize,
+    items: Vec<Option<ArchiveViewItem>>,
+    folder_missing: bool,
+}
+
+/// 索引を絞って並べ、結果を残して、先頭の区切りを取る。
+async fn first_page(
+    state: &AppState,
+    id: i64,
+    folder: &str,
+    kind: SnapshotKind,
+    owner: Option<i64>,
+    query: ListQuery,
+    limit: usize,
+) -> Result<FirstPage, AppError> {
+    let (versions, index) = archive_index::index(state, id).await?;
+    let filter = FileFilter::load(&state.pool, id).await?;
+    let root = PathBuf::from(folder);
+    let (folder_missing, result, index, filter) = run_blocking(move || {
+        let folder_missing = folder_missing(&root);
+        // 閲覧では、登録先ごと無ければ、どの行も開けないので並べない。行ごとの有無は確かめない
+        // (→ docs/archive.md「アイテムの配信」)。
+        let hide_all = folder_missing && kind == SnapshotKind::View;
+        let result = archive_index::run_query(
+            &index,
+            &|item: &IndexedItem| !hide_all && filter.allows_file(&item.rel_path),
+            &query,
+        );
+        (folder_missing, result, index, filter)
+    })
+    .await?;
+
+    let snapshot = Snapshot {
+        archive_id: id,
+        kind,
+        owner,
+        ids: result.ids.into(),
+        positions: None,
+        active_filters: result.active_filters.into(),
+        versions,
+    };
+    let items = page_items(&index, &filter, &snapshot, 0, limit);
+    let total = snapshot.ids.len();
+    Ok(FirstPage {
+        axes: axes_response(result.axes),
+        snapshot: state.archive_index.create_snapshot(snapshot)?,
+        total,
+        total_all: result.total_all,
+        items,
+        folder_missing,
+    })
 }
 
 /// 閲覧用のアーカイブ一覧の、最初の区切り。軸の定義・選択肢・件数と、絞って並べた結果の名前を返す
@@ -269,43 +321,26 @@ async fn view_archive(
     archive::refresh_changed_dirs(&state, id, &meta).await;
     let (query, limit) = parse_list_query(&params, false);
 
-    let (versions, index) = archive_index::index(&state, id).await?;
-    let filter = FileFilter::load(&state.pool, id).await?;
-    let root = PathBuf::from(&meta.path);
-    let (folder_missing, result, index, filter) = run_blocking(move || {
-        let folder_missing = folder_missing(&root);
-        // 登録先ごと無ければ、どの行も開けないので並べない。行ごとの有無は確かめない (→ docs/archive.md「アイテムの配信」)。
-        let result = archive_index::run_query(
-            &index,
-            &|item: &IndexedItem| !folder_missing && filter.allows_file(&item.rel_path),
-            &query,
-        );
-        (folder_missing, result, index, filter)
-    })
+    let page = first_page(
+        &state,
+        id,
+        &meta.path,
+        SnapshotKind::View,
+        viewer.user_id(),
+        query,
+        limit,
+    )
     .await?;
-
-    let snapshot = Snapshot {
-        archive_id: id,
-        kind: SnapshotKind::View,
-        owner: snapshot_owner(&viewer),
-        ids: result.ids.into(),
-        positions: None,
-        active_filters: result.active_filters.into(),
-        versions,
-    };
-    let items = page_items(&index, &filter, &snapshot, 0, limit);
-    let total = snapshot.ids.len();
-    let token = state.archive_index.create_snapshot(snapshot)?;
 
     Ok(Json(ArchiveViewResponse {
         archive_title: meta.title,
         ancestors: lineage.breadcrumbs(),
-        axes: axes_response(result.axes),
-        snapshot: token,
-        total,
-        total_all: result.total_all,
-        items,
-        folder_missing,
+        axes: page.axes,
+        snapshot: page.snapshot,
+        total: page.total,
+        total_all: page.total_all,
+        items: page.items,
+        folder_missing: page.folder_missing,
         can_edit: lineage.editable_by(&viewer),
         visibility: lineage.heading_visibility(&viewer),
     }))
@@ -377,14 +412,7 @@ async fn view_archive_page(
     Query(query): Query<PageQuery>,
 ) -> Result<Json<ArchivePageResponse>, AppError> {
     load_viewable_archive(&state.pool, &viewer, id).await?;
-    page_response(
-        &state,
-        id,
-        SnapshotKind::View,
-        snapshot_owner(&viewer),
-        query,
-    )
-    .await
+    page_response(&state, id, SnapshotKind::View, viewer.user_id(), query).await
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -427,14 +455,7 @@ async fn view_archive_shuffle(
     Query(query): Query<ShuffleQuery>,
 ) -> Result<Json<ArchiveShuffleResponse>, AppError> {
     load_viewable_archive(&state.pool, &viewer, id).await?;
-    shuffle_response(
-        &state,
-        id,
-        SnapshotKind::View,
-        snapshot_owner(&viewer),
-        query,
-    )
-    .await
+    shuffle_response(&state, id, SnapshotKind::View, viewer.user_id(), query).await
 }
 
 /// 区切りの続きの応答。アーカイブを見られるかは、呼ぶ前に確かめておく。
@@ -554,40 +575,24 @@ async fn manage_view_archive(
     archive::refresh_changed_dirs(&state, id, &meta).await;
     let (query, limit) = parse_list_query(&params, true);
 
-    let (versions, index) = archive_index::index(&state, id).await?;
-    let filter = FileFilter::load(&state.pool, id).await?;
-    let root = PathBuf::from(&meta.path);
-    let (folder_missing, result, index, filter) = run_blocking(move || {
-        let folder_missing = folder_missing(&root);
-        let result = archive_index::run_query(
-            &index,
-            &|item: &IndexedItem| filter.allows_file(&item.rel_path),
-            &query,
-        );
-        (folder_missing, result, index, filter)
-    })
+    let page = first_page(
+        &state,
+        id,
+        &meta.path,
+        SnapshotKind::Manage,
+        Some(user.id),
+        query,
+        limit,
+    )
     .await?;
 
-    let snapshot = Snapshot {
-        archive_id: id,
-        kind: SnapshotKind::Manage,
-        owner: Some(user.id),
-        ids: result.ids.into(),
-        positions: None,
-        active_filters: result.active_filters.into(),
-        versions,
-    };
-    let items = page_items(&index, &filter, &snapshot, 0, limit);
-    let total = snapshot.ids.len();
-    let token = state.archive_index.create_snapshot(snapshot)?;
-
     Ok(Json(ManageArchiveViewResponse {
-        axes: axes_response(result.axes),
-        snapshot: token,
-        total,
-        total_all: result.total_all,
-        items,
-        folder_missing,
+        axes: page.axes,
+        snapshot: page.snapshot,
+        total: page.total,
+        total_all: page.total_all,
+        items: page.items,
+        folder_missing: page.folder_missing,
     }))
 }
 

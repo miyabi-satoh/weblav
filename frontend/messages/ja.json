@@ -435,8 +435,6 @@
 	"home_first_share_note": "フォルダーを「共有」として追加すると、ほかのデバイスから見られるようになります。",
 	"contents_fetch_failed": "コンテンツの一覧を読み込めませんでした。しばらくしてからもう一度お試しください。",
 	"folder_view_label": "表示",
-	"folder_view_folder": "フォルダー",
-	"folder_view_list": "ライブラリ",
 	"folder_browse_fetch_failed": "フォルダーの内容を読み込めませんでした。しばらくしてからもう一度お試しください。",
 	"folder_browse_empty": "このフォルダーには表示できるものがありません。",
 	"breadcrumb_home": "ホーム",

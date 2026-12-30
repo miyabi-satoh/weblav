@@ -131,6 +131,15 @@ export const sectionCardClass = 'flex flex-col gap-6 rounded-lg border bg-card p
  */
 export const pickedValueClass = 'min-w-0 flex-1 text-sm wrap-anywhere';
 
+/**
+ * 確認の文の中に出すパス。長く、区切り以外に折り返せる場所が無いので、文から分けて小さく出し、どこででも折る
+ * (`break-words` では最小幅が縮まず、狭い幅でダイアログを押し広げる)。
+ */
+export const confirmPathClass = 'my-1 block text-xs wrap-anywhere';
+
+/** 保存ボタンと、その横に出す状態 (保存していない変更・進み具合) を並べる段。 */
+export const saveRowClass = 'flex flex-wrap items-center gap-x-3 gap-y-1';
+
 /** サイト設定の短い欄の幅。数の欄を、いちばん長い上限 (6 桁) と単位が収まる幅に揃える (→ docs/ui.md「見た目の決めごと」)。 */
 export const settingFieldWidthClass = 'w-36';
 

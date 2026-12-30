@@ -172,7 +172,7 @@ async fn record_failed_sign_in(state: &AppState, op: Op, username: &str, err: &A
 /// `session_generation` は、照合した行の世代 (`users.session_generation`)。
 ///
 /// セッション固定化攻撃対策: ログインのたびにセッションIDを振り直す。
-pub(super) async fn start_session(
+async fn start_session(
     session: &Session,
     user_id: i64,
     credential: &str,

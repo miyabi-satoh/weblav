@@ -85,7 +85,7 @@ impl LinkPreviews {
     /// 同じ URL を確かめるのを1つずつにする鍵を取る。ほかが確かめている最中なら、終わるまで待つ。
     /// 一覧のファイルを朝に書き換え、教室の端末が一斉に開いたとき、2台目からが取り終える前の
     /// 空のカードを受け取らず、1台目が取り終えた情報を受け取るため。
-    pub(super) async fn lock_url(&self, url: &str) -> UrlLock<'_> {
+    async fn lock_url(&self, url: &str) -> UrlLock<'_> {
         let lock = {
             let mut in_flight = self.in_flight.lock().expect("鍵の表を持ったまま落ちない");
             Arc::clone(in_flight.entry(url.to_string()).or_default())

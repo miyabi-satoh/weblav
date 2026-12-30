@@ -160,30 +160,20 @@ async fn folder_download_from_a_browser_redirects_to_login(pool: SqlitePool) {
     let content_id = insert_authenticated_folder(&pool, &dir).await;
 
     let app = test_app(pool).await;
-    let response = send_raw(
+    let response = get_with_headers(
         app,
-        Request::get(format!(
-            "/api/v1/contents/{content_id}/download?path=note.txt"
-        ))
-        .header(header::ACCEPT, "text/html,application/xhtml+xml,*/*;q=0.8")
-        .body(Body::empty())
-        .expect("リクエストを組み立てられなかった"),
+        &format!("/api/v1/contents/{content_id}/download?path=note.txt"),
+        &[(header::ACCEPT, "text/html,application/xhtml+xml,*/*;q=0.8")],
     )
     .await;
 
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
-    let location = response
-        .headers()
-        .get(header::LOCATION)
-        .expect("Locationが無い")
-        .to_str()
-        .expect("Locationを文字列にできなかった");
     // ログインしたら開こうとしていたファイルへ戻せること。
     // **`/api/v1` を含む完全なパスであること**を見る。`Router::nest` はネストした
     // ルーターに渡す URI からプレフィックスを落とすため、`OriginalUri` を取り損ねると
     // ここが `/contents/...` になり、ログイン後に開けないパスを渡してしまう。
     assert_eq!(
-        location,
+        location(&response),
         format!(
             "/login?redirect=%2Fapi%2Fv1%2Fcontents%2F{content_id}%2Fdownload%3Fpath%3Dnote%2Etxt"
         ),
@@ -195,37 +185,25 @@ async fn folder_download_from_a_browser_redirects_to_login(pool: SqlitePool) {
 #[sqlx::test]
 async fn download_of_a_missing_content_from_a_browser_redirects_to_top(pool: SqlitePool) {
     let app = test_app(pool).await;
-    let response = send_raw(
+    let response = get_with_headers(
         app,
-        Request::get("/api/v1/contents/999/download")
-            .header(header::ACCEPT, "text/html")
-            .body(Body::empty())
-            .expect("リクエストを組み立てられなかった"),
+        "/api/v1/contents/999/download",
+        &[(header::ACCEPT, "text/html")],
     )
     .await;
 
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
-    assert_eq!(
-        response
-            .headers()
-            .get(header::LOCATION)
-            .expect("Locationが無い")
-            .to_str()
-            .expect("Locationを文字列にできなかった"),
-        "/?error=not_found"
-    );
+    assert_eq!(location(&response), "/?error=not_found");
 }
 
 /// `fetch` から呼ぶ API クライアントには、今までどおり JSON の envelope を返す。
 #[sqlx::test]
 async fn download_errors_stay_json_for_api_clients(pool: SqlitePool) {
     let app = test_app(pool).await;
-    let response = send_raw(
+    let response = get_with_headers(
         app,
-        Request::get("/api/v1/contents/999/download")
-            .header(header::ACCEPT, "*/*")
-            .body(Body::empty())
-            .expect("リクエストを組み立てられなかった"),
+        "/api/v1/contents/999/download",
+        &[(header::ACCEPT, "*/*")],
     )
     .await;
 

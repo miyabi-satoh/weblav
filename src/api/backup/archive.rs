@@ -28,7 +28,7 @@ const KEEP_TMP_FILE_NAME: &str = "before-update.zip";
 /// 目録として読む上限。目録は数百バイトなので、これを超えるものは目録ではない。
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 /// tower-sessions が作るセッションの表。戻さずに中身を消す。
-pub(super) const SESSION_TABLE: &str = "tower_sessions";
+const SESSION_TABLE: &str = "tower_sessions";
 /// この Mac で選んだフォルダーへの読む許可 (→ docs/distribution.md「ビルド・配布の方法」)。データではなくこの PC の状態なので、
 /// 戻さずに今の行を残す。
 const FOLDER_BOOKMARKS_TABLE: &str = "folder_bookmarks";

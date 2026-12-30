@@ -15,8 +15,8 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { CHECK_PACKAGE_NAME, checkMsixFile, DAILY_PACKAGE_NAME } from '../e2e/lib/check-apps.mjs';
 import { readVersion } from './cargo-version.mjs';
 import { checkReleaseSource, commitCount } from './release-source.mjs';
 
@@ -68,11 +68,6 @@ function findSdkTool(name, envName) {
 	);
 }
 
-// 常用の版のパッケージの名前 (installer/msix/AppxManifest.xml の Identity の Name)。e2e/lib/windows.mjs の DAILY_PACKAGE_NAME と揃える。
-const DAILY_PACKAGE_NAME = 'amiiby.WebLAV';
-// 確かめ用の版のパッケージの名前と表示名。常用の版と別のパッケージにして、データ・ログイン時の起動・
-// ファイアウォールの規則を常用の版と分ける。e2e/lib/windows.mjs の PACKAGE_NAME と揃える。
-const E2E_NAME = 'amiiby.WebLAV.E2E';
 const E2E_DISPLAY_NAME = 'WebLAV E2E';
 
 function layout(version, store, { e2e = false, revision } = {}) {
@@ -89,7 +84,7 @@ function layout(version, store, { e2e = false, revision } = {}) {
 		.replaceAll('{{PUBLISHER}}', store ? STORE_PUBLISHER : TEST_PUBLISHER);
 	if (e2e) {
 		manifest = manifest
-			.replace(`Name="${DAILY_PACKAGE_NAME}"`, `Name="${E2E_NAME}"`)
+			.replace(`Name="${DAILY_PACKAGE_NAME}"`, `Name="${CHECK_PACKAGE_NAME}"`)
 			.replaceAll('DisplayName="WebLAV"', `DisplayName="${E2E_DISPLAY_NAME}"`)
 			.replace(
 				'<DisplayName>WebLAV</DisplayName>',
@@ -114,6 +109,7 @@ function main() {
 	}
 	const store = process.argv.includes('--store');
 	const e2e = process.argv.includes('--e2e');
+	const installHere = process.argv.includes('--install');
 	const revision = process.argv
 		.find((arg) => arg.startsWith('--revision='))
 		?.slice('--revision='.length);
@@ -125,7 +121,7 @@ function main() {
 		throw new Error('--store には --revision を付けられません (Store の版の4つ目は 0 です)');
 	}
 	// 入れられるのは、試しの署名を付けた常用の版だけ
-	if (process.argv.includes('--install') && (store || e2e)) {
+	if (installHere && (store || e2e)) {
 		throw new Error(
 			'--install は --store・--e2e と一緒に使えません (この PC に入れるのは常用の試しの版だけです)'
 		);
@@ -136,12 +132,12 @@ function main() {
 	}
 	const makeappx = findSdkTool('makeappx.exe', 'MAKEAPPX');
 	const output = e2e
-		? `target/msix-e2e/weblav-e2e-${revision}.msix`
+		? checkMsixFile(revision)
 		: `dist/weblav-v${version}${store ? '-store' : ''}.msix`;
 
 	layout(version, store, {
 		e2e,
-		revision: revision ?? (process.argv.includes('--install') ? installRevision() : undefined)
+		revision: revision ?? (installHere ? installRevision() : undefined)
 	});
 	mkdirSync(dirname(output), { recursive: true });
 	execFileSync(makeappx, ['pack', '/o', '/h', 'SHA256', '/d', LAYOUT_DIR, '/p', output], {
@@ -158,7 +154,7 @@ function main() {
 		stdio: 'inherit'
 	});
 	console.log(`wrote ${output}`);
-	if (process.argv.includes('--install')) {
+	if (installHere) {
 		install(output);
 	}
 }
@@ -198,4 +194,4 @@ function install(output) {
 }
 
 // テストが EXES を読むために import しても、パッケージを作らない
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (import.meta.main) main();

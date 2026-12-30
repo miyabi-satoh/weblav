@@ -15,8 +15,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
 import { gitFilesNeedingRebuild } from './lib/build-freshness.mjs';
-import { testFiles } from './lib/common.mjs';
-import { runOutDir, vmChecksRunner } from './lib/vm-runner.mjs';
+import { missingTests } from './lib/common.mjs';
+import { LOCAL_ONLY_DIRS, runOutDir, vmChecksRunner } from './lib/vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
 const e2eDir = import.meta.dirname;
@@ -52,9 +52,8 @@ async function onHost(args) {
 	const [vm, ...tests] = positional;
 	if (!VMS.includes(vm)) fail(`VM を選んでください: ${VMS.join('・')}`);
 	// 名前を打ち間違えたまま VM を起こして .deb を入れてから落ちないよう、手元で先に見る
-	const missing = testFiles(path.join(e2eDir, 'linux'), tests).filter((file) => !existsSync(file));
-	if (missing.length > 0)
-		fail(`テストがありません: ${missing.map((file) => path.basename(file)).join('・')}`);
+	const missing = missingTests(path.join(e2eDir, 'linux'), tests);
+	if (missing.length > 0) fail(`テストがありません: ${missing.join('・')}`);
 
 	const runner = await vmChecksRunner('linux', 'vm.sh').catch((error) =>
 		fail(`${error.message}。yorozuya の vm-checks skill を置いてください`)
@@ -69,7 +68,7 @@ async function onHost(args) {
 		);
 	}
 
-	// just は e2e/ に移ってから動かすので、相対パスはリポジトリから読む
+	// 相対パスは、どこから呼んでもリポジトリの直下から読む
 	const deb = debArg ? path.resolve(repoRoot, debArg) : await ciDeb();
 	const debName = path.basename(deb);
 	if (!/^weblav_.+_amd64\.deb$/.test(debName))
@@ -150,14 +149,18 @@ async function git(...a) {
 	return (await execFileAsync('git', a, { cwd: repoRoot })).stdout.trim();
 }
 
+/** `git diff` に渡す版の間で変わったファイルのうち、.deb に入るもの */
+const changedFiles = (...revisions) =>
+	gitFilesNeedingRebuild(['diff', '--name-only', '--no-renames', '-z', ...revisions]);
+
 /**
  * release-linux の workflow が作った .deb のうち、.deb に入るファイルが今のコミットと同じ回の、いちばん新しいものを落として、
- * そのパスを返す (e2e/ と文書だけを変えたコミットでは、作り直さずに前の回の .deb を使える)。当たる回が無ければ、作り方を書いて止まる。
+ * そのパスを返す (どのファイルが .deb に入るかは needsRebuild。入らないものだけを変えたコミットでは、前の回の .deb を使える)。当たる回が無ければ、作り方を書いて止まる。
  * .deb に入る変更をコミットしていなければ、.deb と食い違うので止まる
  */
 async function ciDeb() {
 	const dirty = [
-		...(await gitFilesNeedingRebuild(['diff', '--name-only', '--no-renames', '-z', 'HEAD'])),
+		...(await changedFiles('HEAD')),
 		...(await gitFilesNeedingRebuild(['ls-files', '--others', '--exclude-standard', '-z']))
 	];
 	if (dirty.length > 0) {
@@ -187,10 +190,7 @@ async function ciDeb() {
 			() => false
 		);
 		if (!known) continue;
-		const changed = await gitFilesNeedingRebuild([
-			...['diff', '--name-only', '--no-renames', '-z'],
-			...[candidate.headSha, 'HEAD']
-		]);
+		const changed = await changedFiles(candidate.headSha, 'HEAD');
 		if (changed.length === 0) {
 			found = candidate;
 			break;
@@ -466,15 +466,9 @@ async function inVm(deb, tests) {
 			'.deb を VM に写せませんでした'
 		);
 		if ((await ssh(installCommand())) !== 0) throw new Error('.deb を VM に入れられませんでした');
-		// 確かめの仕組みを写す。手元で作られるもの (依存・ログ) は写さない
+		// 確かめの仕組みを写す
 		await sendTar(
-			[
-				'-c',
-				'--exclude=e2e/node_modules',
-				'--exclude=e2e/screenshots',
-				'--exclude=e2e/failures',
-				'e2e'
-			],
+			['-c', ...LOCAL_ONLY_DIRS.map((dir) => `--exclude=e2e/${dir}`), 'e2e'],
 			'rm -rf ~/weblav && mkdir -p ~/weblav && tar -x -C ~/weblav',
 			'確かめの仕組みを VM に写せませんでした'
 		);
@@ -498,6 +492,6 @@ async function inVm(deb, tests) {
 	process.exit(code);
 }
 
-// 関数の外の定数 (NOT_BUILT など) が揃ってから始める
+// 関数の外の定数 (VMS など) が揃ってから始める
 if (process.argv[2] === '--in-vm') await inVm(process.argv[3], process.argv.slice(4));
 else await onHost(process.argv.slice(2));

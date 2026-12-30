@@ -144,11 +144,7 @@ async fn a_share_exclude_hides_entries_and_protects_what_holds_them(pool: Sqlite
 async fn a_new_exclude_drops_matching_rows_from_the_index(pool: SqlitePool) {
     let share = share_fixture(&pool, "hidden-index").await;
     let folder = insert_folder_by(&pool, "写真", &*share.dir, "public", None, None).await;
-    sqlx::query("UPDATE contents SET list_view = 1 WHERE id = ?")
-        .bind(folder)
-        .execute(&pool)
-        .await
-        .expect("一覧の表示にできなかった");
+    show_as_list(&pool, folder).await;
     for rel in ["album/a.jpg", "album/private/b.jpg"] {
         sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
             .bind(folder)

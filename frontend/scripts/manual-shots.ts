@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
-import { send } from '../e2e/api-helpers.ts';
+import { createContent, createUser, logInByApi, send } from '../e2e/api-helpers.ts';
 import {
 	BROWSE_ADD_BUTTON_NAME,
 	BROWSE_ADD_MENU_ITEM_NAME,
@@ -388,10 +388,7 @@ async function newPage(
 	});
 	const page = await context.newPage();
 	if (anonymous) return page;
-	await send(page.request, 'post', '/auth/login', {
-		username: TEST_ADMIN.username,
-		password: TEST_ADMIN.password
-	});
+	await logInByApi(page.request, TEST_ADMIN.username, TEST_ADMIN.password);
 	if (owner) {
 		await page.route('**/api/v1/auth/me', async (route) => {
 			const res = await route.fetch();
@@ -594,13 +591,8 @@ async function shootUsers(page: Page) {
 		['sato', 'admin'],
 		['suzuki', 'user'],
 		['tanaka', 'user']
-	]) {
-		const created = (await send(page.request, 'post', '/admin/users', {
-			username,
-			password: SHOT_USER_PASSWORD,
-			role
-		})) as { id: number };
-		editId = created.id;
+	] as const) {
+		editId = await createUser(page.request, username, SHOT_USER_PASSWORD, role);
 	}
 
 	if (want('users-page')) {
@@ -615,8 +607,7 @@ async function shootUsers(page: Page) {
 			padTop: 8,
 			padBottom: 16
 		});
-		await page.keyboard.press('Escape');
-		await page.getByRole('menu').waitFor({ state: 'hidden' });
+		await closeOverlay(page.getByRole('menu'));
 	}
 	if (want('user-add')) {
 		await gotoReady(page, '/admin/users');
@@ -643,8 +634,7 @@ async function shootUsers(page: Page) {
 		await page.getByRole('button', { name: RESET_PASSWORD_MENU_ITEM_NAME }).click();
 		await waitForDialog(page);
 		await shotElement(page, 'user-password', dialog(page));
-		await page.keyboard.press('Escape');
-		await dialog(page).waitFor({ state: 'hidden' });
+		await closeOverlay(dialog(page));
 	}
 	if (want('user-delete')) {
 		// 確かめの窓を開くだけで、消さない。後の画像にも tanaka を写すため。
@@ -653,8 +643,7 @@ async function shootUsers(page: Page) {
 		await page.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
 		await page.getByRole('alertdialog').waitFor();
 		await shotElement(page, 'user-delete', page.getByRole('alertdialog'));
-		await page.keyboard.press('Escape');
-		await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+		await closeOverlay(page.getByRole('alertdialog'));
 	}
 }
 
@@ -695,14 +684,43 @@ async function shootRootsDelete(page: Page, name: string) {
 	await shotElement(page, name, page.getByRole('alertdialog'));
 }
 
+/** 開いているメニューか窓を Esc で閉じ、消えるのを待つ。待たないと、次に開いたものを待つときに、閉じかけのものを拾う。 */
+async function closeOverlay(overlay: Locator) {
+	await overlay.page().keyboard.press('Escape');
+	await overlay.waitFor({ state: 'hidden' });
+}
+
+/** 音声が鳴り始めるのを待つ。 */
+async function waitForPlaying(page: Page) {
+	await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0);
+}
+
+/** `root` の中の `titles` のフォルダーを、それぞれ公開のコンテンツにする。名前から id を引く表を返す。 */
+async function createFolders(
+	page: Page,
+	root: string,
+	titles: string[]
+): Promise<Map<string, number>> {
+	const ids = new Map<string, number>();
+	for (const title of titles) {
+		const folder = await createContent(page.request, {
+			type: 'folder',
+			path: path.join(root, title),
+			visibility: 'public'
+		});
+		ids.set(title, folder.id);
+	}
+	return ids;
+}
+
 /** `folder` を公開のフォルダーのコンテンツにし、MP3 だけを一覧の表示で並べる。保存した後のコンテンツを返す。 */
 async function createLibrary(page: Page, title: string, folder: string): Promise<{ id: number }> {
-	const created = (await send(page.request, 'post', '/contents', {
+	const created = await createContent(page.request, {
 		type: 'folder',
 		title,
 		path: folder,
 		visibility: 'public'
-	})) as { id: number };
+	});
 	// 完全上書き型の PUT なので、作成時の応答をそのまま送り直す。
 	const library = (await send(page.request, 'put', `/contents/${created.id}`, {
 		...created,
@@ -757,8 +775,7 @@ async function shootAdmin() {
 				await shotBetween(owner, name, owner.getByRole('banner'), owner.getByRole('menu'), {
 					padBottom: 16
 				});
-				await owner.keyboard.press('Escape');
-				await owner.getByRole('menu').waitFor({ state: 'hidden' });
+				await closeOverlay(owner.getByRole('menu'));
 			}
 			if (want('account-page')) {
 				await gotoReady(owner, '/account');
@@ -778,15 +795,11 @@ async function shootAdmin() {
 			await mac.context().close();
 		}
 
-		const folderIds = new Map<string, number>();
-		for (const title of [data().photos, data().music, data().documents]) {
-			const folder = (await send(page.request, 'post', '/contents', {
-				type: 'folder',
-				path: path.join(shared, title),
-				visibility: 'public'
-			})) as { id: number };
-			folderIds.set(title, folder.id);
-		}
+		const folderIds = await createFolders(page, shared, [
+			data().photos,
+			data().music,
+			data().documents
+		]);
 
 		if (want('viewing-player')) {
 			const phone = await newPage(backend, PLAYER_WIDTH);
@@ -794,7 +807,7 @@ async function shootAdmin() {
 			await phone.getByRole('button', { name: data().track, exact: true }).click();
 			const player = phone.getByRole('region', { name: t('audio_player_region_label') });
 			// 鳴っている途中の位置で止め、写る時刻と再生ボタンを決まった形にする。
-			await phone.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0);
+			await waitForPlaying(phone);
 			await phone.evaluate(() => {
 				const audio = document.querySelector('audio')!;
 				audio.pause();
@@ -804,12 +817,12 @@ async function shootAdmin() {
 			await shotElement(phone, 'viewing-player', player);
 			await phone.context().close();
 		}
-		const group = (await send(page.request, 'post', '/contents', {
+		const group = await createContent(page.request, {
 			type: 'group',
 			title: data().group,
 			visibility: 'public'
-		})) as { id: number };
-		await send(page.request, 'post', '/contents', {
+		});
+		await createContent(page.request, {
 			type: 'folder',
 			path: path.join(shared, data().videos),
 			parentId: group.id,
@@ -898,8 +911,7 @@ async function shootAdmin() {
 			await shotBetween(page, 'add-menu', page.getByRole('banner'), page.getByRole('menu'), {
 				padBottom: 16
 			});
-			await page.keyboard.press('Escape');
-			await page.getByRole('menu').waitFor({ state: 'hidden' });
+			await closeOverlay(page.getByRole('menu'));
 		}
 		const rowMenu = (page: Page) =>
 			page.getByRole('button', { name: t('common_row_actions', { name: data().photos }) });
@@ -907,6 +919,8 @@ async function shootAdmin() {
 		const openEditPage = async (page: Page) => {
 			await rowMenu(page).click();
 			await page.getByRole('menuitem', { name: exactly(t('action_edit_page')) }).click();
+			await page.waitForURL(/\/contents\/\d+$/);
+			await waitForPageReady(page);
 		};
 		if (want('row-actions')) {
 			await gotoReady(page, '/');
@@ -922,14 +936,11 @@ async function shootAdmin() {
 					padBottom: 16
 				}
 			);
-			await page.keyboard.press('Escape');
-			await page.getByRole('menu').waitFor({ state: 'hidden' });
+			await closeOverlay(page.getByRole('menu'));
 		}
 		if (want('delete-section')) {
 			await gotoReady(page, '/');
 			await openEditPage(page);
-			await page.waitForURL(/\/contents\/\d+$/);
-			await waitForPageReady(page);
 			await shotSection(
 				page,
 				'delete-section',
@@ -940,13 +951,10 @@ async function shootAdmin() {
 			// 確かめの窓を開くだけで、消さない。
 			await gotoReady(page, '/');
 			await openEditPage(page);
-			await page.waitForURL(/\/contents\/\d+$/);
-			await waitForPageReady(page);
 			await deleteSectionButton(page).click();
 			await page.getByRole('alertdialog').waitFor();
 			await shotElement(page, 'content-delete', page.getByRole('alertdialog'));
-			await page.keyboard.press('Escape');
-			await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+			await closeOverlay(page.getByRole('alertdialog'));
 		}
 		// ここからはコンテンツの一覧で撮る。上の画像は閲覧の画面と編集ページに移っている。
 		if (want('register-group-menu') || FOLDER_SHOTS.some(want))
@@ -964,9 +972,7 @@ async function shootAdmin() {
 					padBottom: 16
 				}
 			);
-			await page.keyboard.press('Escape');
-			// 閉じるのを待つ。次のメニューを待つときに、閉じかけのこのメニューを拾わないため。
-			await page.getByRole('menu').waitFor({ state: 'hidden' });
+			await closeOverlay(page.getByRole('menu'));
 		}
 		if (FOLDER_SHOTS.some(want)) {
 			await openAddDialog(page, CONTENT_ADD_BUTTON_NAME);
@@ -1106,8 +1112,7 @@ async function shootAdmin() {
 					padBottom: 18
 				}
 			);
-			await page.keyboard.press('Escape');
-			await menu.waitFor({ state: 'hidden' });
+			await closeOverlay(menu);
 		}
 
 		if (want('archive-axes-template')) {
@@ -1161,14 +1166,14 @@ async function shootAdmin() {
 
 		// ここからは、上の画像に写さないコンテンツを足して撮る。
 		if (['edit-link', 'edit-visibility', 'viewing-home'].some(want)) {
-			const created = (await send(page.request, 'post', '/contents', {
+			const created = await createContent(page.request, {
 				type: 'link',
 				url: 'https://www.jma.go.jp/bosai/forecast/',
 				title: data().linkTitle,
 				// 説明が空だと、サーバーがリンク先へ取りに行く。入れて足してから空に戻す (更新では取りに行かない)。
 				description: data().linkTitle,
 				visibility: 'public'
-			})) as { id: number };
+			});
 			// 完全上書き型の PUT なので、作成時の応答をそのまま送り直す。
 			const link = (await send(page.request, 'put', `/contents/${created.id}`, {
 				...created,
@@ -1176,7 +1181,7 @@ async function shootAdmin() {
 			})) as { id: number };
 			const notice = path.join(shared, data().documents, `${data().notice}.pdf`);
 			writeFileSync(notice, '');
-			await send(page.request, 'post', '/contents', {
+			await createContent(page.request, {
 				type: 'shortcut',
 				title: data().notice,
 				path: notice,
@@ -1268,8 +1273,7 @@ async function shootAdmin() {
 				const menu = anon.getByRole('menu');
 				await menu.waitFor();
 				await shotAround(anon, name, [search, login, menu]);
-				await anon.keyboard.press('Escape');
-				await menu.waitFor({ state: 'hidden' });
+				await closeOverlay(menu);
 			}
 			if (want('login')) {
 				await gotoReady(anon, '/login');
@@ -1545,21 +1549,13 @@ async function shootIntro() {
 	try {
 		const admin = await newPage(backend, DESKTOP_WIDTH);
 		await send(admin.request, 'post', '/admin/roots', { path: sharedPath });
-		const ids = new Map<string, number>();
-		for (const title of [d.photos, d.introMaterials, d.music]) {
-			const folder = (await send(admin.request, 'post', '/contents', {
-				type: 'folder',
-				path: path.join(sharedPath, title),
-				visibility: 'public'
-			})) as { id: number };
-			ids.set(title, folder.id);
-		}
-		await send(admin.request, 'post', '/contents', {
+		const ids = await createFolders(admin, sharedPath, [d.photos, d.introMaterials, d.music]);
+		await createContent(admin.request, {
 			type: 'group',
 			title: d.introGroup,
 			visibility: 'public'
 		});
-		await send(admin.request, 'post', '/contents', {
+		await createContent(admin.request, {
 			type: 'shortcut',
 			title: d.notice,
 			path: path.join(sharedPath, d.introMaterials, `${d.notice}.pdf`),
@@ -1585,7 +1581,7 @@ async function shootIntro() {
 		};
 		await gotoReady(phone, `/folders/${ids.get(d.music)}`);
 		await phone.getByRole('button', { name: d.introTrack, exact: true }).click();
-		await phone.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0);
+		await waitForPlaying(phone);
 		await phone.evaluate(() => {
 			document.querySelector('audio')!.currentTime = 7;
 		});

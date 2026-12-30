@@ -28,7 +28,7 @@ impl WindowKeys {
     pub fn issue(&self) -> std::io::Result<String> {
         let key = crate::api::random_hex::<32>()?;
         let now = Instant::now();
-        let mut keys = self.0.lock().expect("window keys poisoned");
+        let mut keys = crate::sync::locked(&self.0);
         keys.retain(|_, expires| *expires > now);
         if keys.len() >= 32
             && let Some(oldest) = keys
@@ -44,9 +44,7 @@ impl WindowKeys {
 
     /// 期限内の鍵を使い切る。
     pub fn consume(&self, key: &str) -> bool {
-        self.0
-            .lock()
-            .expect("window keys poisoned")
+        crate::sync::locked(&self.0)
             .remove(key)
             .is_some_and(|expires| expires > Instant::now())
     }

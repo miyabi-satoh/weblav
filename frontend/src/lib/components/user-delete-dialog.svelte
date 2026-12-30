@@ -5,7 +5,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
-	import { keepLast } from '#lib/keep-last.svelte.ts';
+	import { DeleteTargetState } from '#lib/delete-target.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
@@ -22,42 +22,33 @@
 		ondeleted: (deleted: UserListItem) => void | Promise<void>;
 	} = $props();
 
-	const shown = keepLast(() => user);
-	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
+	const deletion = new DeleteTargetState(
+		() => user,
+		() => (user = null),
+		errorDialog
+	);
+	let shown = $derived(deletion.shown.value);
 
-	async function handleDelete() {
-		if (user === null || deleting) return;
-		deleting = true;
-		const target = user;
-		try {
-			await errorDialog.attempt(
-				() => client.DELETE('/api/v1/admin/users/{id}', { params: { path: { id: target.id } } }),
-				() => ondeleted(target)
-			);
-		} finally {
-			user = null;
-			deleting = false;
-		}
+	function handleDelete() {
+		return deletion.run(
+			(user) => client.DELETE('/api/v1/admin/users/{id}', { params: { path: { id: user.id } } }),
+			ondeleted
+		);
 	}
 </script>
 
 <ConfirmDialog
-	bind:open={
-		() => user !== null,
-		(open) => {
-			if (!open) user = null;
-		}
-	}
+	bind:open={deletion.open}
 	title={m.admin_users_delete_confirm_title()}
-	busy={deleting}
+	busy={deletion.deleting}
 	onconfirm={handleDelete}
 >
-	{m.admin_users_delete_confirm_description({ username: shown.value?.username ?? '' })}
-	{#if shown.value !== null && shown.value.privateContentCount > 0}
+	{m.admin_users_delete_confirm_description({ username: shown?.username ?? '' })}
+	{#if shown !== null && shown.privateContentCount > 0}
 		<br />
 		{m.admin_users_delete_confirm_private_note({
-			count: formatNumber(shown.value.privateContentCount)
+			count: formatNumber(shown.privateContentCount)
 		})}
 	{/if}
 </ConfirmDialog>

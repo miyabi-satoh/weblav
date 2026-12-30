@@ -1,4 +1,5 @@
 import audioExtensions from '#lib/audio-extensions.json';
+import { parseHttpUrl } from '#lib/http-url.ts';
 
 /** ファイル名の拡張子 (小文字、ドットを除く)。ドットが無ければ `undefined`。 */
 export function fileExtension(fileName: string): string | undefined {
@@ -92,13 +93,8 @@ export function urlHost(url: string): string {
 
 /** URL のパスの最後の部分を戻したファイル名。http・https でない・読めない URL は `undefined`。 */
 export function remoteFileName(url: string): string | undefined {
-	let parsed: URL;
-	try {
-		parsed = new URL(url);
-	} catch {
-		return undefined;
-	}
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+	const parsed = parseHttpUrl(url);
+	if (parsed === undefined) return undefined;
 	const last = parsed.pathname.split('/').pop() ?? '';
 	try {
 		return decodeURIComponent(last);

@@ -16,8 +16,8 @@
 - **スキーマ・ルートを変更したら `just` で OpenAPI と `.sqlx` を再生成する**。
   OpenAPI (`openapi.json` / `schema.d.ts`) の生成漏れは lefthook と
   `just ci` (CI が実行する) の両方が、`.sqlx` の生成漏れは
-  lefthook のみが検知する (`.sqlx` の再生成には DB 接続が必要なため
-  `just ci` には含めていない)。
+  lefthook と、`.sqlx` だけで検査する GitHub の CI (`SQLX_OFFLINE`) が検知する。
+  開発用の DB がある手元の `just ci` はその DB を見るので、検知しない。
 
 ### 土台にしている仕組み
 

@@ -21,6 +21,9 @@ export async function vmChecksRunner(osDir, file) {
 	return runner;
 }
 
+/** `e2e/` の中の、手元で作られて VM に写さないもの (依存・撮った画面・失敗の記録) */
+export const LOCAL_ONLY_DIRS = ['node_modules', 'screenshots', 'failures'];
+
 /** Windows の流し手のスクリプト。無ければ投げる */
 export const windowsRunner = () => vmChecksRunner('windows', 'vm.ps1');
 

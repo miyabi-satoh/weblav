@@ -5,7 +5,13 @@
 
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.js';
-import type { ChunkFetch, RenewFetch, ShuffleFetch } from '#lib/archive-paged-list.svelte.ts';
+import type {
+	Chunk,
+	ChunkFetch,
+	FirstChunk,
+	RenewFetch,
+	ShuffleFetch
+} from '#lib/archive-paged-list.svelte.ts';
 import { ARCHIVE_CHUNK_SIZE } from '#lib/archive-paged-list.svelte.ts';
 import { type ArchiveSort, parseArchiveSort } from '#lib/archive-sort.ts';
 import { LIST_FILTER_QUERY } from '#lib/list-filter.ts';
@@ -86,87 +92,97 @@ function resultOrExpired<T>(
 	return data;
 }
 
-/** 閲覧用の一覧の、区切りの続きの取り方。 */
-export function viewChunks(id: number): ChunkFetch<ArchiveViewItem> {
+type ApiResponse<T> = Promise<{ data?: T; response: Response }>;
+
+type PageInit = {
+	params: { path: { id: number }; query: { snapshot: string; offset: number; limit: number } };
+	signal: AbortSignal;
+};
+
+/** 区切りの続きの取り方。`get` はその一覧の口を呼ぶ。 */
+function chunks<T>(
+	id: number,
+	name: string,
+	get: (init: PageInit) => ApiResponse<Chunk<T>>
+): ChunkFetch<T> {
 	return async (snapshot, offset, signal) => {
-		const result = await client.GET('/api/v1/contents/{id}/archive/page', {
+		const result = await get({
 			params: { path: { id }, query: { snapshot, offset, limit: ARCHIVE_CHUNK_SIZE } },
 			signal
 		});
-		return resultOrExpired(result, 'archive page');
+		return resultOrExpired(result, name);
 	};
 }
 
-/** 閲覧用の一覧を、同じ条件で最初から取り直す口 (結果が捨てられた後に続けて鳴らすため)。 */
-export function viewRenew(
-	id: number,
-	filters: Record<string, string>,
-	sort: string,
-	nameFilter: string
-): RenewFetch<ArchiveViewItem> {
-	return async () => {
-		const { data } = await client.GET(
-			'/api/v1/contents/{id}/archive',
-			archiveListInit(id, filters, sort, nameFilter)
-		);
-		return data ?? null;
-	};
-}
-
-/** 管理用の一覧を、同じ条件で最初から取り直す口。 */
-export function manageRenew(
-	id: number,
-	filters: Record<string, string>,
-	sort: string,
-	nameFilter: string
-): RenewFetch<ArchiveViewItem> {
-	return async () => {
-		const { data } = await client.GET(
-			'/api/v1/contents/{id}/manage-archive',
-			archiveListInit(id, filters, sort, nameFilter)
-		);
-		return data ?? null;
-	};
+/** 閲覧用の一覧の、区切りの続きの取り方。 */
+export function viewChunks(id: number): ChunkFetch<ArchiveViewItem> {
+	return chunks(id, 'archive page', (init) =>
+		client.GET('/api/v1/contents/{id}/archive/page', init)
+	);
 }
 
 /** 管理用の一覧の、区切りの続きの取り方。 */
 export function manageChunks(id: number): ChunkFetch<ArchiveViewItem> {
-	return async (snapshot, offset, signal) => {
-		const result = await client.GET('/api/v1/contents/{id}/manage-archive/page', {
-			params: { path: { id }, query: { snapshot, offset, limit: ARCHIVE_CHUNK_SIZE } },
-			signal
-		});
-		return resultOrExpired(result, 'manage archive page');
-	};
+	return chunks(id, 'manage archive page', (init) =>
+		client.GET('/api/v1/contents/{id}/manage-archive/page', init)
+	);
 }
 
 /** 対象外のタブの一覧の、区切りの続きの取り方。 */
 export function excludedChunks(id: number): ChunkFetch<ExcludedItem> {
-	return async (snapshot, offset, signal) => {
-		const result = await client.GET('/api/v1/contents/{id}/excluded-items/page', {
-			params: { path: { id }, query: { snapshot, offset, limit: ARCHIVE_CHUNK_SIZE } },
-			signal
+	return chunks(id, 'excluded items page', (init) =>
+		client.GET('/api/v1/contents/{id}/excluded-items/page', init)
+	);
+}
+
+type RenewArgs = Parameters<typeof archiveListInit>;
+
+/** 一覧を同じ条件で最初から取り直す口 (結果が捨てられた後に続けて鳴らすため)。`args` は `archiveListInit` の引数。 */
+function renew(
+	args: RenewArgs,
+	get: (init: ReturnType<typeof archiveListInit>) => ApiResponse<FirstChunk<ArchiveViewItem>>
+): RenewFetch<ArchiveViewItem> {
+	return async () => (await get(archiveListInit(...args))).data ?? null;
+}
+
+/** 閲覧用の一覧を取り直す口。 */
+export function viewRenew(...args: RenewArgs): RenewFetch<ArchiveViewItem> {
+	return renew(args, (init) => client.GET('/api/v1/contents/{id}/archive', init));
+}
+
+/** 管理用の一覧を取り直す口。 */
+export function manageRenew(...args: RenewArgs): RenewFetch<ArchiveViewItem> {
+	return renew(args, (init) => client.GET('/api/v1/contents/{id}/manage-archive', init));
+}
+
+type ShuffleInit = {
+	params: { path: { id: number }; query: { snapshot: string; limit: number } };
+};
+
+/** 音声の行を混ぜた結果の作り方 (→ docs/archive.md「音声のシャッフル」)。 */
+function shuffle(
+	id: number,
+	name: string,
+	get: (init: ShuffleInit) => ApiResponse<FirstChunk<ArchiveViewItem>>
+): ShuffleFetch<ArchiveViewItem> {
+	return async (snapshot) => {
+		const result = await get({
+			params: { path: { id }, query: { snapshot, limit: ARCHIVE_CHUNK_SIZE } }
 		});
-		return resultOrExpired(result, 'excluded items page');
+		return resultOrExpired(result, name);
 	};
 }
 
-/** 閲覧用の一覧の、音声の行を混ぜた結果の作り方 (→ docs/archive.md「音声のシャッフル」)。 */
+/** 閲覧用の一覧の、音声の行を混ぜた結果の作り方。 */
 export function viewShuffle(id: number): ShuffleFetch<ArchiveViewItem> {
-	return async (snapshot) => {
-		const result = await client.GET('/api/v1/contents/{id}/archive/shuffle', {
-			params: { path: { id }, query: { snapshot, limit: ARCHIVE_CHUNK_SIZE } }
-		});
-		return resultOrExpired(result, 'archive shuffle');
-	};
+	return shuffle(id, 'archive shuffle', (init) =>
+		client.GET('/api/v1/contents/{id}/archive/shuffle', init)
+	);
 }
 
 /** 管理用の一覧の、音声の行を混ぜた結果の作り方。 */
 export function manageShuffle(id: number): ShuffleFetch<ArchiveViewItem> {
-	return async (snapshot) => {
-		const result = await client.GET('/api/v1/contents/{id}/manage-archive/shuffle', {
-			params: { path: { id }, query: { snapshot, limit: ARCHIVE_CHUNK_SIZE } }
-		});
-		return resultOrExpired(result, 'manage archive shuffle');
-	};
+	return shuffle(id, 'manage archive shuffle', (init) =>
+		client.GET('/api/v1/contents/{id}/manage-archive/shuffle', init)
+	);
 }

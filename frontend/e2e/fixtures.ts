@@ -15,7 +15,7 @@ import {
 } from '@playwright/test';
 import { insertTestAdmin, startBackend, type Backend } from '../scripts/backend-process.ts';
 import { TEST_ADMIN } from '../scripts/test-account.ts';
-import { send } from './api-helpers.ts';
+import { logInByApi, send } from './api-helpers.ts';
 
 export { expect };
 
@@ -165,46 +165,10 @@ export const test = base.extend<Fixtures>({
 	}
 });
 
-/** そのコンテキストでログインする。以降のページの移動もログインした状態になる。 */
-export async function logInByApi(
-	request: APIRequestContext,
-	username: string,
-	password: string
-): Promise<void> {
-	await send(request, 'post', '/auth/login', { username, password });
-}
-
 /** 管理者でログインした状態のページにする。 */
 export async function logInAsAdmin(page: Page): Promise<void> {
 	await logInByApi(page.request, TEST_ADMIN.username, TEST_ADMIN.password);
 }
 
-type ContentBody = {
-	type: 'link' | 'group' | 'folder';
-	title?: string;
-	url?: string;
-	path?: string;
-	visibility?: 'public' | 'authenticated' | 'private' | 'hidden';
-	parentId?: number;
-};
-
-/** コンテンツを API で登録し、作成時の応答を返す。 */
-export async function createContent(
-	api: APIRequestContext,
-	body: ContentBody
-): Promise<Record<string, unknown> & { id: number }> {
-	return (await send(api, 'post', '/contents', body)) as Record<string, unknown> & { id: number };
-}
-
-/** ユーザーを API で作り、id を返す。`role` の既定は編集者 (`user`)。 */
-export async function createUser(
-	api: APIRequestContext,
-	username: string,
-	password: string,
-	role: 'admin' | 'user' = 'user'
-): Promise<number> {
-	return ((await send(api, 'post', '/admin/users', { username, password, role })) as { id: number })
-		.id;
-}
-
+export { createContent, createUser, logInByApi } from './api-helpers.ts';
 export { TEST_ADMIN };

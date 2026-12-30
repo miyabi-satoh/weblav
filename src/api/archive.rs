@@ -160,7 +160,7 @@ fn local_offset_seconds(at: i64) -> i64 {
 
 /// 日付の軸の生の値。年は `2024`、月は `06` (→ docs/archive.md「軸の定義」)。文字の順に並べると、年は時の順、月は1月から12月の順になる。
 /// 表示名は、階層の軸と同じく値の辞書で付け直せる。
-pub(super) fn date_value(dated_at: i64, month: bool) -> Option<String> {
+fn date_value(dated_at: i64, month: bool) -> Option<String> {
     let at = time::OffsetDateTime::from_unix_timestamp(dated_at).ok()?;
     Some(if month {
         format!("{:02}", u8::from(at.month()))
@@ -170,7 +170,7 @@ pub(super) fn date_value(dated_at: i64, month: bool) -> Option<String> {
 }
 
 /// `dir_level` 軸の階層番号。保存時に必須にしてあるので、無ければデータの不整合。
-pub(super) fn require_dir_level(dir_level: Option<i64>) -> Result<i64, AppError> {
+fn require_dir_level(dir_level: Option<i64>) -> Result<i64, AppError> {
     dir_level.ok_or(AppError::DataIntegrity("dir_level axis without dir_level"))
 }
 
@@ -1252,7 +1252,7 @@ fn find_dir_changes(
                 if inner.is_empty() {
                     filter.allows_dir(&subdir)
                 } else {
-                    filter.allows_dir(&format!("{subdir}/{inner}"))
+                    filter.allows_dir(&super::fs::join_rel(&subdir, inner))
                 }
             });
             if result.truncated || unreadable_shown {
@@ -1263,14 +1263,14 @@ fn find_dir_changes(
                 if !inner.is_empty() {
                     changes
                         .new_dirs
-                        .push((format!("{subdir}/{inner}"), inner_modified));
+                        .push((super::fs::join_rel(&subdir, &inner), inner_modified));
                 }
             }
             changes.new_dir_files.extend(
                 result
                     .rel_paths
                     .into_iter()
-                    .map(|file| format!("{subdir}/{file}")),
+                    .map(|file| super::fs::join_rel(&subdir, &file)),
             );
         }
         changes.read_dirs.push((rel.clone(), files));
@@ -1915,7 +1915,7 @@ pub(super) fn raw_axis_value(dict: &AxisDict, item: ItemFacts<'_>) -> Option<Str
 }
 
 /// 軸1本・アイテム1件の値を導出する (→ docs/archive.md「軸の定義」・「軸の値の辞書と導出」のアルゴリズム)。
-pub(super) fn derive_axis_value<'a>(
+fn derive_axis_value<'a>(
     dict: &AxisDict,
     item: impl Into<ItemFacts<'a>>,
 ) -> Option<DerivedAxisValue> {

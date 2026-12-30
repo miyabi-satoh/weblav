@@ -26,6 +26,21 @@ async function clickToCopy(button: HTMLButtonElement, text: string) {
 	await done;
 }
 
+/** コピーのボタンを置いたダイアログ。`copiedFrom` は、写したときに textarea が置かれていた要素。 */
+function dialogWithCopyButton() {
+	const dialog = document.createElement('div');
+	dialog.setAttribute('role', 'dialog');
+	const button = document.createElement('button');
+	button.textContent = 'copy';
+	dialog.appendChild(button);
+	document.body.appendChild(dialog);
+	let parent: Element | null = null;
+	document.addEventListener('copy', (e) => (parent = (e.target as Element).parentElement), {
+		once: true
+	});
+	return { dialog, button, copiedFrom: () => parent };
+}
+
 afterEach(() => {
 	delete (navigator as { clipboard?: unknown }).clipboard;
 	document.removeEventListener('copy', onCopy);
@@ -45,35 +60,17 @@ it('ダイアログの外では、写してから押したボタンにフォー�
 });
 
 it('ダイアログの中では、ダイアログの中に置いて写す', async () => {
-	const dialog = document.createElement('div');
-	dialog.setAttribute('role', 'dialog');
-	const button = document.createElement('button');
-	button.textContent = 'copy';
-	dialog.appendChild(button);
-	document.body.appendChild(dialog);
-	let parent: Element | null = null;
-	document.addEventListener('copy', (e) => (parent = (e.target as Element).parentElement), {
-		once: true
-	});
+	const { dialog, button, copiedFrom } = dialogWithCopyButton();
 
 	await clickToCopy(button, 'AAAAA-BBBBB-CCCCC-DDDDD');
 
 	expect(copied).toEqual(['AAAAA-BBBBB-CCCCC-DDDDD']);
-	expect(parent).toBe(dialog);
+	expect(copiedFrom()).toBe(dialog);
 	expect(document.activeElement).toBe(button);
 });
 
 it('押したボタンにフォーカスが無くても (Safari)、ダイアログの中に置いて写し、ボタンにフォーカスを移す', async () => {
-	const dialog = document.createElement('div');
-	dialog.setAttribute('role', 'dialog');
-	const button = document.createElement('button');
-	button.textContent = 'copy';
-	dialog.appendChild(button);
-	document.body.appendChild(dialog);
-	let parent: Element | null = null;
-	document.addEventListener('copy', (e) => (parent = (e.target as Element).parentElement), {
-		once: true
-	});
+	const { dialog, button, copiedFrom } = dialogWithCopyButton();
 	let done: Promise<void> = Promise.resolve();
 	button.onclick = () => {
 		// Safari はボタンを押してもフォーカスを移さない。
@@ -85,6 +82,6 @@ it('押したボタンにフォーカスが無くても (Safari)、ダイアロ�
 	await done;
 
 	expect(copied).toEqual(['AAAAA-BBBBB-CCCCC-DDDDD']);
-	expect(parent).toBe(dialog);
+	expect(copiedFrom()).toBe(dialog);
 	expect(document.activeElement).toBe(button);
 });

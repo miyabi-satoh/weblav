@@ -6,7 +6,8 @@
 	import { client } from '#lib/api/client.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
-	import { keepLast } from '#lib/keep-last.svelte.ts';
+	import { confirmPathClass } from '#lib/page-layout.ts';
+	import { DeleteTargetState } from '#lib/delete-target.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { canAddRoots } from '#lib/root-location.ts';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
@@ -26,44 +27,33 @@
 
 	// 追加し直せるのはサーバーの PC からだけなので、ほかの端末ではそう添える。
 	let canAdd = $derived(canAddRoots(page.url.hostname, page.data.user));
-	const shown = keepLast(() => root);
-	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
+	const deletion = new DeleteTargetState(
+		() => root,
+		() => (root = null),
+		errorDialog
+	);
+	let shown = $derived(deletion.shown.value);
 
-	async function handleDelete() {
-		if (root === null || deleting) return;
-		deleting = true;
-		const target = root;
-		try {
-			await errorDialog.attempt(
-				() => client.DELETE('/api/v1/admin/roots/{id}', { params: { path: { id: target.id } } }),
-				() => ondeleted()
-			);
-		} finally {
-			root = null;
-			deleting = false;
-		}
+	function handleDelete() {
+		return deletion.run(
+			(root) => client.DELETE('/api/v1/admin/roots/{id}', { params: { path: { id: root.id } } }),
+			ondeleted
+		);
 	}
 </script>
 
 <ConfirmDialog
-	bind:open={
-		() => root !== null,
-		(open) => {
-			if (!open) root = null;
-		}
-	}
+	bind:open={deletion.open}
 	title={m.admin_roots_delete_confirm_title()}
-	busy={deleting}
+	busy={deletion.deleting}
 	onconfirm={handleDelete}
 >
-	{m.admin_roots_delete_confirm_description({ name: shown.value?.name ?? '' })}
-	<!-- パスは長く、区切り以外に折り返せる場所が無いので、文から分けて小さく出し、どこででも折る
-	     (`break-words` では最小幅が縮まず、狭い幅でダイアログを押し広げる)。 -->
-	<span class="my-1 block text-xs wrap-anywhere">{shown.value?.path ?? ''}</span>
-	{#if shown.value !== null && shown.value.removedContentCount > 0}
+	{m.admin_roots_delete_confirm_description({ name: shown?.name ?? '' })}
+	<span class={confirmPathClass}>{shown?.path ?? ''}</span>
+	{#if shown !== null && shown.removedContentCount > 0}
 		{m.admin_roots_delete_confirm_contents_note({
-			count: formatNumber(shown.value.removedContentCount)
+			count: formatNumber(shown.removedContentCount)
 		})}
 	{/if}
 	{#if !canAdd}

@@ -38,7 +38,7 @@ pub(super) fn sniff_text_file(name: &str, path: &Path, size: u64) -> std::io::Re
 }
 
 /// 中身がテキストか。先頭の `SNIFF_BYTES` に NUL が無ければテキストとする。
-pub(super) fn looks_like_text(data: &[u8]) -> bool {
+fn looks_like_text(data: &[u8]) -> bool {
     !data[..data.len().min(SNIFF_BYTES)].contains(&0)
 }
 

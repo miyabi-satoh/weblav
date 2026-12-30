@@ -29,12 +29,6 @@ async fn get(app: &Router, uri: &str, cookie: Option<&str>) -> Response {
     send_raw(app.clone(), build_request("GET", uri, cookie, None)).await
 }
 
-fn location(response: &Response) -> &str {
-    response.headers()[header::LOCATION]
-        .to_str()
-        .expect("Location を文字列にできるはず")
-}
-
 /// `/html/{id}/` から入り、鍵の入ったアドレスを返す。
 async fn enter(app: &Router, id: i64, cookie: Option<&str>) -> String {
     let response = get(app, &format!("/html/{id}/"), cookie).await;
@@ -138,12 +132,10 @@ async fn opening_a_page_with_an_unusable_key_starts_over_from_the_entry(pool: Sq
     let dir = temp_test_dir("html-restart");
     let app = test_app(pool.clone()).await;
     let id = insert_html_folder(&pool, &dir, "public").await;
-    let mut request = build_request("GET", &format!("/html-files/{id}/0/sub/?a=1"), None, None);
-    request.headers_mut().insert(
-        header::ACCEPT,
-        "text/html".parse().expect("ヘッダー値にできるはず"),
-    );
-    let (status, body) = send(app, request).await;
+    let uri = format!("/html-files/{id}/0/sub/?a=1");
+    let response = get_with_headers(app, &uri, &[(header::ACCEPT, "text/html")]).await;
+    let status = response.status();
+    let body = body_string(response).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
         body.contains(&format!("href=\"/html/{id}/sub/?a=1\"")),
@@ -226,21 +218,6 @@ async fn html_pages_and_library_replace_each_other(pool: SqlitePool) {
         assert_eq!(json["listView"], list_view, "{body}");
         assert_eq!(json["htmlPages"], html_pages, "{body}");
     }
-}
-
-/// ほかのオリジンのページからの、書き換える要求を断る (→ `weblav::origin_guard`)。
-#[sqlx::test]
-async fn writes_from_another_origin_are_refused(pool: SqlitePool) {
-    let (app, cookie) = admin_app(&pool).await;
-    let mut request = build_request("POST", "/api/v1/auth/logout", Some(&cookie), None);
-    request.headers_mut().insert(
-        header::ORIGIN,
-        "null".parse().expect("ヘッダー値にできるはず"),
-    );
-    let (status, body) = send(app.clone(), request).await;
-    assert_error(status, &body, StatusCode::FORBIDDEN, "forbidden");
-    let (status, body) = send_empty(app, "GET", "/api/v1/auth/me", &cookie).await;
-    assert_eq!(status, StatusCode::OK, "ログインしたままのはず: {body}");
 }
 
 /// 登録の前に数えるとき、HTML ページとして開ける (index.html がある) ことを伝える。

@@ -21,12 +21,12 @@ const MAX_CHUNKS = 20;
  * 区切りの続きの応答。結果が捨てられていたら `expired`。
  * 混ぜた結果 (`shuffled`) の区切りは、各行の混ぜる前の位置 (`positions`) を添える。
  */
-type ChunkResult<T> =
-	| { items: (T | null)[]; stale: boolean; positions?: number[] | null }
-	| { expired: true };
+type ChunkResult<T> = Chunk<T> | { expired: true };
+
+export type Chunk<T> = { items: (T | null)[]; stale: boolean; positions?: number[] | null };
 
 /** 最初の区切り。 */
-type FirstChunk<T> = {
+export type FirstChunk<T> = {
 	snapshot: string;
 	total: number;
 	items: (T | null)[];

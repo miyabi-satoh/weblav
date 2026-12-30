@@ -59,7 +59,7 @@ impl TransferProgress {
 }
 
 /// 置き先に同じ名前があるときの 422。
-pub(super) fn name_taken(name: &str) -> AppError {
+fn name_taken(name: &str) -> AppError {
     AppError::ValidationDetailed {
         message: "an entry with the same name already exists".to_string(),
         detail: ValidationDetail::EntryNameTaken {

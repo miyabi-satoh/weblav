@@ -1,4 +1,4 @@
-import { withQuery } from '#lib/href.ts';
+import { pathQuery, withQuery } from '#lib/href.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 /** ホームとグループの一覧の並び順 (→ docs/ui.md「ホーム・グループ・フォルダー・アーカイブの並び順」)。 */
@@ -44,7 +44,7 @@ export function browsePathHref(
 	path: string,
 	rest: Record<string, string> = {}
 ): string {
-	return browseSortHref(base, sort, { ...(path === '' ? {} : { path }), ...rest });
+	return browseSortHref(base, sort, { ...pathQuery(path), ...rest });
 }
 
 /** URL に載せる並び順のクエリ。既定のときは載せない。 */

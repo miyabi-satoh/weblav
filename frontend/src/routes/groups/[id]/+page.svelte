@@ -4,7 +4,7 @@
 	import ContentAddDialog from '#lib/components/content-add-dialog.svelte';
 	import ContentAddItems from '#lib/components/content-add-items.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import { SORT_OPTIONS, browseSortHref, type BrowseSort } from '#lib/browse-sort.ts';
@@ -19,8 +19,7 @@
 	let { data }: PageProps = $props();
 
 	// ページ内の絞り込み (→ docs/ui.md「一覧の絞り込み」)。一覧の部品が context から読む。
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 
 	let browse = $derived(data.browse);
 	let addDialog = $state<ReturnType<typeof ContentAddDialog>>();

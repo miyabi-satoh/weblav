@@ -3,6 +3,7 @@
 	import {
 		sectionHeadingClass,
 		adminPageClass,
+		saveRowClass,
 		sectionCardClass,
 		sectionGridClass
 	} from '#lib/page-layout.ts';
@@ -477,7 +478,7 @@
 				</Select.Root>
 			</Field.Field>
 		{/if}
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+		<div class={saveRowClass}>
 			<!-- パスはテキスト入力ではないため、required では未選択を防げない。 -->
 			<LoadingButton
 				type="submit"

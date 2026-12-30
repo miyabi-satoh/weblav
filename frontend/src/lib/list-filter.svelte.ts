@@ -10,7 +10,7 @@ const CONTEXT_KEY = Symbol('list-filter');
  * 一覧のページ内の絞り込み (→ docs/ui.md「一覧の絞り込み」)。ページが作って context に置き、
  * 一覧の部品が読んで行を絞る。置かない画面 (検索の結果など) の一覧は絞らない。
  */
-export class ListFilterState {
+class ListFilterState {
 	value = $state('');
 	terms = $derived(parseFilterTerms(this.value));
 	/** 前に読んだ、外から来た語。変わったときだけ受け取る (同じ語での読み込み直しで、打った値を戻さないため)。 */
@@ -94,8 +94,9 @@ export class ListFilterState {
 	}
 }
 
-export function provideListFilter(state: ListFilterState) {
-	setContext(CONTEXT_KEY, state);
+/** ページの絞り込みを作り、一覧の部品が読めるよう context に置く。 */
+export function provideListFilter(): ListFilterState {
+	return setContext(CONTEXT_KEY, new ListFilterState());
 }
 
 export function listFilter(): ListFilterState | undefined {

@@ -3,7 +3,11 @@
 		pickerCrumbButtonClass,
 		pickerNavClass,
 		pickerRowClass,
+		pickerChevronClass,
+		pickerEntryIconClass,
+		pickerEntryNameClass,
 		pickerErrorClass,
+		pickerUpIconClass,
 		pickerMessageClass,
 		pickerUpLabelClass
 	} from '#lib/dir-picker.ts';
@@ -156,9 +160,9 @@
 	{:else if listing === null}
 		{#each addable as share (share.id)}
 			<button type="button" class={pickerRowClass} onclick={() => load(share.id, '')}>
-				<HardDriveIcon class="size-5 shrink-0 text-sub-foreground" />
-				<span class="flex-1 truncate text-sm">{share.name}</span>
-				<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+				<HardDriveIcon class={pickerEntryIconClass} />
+				<span class={pickerEntryNameClass}>{share.name}</span>
+				<ChevronRightIcon class={pickerChevronClass} />
 			</button>
 		{/each}
 		{#if addable.length === 0}
@@ -173,7 +177,7 @@
 				current.parent == null ? showShares() : load(current.share.id, current.parent)
 			}
 		>
-			<ChevronLeftIcon class="size-5 shrink-0 text-muted-foreground" />
+			<ChevronLeftIcon class={pickerUpIconClass} />
 			<span class={pickerUpLabelClass}>{m.dir_picker_up()}</span>
 		</button>
 		{#each current.entries as entry (entry.path)}
@@ -184,10 +188,10 @@
 				{disabled}
 				onclick={() => load(current.share.id, entry.path)}
 			>
-				<FolderIcon class="size-5 shrink-0 text-sub-foreground" />
-				<span class="flex-1 truncate text-sm">{entry.name}</span>
+				<FolderIcon class={pickerEntryIconClass} />
+				<span class={pickerEntryNameClass}>{entry.name}</span>
 				{#if !disabled}
-					<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+					<ChevronRightIcon class={pickerChevronClass} />
 				{/if}
 			</button>
 		{/each}

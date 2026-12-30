@@ -132,7 +132,7 @@ macos-capture-vm vm *args:
 [group('検査')]
 [windows]
 msix-check *args:
-    cd e2e && node msix-run.mjs {{ args }}
+    node e2e/msix-run.mjs {{ args }}
 
 # msix-check-vm が VM に入れる、確かめ用の MSIX を作る。作った後は msix-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
 [group('検査')]
@@ -164,7 +164,7 @@ store-check-vm vm variant='':
 [group('検査')]
 [linux]
 linux-check-vm vm *args:
-    cd e2e && node linux-vm-run.mjs {{ vm }} {{ args }}
+    node e2e/linux-vm-run.mjs {{ vm }} {{ args }}
 
 # ログイン時の起動 (XDG Autostart) は今の実行ファイルのパスを書くので、置き場所は毎回同じにする。
 # .deb で配るまでの、開発する人の手元の常用版 (→ docs/distribution.md「ビルド・配布の方法」)。
@@ -288,7 +288,7 @@ check: ensure-frontend-build
 [group('検査')]
 test: ensure-frontend-build
     {{ cargo }} test
-    pnpm exec node --test e2e/lib/foundation.test.mjs e2e/lib/build-freshness.test.mjs scripts/check-e2e-list.test.mjs scripts/check-ui-text-rules.test.mjs scripts/package-contents.test.mjs scripts/msix.test.mjs scripts/format-staged.test.mjs scripts/cargo-retry.test.mjs
+    pnpm exec node --test "e2e/lib/*.test.mjs" "scripts/*.test.mjs"
     cd {{ frontend_dir }} && pnpm exec vitest run
 
 # 先に frontend-build を流すのは、残っている frontend/build で ensure-frontend-build が飛ばされ、

@@ -34,6 +34,7 @@
 		adminPageClass,
 		adminPageHeaderClass,
 		pageHeadingTextClass,
+		saveRowClass,
 		sectionCardClass,
 		sectionGridClass
 	} from '#lib/page-layout.ts';
@@ -391,7 +392,7 @@
 						</Field.FieldDescription>
 					</SettingIntegerRow>
 				</Field.FieldGroup>
-				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<div class={saveRowClass}>
 					<LoadingButton type="submit" loading={savingServer} disabled={!serverDirty.dirty}>
 						{m.action_save()}
 					</LoadingButton>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import BrowseControls from '#lib/components/browse-controls.svelte';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { offersAddRoot } from '#lib/root-location.ts';
@@ -19,8 +19,7 @@
 	let { data }: PageProps = $props();
 
 	// ページ内の絞り込み (→ docs/ui.md「一覧の絞り込み」)。一覧の部品が context から読む。
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 
 	// コンテンツはログイン済みなら `role` を問わず作れる (→ docs/access.md「ロールと操作」)。
 	// 追加の入り口は、追加できる人にだけ出す。

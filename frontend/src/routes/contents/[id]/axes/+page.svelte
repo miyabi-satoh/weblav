@@ -17,7 +17,7 @@
 	} from '#lib/axis-value-assist.ts';
 	import { formatList, formatNumber } from '#lib/format.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
-	import { ContentFormState, fetchFreshContent } from '#lib/content-form.svelte.ts';
+	import { updateContent } from '#lib/content-form.svelte.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import { moveItem } from '#lib/reorder.ts';
 	import { SORTABLE_FLIP_DURATION_MS, SortableZone } from '#lib/sortable-zone.svelte.ts';
@@ -609,6 +609,11 @@
 	// 1段目の入力欄 (44px) の高さの中で揃える (→ docs/ui.md「UI 全般」)。
 	const valueCellClass = 'py-1.5 align-top';
 	const valueRowLineClass = 'flex h-11 items-center';
+	/**
+	 * 押すと差し込む語やプレースホルダーの並び。押せる範囲を上下に 8px 広げているので、折り返した行と重ならないよう
+	 * 行間を 16px 取る (→ docs/ui.md「UI 全般」)。
+	 */
+	const chipListClass = 'flex flex-wrap gap-x-2 gap-y-4 py-2';
 
 	/** ⋮で行を動かした後、動いた行の⋮へフォーカスを戻す。行の DOM を動かすとフォーカスが外れるため。 */
 	function focusRowActions(rows: HTMLElement | null, index: number) {
@@ -899,20 +904,14 @@
 	/** テンプレートを保存する。失敗したらエラーを出して false を返す。 */
 	async function putTemplate(value: string): Promise<boolean> {
 		const titleTemplate = value.trim() === '' ? null : value;
-		const latest = await fetchFreshContent(data.contentId);
-		if ('error' in latest) {
-			errorDialog.showError(latest.error);
+		const result = await updateContent(data.contentId, (form) => {
+			form.titleTemplate = titleTemplate;
+		});
+		if ('error' in result) {
+			errorDialog.showError(result.error);
 			return false;
 		}
-		const form = new ContentFormState();
-		form.loadFrom(latest.content, false);
-		form.titleTemplate = titleTemplate;
-		const { data: updated, error, response } = await form.replace(data.contentId);
-		if (!response.ok || !updated) {
-			errorDialog.showError(error);
-			return false;
-		}
-		currentContent = updated;
+		currentContent = result.content;
 		return true;
 	}
 </script>
@@ -928,6 +927,16 @@
 	>
 		<GripVerticalIcon class="size-4" />
 	</span>
+{/snippet}
+
+<!-- ⋮ メニューの、並びの中で上下に動かす項目 (軸の一覧と値の辞書の表で共通)。 -->
+{#snippet moveItems(index: number, count: number, move: (index: number, direction: -1 | 1) => void)}
+	<DropdownMenu.Item disabled={index === 0 || axisBusy} onSelect={() => move(index, -1)}>
+		<ArrowUpIcon />{m.archive_axes_move_up()}
+	</DropdownMenu.Item>
+	<DropdownMenu.Item disabled={index === count - 1 || axisBusy} onSelect={() => move(index, 1)}>
+		<ArrowDownIcon />{m.archive_axes_move_down()}
+	</DropdownMenu.Item>
 {/snippet}
 
 {#snippet matchPositionSelect(row: AxisValueRow, index: number)}
@@ -1106,18 +1115,7 @@
 								<DropdownMenu.Item disabled={axisBusy} onSelect={() => openEditAxisDialog(axis)}>
 									<PencilIcon />{m.action_edit()}
 								</DropdownMenu.Item>
-								<DropdownMenu.Item
-									disabled={index === 0 || axisBusy}
-									onSelect={() => moveAxis(index, -1)}
-								>
-									<ArrowUpIcon />{m.archive_axes_move_up()}
-								</DropdownMenu.Item>
-								<DropdownMenu.Item
-									disabled={index === sortedAxes.length - 1 || axisBusy}
-									onSelect={() => moveAxis(index, 1)}
-								>
-									<ArrowDownIcon />{m.archive_axes_move_down()}
-								</DropdownMenu.Item>
+								{@render moveItems(index, sortedAxes.length, moveAxis)}
 								<DropdownMenu.Item
 									variant="destructive"
 									disabled={axisBusy}
@@ -1188,9 +1186,7 @@
 											: m.archive_axes_words_no_match()}
 									</p>
 								{:else}
-									<!-- 語は押せる範囲を上下に 8px 広げているので、折り返した行と重ならないよう行間を 16px 取る
-								     (→ docs/ui.md「UI 全般」)。 -->
-									<ul bind:this={wordChipList} class="flex flex-wrap gap-x-2 gap-y-4 py-2">
+									<ul bind:this={wordChipList} class={chipListClass}>
 										{#each shownWordCandidates as word, index (word.word)}
 											<li>
 												<Button
@@ -1339,18 +1335,7 @@
 												<Table.Cell class={[valueCellClass, actionColumnClass, 'overflow-hidden']}>
 													<div class={[valueRowLineClass, 'justify-end']}>
 														<RowActionsMenu name={axisValueRowName(row, index)}>
-															<DropdownMenu.Item
-																disabled={index === 0 || axisBusy}
-																onSelect={() => moveAxisValueRow(index, -1)}
-															>
-																<ArrowUpIcon />{m.archive_axes_move_up()}
-															</DropdownMenu.Item>
-															<DropdownMenu.Item
-																disabled={index === axisValueRows.length - 1 || axisBusy}
-																onSelect={() => moveAxisValueRow(index, 1)}
-															>
-																<ArrowDownIcon />{m.archive_axes_move_down()}
-															</DropdownMenu.Item>
+															{@render moveItems(index, axisValueRows.length, moveAxisValueRow)}
 															<!-- 階層と日付の軸は、値がアイテムから決まるので行を消させない。 -->
 															{#if axis.source === 'filenameWord'}
 																<DropdownMenu.Item
@@ -1442,9 +1427,8 @@
 						{m.archive_axes_template_available_axes_label()}
 					</Field.FieldDescription>
 					<!-- 押すとカーソル位置にプレースホルダーを挿入する。保存はしないので、確定に見える差し色を
-					     使わず枠線だけにする (→ docs/ui.md「UI 全般」。値の辞書の語の候補と同じ)。
-					     押せる範囲を上下に広げるので、折り返した行と重ならないよう行間を空ける。 -->
-					<ul class="flex flex-wrap gap-x-2 gap-y-4 py-2">
+					     使わず枠線だけにする (→ docs/ui.md「UI 全般」。値の辞書の語の候補と同じ)。 -->
+					<ul class={chipListClass}>
 						{#each sortedAxes as axis (axis.id)}
 							{@render tokenButton(axis.name)}
 						{/each}

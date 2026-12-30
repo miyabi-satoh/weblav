@@ -8,6 +8,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { CHECK_PACKAGE_NAME, checkMsixFile } from './check-apps.mjs';
 import {
 	PORT,
 	fileExists,
@@ -21,7 +22,13 @@ import {
 	waitFor,
 	withTimeout
 } from './common.mjs';
-import { killPowerShell, powerShellArgs, runElevated, runPowerShell } from './powershell.mjs';
+import {
+	DPI_AWARE_MEMBERS,
+	killPowerShell,
+	powerShellArgs,
+	runElevated,
+	runPowerShell
+} from './powershell.mjs';
 import { runInherited } from './vm-runner.mjs';
 import { closeTrayOverflow } from './windows-tray.mjs';
 
@@ -41,17 +48,13 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 /** 共有にするフォルダーと、管理者の PowerShell とやり取りするファイルの置き場 */
 const WORK_ROOT = path.join(repoRoot, 'target', 'e2e-msix');
 
-/** scripts/msix.mjs の E2E_NAME と揃える */
-const PACKAGE_NAME = 'amiiby.WebLAV.E2E';
-/** 常用の版。回している間は止め、終わっても起動し直さない (起動は使う人がする) */
-export const DAILY_PACKAGE_NAME = 'amiiby.WebLAV';
 /** installer/msix/AppxManifest.xml の Application の Id と StartupTask の TaskId */
 const APPLICATION_ID = 'WebLAV';
 const STARTUP_TASK_ID = 'WebLAV';
 
 /** `node scripts/msix.mjs --e2e --revision=<n>` が作る MSIX。更新を確かめるため、版の4つ目だけが違うものを2つ作る */
 export function msixPath(revision) {
-	return path.join(repoRoot, 'target', 'msix-e2e', `weblav-e2e-${revision}.msix`);
+	return path.join(repoRoot, checkMsixFile(revision));
 }
 export const OLD_REVISION = 1;
 export const NEW_REVISION = 2;
@@ -74,7 +77,7 @@ export async function buildTestPackages() {
  *
  * @returns {Promise<{ familyName: string, installLocation: string, version: string } | null>}
  */
-export async function readPackage(name = PACKAGE_NAME) {
+export async function readPackage(name = CHECK_PACKAGE_NAME) {
 	const stdout = await runPowerShell(
 		`
 $p = Get-AppxPackage -Name $args[0] | Select-Object -First 1
@@ -133,7 +136,7 @@ async function packageDataFiles() {
 		}
 	};
 	await walk(path.join(process.env.LOCALAPPDATA, 'Packages'), (entry) =>
-		entry.name.startsWith(`${PACKAGE_NAME}_`)
+		entry.name.startsWith(`${CHECK_PACKAGE_NAME}_`)
 	);
 	return { folders, files, errors };
 }
@@ -273,7 +276,9 @@ export async function removePackage() {
 			await sleep(200);
 		}
 	} finally {
-		await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [PACKAGE_NAME]);
+		await runPowerShell('Get-AppxPackage -Name $args[0] | Remove-AppxPackage', [
+			CHECK_PACKAGE_NAME
+		]);
 	}
 }
 
@@ -401,7 +406,7 @@ export function waitPackageExit(pkg, { timeout } = {}) {
 }
 
 /** 確かめ用の weblav.exe を全部止め、終わるまで待つ */
-export async function stopAll(name = PACKAGE_NAME) {
+export async function stopAll(name = CHECK_PACKAGE_NAME) {
 	const pkg = await readPackage(name);
 	if (!pkg) return;
 	await stopPids(await packagePids(pkg), pkg);
@@ -524,8 +529,7 @@ public static class E2EWindows {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+${DPI_AWARE_MEMBERS}
 
     static string Text(IntPtr hWnd, bool cls) {
         var buffer = new StringBuilder(256);
@@ -549,7 +553,7 @@ public static class E2EWindows {
 
     // 窓の真ん中に見えているのが、その窓 (か、その中の窓) か。ほかの窓の後ろに隠れていれば偽
     public static bool OnTop(IntPtr hWnd) {
-        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+        BeDpiAware();
         RECT r;
         if (!GetWindowRect(hWnd, out r)) return false;
         var center = new POINT { X = (r.Left + r.Right) / 2, Y = (r.Top + r.Bottom) / 2 };
@@ -865,8 +869,7 @@ public static class E2EDesktop {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+${DPI_AWARE_MEMBERS}
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr dc);
     [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest, int x, int y, int width, int height, IntPtr src, int srcX, int srcY, uint rop);
@@ -876,11 +879,6 @@ public static class E2EDesktop {
         var screen = GetDC(IntPtr.Zero);
         try { return BitBlt(dest, 0, 0, width, height, screen, x, y, 0x00CC0020 | 0x40000000); }
         finally { ReleaseDC(IntPtr.Zero, screen); }
-    }
-
-    public static void DpiAware() {
-        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4。すでに決まっていれば偽を返すだけ
-        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
     }
 
     static string Text(IntPtr hWnd, bool cls) {
@@ -908,7 +906,7 @@ public static class E2EDesktop {
     public static long Foreground() { return GetForegroundWindow().ToInt64(); }
 }
 "@
-[E2EDesktop]::DpiAware()
+[E2EDesktop]::BeDpiAware()
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 `;
 

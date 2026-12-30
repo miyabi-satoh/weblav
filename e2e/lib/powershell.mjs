@@ -2,6 +2,16 @@
 import { spawn } from 'node:child_process';
 
 /**
+ * Add-Type の C# のクラスに差し込む、画面の座標を物理ピクセルで扱わせる `BeDpiAware`。
+ * DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4。すでに決まっていれば偽を返すだけ
+ */
+export const DPI_AWARE_MEMBERS = `    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    public static void BeDpiAware() {
+        if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+    }`;
+
+/**
  * PowerShell に `script` を渡す引数を作る。
  *
  * 素朴に `-Command <script>` で日本語を渡すと、コンソールのコードページ (既定では

@@ -14,24 +14,6 @@ fn png_bytes(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-async fn get_with_headers(
-    app: Router,
-    uri: &str,
-    headers: &[(header::HeaderName, &str)],
-) -> Response {
-    let mut request = Request::get(uri);
-    for (name, value) in headers {
-        request = request.header(name, *value);
-    }
-    send_raw(
-        app,
-        request
-            .body(Body::empty())
-            .expect("リクエストを組み立てられなかった"),
-    )
-    .await
-}
-
 /// フォルダーの一覧は画像に大きさを添え、縮小画像は ETag で問い合わせられる。
 /// 画像でないファイルには大きさを付けず、縮小画像も 404 にする。
 #[sqlx::test]

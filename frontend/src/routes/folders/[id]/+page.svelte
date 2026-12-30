@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BrowseControls from '#lib/components/browse-controls.svelte';
 	import BrowseHeading from '#lib/components/browse-heading.svelte';
-	import { ListFilterState, provideListFilter } from '#lib/list-filter.svelte.ts';
+	import { provideListFilter } from '#lib/list-filter.svelte.ts';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import { linksFileHref } from '#lib/links-file.ts';
@@ -36,8 +36,7 @@
 	let { data }: PageProps = $props();
 
 	// ページ内の絞り込み (→ docs/ui.md「一覧の絞り込み」)。一覧の部品が context から読む。
-	const listFilter = new ListFilterState();
-	provideListFilter(listFilter);
+	const listFilter = provideListFilter();
 
 	let browse = $derived(data.browse);
 	let contentId = $derived(data.contentId);
@@ -46,19 +45,16 @@
 
 	let currentName = $derived(breadcrumbs.at(-1)?.name ?? browse.folderTitle);
 
+	let base = $derived(resolve('/folders/[id]', { id: String(contentId) }));
+
 	// 並び順はパスを移動しても保つ (フォルダーの中を辿る操作であり、選び直す理由が無いため)。
 	function browseHref(path: string): string {
-		return browsePathHref(resolve('/folders/[id]', { id: String(contentId) }), data.sort, path);
+		return browsePathHref(base, data.sort, path);
 	}
 
 	function sortHref(sort: BrowseSort): string {
 		// 並び順を変えても、打った絞り込みは残す。階層を移るとき (browseHref) は、別の一覧なので引き継がない。
-		return browsePathHref(
-			resolve('/folders/[id]', { id: String(contentId) }),
-			sort,
-			browse.path,
-			listFilter.query
-		);
+		return browsePathHref(base, sort, browse.path, listFilter.query);
 	}
 
 	let rows = $derived<FolderEntryRow[]>(

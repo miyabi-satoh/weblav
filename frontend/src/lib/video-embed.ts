@@ -1,16 +1,12 @@
+import { parseHttpUrl } from '#lib/http-url.ts';
+
 /**
  * 動画サイトのページの URL を、そのサイトの埋め込みプレイヤーの URL にする (→ docs/ui.md「動画サイトの埋め込み」)。
  * 対応していないサイト・動画を指さない URL は `undefined` (リンクのカードのまま新しいタブで開く)。
  */
 export function videoEmbedUrl(url: string): string | undefined {
-	let parsed: URL;
-	try {
-		parsed = new URL(url);
-	} catch {
-		return undefined;
-	}
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
-	return youtubeEmbedUrl(parsed);
+	const parsed = parseHttpUrl(url);
+	return parsed && youtubeEmbedUrl(parsed);
 }
 
 const YOUTUBE_HOSTS = new Set([

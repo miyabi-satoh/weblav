@@ -24,6 +24,11 @@ export function withQuery(
 	return query === '' ? base : `${base}?${query}`;
 }
 
+/** 一覧の中の場所を指すクエリ `path`。直下 (空) なら付けない。 */
+export function pathQuery(path?: string): Record<string, string> {
+	return path === undefined || path === '' ? {} : { path };
+}
+
 /** `location.search` の形のクエリを、`withQuery` に渡せる形にする。同じキーが2つあれば後のもの。 */
 export function queryParams(search: string): Record<string, string> {
 	return Object.fromEntries(new URLSearchParams(search));
