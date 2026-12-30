@@ -41,7 +41,8 @@ test('アプリに入るファイルだけを、作り直しが要るものに�
 		'docs/manual/ja/02-setup.md',
 		'frontend/src/lib/axes-ai-prompt/ja.md',
 		'Cargo.lock',
-		'installer/msix/AppxManifest.xml'
+		'installer/msix/AppxManifest.xml',
+		'e2e/lib/check-apps.mjs'
 	])
 		assert.equal(needsRebuild(file), true, file);
 	for (const file of [

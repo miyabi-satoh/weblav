@@ -11,12 +11,15 @@ const defaultRoot = path.resolve(import.meta.dirname, '..', '..');
 const GENERATED = /^(\.sqlx\/|openapi\.json$|frontend\/src\/lib\/api\/schema\.d\.ts$)/;
 /** 変えてもアプリの中身が変わらないもの */
 const TEST_OR_TOOL = /^(e2e|frontend\/e2e|tests|\.claude)\/|\.spec\.ts$|^justfile$/;
+/** 確認の道具の置き場にあっても、確かめ用のアプリの名前と識別子になるもの */
+const CHECK_APPS = 'e2e/lib/check-apps.mjs';
 
 /**
  * 変えたら、アプリを作り直してから確認するファイルか (リポジトリからの、`/` 区切りのパス)。
  * 知らないファイルは作り直す側に入れる。文書のうち、マニュアルと画面のソースの中のもの (AI への依頼文など) は、アプリに入る
  */
 export function needsRebuild(file) {
+	if (file === CHECK_APPS) return true;
 	if (GENERATED.test(file) || TEST_OR_TOOL.test(file)) return false;
 	return !file.endsWith('.md') || /^(docs\/manual|frontend\/src)\//.test(file);
 }
