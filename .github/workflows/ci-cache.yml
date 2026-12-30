@@ -26,28 +26,30 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: dtolnay/rust-toolchain@stable
+      # @master にする理由は ci.yml
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: stable
           components: rustfmt, clippy
 
       # shared-key は ci.yml と揃える。
       - id: rust
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: ci
           lookup-only: true
           save-if: false
 
       - if: steps.rust.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: ci
 
       # path と key は ci.yml と揃える。cargo-about の版は ci.yml にも書くので、key に ci.yml も入れる。
       - id: licenses
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: |
             frontend/static/third-party-licenses/rust.json
@@ -71,7 +73,7 @@ jobs:
           cargo build --release
 
       - if: steps.licenses.outputs.cache-hit != 'true'
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.91.12
         with:
           tool: cargo-about@0.9.3
 
@@ -88,13 +90,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         with:
           package_json_file: frontend/package.json
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
@@ -120,7 +122,7 @@ jobs:
           echo "key=apt-$ImageOS-$ImageVersion-$hash" >> "$GITHUB_OUTPUT"
 
       # path と key の頭は ci.yml と揃える。
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@v6.1.0
         with:
           path: ~/apt-packages
           key: ${{ steps.packages.outputs.key }}
