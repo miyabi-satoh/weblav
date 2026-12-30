@@ -24,7 +24,7 @@
 		fetchFreshContent
 	} from '#lib/content-form.svelte.ts';
 	import { ancestorPath, byIdMap, selfAndAncestors } from '#lib/content-tree.ts';
-	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
+	import { folderView, isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { cancelScan } from '#lib/archive-scan.ts';
 	import { archiveRescan } from '#lib/archive-rescan.svelte.ts';
 	import { parentPath } from '#lib/path-trail.ts';
@@ -539,7 +539,7 @@
 	excludePatterns={
 		(confirmSpecific ? form.normalizedExcludePatterns : content.excludePatterns) ?? undefined
 	}
-	listView={confirmSpecific ? form.listView : content.listView}
+	view={confirmSpecific ? form.folderView : folderView(content)}
 	editing
 	countOptional={!confirmSpecific}
 	{saving}

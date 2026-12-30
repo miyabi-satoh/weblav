@@ -25,8 +25,10 @@ export const load: LayoutLoad = async ({ parent, params, url }) => {
 	}
 
 	// 書き換えられない人は、そのコンテンツの閲覧画面へ送る (→ docs/ui.md「UI 全般」)。外へのリンクはホームへ。
+	// HTML ページは SvelteKit のルートではないので、同じフォルダーを画面で見せるほうへ送る。
 	if (!canEditContent(user, content)) {
 		const view = contentSelfHref(content);
+		if (content.htmlPages) redirect(303, resolve('/folders/[id]', { id: params.id }));
 		redirect(303, view.external ? resolve('/') : view.href);
 	}
 

@@ -30,6 +30,7 @@ mod contents;
 mod file_filter;
 mod guards;
 mod hidden;
+mod html_pages;
 mod images;
 mod inheritance;
 mod items;

@@ -23,7 +23,7 @@ test('管理者がフォルダーをライブラリにしてスキャンし、�
 
 	// 一覧の表示を使い始めると、保存に続けてスキャンする。
 	await page.goto(`/contents/${folder.id}`);
-	await page.getByRole('switch', { name: 'Organize as a library' }).click();
+	await page.getByRole('radio', { name: 'Library' }).click();
 	await page
 		.getByRole('form', { name: 'Location and display' })
 		.getByRole('button', { name: 'Save' })

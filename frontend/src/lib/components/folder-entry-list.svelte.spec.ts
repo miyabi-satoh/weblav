@@ -29,6 +29,46 @@ it('ビューアーのないファイルの行は新しいタブで開く', asyn
 		.toHaveAttribute('target', '_blank');
 });
 
+it('HTML ページとして開くフォルダーでは、HTML の行だけを新しいタブのページとして開く', async () => {
+	const row = (name: string, htmlPages: boolean) => ({
+		source: { kind: 'content', id: 1 },
+		path: `報告 1/${name}`,
+		htmlPages,
+		entry: {
+			name,
+			isDir: false,
+			isText: true,
+			size: 1,
+			modifiedAt: null,
+			image: null,
+			thumbnail: false
+		}
+	});
+	await render(FolderEntryList, {
+		rows: [
+			row('index.html', true),
+			row('OLD.HTM', true),
+			row('memo.txt', true),
+			row('source.html', false)
+		] as never,
+		dirHref: () => '',
+		linksHref: () => undefined
+	});
+	for (const name of ['index.html', 'OLD.HTM']) {
+		const link = page.getByRole('link', { name: `${name} 新しいタブで開きます` });
+		await expect.element(link).toHaveAttribute('target', '_blank');
+		await expect
+			.element(link)
+			.toHaveAttribute('href', `/html/1/${encodeURIComponent('報告 1')}/${name}`);
+	}
+	// ほかは、今までどおりページの中のビューアーで開く。
+	for (const name of ['memo.txt', 'source.html']) {
+		await expect
+			.element(page.getByRole('link', { name, exact: true }))
+			.toHaveAttribute('href', expect.stringMatching(/^\/api\//));
+	}
+});
+
 function shareRow(name: string, isDir = false) {
 	return {
 		source: { kind: 'share', id: 1 },

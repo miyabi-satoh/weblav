@@ -24,6 +24,7 @@ const content = {
 	visibility: 'public',
 	createdBy: 1,
 	listView: false,
+	htmlPages: false,
 	autoRescan: { mode: 'off', hours: null, time: null }
 };
 /** `latest` は、保存を押して取り直したときの値。 */
@@ -82,7 +83,7 @@ it('一覧表示を有効にした後のスキャンに失敗しても保存を�
 	put.mockResolvedValue(ok({ ...folder, listView: true }));
 	scan.mockResolvedValue({ ok: false, retryable: true, message: '失敗しました。' });
 	await showPage(folder);
-	await page.getByRole('switch', { name: 'ライブラリとして整理する' }).click();
+	await page.getByRole('radio', { name: 'ライブラリ' }).click();
 	await page
 		.getByRole('form', { name: '場所と見せ方' })
 		.getByRole('button', { name: '保存' })
@@ -109,7 +110,7 @@ it('片方の区画の保存で、開いた後に別の所で変わったもう�
 	const basic = page.getByRole('form', { name: '基本情報' });
 	const specific = page.getByRole('form', { name: '場所と見せ方' });
 	scan.mockResolvedValue({ ok: true, result: { cancelled: false, total: 0 } });
-	await page.getByRole('switch', { name: 'ライブラリとして整理する' }).click();
+	await page.getByRole('radio', { name: 'ライブラリ' }).click();
 	await specific.getByRole('button', { name: '保存' }).click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
 	expect(get).toHaveBeenCalledWith('/api/v1/contents/manage');
@@ -133,7 +134,7 @@ it('片方の区画を保存しても、もう一方の書きかけは残し、�
 	scan.mockResolvedValue({ ok: true, result: { cancelled: false, total: 0 } });
 	await showPage(folder, latest);
 	await userEvent.fill(field('content-title'), '書きかけ');
-	await page.getByRole('switch', { name: 'ライブラリとして整理する' }).click();
+	await page.getByRole('radio', { name: 'ライブラリ' }).click();
 	const specific = page.getByRole('form', { name: '場所と見せ方' });
 	await specific.getByRole('button', { name: '保存' }).click();
 	await expect.element(specific.getByRole('button', { name: '保存' })).toBeDisabled();

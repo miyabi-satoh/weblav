@@ -7644,6 +7644,7 @@
           "rootDeleted",
           "visibility",
           "listView",
+          "htmlPages",
           "autoRescan"
         ],
         "properties": {
@@ -7696,6 +7697,10 @@
               "null"
             ],
             "description": "`type = 'shortcut'` の場合のみ`Some`。先のファイルの名前。"
+          },
+          "htmlPages": {
+            "type": "boolean",
+            "description": "`type = 'folder'` で、HTML ページとして開くか (→ `html_pages`)。ほかの種類は `false`。"
           },
           "id": {
             "type": "integer",
@@ -8473,6 +8478,7 @@
               "effectiveVisibility",
               "canEdit",
               "listView",
+              "htmlPages",
               "type"
             ],
             "properties": {
@@ -8487,6 +8493,10 @@
               },
               "effectiveVisibility": {
                 "$ref": "#/components/schemas/Visibility"
+              },
+              "htmlPages": {
+                "type": "boolean",
+                "description": "HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}/` を新しいタブで開く。"
               },
               "id": {
                 "type": "integer",
@@ -8642,13 +8652,18 @@
         "type": "object",
         "required": [
           "count",
-          "truncated"
+          "truncated",
+          "hasHtmlPages"
         ],
         "properties": {
           "count": {
             "type": "integer",
             "description": "数え上げたファイル数。`truncated` が `true` なら下限値。",
             "minimum": 0
+          },
+          "hasHtmlPages": {
+            "type": "boolean",
+            "description": "`index.html` か `index.htm` があるか。HTML ページとして開けることを、登録の前に知らせる。"
           },
           "truncated": {
             "type": "boolean",
@@ -9212,7 +9227,8 @@
           "path",
           "entries",
           "canEdit",
-          "listView"
+          "listView",
+          "htmlPages"
         ],
         "properties": {
           "ancestors": {
@@ -9234,6 +9250,10 @@
           },
           "folderTitle": {
             "type": "string"
+          },
+          "htmlPages": {
+            "type": "boolean",
+            "description": "中の HTML を、ページとして開くか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。"
           },
           "listView": {
             "type": "boolean",
@@ -10955,7 +10975,8 @@
           "folderTitle",
           "ancestors",
           "path",
-          "entry"
+          "entry",
+          "htmlPages"
         ],
         "properties": {
           "ancestors": {
@@ -10975,6 +10996,10 @@
           "folderTitle": {
             "type": "string",
             "description": "行の2段目に、どこにあるかとして出す。"
+          },
+          "htmlPages": {
+            "type": "boolean",
+            "description": "中の HTML を、ページとして開くフォルダーか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。"
           },
           "listed": {
             "oneOf": [
@@ -11848,6 +11873,13 @@
               "null"
             ],
             "description": "`type = 'folder'` のみ。隠すファイル・フォルダーのパターン。1行に1つ。対象より優先する。"
+          },
+          "htmlPages": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`type = 'folder'` のみ。HTML ページとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。"
           },
           "includePatterns": {
             "type": [

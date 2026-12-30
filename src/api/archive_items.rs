@@ -948,6 +948,7 @@ pub(super) async fn search_items(
                         item.is_text,
                         item.thumbnail,
                     ),
+                    html_pages: false,
                     listed: Some(ListedTitle {
                         title: item.title,
                         subtitle: item.subtitle,

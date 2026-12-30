@@ -14,6 +14,7 @@ pub mod folder_reach;
 pub mod listen;
 pub mod logging;
 pub mod mdns;
+mod origin_guard;
 pub mod os_thumbnail;
 pub mod owner;
 pub mod server;
@@ -32,7 +33,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderName, HeaderValue, header};
 use sqlx::SqlitePool;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, Predicate};
@@ -187,7 +188,15 @@ pub async fn build_app(
             running_settings.clone(),
             session::apply_running_expiry,
         ))
-        .route_layer(session_layer);
+        .route_layer(session_layer)
+        // ほかのポートのページから操作させず、画像などとしても埋め込ませない (→ `origin_guard`)。
+        .layer(axum::middleware::from_fn(
+            origin_guard::reject_cross_origin_writes,
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("same-origin"),
+        ));
     let app = if config.session.secure_cookie {
         app.route_layer(axum::middleware::from_fn(
             session::allow_plain_http_on_this_computer,
@@ -228,6 +237,7 @@ pub async fn build_app(
         listen,
         folder_picker,
         root_picks: Arc::default(),
+        html_page_keys: Arc::default(),
     };
     api::spawn_auto_rescan(state.clone());
     api::spawn_operations_purge(state.pool.clone());

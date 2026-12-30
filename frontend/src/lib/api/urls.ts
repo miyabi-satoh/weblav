@@ -115,3 +115,8 @@ export function archiveItemThumbnailHref(contentId: number, itemId: number): str
 export function helpImageHref(name: string, locale: string): string {
 	return withQuery(`/api/v1/help/images/${name}`, { locale });
 }
+
+/** フォルダーを HTML ページとして開く入口。サーバーが、期限つきのアドレスへ転送する (→ `src/api/html_pages.rs`)。`path` は中のファイル。 */
+export function htmlPagesHref(id: number, path = ''): string {
+	return `/html/${id}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}

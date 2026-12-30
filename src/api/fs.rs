@@ -473,6 +473,8 @@ struct CountResponse {
     /// 最初に読めなかった場所の相対パス (登録先そのものなら空文字)。`count` はそこを除いた数。
     /// アーカイブは読めない場所があると再スキャンできないので (→ docs/archive.md「スキャン」)、登録の前に知らせる。
     unreadable: Option<String>,
+    /// `index.html` か `index.htm` があるか。HTML ページとして開けることを、登録の前に知らせる。
+    has_html_pages: bool,
 }
 
 /// アーカイブの相対パス。区切りを `/` に正規化して保存する
@@ -804,6 +806,10 @@ async fn count_target_files(
         Ok(Json(CountResponse {
             count: result.rel_paths.len(),
             truncated: result.truncated,
+            has_html_pages: result
+                .rel_paths
+                .iter()
+                .any(|rel| super::html_pages::INDEX_FILES.contains(&rel_file_name(rel))),
             unreadable: result.unreadable.into_iter().next(),
         }))
     })

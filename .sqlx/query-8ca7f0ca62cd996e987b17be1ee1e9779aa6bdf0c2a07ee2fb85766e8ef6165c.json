@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT list_view as \"list_view: bool\", html_pages as \"html_pages: bool\"\n           FROM contents WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "list_view: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "list_view"
+          }
+        }
+      },
+      {
+        "name": "html_pages: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "html_pages"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8ca7f0ca62cd996e987b17be1ee1e9779aa6bdf0c2a07ee2fb85766e8ef6165c"
+}

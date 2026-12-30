@@ -469,6 +469,7 @@ async fn search_in_contents(
             id: archive.id,
             title: archive.title.clone(),
             ancestors: archive.ancestors.clone(),
+            html_pages: false,
         })
         .collect();
     let in_folders = folder_search::search(
@@ -716,6 +717,7 @@ mod tests {
                 false,
                 false,
             ),
+            html_pages: false,
             listed: listed.map(|title| folder_search::ListedTitle {
                 title: title.to_owned(),
                 subtitle: None,

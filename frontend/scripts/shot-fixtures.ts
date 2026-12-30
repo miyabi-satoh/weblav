@@ -197,7 +197,7 @@ async function setupArchiveFixtures(
 	}
 
 	const ARCHIVE_TITLE = '英検・共通テスト索引';
-	// フォルダーを作ってから、一覧の表示を使い、新しいファイルを公開しない設定にする (→ docs/folders.md「2つの表示」)。
+	// フォルダーを作ってから、一覧の表示を使い、新しいファイルを公開しない設定にする (→ docs/folders.md「3つの見せ方」)。
 	const created = (await (
 		await apiJson('/contents', 'POST', {
 			type: 'folder',

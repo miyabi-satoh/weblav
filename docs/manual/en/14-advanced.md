@@ -69,7 +69,7 @@ Run a reverse proxy such as nginx or Caddy on the same computer as WebLAV. Let i
 
    ```
    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-   proxy_set_header Host $host;
+   proxy_set_header Host $http_host;
    ```
 
 **If you forget step 2, someone who knows an administrator password can also add “Shares” from other devices on the network.**

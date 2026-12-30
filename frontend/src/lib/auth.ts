@@ -63,6 +63,11 @@ export function isApiTarget(target: string): boolean {
 	return target.startsWith('/api/');
 }
 
+/** 戻り先が、フォルダーを HTML ページとして開く入口か (→ `src/api/html_pages.rs`)。API と同じく SvelteKit のルートではない。 */
+export function isHtmlPagesTarget(target: string): boolean {
+	return target.startsWith('/html/');
+}
+
 /**
  * `redirect` クエリの値を戻り先として使ってよいか検証する。
  *

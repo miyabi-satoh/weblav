@@ -16,6 +16,7 @@ const folder = {
 	url: null,
 	fileName: null,
 	listView: false,
+	htmlPages: false,
 	visibility: 'public',
 	createdBy: other
 } as const;
@@ -39,6 +40,13 @@ describe('contentViewHref', () => {
 			contentViewHref({ ...folder, type: 'link', url: 'https://example.com', parentId: 5 }, me)
 		).toEqual({ href: '/groups/5', external: false });
 		expect(contentViewHref({ ...folder, visibility: 'private', createdBy: me }, me).href).toBe('/');
+	});
+
+	it('opens HTML pages in another tab through the entry on the WebLAV port', () => {
+		expect(contentViewHref({ ...folder, visibility: 'hidden', htmlPages: true }, me)).toEqual({
+			href: '/html/10/',
+			external: true
+		});
 	});
 
 	it('opens the content itself when the list above does not show it', () => {

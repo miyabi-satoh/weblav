@@ -374,6 +374,8 @@ struct ContentRow {
     title_template: Option<String>,
     /// `type = 'folder'` で、一覧の表示 (索引して軸で絞り込む) を使うか。
     list_view: bool,
+    /// `type = 'folder'` で、中の HTML を HTML ページとして開くか (→ `html_pages`)。
+    html_pages: bool,
     auto_rescan_mode: AutoMode,
     auto_rescan_hours: Option<i64>,
     auto_rescan_time: Option<String>,
@@ -416,6 +418,8 @@ pub enum ContentResponse {
         can_edit: bool,
         /// 一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。
         list_view: bool,
+        /// HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}/` を新しいタブで開く。
+        html_pages: bool,
     },
     /// 共有の中のファイルを指すショートカット (`ContentType::Shortcut`)。閲覧の場では、フォルダーの中のファイルと同じく
     /// ファイルとして見せる (フォルダーを指すものが `Folder` で返るのと同じく、指す先の種類で返す)。
@@ -500,6 +504,7 @@ impl ContentResponse {
                 effective_visibility,
                 can_edit,
                 list_view: row.list_view,
+                html_pages: row.html_pages,
             }),
             // 大きさとプレビューは `with_previews` で埋める。
             ContentType::Shortcut => {
@@ -577,6 +582,8 @@ pub struct AdminContentResponse {
     pub title_template: Option<String>,
     /// `type = 'folder'` で、一覧の表示 (索引して軸で絞り込む) を使うか。ほかの種類は `false`。
     pub list_view: bool,
+    /// `type = 'folder'` で、HTML ページとして開くか (→ `html_pages`)。ほかの種類は `false`。
+    pub html_pages: bool,
     /// 一覧の表示を使うフォルダーを、自動で再スキャンする時刻 (→ docs/archive.md「スキャン」)。
     pub auto_rescan: AutoRefresh,
     /// 一覧の表示を使うフォルダーの場合のみ`Some`。アイテムの数。
@@ -625,6 +632,7 @@ impl AdminContentResponse {
             exclude_patterns: row.exclude_patterns,
             title_template: row.title_template,
             list_view: row.list_view,
+            html_pages: row.html_pages,
             auto_rescan: AutoRefresh::from_columns(
                 row.auto_rescan_mode,
                 row.auto_rescan_hours,
@@ -714,6 +722,9 @@ pub struct UpdateContentRequest {
     /// `type = 'folder'` のみ。一覧の表示を使うか。省略時は現在値のまま。
     #[serde(default)]
     pub list_view: Option<bool>,
+    /// `type = 'folder'` のみ。HTML ページとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。
+    #[serde(default)]
+    pub html_pages: Option<bool>,
     /// `type = 'folder'` のみ。自動で再スキャンする時刻。省略時は現在値のまま。
     #[serde(default)]
     pub auto_rescan: Option<AutoRefresh>,
@@ -1080,7 +1091,7 @@ async fn list_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            WHERE parent_id IS NULL"#,
@@ -1118,7 +1129,7 @@ async fn list_admin_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            ORDER BY id"#,
@@ -1518,7 +1529,7 @@ pub(super) async fn list_path_on_home(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url,
                   path, description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents WHERE id = ?"#,
         id,
@@ -1570,7 +1581,7 @@ async fn insert_content(
            RETURNING id as "id!", type as "content_type: ContentType", parent_id as "parent_id?", title, url,
                      path, description, created_at as "created_at!",
                      visibility as "visibility: Visibility", created_by as "created_by?", include_patterns, exclude_patterns, title_template,
-                     list_view as "list_view: bool",
+                     list_view as "list_view: bool", html_pages as "html_pages: bool",
                      auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time"#,
         content_type,
         parent_id,
@@ -1680,7 +1691,7 @@ async fn update_content(
                   visibility as "visibility: Visibility", created_by,
                   parent_id, title, url, description, include_patterns, exclude_patterns,
                   title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents WHERE id = ?"#,
         id
@@ -1768,7 +1779,12 @@ async fn update_content(
         ContentType::Group => (None, None, None, None, None),
     };
     let is_folder = existing_type == ContentType::Folder;
-    let list_view = is_folder && payload.list_view.unwrap_or(existing.list_view);
+    // 見せ方は1つだけ。片方だけを真にする要求では、もう片方を降ろす。
+    let html_pages = is_folder
+        && payload
+            .html_pages
+            .unwrap_or(existing.html_pages && payload.list_view != Some(true));
+    let list_view = is_folder && !html_pages && payload.list_view.unwrap_or(existing.list_view);
     let auto_rescan = match payload.auto_rescan {
         Some(auto) => parse_auto_refresh(auto)?,
         None => AutoRefresh::from_columns(
@@ -1795,14 +1811,14 @@ async fn update_content(
         r#"UPDATE contents
            SET parent_id = ?, title = ?, url = ?, path = ?, description = ?,
                visibility = ?, include_patterns = ?, exclude_patterns = ?, title_template = ?,
-               list_view = ?,
+               list_view = ?, html_pages = ?,
                auto_rescan_mode = ?, auto_rescan_hours = ?, auto_rescan_time = ?,
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
            WHERE id = ?
            RETURNING id as "id!", type as "content_type: ContentType", parent_id as "parent_id?", title, url,
                      path, description, created_at as "created_at!",
                      visibility as "visibility: Visibility", created_by as "created_by?", include_patterns, exclude_patterns, title_template,
-                     list_view as "list_view: bool",
+                     list_view as "list_view: bool", html_pages as "html_pages: bool",
                      auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time"#,
         parent_id,
         title,
@@ -1814,6 +1830,7 @@ async fn update_content(
         exclude_patterns,
         title_template,
         list_view,
+        html_pages,
         auto_rescan.mode,
         auto_rescan_hours,
         auto_rescan.time,
@@ -1895,6 +1912,13 @@ async fn update_content(
             "listView",
             existing.list_view,
             row.list_view,
+        ));
+    }
+    if existing.html_pages != row.html_pages {
+        fields.push(FieldChange::changed(
+            "htmlPages",
+            existing.html_pages,
+            row.html_pages,
         ));
     }
     let auto_rescan = |mode: AutoMode, hours: Option<i64>, time: &Option<String>| serde_json::json!({ "mode": mode, "hours": hours, "time": time });
@@ -1999,7 +2023,7 @@ async fn set_creator(
            RETURNING id as "id!", type as "content_type: ContentType", parent_id as "parent_id?", title, url,
                      path, description, created_at as "created_at!",
                      visibility as "visibility: Visibility", created_by as "created_by?", include_patterns, exclude_patterns, title_template,
-                     list_view as "list_view: bool",
+                     list_view as "list_view: bool", html_pages as "html_pages: bool",
                      auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time"#,
         payload.created_by,
         id,
@@ -2193,6 +2217,8 @@ struct FolderBrowseResponse {
     can_edit: bool,
     /// 一覧の表示 (軸で絞り込む平らな一覧) も使うか。画面は真のとき、表示の切り替えを出す。
     list_view: bool,
+    /// 中の HTML を、ページとして開くか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。
+    html_pages: bool,
     /// 見ている場所を、共有の中の場所として見たもの (→ `api::shares`)。ログインしていて、その共有を
     /// 見られるときだけ。画面は、ここからファイルの操作へつなぐ。
     share: Option<super::shares::FolderShare>,
@@ -2223,13 +2249,16 @@ pub(super) async fn folder_root(
     Ok((row.title, folder_path(row.path)?, lineage))
 }
 
-async fn uses_list_view(pool: &sqlx::SqlitePool, id: i64) -> Result<bool, AppError> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT list_view as "list_view: bool" FROM contents WHERE id = ?"#,
+/// フォルダーの見せ方 (`list_view` と `html_pages`)。
+async fn folder_view(pool: &sqlx::SqlitePool, id: i64) -> Result<(bool, bool), AppError> {
+    let row = sqlx::query!(
+        r#"SELECT list_view as "list_view: bool", html_pages as "html_pages: bool"
+           FROM contents WHERE id = ?"#,
         id
     )
     .fetch_one(pool)
-    .await?)
+    .await?;
+    Ok((row.list_view, row.html_pages))
 }
 
 /// パスの状態をファイルシステムに問い合わせる。
@@ -2470,12 +2499,14 @@ async fn browse_folder(
         Viewer::User(user) => super::shares::folder_share(&state, user, &target).await?,
         Viewer::Anonymous => None,
     };
+    let (list_view, html_pages) = folder_view(&state.pool, id).await?;
     Ok(Json(FolderBrowseResponse {
         folder_title,
         visibility: lineage.heading_visibility(&viewer),
         ancestors: lineage.breadcrumbs(),
         can_edit,
-        list_view: uses_list_view(&state.pool, id).await?,
+        list_view,
+        html_pages,
         path: query.path,
         entries,
         share,
@@ -2550,7 +2581,7 @@ async fn browse_group(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            WHERE parent_id = ?"#,
@@ -2844,7 +2875,7 @@ pub(super) async fn search_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents"#,
     )
@@ -2918,6 +2949,7 @@ pub(super) async fn search_contents(
                         row.path.clone(),
                         groups.lineage(row.parent_id),
                         folder_sub_path,
+                        row.html_pages,
                     )),
                     ContentType::Shortcut
                         if row
@@ -2999,13 +3031,14 @@ pub(super) async fn search_contents(
         .collect::<Result<Vec<_>, AppError>>()?;
     let folders = folders
         .into_iter()
-        .map(|(id, title, path, ancestors, sub_path)| {
+        .map(|(id, title, path, ancestors, sub_path, html_pages)| {
             Ok(super::folder_search::SearchableFolder {
                 id,
                 title,
                 path: folder_path(path)?,
                 sub_path,
                 ancestors,
+                html_pages,
             })
         })
         .collect::<Result<Vec<_>, AppError>>()?;
@@ -3087,6 +3120,14 @@ async fn with_text_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_gues
     if mime.essence_str() != mime_guess::mime::TEXT_PLAIN.essence_str() {
         return mime;
     }
+    with_utf8_charset(target, mime).await
+}
+
+/// `with_text_charset` の、どのテキストの種類 (HTML・CSS・JavaScript など) にも付けるもの。
+pub(super) async fn with_utf8_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_guess::Mime {
+    if mime.type_() != mime_guess::mime::TEXT {
+        return mime;
+    }
     let path = target.to_path_buf();
     let is_utf8 = run_blocking(move || {
         super::fs::read_head(&path, CHARSET_SNIFF_BYTES).is_ok_and(|head| looks_like_utf8(&head))
@@ -3094,7 +3135,9 @@ async fn with_text_charset(target: &FsPath, mime: mime_guess::Mime) -> mime_gues
     .await
     .unwrap_or(false);
     if is_utf8 {
-        mime_guess::mime::TEXT_PLAIN_UTF_8
+        format!("{}; charset=utf-8", mime.essence_str())
+            .parse()
+            .expect("有効な MIME 型")
     } else {
         mime
     }
@@ -3375,7 +3418,7 @@ async fn list_hidden_contents(
         r#"SELECT id as "id!", type as "content_type: ContentType", parent_id, title, url, path,
                   description, created_at as "created_at!",
                   visibility as "visibility: Visibility", created_by, include_patterns, exclude_patterns, title_template,
-                  list_view as "list_view: bool",
+                  list_view as "list_view: bool", html_pages as "html_pages: bool",
                   auto_rescan_mode as "auto_rescan_mode: AutoMode", auto_rescan_hours, auto_rescan_time
            FROM contents
            WHERE visibility = ?1 AND (?2 OR created_by = ?3)"#,
@@ -3673,6 +3716,7 @@ mod tests {
             exclude_patterns: None,
             title_template: None,
             list_view: false,
+            html_pages: false,
             auto_rescan_mode: AutoMode::Off,
             auto_rescan_hours: None,
             auto_rescan_time: None,

@@ -18,6 +18,7 @@ function savedLink(overrides: Partial<Content> = {}): Content {
 		parentId: null,
 		autoRescan: { mode: 'off', hours: null, time: null },
 		listView: false,
+		htmlPages: false,
 		rootDeleted: false,
 		...overrides
 	};
@@ -97,6 +98,18 @@ describe('ContentFormState の区画ごとの保存', () => {
 		form.rebase({ ...saved, autoRescan: { mode: 'daily', hours: null, time: '05:00' } }, false);
 
 		expect(form.requestFields().autoRescan).toEqual({ mode: 'interval', hours: 12, time: null });
+	});
+
+	it('見せ方を選ぶと、サーバーの2つの値のうち1つだけを真にする', () => {
+		const form = new ContentFormState();
+		form.loadFrom(savedLink({ type: 'folder', url: null, path: '/srv/a', listView: true }), false);
+		expect(form.folderView).toBe('library');
+
+		form.folderView = 'html';
+		expect(form.requestFields()).toMatchObject({ listView: false, htmlPages: true });
+
+		form.folderView = 'folder';
+		expect(form.requestFields()).toMatchObject({ listView: false, htmlPages: false });
 	});
 
 	it('保存した区画だけを読み直し、もう一方の書きかけと変更の印を残す', () => {

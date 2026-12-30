@@ -65,7 +65,8 @@
 		browse.entries.map((entry) => ({
 			source: { kind: 'content', id: contentId },
 			path: childSharePath(browse.path, entry.name),
-			entry
+			entry,
+			htmlPages: browse.htmlPages
 		}))
 	);
 

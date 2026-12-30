@@ -69,7 +69,7 @@ nginx や Caddy などのリバースプロキシを WebLAV と同じコンピ�
 
    ```
    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-   proxy_set_header Host $host;
+   proxy_set_header Host $http_host;
    ```
 
 **2 を忘れると、管理者のパスワードを知っている人が、ネットワーク上のほかのデバイスからも「共有」を追加できてしまいます。**

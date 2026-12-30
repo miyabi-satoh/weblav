@@ -1998,6 +1998,8 @@ export interface components {
             excludePatterns?: string | null;
             /** @description `type = 'shortcut'` の場合のみ`Some`。先のファイルの名前。 */
             fileName?: string | null;
+            /** @description `type = 'folder'` で、HTML ページとして開くか (→ `html_pages`)。ほかの種類は `false`。 */
+            htmlPages: boolean;
             /** Format: int64 */
             id: number;
             /** @description `type = 'folder'` で見せるファイルのパターン。1行に1つ。`None` なら全ファイルが対象。 */
@@ -2292,6 +2294,8 @@ export interface components {
             canEdit: boolean;
             description?: string | null;
             effectiveVisibility: components["schemas"]["Visibility"];
+            /** @description HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}/` を新しいタブで開く。 */
+            htmlPages: boolean;
             /** Format: int64 */
             id: number;
             /** @description 一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。 */
@@ -2352,6 +2356,8 @@ export interface components {
         CountResponse: {
             /** @description 数え上げたファイル数。`truncated` が `true` なら下限値。 */
             count: number;
+            /** @description `index.html` か `index.htm` があるか。HTML ページとして開けることを、登録の前に知らせる。 */
+            hasHtmlPages: boolean;
             /**
              * @description 上限を超えて走査を打ち切ったか。`true` なら実際のファイル数は `count` 以上ある。
              *
@@ -2555,6 +2561,8 @@ export interface components {
             canEdit: boolean;
             entries: components["schemas"]["FolderEntry"][];
             folderTitle: string;
+            /** @description 中の HTML を、ページとして開くか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。 */
+            htmlPages: boolean;
             /** @description 一覧の表示 (軸で絞り込む平らな一覧) も使うか。画面は真のとき、表示の切り替えを出す。 */
             listView: boolean;
             path: string;
@@ -3152,6 +3160,8 @@ export interface components {
             entry: components["schemas"]["FolderEntry"];
             /** @description 行の2段目に、どこにあるかとして出す。 */
             folderTitle: string;
+            /** @description 中の HTML を、ページとして開くフォルダーか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。 */
+            htmlPages: boolean;
             listed?: components["schemas"]["ListedTitle"] | null;
             /** @description フォルダーの登録パスからの相対パス (`/` 区切り)。エントリ自身の名前まで含む。 */
             path: string;
@@ -3481,6 +3491,8 @@ export interface components {
             description?: string | null;
             /** @description `type = 'folder'` のみ。隠すファイル・フォルダーのパターン。1行に1つ。対象より優先する。 */
             excludePatterns?: string | null;
+            /** @description `type = 'folder'` のみ。HTML ページとして開くか。省略時は現在値のまま。オンのときは一覧の表示を使わない。 */
+            htmlPages?: boolean | null;
             /** @description `type = 'folder'` のみ。見せるファイルのパターン。1行に1つ。省略・空なら全ファイルが対象。 */
             includePatterns?: string | null;
             /** @description `type = 'folder'` のみ。一覧の表示を使うか。省略時は現在値のまま。 */

@@ -18,7 +18,12 @@
 	import ContentCreateDialog from '#lib/components/content-create-dialog.svelte';
 	import ContentDeleteDialog from '#lib/components/content-delete-dialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { contentDownloadHref, contentRemoteHref, contentThumbnailHref } from '#lib/api/urls.ts';
+	import {
+		contentDownloadHref,
+		contentRemoteHref,
+		contentThumbnailHref,
+		htmlPagesHref
+	} from '#lib/api/urls.ts';
 	import { byIdMap } from '#lib/content-tree.ts';
 	import { contentTypeIcon } from '#lib/content-types.ts';
 	import {
@@ -337,6 +342,15 @@
 						</span>
 						{@render rowTrailing(content)}
 					</div>
+				{:else if content.type === 'folder' && content.htmlPages}
+					<ListRowDownloadLink
+						href={htmlPagesHref(content.id)}
+						icon={contentTypeIcon('folder', 'html')}
+					>
+						{@render rowTitle(content)}
+						{#snippet subtitle()}{@render rowSubtitle(content)}{/snippet}
+						{#snippet trailing()}{@render rowTrailing(content)}{/snippet}
+					</ListRowDownloadLink>
 				{:else if
 					content.type === 'folder' ||
 					content.type === 'group' ||
@@ -349,7 +363,7 @@
 							<ListRowIcon icon={contentTypeIcon(content.type)} />
 						{/if}
 						<span class={browseRowTextClass()}>
-							<!-- 一覧の表示を使うフォルダーは、そちらを入口にする (→ docs/folders.md「2つの表示」)。 -->
+							<!-- 一覧の表示を使うフォルダーは、そちらを入口にする (→ docs/folders.md「3つの見せ方」)。 -->
 							{#if content.type === 'folder' && content.listView}
 								<a
 									href={resolve('/archives/[id]', { id: String(content.id) })}

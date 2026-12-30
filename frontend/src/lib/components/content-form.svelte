@@ -6,9 +6,9 @@
 	 * 値は `ContentFormState` が持ち、この部品は見た目と入力だけを受け持つ。
 	 * 送信ボタンとダイアログの枠は置かない。呼び出し側が自分の形で用意する。
 	 */
-	import { visibilityLabel } from '#lib/content-labels.ts';
+	import { contentTypeLabel, visibilityLabel } from '#lib/content-labels.ts';
 	import type { ContentFormPart, ContentFormState } from '#lib/content-form.svelte.ts';
-	import { isPathContentType } from '#lib/content-types.ts';
+	import { isPathContentType, type FolderView } from '#lib/content-types.ts';
 	import { pickedValueClass } from '#lib/page-layout.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
@@ -18,7 +18,7 @@
 	import AutoScheduleField from '#lib/components/auto-schedule-field.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import PatternField from '#lib/components/pattern-field.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 
@@ -59,6 +59,24 @@
 		visibilityNote = null,
 		onchoosepath
 	}: Props = $props();
+
+	const FOLDER_VIEWS: { value: FolderView; label: () => string; description: () => string }[] = [
+		{
+			value: 'folder',
+			label: m.contents_form_view_folder_label,
+			description: m.contents_form_view_folder_description
+		},
+		{
+			value: 'library',
+			label: () => contentTypeLabel('folder', 'library'),
+			description: m.contents_form_view_library_description
+		},
+		{
+			value: 'html',
+			label: () => contentTypeLabel('folder', 'html'),
+			description: m.contents_form_view_html_description
+		}
+	];
 
 	let editing = $derived(variant === 'edit');
 	let showsCommon = $derived(part !== 'specific');
@@ -218,7 +236,7 @@
 			{/if}
 		</Field.Field>
 	{/if}
-	<!-- フォルダーの見せ方は作成では聞かず、編集で変える (→ docs/folders.md「2つの表示」・「見せるものの絞り込み」)。 -->
+	<!-- フォルダーの見せ方は作成では聞かず、編集で変える (→ docs/folders.md「3つの見せ方」・「見せるものの絞り込み」)。 -->
 	{#if showsSpecific && editing && form.type === 'folder'}
 		<PatternField
 			label={m.contents_form_include_patterns_label()}
@@ -232,15 +250,31 @@
 			emptyText={m.common_none()}
 			bind:value={form.excludePatterns}
 		/>
-		<Field.Field orientation="horizontal">
-			<Field.FieldContent>
-				<Field.FieldLabel for="content-list-view">
-					{m.contents_form_list_view_label()}
-				</Field.FieldLabel>
-				<Field.FieldDescription>{m.contents_form_list_view_description()}</Field.FieldDescription>
-			</Field.FieldContent>
-			<Switch id="content-list-view" bind:checked={form.listView} />
-		</Field.Field>
+		<!-- どれか1つを選ぶ。説明は選ぶ前に読めるように、いつも出す。 -->
+		<Field.FieldSet>
+			<Field.FieldLegend variant="label" id="content-view-legend">
+				{m.contents_form_view_label()}
+			</Field.FieldLegend>
+			<RadioGroup.Root bind:value={form.folderView} aria-labelledby="content-view-legend">
+				{#each FOLDER_VIEWS as view (view.value)}
+					<Field.Field orientation="horizontal">
+						<RadioGroup.Item
+							value={view.value}
+							id="content-view-{view.value}"
+							aria-describedby="content-view-{view.value}-description"
+						/>
+						<Field.FieldContent>
+							<Field.FieldLabel for="content-view-{view.value}" class="font-normal">
+								{view.label()}
+							</Field.FieldLabel>
+							<Field.FieldDescription id="content-view-{view.value}-description">
+								{view.description()}
+							</Field.FieldDescription>
+						</Field.FieldContent>
+					</Field.Field>
+				{/each}
+			</RadioGroup.Root>
+		</Field.FieldSet>
 		{#if form.listView}
 			<AutoScheduleField
 				id="content-auto-rescan"

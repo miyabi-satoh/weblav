@@ -4,7 +4,7 @@
 	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
 	import * as m from '#lib/paraglide/messages.js';
 
-	// 一覧の表示を使うフォルダーで、フォルダーの表示と一覧の表示を行き来する (→ docs/folders.md「2つの表示」)。
+	// 一覧の表示を使うフォルダーで、フォルダーの表示と一覧の表示を行き来する (→ docs/folders.md「3つの見せ方」)。
 	// 押すと画面が移るので、ボタンでなくリンクの組にする。今の表示を示すため、選んでいる側を淡い差し色で塗る。高さは並び順のドロップダウンと揃える。
 	let { contentId, current }: { contentId: number; current: 'folder' | 'list' } = $props();
 

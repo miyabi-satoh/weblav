@@ -92,6 +92,8 @@ pub struct AppState {
     pub root_picks: Arc<crate::api::roots::RootPicks>,
     /// 待ち受けのポート。管理画面から切り替える (→ `api::server_settings`)。
     pub listen: crate::listen::ListenPort,
+    /// 開いている HTML ページの鍵 (→ `api::html_pages`)。
+    pub html_page_keys: Arc<crate::api::html_pages::PageKeys>,
 }
 
 /// フォルダーごとの鍵。同じフォルダーに同時に置くアップロードが、同じ空きの名前を選ばないよう順に並べる。
@@ -357,6 +359,7 @@ pub(crate) fn test_state(pool: sqlx::SqlitePool, dir: &std::path::Path) -> AppSt
         ),
         folder_picker: crate::folder_picker::FolderPicker::new(|| Ok(None)),
         root_picks: Arc::default(),
+        html_page_keys: Arc::default(),
     }
 }
 
