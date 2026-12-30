@@ -644,13 +644,21 @@ async function describeTrayOverflow() {
 	}
 }
 
-/** 「非表示のアイコンを表示する」を押す。押すたびに開閉が入れ替わる */
+/**
+ * 「非表示のアイコンを表示する」を押す。押すたびに開閉が入れ替わる。
+ * 押せたら `null`、見つからなければ、そのときタスクバーにあったボタンの名前を返す
+ */
 async function pressTrayOverflowChevron() {
-	await runPowerShell(`${UIA_PRELUDE}
-$chevron = Find-Chevron (Find-Window 'Shell_TrayWnd')
-if ($null -eq $chevron) { throw "「非表示のアイコンを表示する」が見つかりません" }
-Invoke-Element $chevron
+	const stdout = await runPowerShell(`${UIA_PRELUDE}
+$taskbar = Find-Window 'Shell_TrayWnd'
+$chevron = Find-Chevron $taskbar
+if ($null -ne $chevron) { Invoke-Element $chevron; return 'pressed' }
+if ($null -eq $taskbar) { return 'タスクバーが無い' }
+$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
+return 'ボタン: ' + (@($taskbar.FindAll($descendants, $cond) | ForEach-Object { $_.Current.Name }) -join '・')
 `);
+	const result = stdout.trim();
+	return result === 'pressed' ? null : result;
 }
 
 /**
@@ -663,21 +671,32 @@ Invoke-Element $chevron
  * 「まだ閉じている」と読んでもう一度押し、閉じてしまう。
  *
  * **1回押しただけでは変わらないことがある** (主に閉じる側)。
- * 何がそうさせるのかは掴めていないので、そうなるまで押し直す
+ * 何がそうさせるのかは掴めていないので、そうなるまで押し直す。
+ *
+ * FIX: 開いていると読んでから押すまでの間に、フライアウトが自分で閉じ、シェブロンも UI Automation の木から
+ * 少しの間消えることがある (VM の win11-26h2 で、60 回に 1 回)。見つからなくてもすぐには落とさず、状態を読み直す。
+ * 見つからないまま期限が過ぎたら、そのとき見えていたボタンの名前を添えて落とす
  */
 async function setTrayOverflowOpen(wanted) {
 	let presses = 0;
+	/** 最後に押そうとしたときにシェブロンが見つからなければ、そのとき見えていたもの */
+	let missing = null;
 	const pressThenRead = async () => {
 		if ((await isTrayOverflowOpen()) === wanted) return wanted;
-		presses += 1;
 		// 2回目以降に入ったことは、掴めていない振る舞いの手掛かりになるので必ず残す。
 		// 一度も出ないなら、押し直しは効いていない (直ったのは別の理由) ということ
-		if (presses > 1) {
+		if (presses > 0) {
 			console.warn(
-				`[e2e] 「非表示のアイコン」が${wanted ? '開かない' : '閉じない'}ので、${presses} 回目を押します`
+				`[e2e] 「非表示のアイコン」が${wanted ? '開かない' : '閉じない'}ので、${presses + 1} 回目を押します`
 			);
 		}
-		await pressTrayOverflowChevron();
+		missing = await pressTrayOverflowChevron();
+		if (missing === null) presses += 1;
+		else {
+			console.warn(
+				`[e2e] 「非表示のアイコンを表示する」が見つからないので、開閉を読み直します (${missing})`
+			);
+		}
 		await sleep(400);
 		return isTrayOverflowOpen();
 	};
@@ -689,6 +708,7 @@ async function setTrayOverflowOpen(wanted) {
 	} catch (error) {
 		throw new Error(
 			`「非表示のアイコン」を${wanted ? '開け' : '閉じられ'}ませんでした。` +
+				(missing === null ? '' : `「非表示のアイコンを表示する」が見つかりません (${missing})。`) +
 				`そのときの状態: ${await describeTrayOverflow()}`,
 			{ cause: error }
 		);
