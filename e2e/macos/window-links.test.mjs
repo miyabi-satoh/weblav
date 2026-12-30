@@ -10,7 +10,7 @@ import {
 	waitElement
 } from '../lib/macos-web.mjs';
 import { logCount, logLines, platform, sleep, waitFor } from '../lib/macos.mjs';
-import { serveOutsidePage } from '../lib/common.mjs';
+import { addHtmlPages, serveOutsidePage } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
@@ -154,5 +154,25 @@ scenario(
 				label: 'ウィンドウはホームのまま'
 			}
 		);
+	}
+);
+
+scenario(
+	'HTML ページは、アプリの2つ目のウィンドウで開き、スクリプトが動き、中のリンクで移れる',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder, shareName } = await withShareWindow(ctx);
+		const { windowCount, closeFront } = windowActions(running, shareName);
+		await addHtmlPages(running.api, folder, 'e2e-pages');
+		await press(running.pid, { role: 'AXLink', name: 'WebLAV' });
+		await press(running.pid, { role: 'AXLink', name: 'e2e-pages', contains: true });
+		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
+		await waitElement(running.pid, { role: 'AXHeading', name: 'e2e スクリプトが動いた' });
+		await press(running.pid, { role: 'AXLink', name: 'e2e 次へ' });
+		await waitElement(running.pid, { role: 'AXHeading', name: 'e2e 次のページ' });
+		assert.equal(await windowCount(), 2, '同じウィンドウの中で移る');
+		await closeFront();
+		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
+		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });
 	}
 );

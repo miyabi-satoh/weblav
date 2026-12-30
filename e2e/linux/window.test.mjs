@@ -32,6 +32,7 @@ import {
 	waitWindowReady,
 	waitWindows
 } from '../lib/linux-web.mjs';
+import { addHtmlPages } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 
@@ -156,5 +157,26 @@ scenario(
 		await press(link);
 		await waitFor(openedUrls, (urls) => urls.includes(url), { label: 'ブラウザーに URL が渡る' });
 		assert.ok(await hasElement(link));
+	}
+);
+
+scenario(
+	'HTML ページは、アプリの2つ目のウィンドウで開き、スクリプトが動き、中のリンクで移れる',
+	async (ctx) => {
+		const running = await launchWindow(ctx);
+		const folder = await openShare(ctx, running, {});
+		await addHtmlPages(running.api, folder, 'e2e-pages');
+		await press({ role: 'link', name: 'WebLAV' });
+		await press({ role: 'link', name: 'e2e-pages' });
+		await waitWindows(2);
+		await waitElement({ role: 'heading', name: 'e2e スクリプトが動いた' });
+		// Enter は前面のウィンドウに届くので、2つ目が前面に出るのを待つ
+		await waitFor(activeWindow, (w) => w?.title === 'weblav e2e', {
+			label: '2つ目のウィンドウが前面に出る'
+		});
+		await press({ role: 'link', name: 'e2e 次へ' });
+		await waitElement({ role: 'heading', name: 'e2e 次のページ' });
+		assert.equal((await appWindows()).length, 2, '同じウィンドウの中で移る');
+		assert.deepEqual(await openedUrls(), [], 'ブラウザーでは開かない');
 	}
 );

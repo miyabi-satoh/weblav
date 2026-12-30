@@ -21,7 +21,7 @@ import {
 	waitSecondExit,
 	workDir
 } from '../lib/windows.mjs';
-import { serveOutsidePage } from '../lib/common.mjs';
+import { addHtmlPages, serveOutsidePage } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsForLangId } from '../lib/tray-labels.mjs';
 import { chooseTrayMenuItem, clearTrayGhosts } from '../lib/windows-tray.mjs';
@@ -61,6 +61,7 @@ async function openShare(ctx, running, files) {
 	await reload();
 	await press('a', path.basename(folder));
 	await waitElement('h1', path.basename(folder));
+	return folder;
 }
 
 scenario('初めて開くと (設定ファイルが無い起動)、ウィンドウが開く', async (ctx) => {
@@ -181,5 +182,22 @@ scenario(
 		);
 		await waitElement('h1', 'ホーム');
 		assert.equal((await appWindows(running.pid)).length, 1);
+	}
+);
+
+scenario(
+	'HTML ページは、アプリの2つ目のウィンドウで開き、スクリプトが動き、中のリンクで移れる',
+	async (ctx) => {
+		const running = await launchWindow(ctx);
+		const folder = await openShare(ctx, running, {});
+		await addHtmlPages(running.api, folder, 'e2e-pages');
+		await press('a', 'WebLAV');
+		await press('a', 'e2e-pages');
+		await waitWindows(running, 2);
+		await waitElement('h1', 'e2e スクリプトが動いた');
+		await press('a', 'e2e 次へ');
+		await waitElement('h1', 'e2e 次のページ');
+		await waitElement('h1', 'ホーム');
+		assert.equal((await appWindows(running.pid)).length, 2, '同じウィンドウの中で移る');
 	}
 );

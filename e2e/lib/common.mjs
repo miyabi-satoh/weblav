@@ -446,3 +446,28 @@ function adminInsertSql(username) {
 	const phc = `$argon2id$v=19$m=19456,t=2,p=1$${b64(salt)}$${b64(hash)}`;
 	return `INSERT INTO users (username, password_hash, role) VALUES ('${username.replaceAll("'", "''")}', '${phc}', 'admin')`;
 }
+
+/**
+ * 共有の中の `folder` を HTML ページとして、`title` で登録する。開くと、スクリプトが見出しを「e2e スクリプトが動いた」に
+ * 書き換え、リンク「e2e 次へ」で、見出しが「e2e 次のページ」のページへ移る
+ */
+export async function addHtmlPages(api, folder, title) {
+	const page = (heading, rest) =>
+		`<!doctype html><meta charset="utf-8"><title>weblav e2e</title><h1>${heading}</h1>${rest}`;
+	await fs.writeFile(
+		path.join(folder, 'index.html'),
+		page(
+			'e2e 読み込み前',
+			'<a href="next.html">e2e 次へ</a><script type="module" src="app.js"></script>'
+		)
+	);
+	await fs.writeFile(
+		path.join(folder, 'app.js'),
+		"document.querySelector('h1').textContent = 'e2e スクリプトが動いた';"
+	);
+	await fs.writeFile(path.join(folder, 'next.html'), page('e2e 次のページ', ''));
+	const content = await api.json('POST', '/contents', {
+		json: { type: 'folder', title, path: folder, visibility: 'authenticated' }
+	});
+	await api.json('PUT', `/contents/${content.id}`, { json: { ...content, htmlPages: true } });
+}
