@@ -73,7 +73,7 @@
 	let current = $derived(fileViewer.current);
 	// 新しいタブで開く先。API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。
 	let openHref = $derived(current?.originalUrl ?? current?.src);
-	// Mac のアプリウィンドウには印刷や保存のメニューが無く、新しいタブの代わりに開く2つ目のウィンドウでも
+	// アプリのウィンドウには印刷や保存のメニューが無く、新しいタブの代わりに開く2つ目のウィンドウでも
 	// できないので、保存のボタンを出す。保存したファイルをほかのアプリで開いて印刷する。
 	// 動画サイトの埋め込みは WebLAV の外のページなので出さない (押すとウィンドウがそのページへ移る)。
 	let windowSession = $derived(isWindowSession(page.data.user));
