@@ -67,7 +67,7 @@ gh actions-lock                                                  # uses: と act
 - ci.yml の `github/gh-actions-lock` が上がったら、手元も `gh extension remove actions-lock` で外して、同じバージョンを入れ直す。
 - 公開から1日たっていないバージョンに固定されたら (`was released 12h ago` のように出る)、`uses:` を1つ前のバージョンに書き換えて、もう一度実行する。
 - バージョンのタグで指した部品は、Dependabot の月1回の PR が `uses:` と `actions.lock` を一緒に上げる。
-- ブランチで指した `dtolnay/rust-toolchain@master` だけは、Dependabot が上げない。上げるときは `gh actions-lock --relock` を実行し、`actions.lock` の差分がこの部品だけであることを確認する (差し替えられたタグがあれば、それも新しいコミットで記録し直すため)。入る Rust は、上げなくても最新の stable になる。
+- ブランチで指した `dtolnay/rust-toolchain@master` だけは、Dependabot が上げない。上げるときは `gh actions-lock --relock` を実行し、`actions.lock` の差分がこの部品だけであることを確認する。ほかの部品のコミットも変わっていたら、タグが差し替えられているので、コミットせずに理由を調べる。入る Rust は、上げなくても最新の stable になる。
 
 ## 開発
 
