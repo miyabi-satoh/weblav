@@ -139,12 +139,11 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} content item inside it will stop being viewable. Adding the same folder as a share again brings it back, but the share’s settings, such as permissions and “Hidden items”, start over.",
-				"countPlural=other": "{count} content items inside it will stop being viewable. Adding the same folder as a share again brings them back, but the share’s settings, such as permissions and “Hidden items”, start over."
+				"countPlural=one": "{count} content item inside it will stop being viewable.",
+				"countPlural=other": "{count} content items inside it will stop being viewable."
 			}
 		}
 	],
-	"admin_roots_delete_confirm_local_note": "You can add it again only from the admin pages opened on the computer running WebLAV.",
 	"admin_roots_picker_already_open": "A window for choosing a folder is already open. Check whether it is hidden behind other windows.",
 	"admin_roots_edit_location_title": "Location",
 	"admin_roots_edit_repick_button": "Choose folder again...",
