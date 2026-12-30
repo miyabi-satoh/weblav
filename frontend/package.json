@@ -22,7 +22,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@fontsource/biz-udpgothic": "^5.3.1",
+		"@fontsource/biz-udpgothic": "^6.0.0",
 		"@inlang/paraglide-js": "^3.5.1",
 		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^1.96.0",
@@ -51,7 +51,7 @@
 		"svelte-dnd-action": "^0.9.82",
 		"svelte-sonner": "^1.2.3",
 		"tailwind-merge": "^3.7.3",
-		"tailwind-variants": "^4.2.0",
+		"tailwind-variants": "^4.2.1",
 		"tailwindcss": "^4.3.5",
 		"tw-animate-css": "^1.5.0",
 		"typescript": "^6.0.3",
