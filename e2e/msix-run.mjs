@@ -72,7 +72,8 @@ const files = tests.map((name) => path.join(msixDir, `${name}.test.mjs`));
 // VM の中には git の作業フォルダーが無いので見ない。VM に写す前に msix-vm-run.mjs が見ている
 if (!build && !inVm()) {
 	try {
-		for (const name of tests) await assertBuildIsCurrent(HOST_BUILDS[name]);
+		// 両方を使うときに、両方を作る `just msix-check` (wack) のほうを先に知らせるよう、後ろから見る
+		for (const name of tests.toReversed()) await assertBuildIsCurrent(HOST_BUILDS[name]);
 	} catch (error) {
 		console.error(`[msix-check] ${error.message}`);
 		process.exit(1);

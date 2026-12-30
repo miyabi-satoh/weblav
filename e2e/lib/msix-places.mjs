@@ -14,13 +14,13 @@ export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'window', 'packag
 
 /**
  * 手元で流すもの (`just msix-check`) と、それが使う MSIX を作る just のレシピ (`--no-build` で、古くないかを見る印の名前。
- * lib/build-freshness.mjs)。流すのもこの順。
+ * lib/build-freshness.mjs)。流すのもこの順 (UAC の確かめの窓を、
+ * 数分かかる wack の後に出さないよう、nas を先にする)。
  * WACK は管理者の権限が要り UAC の確かめの窓を出す (VM の中の窓は押せない)。
  * NAS は LAN の実物の NAS を使い、ファイアウォールの規則で止めるのに UAC の確かめの窓を出す。
- * wack が見る配る形の MSIX (dist/) は `just msix-check-build` では作らないので、レシピを分ける。
- * 古ければ先に書いたほうで作り直すよう知らせるので、両方を作る `just msix-check` を先に置く
+ * wack が見る配る形の MSIX (dist/) は `just msix-check-build` では作らないので、レシピを分ける
  */
-export const HOST_BUILDS = { wack: 'msix-check', nas: 'msix-check-build' };
+export const HOST_BUILDS = { nas: 'msix-check-build', wack: 'msix-check' };
 export const HOST_TESTS = Object.keys(HOST_BUILDS);
 
 /** 流し手 (vm-checks の vm.ps1 run) が VM の中の確認に渡す環境変数があれば、VM の中 */
