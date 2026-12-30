@@ -60,13 +60,14 @@ PR の中で作ったキャッシュは、ほかの PR から読めないため�
 `uses:` を足す・変える・消すときと、ワークフローのファイルを足す・消すときは、lockfile を作り直して一緒にコミットする。忘れると、PR の CI の確認 (`gh actions-lock --verify`) が失敗する。
 
 ```sh
-gh extension install github/gh-actions-lock --pin v0.5.1   # 初回だけ。バージョンは ci.yml の github/gh-actions-lock と揃える
-gh actions-lock                                            # uses: と actions.lock を書き換える。actions.lock は手で直さない
+gh extension install github/gh-actions-lock --pin v<バージョン>   # 初回だけ。バージョンは ci.yml の github/gh-actions-lock と揃える
+gh actions-lock                                                  # uses: と actions.lock を書き換える。actions.lock は手で直さない
 ```
 
+- ci.yml の `github/gh-actions-lock` が上がったら、手元も `gh extension remove actions-lock` で外して、同じバージョンを入れ直す。
 - 公開から1日たっていないバージョンに固定されたら (`was released 12h ago` のように出る)、`uses:` を1つ前のバージョンに書き換えて、もう一度実行する。
 - バージョンのタグで指した部品は、Dependabot の月1回の PR が `uses:` と `actions.lock` を一緒に上げる。
-- ブランチで指した `dtolnay/rust-toolchain@master` だけは、Dependabot が上げない。上げるときは `gh actions-lock --relock` を実行する。入る Rust は、上げなくても最新の stable になる。
+- ブランチで指した `dtolnay/rust-toolchain@master` だけは、Dependabot が上げない。上げるときは `gh actions-lock --relock` を実行し、`actions.lock` の差分がこの部品だけであることを確認する (差し替えられたタグがあれば、それも新しいコミットで記録し直すため)。入る Rust は、上げなくても最新の stable になる。
 
 ## 開発
 
