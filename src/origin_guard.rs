@@ -12,6 +12,7 @@ use axum::http::{HeaderMap, Method, Uri, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
+use crate::api::local::host_without_port;
 use crate::error::AppError;
 
 pub(crate) async fn reject_cross_origin_writes(request: Request, next: Next) -> Response {
@@ -34,6 +35,8 @@ pub(crate) async fn reject_cross_origin_writes(request: Request, next: Next) -> 
 ///
 /// - `Sec-Fetch-Site` は、ブラウザーが必ず付け、ページからは書き換えられない。ただし HTTPS と localhost でしか付かない。
 /// - 無ければ `Origin` のホストとポートを `Host` と比べる。書き換える要求には、LAN の HTTP でも必ず付く。
+///   リバースプロキシが `Host` のポートを落とすことがある (nginx の `$host`)。転送の目印 (`X-Forwarded-For`) は
+///   ページからは付けられないので、付いていて `Host` にポートがなければ、ホスト名だけを比べる。
 /// - どちらも無ければ、ブラウザーではない (`curl` など)。Cookie を勝手に付けることがないので通す。
 fn is_same_origin(uri: &Uri, headers: &HeaderMap) -> bool {
     if let Some(site) = headers.get("sec-fetch-site") {
@@ -52,7 +55,16 @@ fn is_same_origin(uri: &Uri, headers: &HeaderMap) -> bool {
         .ok()
         .and_then(|origin| origin.split_once("://"))
         .map(|(_, authority)| authority);
-    matches!((origin, host), (Some(origin), Some(host)) if origin.eq_ignore_ascii_case(host))
+    let (Some(origin), Some(host)) = (origin, host) else {
+        return false;
+    };
+    let port_dropped = headers.contains_key("x-forwarded-for") && host_without_port(host) == host;
+    let origin = if port_dropped {
+        host_without_port(origin)
+    } else {
+        origin
+    };
+    origin.eq_ignore_ascii_case(host)
 }
 
 #[cfg(test)]
@@ -79,6 +91,27 @@ mod tests {
                     ("origin", "https://weblav.example"),
                 ][..],
                 true,
+            ),
+            // 前段が `Host` のポートを落とす。
+            (
+                &[
+                    ("host", "pc.local"),
+                    ("x-forwarded-for", "192.168.1.5"),
+                    ("origin", "https://pc.local:8443"),
+                ][..],
+                true,
+            ),
+            (
+                &[
+                    ("host", "pc.local"),
+                    ("x-forwarded-for", "192.168.1.5"),
+                    ("origin", "https://evil.example:8443"),
+                ][..],
+                false,
+            ),
+            (
+                &[("host", "pc.local"), ("origin", "http://pc.local:8360")][..],
+                false,
             ),
         ] {
             let mut map = HeaderMap::new();

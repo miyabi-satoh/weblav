@@ -228,7 +228,7 @@ const CHARSET_PRESCAN_BYTES: usize = 1024;
 /// 宣言の文字コードで読めない字があれば、化けた題を作らず諦める (呼び出し側がホスト名にする)。
 /// 当て推量で別の文字コードを試すと、読めてしまった化けた題が残るため。
 /// ただし上限で切った末尾の、途中で切れた1文字は落として読む。
-fn decode_html(body: &[u8], content_type: Option<&str>) -> Option<String> {
+pub(super) fn decode_html(body: &[u8], content_type: Option<&str>) -> Option<String> {
     let (encoding, bom_len) = encoding_rs::Encoding::for_bom(body).unwrap_or_else(|| {
         let declared = content_type
             .and_then(http_charset)

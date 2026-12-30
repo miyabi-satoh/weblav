@@ -137,11 +137,17 @@ async fn enter(
         ip: super::operations::current_client_ip(),
     };
     let key = state.html_page_keys.issue(holder, Instant::now())?;
-    let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
     Ok(temporary_redirect(&format!(
-        "/html-files/{}/{key}/{}{query}",
-        target.id, target.raw_rest
+        "/html-files/{}/{key}/{}{}",
+        target.id,
+        target.raw_rest,
+        query_suffix(&uri)
     )))
+}
+
+/// 送り直す先に引き継ぐ `?…`。無ければ空。
+fn query_suffix(uri: &Uri) -> String {
+    uri.query().map(|q| format!("?{q}")).unwrap_or_default()
 }
 
 /// `/html/5/a/b.html` のような、サイトの中の場所。
@@ -270,15 +276,22 @@ fn allow_from_sandbox(response: &mut Response) {
 /// `enter` からやり直させるページ。転送 (3xx) では、サイトの中のリンクから来たときに Cookie が付かないまま
 /// `/html/` に届き、ログインしていない扱いになる。WebLAV のオリジンのこのページから移れば付く。
 fn restart_page(headers: &HeaderMap, target: &PageTarget, uri: &Uri) -> Response {
-    let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
-    let location = format!("/html/{}/{}{query}", target.id, target.raw_rest);
+    let location = format!(
+        "/html/{}/{}{}",
+        target.id,
+        target.raw_rest,
+        query_suffix(uri)
+    );
     let ja = is_japanese(headers);
+    // `<meta>` の移動はアドレスの `#…` を落とすので、スクリプトで足して移る。
     page_with_head(
         ja,
         "WebLAV",
         &format!(
-            "<meta http-equiv=\"refresh\" content=\"0;url={}\">",
-            encode_double_quoted_attribute(&location)
+            "<link rel=\"next\" href=\"{location}\">\
+             <script>location.replace(document.querySelector('link').href+location.hash)</script>\
+             <noscript><meta http-equiv=\"refresh\" content=\"0;url={location}\"></noscript>",
+            location = encode_double_quoted_attribute(&location)
         ),
         "",
     )
@@ -308,7 +321,11 @@ async fn page_response(
     }
     if !target.raw_rest.is_empty() && !target.raw_rest.ends_with('/') {
         // 題の付いたフォルダーを `/` なしで開くと、中の相対パスが1つ上を起点に読まれる。
-        return Ok(temporary_redirect(&format!("{}/", request.uri().path())));
+        return Ok(temporary_redirect(&format!(
+            "{}/{}",
+            request.uri().path(),
+            query_suffix(request.uri())
+        )));
     }
     for name in INDEX_FILES {
         match resolve_path(
@@ -324,11 +341,11 @@ async fn page_response(
             Err(err) => return Err(err),
         }
     }
+    let (rel, pages) = pages_in(state, target.id, root, path).await?;
     let heading = match super::fs::rel_file_name(&rel) {
         "" => title,
         name => name.to_string(),
     };
-    let pages = pages_in(state, target.id, path, rel).await?;
     Ok(list_page(request.headers(), &heading, &pages))
 }
 
@@ -371,20 +388,24 @@ struct Page {
 
 /// `dir` の直下の、開けるページ。HTML のファイルと、index.html を持つフォルダー。新しい順。
 /// `_` で始まるものは、部品を置く場所として使われる名前なので並べない (開くことはできる)。
+/// `root` は登録したフォルダー。`root` からの `dir` の相対パスと一緒に返す。
 async fn pages_in(
     state: &AppState,
     id: i64,
+    root: String,
     dir: PathBuf,
-    rel: String,
-) -> Result<Vec<Page>, AppError> {
+) -> Result<(String, Vec<Page>), AppError> {
     let filter = super::file_filter::FileFilter::load(&state.pool, id).await?;
     super::hidden::with_hidden(state, move |hidden| {
+        // パターンは実体の綴りで照らす。アドレスの綴り (`a//b`・大文字と小文字の違い) では、外れるはずのものが出る。
+        let root = std::fs::canonicalize(&root).map_err(|_| AppError::NotFound)?;
+        let dir_rel = super::fs::rel_of(&root, &dir)?;
         let entries = std::fs::read_dir(&dir).map_err(|_| AppError::NotFound)?;
         let mut pages: Vec<Page> = entries
             .filter_map(Result::ok)
             .filter_map(|entry| {
                 let (name, kind) = hidden.visible_entry(&entry)?;
-                let rel = super::fs::join_rel(&rel, &name);
+                let rel = super::fs::join_rel(&dir_rel, &name);
                 if name.starts_with('_') || !filter.allows(&rel, kind.is_dir()) {
                     return None;
                 }
@@ -409,7 +430,8 @@ async fn pages_in(
                 };
                 let title = super::fs::read_head(&file, TITLE_SNIFF_BYTES)
                     .ok()
-                    .and_then(|head| super::link_title::html_title(&String::from_utf8_lossy(&head)))
+                    .and_then(|head| super::link_title::decode_html(&head, None))
+                    .and_then(|html| super::link_title::html_title(&html))
                     .unwrap_or(name);
                 let modified_ms = std::fs::metadata(&file)
                     .ok()
@@ -428,7 +450,7 @@ async fn pages_in(
                 .cmp(&a.modified_ms)
                 .then_with(|| a.title.cmp(&b.title))
         });
-        Ok(pages)
+        Ok((dir_rel, pages))
     })
     .await
 }

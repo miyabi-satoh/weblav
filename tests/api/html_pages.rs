@@ -139,9 +139,49 @@ async fn opening_a_page_with_an_unusable_key_starts_over_from_the_entry(pool: Sq
     let (status, body) = send(app, request).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
-        body.contains(&format!("content=\"0;url=/html/{id}/sub/?a=1\"")),
+        body.contains(&format!("href=\"/html/{id}/sub/?a=1\"")),
         "{body}"
     );
+}
+
+/// `/` なしで開いたフォルダーは、`?…` を残して `/` 付きへ送る。
+#[sqlx::test]
+async fn a_folder_opened_without_a_trailing_slash_keeps_the_query(pool: SqlitePool) {
+    let dir = temp_test_dir("html-slash");
+    let app = test_app(pool.clone()).await;
+    let id = insert_html_folder(&pool, &dir, "public").await;
+    let base = enter(&app, id, None).await;
+    let response = get(&app, &format!("{base}sub?a=1"), None).await;
+    assert_eq!(location(&response), format!("{base}sub/?a=1"));
+}
+
+/// index.html のないフォルダーの一覧は、アドレスの書き方によらず外れるものを出さず、題はページの文字コードで読む。
+#[sqlx::test]
+async fn the_list_of_pages_hides_excluded_files_and_reads_titles(pool: SqlitePool) {
+    let dir = temp_test_dir("html-list");
+    std::fs::create_dir_all(dir.join("a/b")).expect("フォルダーを作れなかった");
+    // 「題」の Shift_JIS は 0x91 0xE8。
+    std::fs::write(
+        dir.join("a/b/sjis.html"),
+        b"<meta charset=\"Shift_JIS\"><title>\x91\xe8</title>",
+    )
+    .expect("ファイルを作れなかった");
+    std::fs::write(dir.join("a/b/hidden.html"), "<title>外すページ</title>")
+        .expect("ファイルを作れなかった");
+    let app = test_app(pool.clone()).await;
+    let id = insert_html_folder(&pool, &dir, "public").await;
+    sqlx::query("UPDATE contents SET exclude_patterns = 'a/b/hidden.html' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .expect("パターンを書けなかった");
+    let base = enter(&app, id, None).await;
+    for path in ["a/b/", "a//b/"] {
+        let (status, body) = send_anon(app.clone(), "GET", &format!("{base}{path}")).await;
+        assert_eq!(status, StatusCode::OK, "{path} {body}");
+        assert!(body.contains(">題</a>"), "{path} {body}");
+        assert!(!body.contains("外すページ"), "{path} {body}");
+    }
 }
 
 /// 見せ方が HTML ページでないフォルダーは、中に HTML があっても開かない。
