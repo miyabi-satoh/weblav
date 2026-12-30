@@ -56,16 +56,23 @@ function Find-Icon($window, [string]$name) {
         Select-Object -First 1
 }
 
+# 時計や音量など、アプリのアイコンでないタスクバーのボタン
+function Find-TrayButtons($window) {
+    if ($null -eq $window) { return }
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
+    $window.FindAll($descendants, $cond)
+}
+
 # 「非表示のアイコンを表示する」(英語版は Show Hidden Icons) のボタン。
 # 通知領域のアイコンと同じ SystemTray.NormalButton で、AutomationId も時計や音量と同じ SystemTrayIcon なので、
 # 名前で見分けるしかない
-function Find-Chevron($window) {
-    if ($null -eq $window) { return $null }
-    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
-    @($window.FindAll($descendants, $cond)) |
+function Select-Chevron($buttons) {
+    $buttons |
         Where-Object { $_.Current.Name -like '*非表示のアイコン*' -or $_.Current.Name -like '*Hidden icons*' -or $_.Current.Name -like '*hidden icons*' } |
         Select-Object -First 1
 }
+
+function Find-Chevron($window) { Select-Chevron @(Find-TrayButtons $window) }
 
 function Invoke-Element($element) {
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -496,7 +503,8 @@ export async function openTrayMenu(pid) {
 				}
 			},
 			(found) => found !== null,
-			{ label: `トレイのアイコン「${ICON_NAME}」を押す` }
+			// 探す呼び出しがまれに 10 秒ほど戻らない (setTrayOverflowOpen の FIX) ので、その後でも探し直せる長さにする
+			{ label: `トレイのアイコン「${ICON_NAME}」を押す`, timeout: 20_000 }
 		);
 	} catch (error) {
 		if (error === failedWhileReading) throw error;
@@ -644,13 +652,21 @@ async function describeTrayOverflow() {
 	}
 }
 
-/** 「非表示のアイコンを表示する」を押す。押すたびに開閉が入れ替わる */
+/**
+ * 「非表示のアイコンを表示する」を押す。押すたびに開閉が入れ替わる。
+ * 押せたら `null`、見つからなければ、そのときタスクバーにあったボタンの名前を返す
+ */
 async function pressTrayOverflowChevron() {
-	await runPowerShell(`${UIA_PRELUDE}
-$chevron = Find-Chevron (Find-Window 'Shell_TrayWnd')
-if ($null -eq $chevron) { throw "「非表示のアイコンを表示する」が見つかりません" }
-Invoke-Element $chevron
+	const stdout = await runPowerShell(`${UIA_PRELUDE}
+$taskbar = Find-Window 'Shell_TrayWnd'
+if ($null -eq $taskbar) { return 'タスクバーが無い' }
+$buttons = @(Find-TrayButtons $taskbar)
+$chevron = Select-Chevron $buttons
+if ($null -ne $chevron) { Invoke-Element $chevron; return 'pressed' }
+return 'ボタン: ' + (@($buttons | ForEach-Object { $_.Current.Name }) -join '・')
 `);
+	const result = stdout.trim();
+	return result === 'pressed' ? null : result;
 }
 
 /**
@@ -663,32 +679,47 @@ Invoke-Element $chevron
  * 「まだ閉じている」と読んでもう一度押し、閉じてしまう。
  *
  * **1回押しただけでは変わらないことがある** (主に閉じる側)。
- * 何がそうさせるのかは掴めていないので、そうなるまで押し直す
+ * 何がそうさせるのかは掴めていないので、そうなるまで押し直す。
+ *
+ * FIX: フライアウトが開いていると読んだ直後に、タスクバー (Shell_TrayWnd) ごと UI Automation の木から見つからず、
+ * 読み直すとフライアウトも閉じていることがある (VM の win11-26h2 で、約 200 回に 2 回)。探す呼び出しが 10 秒ほど
+ * 戻らなかった回もある。見つからなくてもすぐには落とさず、状態を読み直す。期限は、その呼び出しの後でも押し直せる長さにする。見つからないまま期限が過ぎたら、そのとき見えていたボタンの名前を添えて落とす
  */
 async function setTrayOverflowOpen(wanted) {
 	let presses = 0;
+	/** 最後に押そうとしたときにシェブロンが見つからなければ、そのとき見えていたもの */
+	let missing = null;
 	const pressThenRead = async () => {
 		if ((await isTrayOverflowOpen()) === wanted) return wanted;
-		presses += 1;
 		// 2回目以降に入ったことは、掴めていない振る舞いの手掛かりになるので必ず残す。
 		// 一度も出ないなら、押し直しは効いていない (直ったのは別の理由) ということ
-		if (presses > 1) {
+		if (presses > 0) {
 			console.warn(
-				`[e2e] 「非表示のアイコン」が${wanted ? '開かない' : '閉じない'}ので、${presses} 回目を押します`
+				`[e2e] 「非表示のアイコン」が${wanted ? '開かない' : '閉じない'}ので、${presses + 1} 回目を押します`
 			);
 		}
-		await pressTrayOverflowChevron();
+		missing = await pressTrayOverflowChevron();
+		if (missing === null) presses += 1;
+		else {
+			console.warn(
+				`[e2e] 「非表示のアイコンを表示する」が見つからないので、開閉を読み直します (${missing})`
+			);
+		}
 		await sleep(400);
 		return isTrayOverflowOpen();
 	};
 	try {
 		await waitFor(pressThenRead, (open) => open === wanted, {
 			label: `「非表示のアイコン」が${wanted ? '開く' : '閉じる'}`,
+			timeout: 20_000,
 			interval: 300
 		});
 	} catch (error) {
 		throw new Error(
 			`「非表示のアイコン」を${wanted ? '開け' : '閉じられ'}ませんでした。` +
+				(missing === null
+					? ''
+					: `最後に押そうとしたとき、「非表示のアイコンを表示する」が見つかりませんでした (${missing})。`) +
 				`そのときの状態: ${await describeTrayOverflow()}`,
 			{ cause: error }
 		);

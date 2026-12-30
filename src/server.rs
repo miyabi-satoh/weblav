@@ -724,11 +724,33 @@ mod tests {
         assert_eq!(fallback_ports(u16::MAX - 1).collect::<Vec<_>>(), [u16::MAX]);
     }
 
+    /// ふさいだポートと、そのアドレス。上の番号 (`fallback_ports`) のどれかで待ち受けられるものを選ぶ。
+    /// Windows では、Hyper-V などが予約した範囲 (`netsh int ipv4 show excludedportrange tcp`) の
+    /// すぐ手前のポートを OS が選ぶと、上の番号がすべて使えないことがあるため。
+    fn occupied_addr_with_open_fallback() -> (SocketAddr, TcpListener) {
+        const ATTEMPTS: usize = 50;
+        // 外れたポートは、選び終わるまでふさいでおく。放すと、OS が同じものをまた選ぶことがある。
+        let mut rejected = Vec::new();
+        for _ in 0..ATTEMPTS {
+            let occupied =
+                TcpListener::bind("127.0.0.1:0").expect("ふさぐためのポートを取れなかった");
+            let addr = occupied
+                .local_addr()
+                .expect("ふさいだポートのアドレスを読めなかった");
+            if fallback_ports(addr.port())
+                .any(|port| TcpListener::bind(SocketAddr::new(addr.ip(), port)).is_ok())
+            {
+                return (addr, occupied);
+            }
+            rejected.push(occupied);
+        }
+        panic!("上の番号で待ち受けられるポートが、{ATTEMPTS} 回選んでも出なかった");
+    }
+
     /// `TryNext` では、設定のポートが使えなければ上の番号で待ち受ける。
     #[test]
     fn bind_moves_to_a_higher_port_when_occupied() {
-        let addr = unused_loopback_addr();
-        let _occupied = TcpListener::bind(addr).expect("ふさぐためのポートを取れなかった");
+        let (addr, _occupied) = occupied_addr_with_open_fallback();
 
         let listener =
             bind(addr, OnPortUnavailable::TryNext).expect("ずらして待ち受けられなかった");
