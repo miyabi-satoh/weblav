@@ -18,6 +18,13 @@ export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'window', 'packag
  */
 export const HOST_TESTS = ['nas', 'wack'];
 
+/**
+ * 手元で流すものが使う MSIX を作る、just のレシピ (`--no-build` で、古くないかを見る印の名前。lib/build-freshness.mjs)。
+ * wack が見る配る形の MSIX (dist/) は `just msix-check-build` では作らないので、分ける。
+ * 古ければ先に書いたほうで作り直すよう知らせるので、両方を作る `just msix-check` を先に置く
+ */
+export const HOST_BUILDS = { wack: 'msix-check', nas: 'msix-check-build' };
+
 /** 流し手 (vm-checks の vm.ps1 run) が VM の中の確認に渡す環境変数があれば、VM の中 */
 export const inVm = () => Boolean(process.env.VM_CHECKS_OUT);
 

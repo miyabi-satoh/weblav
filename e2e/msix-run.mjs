@@ -3,7 +3,7 @@
 // VM の中でこの入口を `--no-build` で流す。
 //
 // `just msix` で配る形の MSIX (dist/weblav-v<版>.msix。WACK で見る) を作り、同じ exe から確かめ用のパッケージを
-// 2つの版で作る (scripts/msix.mjs の `--e2e`)。`--no-build` を付けると、作らずに前に作ったもので回す。
+// 2つの版で作る (scripts/msix.mjs の `--e2e`)。`--no-build` を付けると、作らずに前に作ったもので回す (古ければ始めずに止まる)。
 // 引数でテストファイルを選べる。`tray` のように名前だけなら `msix/tray.test.mjs`。落ちたテストの材料は `failures/windows/` に残す
 // (→ docs/testing.md「OS ごとの確認の作り」)。
 //
@@ -11,10 +11,17 @@
 // 終わっても起動し直さない。起動は使う人がする (回している間に窓のフォーカスを奪わないため)。
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { finishBuild, startBuild } from './lib/build-freshness.mjs';
+import { assertBuildIsCurrent, finishBuild, startBuild } from './lib/build-freshness.mjs';
 import { DAILY_PACKAGE_NAME } from './lib/check-apps.mjs';
 import { sleep } from './lib/common.mjs';
-import { HOST_TESTS, VM_TESTS, inVm, parseCheckArgs, testName } from './lib/msix-places.mjs';
+import {
+	HOST_BUILDS,
+	HOST_TESTS,
+	VM_TESTS,
+	inVm,
+	parseCheckArgs,
+	testName
+} from './lib/msix-places.mjs';
 import { runInherited } from './lib/vm-runner.mjs';
 
 if (process.platform !== 'win32') {
@@ -59,9 +66,19 @@ if (elsewhere.length > 0) {
 const msixDir = path.join(e2eDir, 'msix');
 // 指定の順によらず、here の順に流す (VM_TESTS の順の理由)。testFiles は名前の順に並べ直すので使わない
 const selected = new Set(names.map(testName));
-const files = (names.length > 0 ? here.filter((name) => selected.has(name)) : here).map((name) =>
-	path.join(msixDir, `${name}.test.mjs`)
-);
+const tests = names.length > 0 ? here.filter((name) => selected.has(name)) : here;
+const files = tests.map((name) => path.join(msixDir, `${name}.test.mjs`));
+
+// VM の中には git の作業フォルダーが無いので見ない。VM に写す前に msix-vm-run.mjs が見ている
+if (!build && !inVm()) {
+	try {
+		for (const [name, recipe] of Object.entries(HOST_BUILDS))
+			if (tests.includes(name)) await assertBuildIsCurrent(recipe);
+	} catch (error) {
+		console.error(`[msix-check] ${error.message}`);
+		process.exit(1);
+	}
+}
 
 // 子の終わりを待って後片付けをするため、Ctrl+C では終わらない (同じコンソールのテストのプロセスにも届き、そちらはシナリオの
 // 後片付けを流してから止まる)。runFiles が待つ間はそちらの受け手もあるが、後片付けの間の2度目の Ctrl+C でも終わらないよう置く
@@ -86,12 +103,13 @@ const release = keepDisplayOn();
 try {
 	await assertUnlocked();
 	if (build) {
-		// 確かめ用のパッケージは `just msix-check-build` と同じものなので、同じ印を置く
-		await startBuild('msix-check-build');
+		// 作るものごとに印を置く (HOST_BUILDS)。確かめ用のパッケージは `just msix-check-build` と同じものなので、同じ印にする
+		const recipes = Object.values(HOST_BUILDS);
+		for (const recipe of recipes) await startBuild(recipe);
 		code = await runInherited('just', ['msix']);
 		if (code === 0) code = await buildTestPackages();
 		if (code !== 0) throw new Error('MSIX を作れませんでした');
-		await finishBuild('msix-check-build');
+		for (const recipe of recipes) await finishBuild(recipe);
 	}
 	const daily = await readPackage(DAILY_PACKAGE_NAME);
 	if (daily !== null && (await packagePids(daily)).length > 0) {

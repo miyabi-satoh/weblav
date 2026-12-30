@@ -12,7 +12,7 @@ just macos-check-vm macos-27 --no-build # Windows では just msix-check-vm win1
 just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win11-26h2 --no-build
 ```
 
-`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・消した・コミットを切り替えたなど)、古いアプリで確認しないよう、VM を起こす前に止まる。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
+`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・消した・コミットを切り替えたなど)、古いアプリで確認しないよう、確認を始める前 (VM なら起こす前) に止まる。手元で流す `just msix-check --no-build` も同じ。`wack` が見る配る形の MSIX は `just msix-check-build` では作らないので、`--no-build` を付けない `just msix-check` で作り直す。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
 
 ## macOS の確認
 
