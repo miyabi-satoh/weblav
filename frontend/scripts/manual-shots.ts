@@ -142,7 +142,7 @@ const SAMPLE = {
 		group: 'Travel memories',
 		linkTitle: 'Weather forecast',
 		notice: "This month's schedule",
-		homeLastRow: 'Travel memories',
+		homeLastRow: 'Weather forecast',
 		noticePdf: 'Notice.pdf',
 		noticeLines: [
 			'Notice',
@@ -314,6 +314,9 @@ const INTRO_TRACK_SECONDS = 150;
 /** はじめにの画像の一覧に出る更新日。撮るたびに変わらないよう固定する。 */
 const INTRO_MTIME = new Date('2026-10-21T09:00:00+09:00');
 const INTRO_HTML = path.join(import.meta.dirname, 'manual-shots/intro-overview.html');
+/** 撮影で登録するリンク (気象庁) のサイトのアイコン。 */
+const LINK_ICON = path.join(import.meta.dirname, 'manual-shots/link-icon.png');
+const LINK_ICON_URL = '/api/v1/link-previews/files/manual-shots.png';
 /** 欄が画面の下にはみ出さない高さ。はみ出すと clip の外が切れる。 */
 const VIEWPORT_HEIGHT = 2400;
 /** WebP の品質。1枚あたり数十 KB に収まり、文字が滲まない (→ docs/help.md)。 */
@@ -705,6 +708,36 @@ async function shootRootsDelete(page: Page, name: string) {
 	await page.getByRole('menuitem', { name: DELETE_MENU_ITEM_NAME }).click();
 	await page.getByRole('alertdialog').waitFor();
 	await shotElement(page, name, page.getByRole('alertdialog'));
+}
+
+/**
+ * リンクの行に出るサイトのアイコンと経過を、決まった応答にする。サーバーはリンク先のサイトから取ってくるので、
+ * そのままだと、サイトの更新やつながり具合で画像が変わるため。サイト名を伝えないページなので、行にはホスト名が出る。
+ */
+async function mockLinkPreview(page: Page, url: string) {
+	const preview = {
+		gone: false,
+		iconUrl: LINK_ICON_URL,
+		updatedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+	};
+	await page.route(
+		(requested) => requested.pathname === '/api/v1/contents',
+		async (route) => {
+			const res = await route.fetch();
+			const body = JSON.parse(await res.text(), (_key, value) =>
+				value?.type === 'link' && value.url === url ? { ...value, preview } : value
+			);
+			await route.fulfill({ response: res, json: body });
+		}
+	);
+	// 一覧は、出した後にサーバーへ取り直しを頼み、その答えで行を差し替える。
+	await page.route('**/api/v1/link-previews/refresh', (route) =>
+		route.fulfill({
+			contentType: 'application/x-ndjson',
+			body: `${JSON.stringify({ url, preview })}\n`
+		})
+	);
+	await page.route(`**${LINK_ICON_URL}`, (route) => route.fulfill({ path: LINK_ICON }));
 }
 
 /** 開いているメニューか窓を Esc で閉じ、消えるのを待つ。待たないと、次に開いたものを待つときに、閉じかけのものを拾う。 */
@@ -1193,7 +1226,7 @@ async function shootAdmin() {
 			const link = (await send(page.request, 'put', `/contents/${created.id}`, {
 				...created,
 				description: null
-			})) as { id: number };
+			})) as { id: number; url: string };
 			const notice = path.join(shared, data().documents, `${data().notice}.pdf`);
 			writeFileSync(notice, '');
 			await createContent(page.request, {
@@ -1226,40 +1259,39 @@ async function shootAdmin() {
 			if (want('viewing-home')) {
 				// 見る人の画面なので、ログインしていない人で撮る (編集の操作が出ない)。
 				const phone = await newPage(backend, PLAYER_WIDTH, undefined, { anonymous: true });
-				// リンクのサイトのアイコンと更新日は、サーバーがリンク先から取ってくる。撮るたびに変わらないよう、
-				// 取れていないときの形 (ホスト名だけ) にする。
-				await phone.route(
-					(url) => url.pathname === '/api/v1/contents',
-					async (route) => {
-						const res = await route.fetch();
-						const body = JSON.parse(await res.text(), (key, value) =>
-							key === 'preview' ? null : value
-						);
-						await route.fulfill({ response: res, json: body });
-					}
-				);
+				await mockLinkPreview(phone, link.url);
 				await gotoReady(phone, '/');
 				// 中身の無い PDF なので縮小画像は作れない。読み込み中の灰色の枠が写らないよう、アイコンに戻るのを待つ。
 				// 枠は行と一緒に描かれるので、先に行が出るのを待つ (一覧が出る前は、待つ画像がなく素通りする)。
 				await browseLink(phone, data().notice).waitFor();
+				// リンクの行のサイトのアイコンは、描けたことまで待つ。
 				await phone
 					.waitForFunction(
-						() =>
-							[...document.querySelectorAll<HTMLImageElement>('img[data-thumbnail-for]')].every(
-								(img) => img.complete && img.naturalWidth > 0
-							),
-						null,
+						(iconUrl) => {
+							const loaded = (img: HTMLImageElement | null) =>
+								img !== null && img.complete && img.naturalWidth > 0;
+							return (
+								loaded(document.querySelector<HTMLImageElement>(`img[src="${iconUrl}"]`)) &&
+								[...document.querySelectorAll<HTMLImageElement>('img[data-thumbnail-for]')].every(
+									loaded
+								)
+							);
+						},
+						LINK_ICON_URL,
 						{ timeout: 10_000 }
 					)
 					.catch((err: Error) => {
-						throw new Error(`viewing-home: 縮小画像が読み込みを終えません: ${err.message}`);
+						throw new Error(
+							`viewing-home: 縮小画像かリンクのアイコンが読み込みを終えません: ${err.message}`
+						);
 					});
 				await shotBetween(
 					phone,
 					'viewing-home',
 					phone.getByRole('combobox', { name: startsWith(t('browse_sort_label')) }),
-					browseLink(phone, data().homeLastRow),
-					{ padTop: 16, padBottom: 16 }
+					// リンクの行は2段なので、題でなく行の下端で切る。
+					phone.getByRole('listitem').filter({ has: browseLink(phone, data().homeLastRow) }),
+					{ padTop: 16, padBottom: 0 }
 				);
 				await phone.context().close();
 			}
