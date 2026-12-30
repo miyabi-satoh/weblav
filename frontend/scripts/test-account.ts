@@ -1,5 +1,5 @@
 /**
- * ローカルの e2e と仕様書の撮影で使う管理者。
+ * ローカルの e2e と画面の撮影で使う管理者。
  * `passwordHash` は `password` の argon2id ハッシュで、scripts/seed.sql の admin と同じ値 (作り直し方も同ファイル)。
  * `recoveryCodeHash` は `recoveryCode` の区切りを除いた形のハッシュ (→ docs/access.md「リカバリコード」)。
  * コードを持たせておくのは、管理画面に「まだ作っていない」の帯を出さないため。

@@ -3,7 +3,7 @@
 	"compilerOptions": {
 		"sourceMap": true,
 		"strict": true,
-		// scripts/ 配下は `node` の型ストリップ実行(`node scripts/generate-spec.ts`)で
+		// scripts/ 配下は `node` の型ストリップ実行(`node scripts/flip-videos.ts`)で
 		// 動かすため、型検査でも型だけを消して実行できない構文を弾く
 		// (Node docs typescript.html 推奨)。
 		"erasableSyntaxOnly": true

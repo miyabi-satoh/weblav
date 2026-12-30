@@ -1,7 +1,7 @@
 // `just flip-videos` から呼ばれる。画面の操作を1つずつ撮り、1秒に1コマで切り替わる動画にまとめる。
 // 実機で画面を追う確認の一部を、動画を見ることで代えるためのもの。
 //
-// 1. 使い捨ての backend を立て、仕様書と同じシードとフィクスチャを入れる (→ shot-fixtures.ts)。
+// 1. 使い捨ての backend を立て、シードとフィクスチャを入れる (→ shot-fixtures.ts)。
 // 2. 筋書き (→ flip-stories.ts) を、役割 (ログインしない閲覧者・編集者・管理者) ごとに通し、操作のたびに撮る。
 //    コマの上の帯に、筋書き・役割・操作の説明を入れる。
 // 3. 筋書きと画面の幅ごとに、ffmpeg で mp4 にする。役割は1本の中で順に流す。
@@ -19,7 +19,12 @@ import { escapeHtml } from '../src/lib/html.ts';
 import { startBackend, type Backend } from './backend-process.ts';
 import { stories, type Role, type Story } from './flip-stories.ts';
 import { setUpFixtures, writeFixtureFiles } from './shot-fixtures.ts';
-import { VIEWPORTS, mockConnectionInfo, newLocalizedContext, type ViewportName } from './shots.ts';
+import {
+	VIEWPORTS,
+	mockConnectionInfo,
+	newLocalizedContext,
+	type ViewportName
+} from './shot-page.ts';
 import { TEST_ADMIN, TEST_USER } from './test-account.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');

@@ -6,7 +6,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { inspect, promisify } from 'node:util';
 
 const PASSWORD = 'e2e-password-1';
 /** 確かめ用の WebLAV のポート。常用のもの (既定 8370) とぶつからない番号 */
@@ -164,7 +164,9 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * 後片付けの手順を順に流す。1つが落ちても残りを片付け、落ちたものはまとめて投げる
- * (黙って流すと、マシンの状態が変わったまま確認が通るため)
+ * (黙って流すと、マシンの状態が変わったまま確認が通るため)。
+ * 落ちた手順のエラーは文言にも書く。node:test は入れ子の `errors` を `[Array]` としか出さず、どの手順が落ちたかが
+ * 記録に残らないため
  */
 export async function cleanUp(steps) {
 	const failures = [];
@@ -172,10 +174,14 @@ export async function cleanUp(steps) {
 		try {
 			await step();
 		} catch (error) {
-			failures.push(error);
+			// 手順の中で `cleanUp` を流したときは、その中で落ちた手順のエラーに開く
+			failures.push(...(error instanceof AggregateError ? error.errors : [error]));
 		}
 	}
-	if (failures.length > 0) throw new AggregateError(failures, '後片付けの一部が落ちました');
+	if (failures.length === 0) return;
+	// `inspect` は、スタックに出ない原因 (`cause`) と、起動したコマンドの出力も書く
+	const details = failures.map((error) => inspect(error));
+	throw new AggregateError(failures, ['後片付けの一部が落ちました', ...details].join('\n'));
 }
 
 /** ファイルやフォルダーが無いことを確かめる */

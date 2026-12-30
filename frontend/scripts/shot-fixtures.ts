@@ -1,4 +1,4 @@
-// 画面を撮るスクリプト (`just spec` の generate-spec.ts・`just flip-videos` の flip-videos.ts) が共有する、
+// `just flip-videos` (flip-videos.ts) が画面を撮る前に入れる、
 // シードとフィクスチャ (共有の中のファイル・コンテンツ・アーカイブ)。
 
 import type { DatabaseSync } from 'node:sqlite';
@@ -8,21 +8,31 @@ import { withDatabase, type Backend } from './backend-process.ts';
 import { setMtimes } from './mtimes.ts';
 import { textPdf } from './pdf.ts';
 import { encodePng } from './png.ts';
-import type { ShotFixtures } from './shots.ts';
 import { TEST_ADMIN } from './test-account.ts';
 import { silentWav } from './silent-wav.ts';
 
+/** フィクスチャの id と場所。筋書き (→ flip-stories.ts) が画面を開くのに使う。 */
+export interface ShotFixtures {
+	groupId: number;
+	folderId: number;
+	archiveId: number;
+	/** 登録済みの「共有」の絶対パス (→ docs/folders.md「共有」)。 */
+	sharedFolder: string;
+	/** `sharedFolder` の名前。ピッカーの最初の一覧に、フルパスの代わりに出る。 */
+	sharedFolderName: string;
+}
+
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const SEED_SQL_PATH = path.join(import.meta.dirname, 'seed.sql');
-// folder コンテンツのショット用フィクスチャ。一覧の表示を使う folder も同じツリーを
+// folder コンテンツのフィクスチャ。一覧の表示を使う folder も同じツリーを
 // 索引先にする(英検/年度でdirLevel軸2種、級でfilenameWord軸、共通テストで
-// 「未設定」フォールバックを実演できるため → shots.ts)。
+// 「未設定」フォールバックを実演できるため)。
 //
 // seed.sql に folder を入れられないのは、実在する絶対パスが要るため。置き場を target/
 // 配下にしてあるのは、片付け漏れが普段見ない場所 (macOS の `/var/folders/...`) に
 // 溜まらないようにするため。この置き場自身を `roots` に入れてから登録する
 // (→ docs/folders.md「共有」)。
-const FIXTURE_ROOT_DIR = path.join(REPO_ROOT, 'target/spec-fixtures');
+const FIXTURE_ROOT_DIR = path.join(REPO_ROOT, 'target/shot-fixtures');
 const FIXTURE_DIR = path.join(FIXTURE_ROOT_DIR, '教材');
 /** `FIXTURE_ROOT_DIR` を登録するときの名前。ピッカーやコンテンツの場所に、フルパスの代わりに出る。 */
 const FIXTURE_ROOT_NAME = '学校';
@@ -34,7 +44,7 @@ const FIXTURE_TREE: Record<string, string[]> = {
 	'英検/2023': ['1級_リスニング.mp3', '1級_解答.pdf'],
 	共通テスト: ['2024_リスニング.mp3', '2024_問題.pdf']
 };
-// 画像のプレビュー (→ docs/ui.md「画像のプレビュー」) のショット用。空のファイルでは縮小画像も
+// 画像のプレビュー (→ docs/ui.md「画像のプレビュー」) を撮るためのもの。空のファイルでは縮小画像も
 // ビューアーも出ないので、中身のある PNG をここで組み立てる。横長と縦長を混ぜ、
 // 行では正方形に切り抜き、ビューアーでは縦横比を保って開くことを見せる。
 type Rgb = [number, number, number];
@@ -78,7 +88,7 @@ function simplePdf(lines: string[]): Buffer {
 // 持ってしまう。固定日時にして再現性を持たせる。
 const FIXTURE_MTIME = new Date('2024-04-01T00:00:00Z');
 
-/** ショットが辿る先のファイルを作る。一覧 API は実ファイルシステムを見るので、backend を起動する前に呼ぶ。 */
+/** 筋書きが辿る先のファイルを作る。一覧 API は実ファイルシステムを見るので、backend を起動する前に呼ぶ。 */
 export function writeFixtureFiles(): void {
 	rmSync(FIXTURE_DIR, { recursive: true, force: true });
 	for (const [dir, files] of Object.entries(FIXTURE_TREE)) {
@@ -115,8 +125,7 @@ function seedDatabase(dbPath: string): { groupId: number; folderId: number } {
 	return withDatabase(dbPath, (db) => {
 		db.exec(readFileSync(SEED_SQL_PATH, 'utf8'));
 
-		// group(seed.sqlで作成済み)のidを引く。archive/fileをその子として登録するため
-		// (→ 原稿の 05-groups.md のショット用、shots.ts参照)。
+		// group(seed.sqlで作成済み)のidを引く。folder をその子として登録するため。
 		const groupId = selectId(db, "SELECT id FROM contents WHERE title = '教材(グループ)'");
 
 		// 共有 (→ docs/folders.md「共有」)。フィクスチャの木の親を登録する。
@@ -127,8 +136,7 @@ function seedDatabase(dbPath: string): { groupId: number; folderId: number } {
 		);
 
 		// folder の行だけは絶対パスが環境依存になるため、seed.sql ではなくここで入れる。
-		// ルート直下のまま(既存のhome_with_contents等のショットが前提にしている並びを
-		// 変えないため)。group側のfolderカードは別行(下記)で用意する。
+		// ルート直下に置き、グループの中の folder は別の行 (下記) で用意する。
 		db.prepare(
 			'INSERT INTO contents (type, title, path, description, visibility, created_by) VALUES ' +
 				"('folder', '教材アーカイブ', ?, " +
@@ -137,8 +145,7 @@ function seedDatabase(dbPath: string): { groupId: number; folderId: number } {
 		).run(FIXTURE_DIR);
 		const folderId = selectId(db, "SELECT id FROM contents WHERE title = '教材アーカイブ'");
 
-		// 原稿の 05-groups.md の folder カード用。既存の「教材アーカイブ」とは別行にする
-		// (ルート直下の並びに影響を与えないため)。同じFIXTURE_DIRを指す。
+		// グループの中の folder。「教材アーカイブ」と同じ FIXTURE_DIR を指す。
 		db.prepare(
 			'INSERT INTO contents (type, parent_id, title, path, description, visibility, created_by) VALUES ' +
 				"('folder', ?, '英検アーカイブ', ?, " +
@@ -150,7 +157,7 @@ function seedDatabase(dbPath: string): { groupId: number; folderId: number } {
 	});
 }
 
-/** `05〜07`のショット用に、一覧の表示を使う folder と `type=file` のフィクスチャをHTTP API経由で作る。
+/** 一覧の表示を使う folder のフィクスチャをHTTP API経由で作る。
  *
  * DBへの直接INSERTにしないのは、軸の導出・表示タイトルの組み立てといった
  * ロジックを本物のAPI(rescan・軸CRUD・公開切り替え)にそのまま通すことで、
@@ -252,7 +259,7 @@ async function setupArchiveFixtures(
 	return { archiveId };
 }
 
-/** 起動した backend にシードとフィクスチャを入れ、ショットに渡す id を返す。先に `writeFixtureFiles` を呼んでおく。 */
+/** 起動した backend にシードとフィクスチャを入れ、筋書きに渡す id を返す。先に `writeFixtureFiles` を呼んでおく。 */
 export async function setUpFixtures(backend: Backend): Promise<ShotFixtures> {
 	// startBackend は migrate の完了 (=DBファイル作成) を待って返すので、すぐシードを入れられる。
 	const { groupId, folderId } = seedDatabase(backend.dbPath);

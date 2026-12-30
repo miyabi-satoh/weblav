@@ -46,13 +46,8 @@ import {
 	BROWSE_ADD_MENU_ITEM_NAME,
 	RESCAN_BUTTON_NAME
 } from '../e2e/helpers.ts';
-import {
-	waitForPageReady,
-	waitForThumbnails,
-	type ShotFixtures,
-	type ViewportName,
-	gotoReady
-} from './shots.ts';
+import { waitForPageReady, waitForThumbnails, type ViewportName, gotoReady } from './shot-page.ts';
+import type { ShotFixtures } from './shot-fixtures.ts';
 import { withQuery } from '../src/lib/href.ts';
 
 export type Role = 'anonymous' | 'user' | 'admin';
@@ -152,7 +147,7 @@ const browse: Story = {
 			caption: '絞り込みの「年度」を開く',
 			roles: LOGGED_IN,
 			async run(page) {
-				await page.getByRole('combobox', { name: '年度', exact: true }).click();
+				await page.getByRole('combobox', { name: /^年度: / }).click();
 				await page.getByRole('option').first().waitFor();
 			}
 		},
@@ -234,7 +229,7 @@ const browse: Story = {
 		{
 			caption: '並び順を「新しい順」にする',
 			async run(page) {
-				await page.getByRole('combobox', { name: '並べ替え', exact: true }).click();
+				await page.getByRole('combobox', { name: /^並べ替え: / }).click();
 				await page.getByRole('option', { name: /^新しい順$/ }).click();
 				await page.waitForURL((url) => url.searchParams.get('sort') === 'new');
 			}
@@ -296,34 +291,24 @@ const account: Story = {
 		},
 		{ caption: 'ユーザーメニューを開く', run: openUserMenu },
 		{
-			caption: '「パスワードを変更...」を開く',
+			caption: '「アカウント」を開く',
 			async run(page) {
-				await page.getByRole('menuitem', { name: /^パスワードを変更\.\.\.$/ }).click();
-				await waitForDialog(page);
+				await page.getByRole('menuitem', { name: /^アカウント$/ }).click();
+				await page.waitForURL(/\/account$/);
+				await waitForPageReady(page);
 			}
 		},
 		{
-			caption: '「ユーザー名を変更...」を開く',
-			async run(page, ctx) {
-				await cancelDialog(page);
-				await openUserMenu(page, ctx);
-				await page.getByRole('menuitem', { name: /^ユーザー名を変更\.\.\.$/ }).click();
-				await waitForDialog(page);
-			}
-		},
-		{
-			caption: '「リカバリコード...」を開く',
-			async run(page, ctx) {
-				await cancelDialog(page);
-				await openUserMenu(page, ctx);
-				await page.getByRole('menuitem', { name: /^リカバリコード\.\.\.$/ }).click();
-				await waitForDialog(page);
-			}
-		},
-		{
-			caption: 'テーマの切り替えを開く',
+			caption: '「削除」の区画の「削除...」を押す',
 			async run(page) {
-				await cancelDialog(page);
+				await deleteSectionButton(page).click();
+				await waitForDialog(page, { role: 'alertdialog', awaitAutofocus: false });
+			}
+		},
+		{
+			caption: 'キャンセルし、テーマの切り替えを開く',
+			async run(page) {
+				await cancelDialog(page, 'alertdialog');
 				await page.getByRole('button', { name: /^テーマを切り替え$/ }).click();
 				await page.getByRole('menu').waitFor();
 			}
@@ -432,7 +417,10 @@ const contents: Story = {
 		{
 			caption: '「追加」を押す (編集のページへ移る)',
 			async run(page) {
-				await page.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME }).click();
+				await page
+					.getByRole('dialog')
+					.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME })
+					.click();
 				await page.waitForURL(/\/contents\/\d+$/);
 				await basicSaveButton(page).waitFor();
 			}
@@ -543,7 +531,10 @@ const contents: Story = {
 		{
 			caption: '「追加」を押す (登録の前の確認が出る)',
 			async run(page) {
-				await page.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME }).click();
+				await page
+					.getByRole('dialog')
+					.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME })
+					.click();
 				await page.getByRole('dialog', { name: CONFIRM_REGISTER_NAME }).waitFor();
 				await page.waitForFunction(() => !/ファイルを数えています/.test(document.body.innerText));
 			}
@@ -683,7 +674,10 @@ const admin: Story = {
 			caption: '追加する (そのユーザーの編集ページへ移る)',
 			roles: ADMIN_ONLY,
 			async run(page) {
-				await page.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME }).click();
+				await page
+					.getByRole('dialog')
+					.getByRole('button', { name: ADD_SUBMIT_BUTTON_NAME })
+					.click();
 				await page.waitForURL(/\/admin\/users\/\d+$/, { timeout: PASSWORD_HASH_TIMEOUT });
 				await waitForPageReady(page);
 			}
@@ -785,7 +779,7 @@ const admin: Story = {
 			}
 		},
 		{
-			caption: '「サーバー」のアップロード上限を変える (既定から変えた印が付く)',
+			caption: '「サーバー」のアップロード上限を変える (「既定値に戻す」が出る)',
 			roles: ADMIN_ONLY,
 			async run(page) {
 				const input = page.getByRole('textbox', { name: /^アップロード上限/ });
@@ -809,7 +803,7 @@ const admin: Story = {
 			}
 		},
 		{
-			caption: '「バックアップ」「このアプリについて」まで下げる',
+			caption: 'ページの下の「WebLAV について」まで下げる',
 			roles: ADMIN_ONLY,
 			run: (page) => page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
 		}

@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { callWithLimit, SCREEN_STOPPED_CODE } from './macos-call.mjs';
 import { runFiles } from './run-files.mjs';
-import { waitFor } from './common.mjs';
+import { cleanUp, waitFor } from './common.mjs';
 import { ICON_GUID, ICON_NAME } from './windows-tray.mjs';
 
 /** テストが終わると消える一時フォルダー */
@@ -216,6 +216,21 @@ test('時間切れのほかの失敗では、画面を確かめずにそのま�
 			{ answers: () => assert.fail('画面を確かめない') }
 		),
 		{ code: 3 }
+	);
+});
+
+test('入れ子の後片付けで落ちた手順のエラーが、すべて文言に出る', async () => {
+	const fail = (message) => () => {
+		throw new Error(message);
+	};
+	await assert.rejects(
+		cleanUp([fail('外の手順'), () => cleanUp([fail('中の手順1'), fail('中の手順2')])]),
+		(error) => {
+			assert.equal(error.errors.length, 3);
+			for (const message of ['外の手順', '中の手順1', '中の手順2'])
+				assert.ok(error.message.includes(message), error.message);
+			return true;
+		}
 	);
 });
 

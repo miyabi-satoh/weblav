@@ -418,7 +418,7 @@ export async function openImageViewer(
 			order: 8,
 			onClick: rotate
 		});
-		// Mac のアプリウィンドウには保存のメニューが無いので、保存のボタンを出す (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
+		// アプリのウィンドウには保存のメニューが無いので、保存のボタンを出す (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
 		if (isWindowSession(page.data.user)) {
 			ui.registerElement({
 				name: 'download',

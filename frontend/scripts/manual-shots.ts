@@ -57,7 +57,7 @@ import {
 	newLocalizedContext,
 	waitForPageReady,
 	waitForThumbnails
-} from './shots.ts';
+} from './shot-page.ts';
 import { silentWav } from './silent-wav.ts';
 import { TEST_ADMIN } from './test-account.ts';
 
@@ -1519,6 +1519,11 @@ function toneWav(seconds: number): Buffer {
  */
 async function shootIntro() {
 	if (!want('intro-overview')) return;
+	// PDF の縮小画像は OS が作り、いつも出るのは macOS だけ (→ docs/ui.md「画像のプレビュー」)。
+	if (process.platform !== 'darwin') {
+		console.warn(`[shot] ${lang}/intro-overview は macOS でだけ撮れるので飛ばします`);
+		return;
+	}
 	const d = data();
 	const base = mkdtempSync(path.join(tmpdir(), 'weblav-manual-shots-intro-'));
 	tempDirs.push(base);
