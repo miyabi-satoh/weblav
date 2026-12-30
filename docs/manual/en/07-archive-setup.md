@@ -9,7 +9,7 @@ A folder can be viewed in two ways.
 - Folder: Browse the folders on the computer as they are. This is always available.
 - List: Show all the files in one list that people can filter by “Year”, “Session”, or similar categories. You decide for each folder whether to use it.
 
-When a folder is organized as a library, “Folder” and “Library” appear under the heading on the viewer's screen to switch between the two. Opening the folder from the home page or a group opens the library.
+When “Display as” is set to “Library”, “Folder” and “Library” appear under the heading on the viewer's screen to switch between the two. Opening the folder from the home page or a group opens the library.
 
 The person who registered a folder and administrators can configure it on this page.
 You cannot change the settings of folders registered by someone else. Ask an administrator to change one.
@@ -36,9 +36,9 @@ Recordings
    ![The folder picker with Recordings open](images/add-archive-picker.webp)
 
 3. Select “Add”, then select “Register” in the confirmation. The shortcut's edit page opens.
-4. On the “Settings” tab, turn on “Organize as a library” under “Location and display”, then select “Save” in that section. The folder is scanned right away, and the progress appears next to the button. The type changes to “Library”.
+4. On the “Settings” tab, choose “Library” for “Display as” under “Location and display”, then select “Save” in that section. The folder is scanned right away, and the progress appears next to the button. The type changes to “Library”.
 
-   ![The Organize as a library switch](images/folder-list-view.webp)
+   ![Library chosen for Display as](images/folder-list-view.webp)
 5. Select the “Categories” tab, then select “Add category...”.
 
    ![The Categories tab and Add category button](images/archive-axes-tab.webp)

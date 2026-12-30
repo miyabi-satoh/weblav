@@ -20,6 +20,8 @@
 		 * 2段目の場所の後ろに軸の値を出す。当たったのがファイル名でなく、表示タイトルと軸の値のため。
 		 */
 		listed?: ListedTitle | null;
+		/** 中の HTML をページとして開くフォルダーの行か。HTML の行を、ビューアーでなく新しいタブで開く。 */
+		htmlPages?: boolean;
 		/** 2段目の頭に置く短い印 (共有の中の「掲載中」)。 */
 		badge?: string;
 		/**
@@ -41,11 +43,18 @@
 	import { listFilter } from '#lib/list-filter.svelte.ts';
 	import ListFilterEmpty from '#lib/components/list-filter-empty.svelte';
 	import ListCountRow from '#lib/components/list-count-row.svelte';
+	import { htmlPagesHref } from '#lib/api/urls.ts';
+	import { contentTypeIcon } from '#lib/content-types.ts';
 	import { sourceDownloadHref, sourceKey, sourceThumbnailHref } from '#lib/file-source.ts';
 	import type { ContentLocation } from '#lib/content-location.ts';
 	import { formatByteSize, formatDate } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { isAudioFileName, isLinksFileName, viewerFileKind } from '#lib/file-kind.ts';
+	import {
+		isAudioFileName,
+		isHtmlFileName,
+		isLinksFileName,
+		viewerFileKind
+	} from '#lib/file-kind.ts';
 	import { LinksFileIcon } from '#lib/links-file.ts';
 	import type { ViewerFile } from '#lib/file-viewer.svelte.ts';
 	import type { Track } from '#lib/now-playing.svelte.ts';
@@ -135,6 +144,12 @@
 		};
 	}
 
+	/** ページとして開く HTML の行なら、その URL。 */
+	function pageHref(row: FolderEntryRow): string | undefined {
+		if (!row.htmlPages || row.entry.isDir || !isHtmlFileName(row.entry.name)) return undefined;
+		return htmlPagesHref(row.source.id, row.path);
+	}
+
 	function toTrack(row: FolderEntryRow): Track {
 		return { src: downloadHref(row), title: folderEntryTitle(row) };
 	}
@@ -159,6 +174,7 @@
 
 	/** PDF・動画・テキストなど、ビューアーで開く行なら、ビューアーに渡す形 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
 	function toViewerFile(row: FolderEntryRow): ViewerFile | undefined {
+		if (pageHref(row) !== undefined) return undefined;
 		const kind = row.entry.isDir ? undefined : viewerFileKind(row.entry.name, row.entry.isText);
 		if (!kind) return undefined;
 		return {
@@ -289,6 +305,7 @@
 		{#each rows as row (`${sourceKey(row.source)}:${row.path}`)}
 			{const image = $derived(toViewerImage(row))}
 			{const viewerFile = $derived(toViewerFile(row))}
+			{const page = $derived(pageHref(row))}
 			{const links = $derived(
 				!row.entry.isDir && isLinksFileName(row.entry.name) ? linksHref(row) : undefined
 			)}
@@ -319,6 +336,12 @@
 						{#snippet subtitle()}{@render entrySubtitle(row)}{/snippet}
 						{#snippet trailing()}{@render trailingSlot(row)}{/snippet}
 					</ListRowFileLink>
+				{:else if page !== undefined}
+					<ListRowDownloadLink href={page} icon={contentTypeIcon('folder', 'html')} compact>
+						{@render entryTitle(row)}
+						{#snippet subtitle()}{@render entrySubtitle(row)}{/snippet}
+						{#snippet trailing()}{@render trailingSlot(row)}{/snippet}
+					</ListRowDownloadLink>
 				{:else}
 					<ListRowDownloadLink href={downloadHref(row)} thumbnail={rowThumbnail(row)} compact>
 						{@render entryTitle(row)}

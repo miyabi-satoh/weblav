@@ -265,6 +265,7 @@
 			path: hit.path,
 			entry: hit.entry,
 			listed: hit.listed,
+			htmlPages: hit.htmlPages,
 			// 一覧の表示の索引で当たった行は、閲覧の画面と同じく階層を見せず、一覧の表示を場所にする (→ docs/search.md「画面」)。
 			location: locationOf(
 				hit.ancestors,

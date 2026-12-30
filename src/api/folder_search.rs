@@ -31,6 +31,8 @@ pub(super) struct SearchableFolder {
     pub(super) path: String,
     /// 辿り始める階層 (登録パスからの相対パス)。フォルダー全体なら空。`contents::search_scope` で確かめ済み。
     pub(super) sub_path: String,
+    /// 中の HTML を、ページとして開くか (→ `html_pages`)。
+    pub(super) html_pages: bool,
     /// フォルダーより上のグループ。ルートに近い順。
     pub(super) ancestors: Vec<GroupAncestor>,
 }
@@ -41,6 +43,7 @@ pub(super) struct Container {
     pub(super) title: String,
     /// このコンテンツより上のグループ。ルートに近い順。
     pub(super) ancestors: Vec<GroupAncestor>,
+    pub(super) html_pages: bool,
 }
 
 /// リンクの一覧のファイルを指すショートカット。閲覧者が一覧で見られることは、呼び出し側が確かめる。
@@ -65,6 +68,8 @@ pub(super) struct SearchFileHit {
     /// 一覧の表示の索引で当たった行なら、その表示タイトルと軸の値。行のタイトルと2段目に出す。
     /// 索引で照らすのは表示タイトルと軸の値で、ファイル名と階層ではないため (→ docs/search.md「何を照らすか」)。
     pub(super) listed: Option<ListedTitle>,
+    /// 中の HTML を、ページとして開くフォルダーか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。
+    pub(super) html_pages: bool,
     /// 実体のパス。共有の中の区画から、同じファイルを外すのに使う。画面には送らない。
     #[serde(skip)]
     pub(super) absolute: Option<PathBuf>,
@@ -191,6 +196,7 @@ pub(super) async fn search(
             id: folder.id,
             title: folder.title.clone(),
             ancestors: folder.ancestors.clone(),
+            html_pages: folder.html_pages,
         })
         .collect();
 
@@ -270,6 +276,7 @@ pub(super) async fn search(
                         path: candidate.rel_path,
                         entry,
                         listed: None,
+                        html_pages: folder.html_pages,
                         absolute: Some(candidate.absolute),
                     },
                 ))
@@ -327,6 +334,7 @@ async fn archive_sources(
         id: archive_id,
         title: archive_title,
         ancestors,
+        ..
     } in archives
     {
         // 探す間に消されたフォルダーは、飛ばす。断ると検索ごと 404 になる。

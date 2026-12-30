@@ -418,7 +418,7 @@ pub enum ContentResponse {
         can_edit: bool,
         /// 一覧の表示 (軸で絞り込む平らな一覧) を使うか。使うなら、閲覧の入口はそちらを開く。
         list_view: bool,
-        /// HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}` を新しいタブで開く。
+        /// HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}/` を新しいタブで開く。
         html_pages: bool,
     },
     /// 共有の中のファイルを指すショートカット (`ContentType::Shortcut`)。閲覧の場では、フォルダーの中のファイルと同じく
@@ -2217,6 +2217,8 @@ struct FolderBrowseResponse {
     can_edit: bool,
     /// 一覧の表示 (軸で絞り込む平らな一覧) も使うか。画面は真のとき、表示の切り替えを出す。
     list_view: bool,
+    /// 中の HTML を、ページとして開くか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。
+    html_pages: bool,
     /// 見ている場所を、共有の中の場所として見たもの (→ `api::shares`)。ログインしていて、その共有を
     /// 見られるときだけ。画面は、ここからファイルの操作へつなぐ。
     share: Option<super::shares::FolderShare>,
@@ -2247,13 +2249,16 @@ pub(super) async fn folder_root(
     Ok((row.title, folder_path(row.path)?, lineage))
 }
 
-async fn uses_list_view(pool: &sqlx::SqlitePool, id: i64) -> Result<bool, AppError> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT list_view as "list_view: bool" FROM contents WHERE id = ?"#,
+/// フォルダーの見せ方 (`list_view` と `html_pages`)。
+async fn folder_view(pool: &sqlx::SqlitePool, id: i64) -> Result<(bool, bool), AppError> {
+    let row = sqlx::query!(
+        r#"SELECT list_view as "list_view: bool", html_pages as "html_pages: bool"
+           FROM contents WHERE id = ?"#,
         id
     )
     .fetch_one(pool)
-    .await?)
+    .await?;
+    Ok((row.list_view, row.html_pages))
 }
 
 /// パスの状態をファイルシステムに問い合わせる。
@@ -2494,12 +2499,14 @@ async fn browse_folder(
         Viewer::User(user) => super::shares::folder_share(&state, user, &target).await?,
         Viewer::Anonymous => None,
     };
+    let (list_view, html_pages) = folder_view(&state.pool, id).await?;
     Ok(Json(FolderBrowseResponse {
         folder_title,
         visibility: lineage.heading_visibility(&viewer),
         ancestors: lineage.breadcrumbs(),
         can_edit,
-        list_view: uses_list_view(&state.pool, id).await?,
+        list_view,
+        html_pages,
         path: query.path,
         entries,
         share,
@@ -2942,6 +2949,7 @@ pub(super) async fn search_contents(
                         row.path.clone(),
                         groups.lineage(row.parent_id),
                         folder_sub_path,
+                        row.html_pages,
                     )),
                     ContentType::Shortcut
                         if row
@@ -3023,13 +3031,14 @@ pub(super) async fn search_contents(
         .collect::<Result<Vec<_>, AppError>>()?;
     let folders = folders
         .into_iter()
-        .map(|(id, title, path, ancestors, sub_path)| {
+        .map(|(id, title, path, ancestors, sub_path, html_pages)| {
             Ok(super::folder_search::SearchableFolder {
                 id,
                 title,
                 path: folder_path(path)?,
                 sub_path,
                 ancestors,
+                html_pages,
             })
         })
         .collect::<Result<Vec<_>, AppError>>()?;

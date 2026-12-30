@@ -214,3 +214,38 @@ async fn counting_before_registration_tells_whether_pages_can_be_opened(pool: Sq
     let (_, body) = send_empty(app, "GET", &uri, &cookie).await;
     assert_eq!(parse_json(&body)["hasHtmlPages"], true, "{body}");
 }
+
+/// フォルダーの画面と検索の応答は、中の HTML をページとして開くフォルダーかを伝える。
+#[sqlx::test]
+async fn browsing_and_searching_tell_that_html_opens_as_pages(pool: SqlitePool) {
+    let dir = temp_test_dir("html-rows");
+    let plain_dir = temp_test_dir("html-rows-plain");
+    std::fs::write(plain_dir.join("index.html"), "x").expect("ファイルを作れなかった");
+    let id = insert_html_folder(&pool, &dir, "public").await;
+    let plain = insert_folder_by(&pool, "素材", &*plain_dir, "public", None, None).await;
+    let app = test_app(pool).await;
+
+    for (content, html_pages) in [(id, true), (plain, false)] {
+        let uri = format!("/api/v1/contents/{content}/browse");
+        let (status, body) = send_anon(app.clone(), "GET", &uri).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(parse_json(&body)["htmlPages"], html_pages, "{body}");
+    }
+    let (status, body) = send_anon(app, "GET", "/api/v1/search?q=index.html").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let json = parse_json(&body);
+    let mut hits: Vec<(i64, bool)> = json["files"]
+        .as_array()
+        .expect("files は配列")
+        .iter()
+        .map(|hit| {
+            (
+                hit["contentId"].as_i64().expect("contentId は数"),
+                hit["htmlPages"].as_bool().expect("htmlPages は真偽値"),
+            )
+        })
+        .collect();
+    hits.sort_unstable();
+    // `insert_html_folder` は、一番上と sub の2つを置く。
+    assert_eq!(hits, [(id, true), (id, true), (plain, false)], "{body}");
+}

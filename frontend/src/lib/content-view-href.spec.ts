@@ -44,7 +44,7 @@ describe('contentViewHref', () => {
 
 	it('opens HTML pages in another tab through the entry on the WebLAV port', () => {
 		expect(contentViewHref({ ...folder, visibility: 'hidden', htmlPages: true }, me)).toEqual({
-			href: '/html/10',
+			href: '/html/10/',
 			external: true
 		});
 	});

@@ -46,7 +46,7 @@ export function contentSelfHref(content: Content): ContentViewHref {
 	switch (content.type) {
 		case 'group':
 			return { href: resolve('/groups/[id]', { id }), external: false };
-		// 一覧の表示を使うフォルダーは、閲覧画面と同じくそちらを開く (→ docs/folders.md「2つの表示」)。
+		// 一覧の表示を使うフォルダーは、閲覧画面と同じくそちらを開く (→ docs/folders.md「3つの見せ方」)。
 		case 'folder':
 			if (content.htmlPages) return { href: htmlPagesHref(content.id), external: true };
 			return {

@@ -2294,7 +2294,7 @@ export interface components {
             canEdit: boolean;
             description?: string | null;
             effectiveVisibility: components["schemas"]["Visibility"];
-            /** @description HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}` を新しいタブで開く。 */
+            /** @description HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}/` を新しいタブで開く。 */
             htmlPages: boolean;
             /** Format: int64 */
             id: number;
@@ -2561,6 +2561,8 @@ export interface components {
             canEdit: boolean;
             entries: components["schemas"]["FolderEntry"][];
             folderTitle: string;
+            /** @description 中の HTML を、ページとして開くか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。 */
+            htmlPages: boolean;
             /** @description 一覧の表示 (軸で絞り込む平らな一覧) も使うか。画面は真のとき、表示の切り替えを出す。 */
             listView: boolean;
             path: string;
@@ -3158,6 +3160,8 @@ export interface components {
             entry: components["schemas"]["FolderEntry"];
             /** @description 行の2段目に、どこにあるかとして出す。 */
             folderTitle: string;
+            /** @description 中の HTML を、ページとして開くフォルダーか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。 */
+            htmlPages: boolean;
             listed?: components["schemas"]["ListedTitle"] | null;
             /** @description フォルダーの登録パスからの相対パス (`/` 区切り)。エントリ自身の名前まで含む。 */
             path: string;

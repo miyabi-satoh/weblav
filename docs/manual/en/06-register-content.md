@@ -6,6 +6,7 @@
 |---|---|
 | A folder or file on your computer | Shortcut |
 | A list filterable by year or session | Library (create a shortcut, then switch it → [Set up a library](07-archive-setup.md)) |
+| Pages made with HTML | HTML Pages (create a shortcut, then switch it → “Open HTML as pages” below) |
 | The URL of an external site | Link |
 | A collection of items | Group |
 
@@ -57,7 +58,7 @@ These open the same way as files in a list (→ [View files](08-viewing.md)). Im
 
 A shortcut follows its file when you rename or move the file on the share screens. If the file is renamed or moved outside WebLAV, or deleted, the row stays, and opening it shows “The file was not found.” Choose the file again with “Change...” under “Path” on the edit page.
 
-Shortcuts to a file have no pattern fields and cannot become libraries.
+Shortcuts to a file have no pattern fields and cannot become libraries or HTML Pages.
 
 ### Limit what you show
 
@@ -70,6 +71,19 @@ By default, everything in a folder that a shortcut points to is visible. To limi
 If “Include patterns” is empty, everything is included. “Exclude patterns” takes priority. Filtered-out items don't appear in the folder view, downloads, or search, for viewers or for people who can change the folder. They still appear on the share screen and under “In shares” in search. To hide them there too, use the share's “Hidden items” (→ [Add shares](04-shares.md)). When only “Include patterns” is set, subfolders appear even if no file inside them matches.
 
 When saving patterns would make more or fewer files visible, the counts appear before the save.
+
+### Open HTML as pages
+
+You can let people open a folder of HTML, images, and other files from Home like an ordinary website.
+
+1. Create a shortcut to the folder that contains the HTML.
+2. On its edit page, under “Location and display”, choose “HTML Pages” for “Display as”, then select “Save” in that section.
+
+Selecting it on Home or in a group opens `index.html` at the top of the folder in a new tab. If there is no `index.html`, the HTML files inside are listed. Links in a page can lead to other pages in the folder.
+
+- Scripts in the HTML run in the browser of whoever opens it. Choose only HTML that you made or whose author you know. The scripts cannot operate WebLAV or read other files in it.
+- Features that store data in the browser (`localStorage` and cookies) and programs that run on a server (such as PHP) do not work.
+- If you change “Display as” back to “Folder”, HTML files are shown as text like other text files.
 
 ## Link
 
@@ -158,7 +172,7 @@ To see how it looks to viewers, select “View on site” next to the heading of
 
 - Title and description
 - Link: Use “Refetch title” and “Refetch description” to fetch them again from the linked site.
-- Shortcut to a folder: “Include patterns”, “Exclude patterns” (→ “Limit what you show” above) and “Organize as a library” (→ [Set up a library](07-archive-setup.md)). Neither is asked when you add a folder, so change them here.
+- Shortcut to a folder: “Include patterns”, “Exclude patterns” (→ “Limit what you show” above) and “Display as” (→ [Set up a library](07-archive-setup.md) and “Open HTML as pages” above). Neither is asked when you add a folder, so change them here.
   - Changing the location with “Change...” under “Path” clears the list.
 
 ## Delete

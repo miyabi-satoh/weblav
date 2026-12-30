@@ -150,6 +150,9 @@ API のエラーは共通の envelope で返す。
   ファイルの中身を返す応答では、`Content-Length` と `Accept-Ranges` も外れ、ダウンロードの合計と残り時間が出ず、途中からの再開も、動画の早送りもできなくなる。
 - **CSP は `frame-ancestors 'none'` などに絞る**。ほかのサイトの枠 (iframe) に入れて押させること (クリックジャッキング) を防ぐ。
   スクリプトとスタイルの出どころ (`script-src`・`style-src`) は絞らない。PDF と Office の表示が wasm・`data:` の Worker・差し込みのスタイルを使い、どこまで許せば壊れないかを自動の検査で確認しきれないため。
+  HTML ページのファイルだけは、代わりに `sandbox` の CSP を付ける (→ folders.md「HTML ページ」)。
+- **ほかのオリジンのページからの、書き換える要求を断る** (`src/origin_guard.rs`)。セッションの Cookie は `SameSite=Strict` だが、同じホストの別のポートのページからの要求には付くため、`Sec-Fetch-Site` か `Origin` で要求元を確認する。どちらもない要求は、ブラウザーではないので通す。
+- **`Cross-Origin-Resource-Policy: same-origin` を付ける**。ほかのオリジンのページが、開いた人のログインのまま、画像などを埋め込めないようにするため。HTML ページのファイルだけは `cross-origin` にする。
 
 ### 「このページを共有」のダイアログの見た目
 
@@ -228,7 +231,7 @@ OS ごとの事情は次のとおり。
 
 | テーブル | 役割 |
 |---|---|
-| `contents` | 4種類のコンテンツ。`folder` は `path` と、一覧の表示の設定 (`list_view`・`title_template`・`auto_rescan`)、見せるものの絞り込み (`include_patterns`・`exclude_patterns`) を使う |
+| `contents` | 4種類のコンテンツ。`folder` は `path` と、一覧の表示の設定 (`list_view`・`title_template`・`auto_rescan`)、HTML ページにするか (`html_pages`)、見せるものの絞り込み (`include_patterns`・`exclude_patterns`) を使う |
 | `archive_items` | 一覧の表示の索引。ファイル1件の相対パスと、スキャンで読んだプレビューの情報・撮影日 |
 | `archive_dirs` | 索引したフォルダーとその更新日時 (開いたときに変わった所だけ読み直す手掛かり) |
 | `archive_axes` | 属性軸の定義 (名前・抽出元・階層番号) |

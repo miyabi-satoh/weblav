@@ -236,7 +236,7 @@
 			{/if}
 		</Field.Field>
 	{/if}
-	<!-- フォルダーの見せ方は作成では聞かず、編集で変える (→ docs/folders.md「2つの表示」・「見せるものの絞り込み」)。 -->
+	<!-- フォルダーの見せ方は作成では聞かず、編集で変える (→ docs/folders.md「3つの見せ方」・「見せるものの絞り込み」)。 -->
 	{#if showsSpecific && editing && form.type === 'folder'}
 		<PatternField
 			label={m.contents_form_include_patterns_label()}

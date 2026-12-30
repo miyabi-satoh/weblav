@@ -22,6 +22,12 @@ export function isAudioFileName(fileName: string): boolean {
 	return extension !== undefined && AUDIO_EXTENSIONS.has(extension);
 }
 
+/** HTML のファイルか。HTML ページとして開くフォルダーの一覧 (`html_pages::pages_in`) と揃える。 */
+export function isHtmlFileName(fileName: string): boolean {
+	const extension = fileExtension(fileName);
+	return extension === 'html' || extension === 'htm';
+}
+
 /**
  * ページ内のビューアーで開く、音声と PhotoSwipe で開く画像のほかのファイル
  * (→ docs/ui.md「PDF・動画・テキストのビューアー」)。

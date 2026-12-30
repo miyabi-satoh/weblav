@@ -8496,7 +8496,7 @@
               },
               "htmlPages": {
                 "type": "boolean",
-                "description": "HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}` を新しいタブで開く。"
+                "description": "HTML ページとして開くか (→ `html_pages`)。開くなら、閲覧の入口は `/html/{id}/` を新しいタブで開く。"
               },
               "id": {
                 "type": "integer",
@@ -9227,7 +9227,8 @@
           "path",
           "entries",
           "canEdit",
-          "listView"
+          "listView",
+          "htmlPages"
         ],
         "properties": {
           "ancestors": {
@@ -9249,6 +9250,10 @@
           },
           "folderTitle": {
             "type": "string"
+          },
+          "htmlPages": {
+            "type": "boolean",
+            "description": "中の HTML を、ページとして開くか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。"
           },
           "listView": {
             "type": "boolean",
@@ -10970,7 +10975,8 @@
           "folderTitle",
           "ancestors",
           "path",
-          "entry"
+          "entry",
+          "htmlPages"
         ],
         "properties": {
           "ancestors": {
@@ -10990,6 +10996,10 @@
           "folderTitle": {
             "type": "string",
             "description": "行の2段目に、どこにあるかとして出す。"
+          },
+          "htmlPages": {
+            "type": "boolean",
+            "description": "中の HTML を、ページとして開くフォルダーか (→ `html_pages`)。画面は真のとき、HTML の行を新しいタブで開く。"
           },
           "listed": {
             "oneOf": [
