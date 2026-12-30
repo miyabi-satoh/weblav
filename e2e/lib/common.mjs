@@ -6,7 +6,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { inspect, promisify } from 'node:util';
 
 const PASSWORD = 'e2e-password-1';
 /** 確かめ用の WebLAV のポート。常用のもの (既定 8370) とぶつからない番号 */
@@ -179,7 +179,8 @@ export async function cleanUp(steps) {
 		}
 	}
 	if (failures.length === 0) return;
-	const details = failures.map((error) => error?.stack ?? String(error));
+	// `inspect` は、スタックに出ない原因 (`cause`) と、起動したコマンドの出力も書く
+	const details = failures.map((error) => inspect(error));
 	throw new AggregateError(failures, ['後片付けの一部が落ちました', ...details].join('\n'));
 }
 
