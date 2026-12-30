@@ -8,6 +8,7 @@
 // 画面の文言は frontend/messages の訳から引き、写すデータ (フォルダー名など) は SAMPLE で言語ごとに持つ。
 // 日本語のデータは元の画像に写っていた名前に合わせてある。
 
+import { execFileSync } from 'node:child_process';
 import {
 	existsSync,
 	mkdirSync,
@@ -331,12 +332,22 @@ const macosSharedPath = () => data().macosPath;
 // 言語ごとの流れの頭で launchBrowser が入れる。
 let browser!: Browser;
 async function launchBrowser() {
-	// Ctrl-C はこちらで受けて片付ける (下の SIGINT)。Playwright に先にブラウザーを閉じさせない。
+	const isJapaneseOnMac = process.platform === 'darwin' && lang === 'ja';
+	if (isJapaneseOnMac) {
+		const osLanguages = execFileSync('defaults', ['read', '-g', 'AppleLanguages'], {
+			encoding: 'utf8'
+		});
+		if (!/^\(\s*"?ja\b/.test(osLanguages))
+			throw new Error(
+				'macOS で日本語の画像を撮るときは、OS の言語の先頭を日本語にしてください (時刻の欄が英語の書式で写るため)。'
+			);
+	}
 	browser = await chromium.launch({
+		// Ctrl-C はこちらで受けて片付ける (下の SIGINT)。Playwright に先にブラウザーを閉じさせない。
 		handleSIGINT: false,
 		// FIX: macOS では、既定の headless shell が --lang を見ず、時刻の欄をいつも英語の書式で描く。
-		// 通常版の Chromium (ウィンドウは出ない) は OS の言語に従うので、日本語はこちらで撮る (OS の言語が日本語のとき)。
-		channel: process.platform === 'darwin' && lang === 'ja' ? 'chromium' : undefined,
+		// 通常版の Chromium (ウィンドウは出ない) は OS の言語に従うので、日本語はこちらで撮る。
+		channel: isJapaneseOnMac ? 'chromium' : undefined,
 		args: [`--lang=${data().browserLang}`]
 	});
 }
@@ -488,7 +499,7 @@ async function save(page: Page, name: string, png: Buffer) {
 async function box(name: string, locator: Locator) {
 	// 本文の書体が後から届くと行の折り返しが変わり、測った位置がずれるので、描いた文字の書体がそろうのを待つ。
 	await locator.waitFor().catch((err: Error) => {
-		throw new Error(`${name}: 要素が見つかりません (${locator}): ${err.message}`);
+		throw new Error(`${name}: 要素が見つからないか、見えていません (${locator}): ${err.message}`);
 	});
 	await locator.page().evaluate(() => {
 		document.body.getBoundingClientRect(); // レイアウトさせて、要る書体の読み込みを始めさせる
@@ -1108,11 +1119,17 @@ async function shootAdmin() {
 			// メニューの下端が一覧の次の見出しに重なるので、見出しが途中で切れないよう、見出しの下端まで撮る。
 			// 見えているのは入力欄のラベル (見出しの要素は読み上げ用で、画面に出ない)。
 			const nextHeading = page.locator('label', { hasText: t('archive_axes_template_title') });
+			// 項目が増えてメニューのほうが下に出たら、メニューの下端まで撮る。
+			const bottomOf = async (locator: Locator) => {
+				const { y, height } = await box('axis-row-actions', locator);
+				return y + height;
+			};
+			const isMenuLower = (await bottomOf(menu)) > (await bottomOf(nextHeading));
 			await shotBetween(
 				page,
 				'axis-row-actions',
 				page.getByRole('heading', { name: t('archive_axes_section_title'), exact: true }),
-				nextHeading,
+				isMenuLower ? menu : nextHeading,
 				{ padTop: 20, padBottom: 6 }
 			);
 			await closeOverlay(menu);
@@ -1228,14 +1245,18 @@ async function shootAdmin() {
 				);
 				await gotoReady(phone, '/');
 				// 中身の無い PDF なので縮小画像は作れない。読み込み中の灰色の枠が写らないよう、アイコンに戻るのを待つ。
-				await phone.waitForFunction(
-					() =>
-						[...document.querySelectorAll<HTMLImageElement>('img[data-thumbnail-for]')].every(
-							(img) => img.complete && img.naturalWidth > 0
-						),
-					null,
-					{ timeout: 10_000 }
-				);
+				await phone
+					.waitForFunction(
+						() =>
+							[...document.querySelectorAll<HTMLImageElement>('img[data-thumbnail-for]')].every(
+								(img) => img.complete && img.naturalWidth > 0
+							),
+						null,
+						{ timeout: 10_000 }
+					)
+					.catch((err: Error) => {
+						throw new Error(`viewing-home: 縮小画像が読み込みを終えません: ${err.message}`);
+					});
 				await shotBetween(
 					phone,
 					'viewing-home',
