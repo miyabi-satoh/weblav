@@ -19,7 +19,12 @@ import { escapeHtml } from '../src/lib/html.ts';
 import { startBackend, type Backend } from './backend-process.ts';
 import { stories, type Role, type Story } from './flip-stories.ts';
 import { setUpFixtures, writeFixtureFiles } from './shot-fixtures.ts';
-import { VIEWPORTS, mockConnectionInfo, newLocalizedContext, type ViewportName } from './shot-page.ts';
+import {
+	VIEWPORTS,
+	mockConnectionInfo,
+	newLocalizedContext,
+	type ViewportName
+} from './shot-page.ts';
 import { TEST_ADMIN, TEST_USER } from './test-account.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
