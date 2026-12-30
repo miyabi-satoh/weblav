@@ -49,10 +49,10 @@ import {
 import {
 	waitForPageReady,
 	waitForThumbnails,
-	type ShotFixtures,
 	type ViewportName,
 	gotoReady
-} from './shots.ts';
+} from './shot-page.ts';
+import type { ShotFixtures } from './shot-fixtures.ts';
 import { withQuery } from '../src/lib/href.ts';
 
 export type Role = 'anonymous' | 'user' | 'admin';

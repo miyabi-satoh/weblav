@@ -57,7 +57,7 @@ import {
 	newLocalizedContext,
 	waitForPageReady,
 	waitForThumbnails
-} from './shots.ts';
+} from './shot-page.ts';
 import { silentWav } from './silent-wav.ts';
 import { TEST_ADMIN } from './test-account.ts';
 

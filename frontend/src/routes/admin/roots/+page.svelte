@@ -58,7 +58,7 @@
 		<p class="mb-6 text-sm text-muted-foreground">{m.admin_roots_add_local_only()}</p>
 	{/if}
 
-	<!-- 行ごとには短く出し、何を確かめればよいかは一覧の上に1回だけ出す。 -->
+	<!-- 行が多いと気づきにくいので、つながっていない共有があることを一覧の上にも出す。 -->
 	{#if data.roots.some((root) => root.status === 'unreachable')}
 		<WarningBand class="mb-4 rounded-md border">
 			<p class="text-sm leading-relaxed">{m.admin_roots_unreachable_warning()}</p>

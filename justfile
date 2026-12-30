@@ -255,18 +255,6 @@ flip-videos *names: frontend-build
     {{ cargo }} build --bin weblav-service
     cd {{ frontend_dir }} && node scripts/flip-videos.ts {{ names }}
 
-# ビルドより前に、原稿のフォルダーの指定を確かめる (相対パスはリポジトリの直下から)
-[private]
-spec-dir:
-    @node -e "const d = process.env.WEBLAV_SPEC_DIR; if (!d || !require('fs').statSync(d, { throwIfNoEntry: false })?.isDirectory()) { console.error('WEBLAV_SPEC_DIR に仕様書の原稿のフォルダーを指定してください'); process.exit(1); }"
-
-# アプリ仕様書を生成してmoに追加する (ブラウザーは開かない。要: mo。原稿のフォルダーを WEBLAV_SPEC_DIR で渡す)
-[group('生成')]
-spec: spec-dir frontend-build
-    {{ cargo }} build
-    cd {{ frontend_dir }} && node scripts/generate-spec.ts
-    mo -R docs/generated/spec/ --target weblav-spec --no-open
-
 # コードを整形する (cargo fmt + oxfmt)
 [group('開発')]
 fmt:

@@ -120,9 +120,9 @@ worktree で `cargo check` などを直に実行するときは `SQLX_OFFLINE=tr
   `visibility` は TEXT で保存しており、SQLite の文字列比較は `'authenticated' < 'public'` となる。
   レベルの順序 (`public` < `authenticated`) と逆になるため、`WHERE visibility < ?` は黙って期待と反対の結果を返す。
   順序の定義は `Visibility` の `Ord` ただ1つに保ち、比較は Rust 側で行う。
-- **テストやショットの一時ディレクトリを `std::env::temp_dir()` / `tmpdir()` に置かない**。
+- **テストや画面の撮影の一時ディレクトリを `std::env::temp_dir()` / `tmpdir()` に置かない**。
   整理漏れが目に付かない場所に溜まるため。
-  Rust のテストは `test_support::project_temp_dir` か `CARGO_TARGET_TMPDIR`、`just spec` のフィクスチャは `target/` 配下を使う。
+  Rust のテストは `test_support::project_temp_dir` か `CARGO_TARGET_TMPDIR`、`just flip-videos` のフィクスチャは `target/` 配下を使う。
 - **アーカイブの走査と更新の競合**。
   再スキャンの per-archive 排他を `path` の更新・削除にも掛ける。
   `path` を変更したら `archive_items` を全削除する。
@@ -300,7 +300,6 @@ API を変更したら `just api-types` で型を再生成してコミットす�
 ```sh
 just openapi     # openapi.json を生成 (`just --list` には出ない内部用。打てば動く)
 just api-types   # openapi.json から frontend 用の TypeScript 型を生成
-just spec        # アプリ仕様書を生成して mo に追加する。ブラウザーは開かない (要 mo)
 just sqlx-prepare # sqlx::query! 系マクロのオフラインキャッシュ (.sqlx/) を再生成 (要 開発用 DB)
 just licenses    # Rust の依存のライセンス表示 (frontend/static/third-party-licenses/rust.json。git 管理外) を作る。フロントエンドのビルドが毎回流すので、ふだんは必要ない (要 cargo-about)
 just fmt         # コード整形 (cargo fmt + oxfmt。frontend と e2e・scripts)
@@ -310,9 +309,3 @@ just clean       # ビルド成果物を削除
 ```
 
 コマンド一覧は `just --list` でも確認できる (`build`・`openapi`・`bundle-mac` は内部用で出ない)。
-
-### アプリ仕様書
-
-原稿は公開していない (作者の手元にだけある)。そのフォルダーを環境変数 `WEBLAV_SPEC_DIR` で渡す (相対パスはリポジトリの直下から)。
-`just spec` でシード投入 → スクリーンショット撮影 → プレースホルダー置換のうえ `docs/generated/spec/` に生成する。
-要: `mo`。

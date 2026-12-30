@@ -25,7 +25,7 @@
 # Playwright CLI(ローカルでの動作確認用、npx @playwright/cli が生成する)
 /.playwright-cli
 
-# `just spec` の生成物(ローカルでの確認用、コミットしない)
+# `just flip-videos` の生成物(ローカルでの確認用、コミットしない)
 /docs/generated
 
 /e2e/screenshots/

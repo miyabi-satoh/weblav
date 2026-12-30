@@ -1,6 +1,6 @@
 // 使い捨ての backend (`target/debug/weblav-service`) を起動・停止する。
 // `weblav` はトレイを出すので、トレイを出さないサーバーだけの exe を使う。
-// `just spec` (generate-spec.ts)・`just e2e-local` (e2e/fixtures.ts)・`just manual-shots` (manual-shots.ts)・
+// `just e2e-local` (e2e/fixtures.ts)・`just manual-shots` (manual-shots.ts)・
 // `just flip-videos` (flip-videos.ts) で共有する。
 //
 // 一時 WEBLAV_HOME と空きポートで起動するので、開発用 DB にも、並行して動いている

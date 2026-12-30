@@ -1,8 +1,8 @@
-// 画面を Playwright で操作する共通の知識。仕様書・マニュアルの撮影と動画
-// (`../scripts/shots.ts`・`manual-shots.ts`・`flip-stories.ts`) が読む。e2e のテストは `./steps.ts` を使う。
+// 画面を Playwright で操作する共通の知識。マニュアルの撮影と動画
+// (`../scripts/manual-shots.ts`・`flip-stories.ts`) が読む。e2e のテストは `./steps.ts` を使う。
 //
 // **Node の組み込み以外のランタイムの import を足さないこと**。ショット撮影は
-// `node scripts/generate-spec.ts` の型ストリップ実行で動くため、`import type` なら消えるが、
+// `node scripts/manual-shots.ts` の型ストリップ実行で動くため、`import type` なら消えるが、
 // 値の import はそのまま解決されて test runner を引き込む。
 import type { Locator, Page } from '@playwright/test';
 
@@ -143,8 +143,6 @@ export const CHANGE_PATH_BUTTON_NAME = /^変更\.\.\.$|^Change\.\.\.$/;
 /** 登録前の確認ダイアログと、その確定ボタン。 */
 export const CONFIRM_REGISTER_NAME = /^この設定で登録しますか？$|^Register with these settings\?$/;
 export const REGISTER_BUTTON_NAME = /^登録$|^Register$/;
-/** 編集ページで保存するときの同じ確認ダイアログ。 */
-export const CONFIRM_SAVE_NAME = /^この設定で保存しますか？$|^Save with these settings\?$/;
 
 /** 管理画面の一覧の上にある追加ボタン。表示言語 (ja/en) のどちらでも見つかるようにする。 */
 export const CONTENT_ADD_BUTTON_NAME = /^コンテンツを追加\.\.\.$|^Add content\.\.\.$/;
@@ -152,9 +150,6 @@ export const USER_ADD_BUTTON_NAME = /^ユーザーを追加\.\.\.$|^Add user\.\.
 /** 追加のダイアログの確定ボタン (コンテンツの作成の2段目・ユーザーの追加)。 */
 export const ADD_SUBMIT_BUTTON_NAME = /^追加$|^Add$/;
 export const ROOT_ADD_BUTTON_NAME = /^共有を追加\.\.\.$|^Add share\.\.\.$/;
-/** 窓が閉じるのを待つ間の追加ボタン。名前の頭にスピナーの「読み込み中」が付く。 */
-export const ROOT_ADD_BUTTON_LOADING_NAME =
-	/^読み込み中 共有を追加\.\.\.$|^Loading Add share\.\.\.$/;
 
 /** コンテンツの作成ダイアログで選ぶ種別のボタン。名前には説明が続くので前方一致で探す。 */
 const CONTENT_TYPE_NAME = {
@@ -189,12 +184,6 @@ export async function fillLogInForm(page: Page, username: string, password: stri
 	await page.getByLabel(LOGIN_USERNAME_LABEL).fill(username);
 	await page.getByLabel(LOGIN_PASSWORD_LABEL).fill(password);
 	await page.getByRole('button', { name: LOGIN_BUTTON_NAME }).click();
-}
-
-/** ログイン画面を開いて送信する。成功・失敗のどちらを待つかは呼び出し側が決める。 */
-export async function logIn(page: Page, username: string, password: string): Promise<void> {
-	await page.goto('/login');
-	await fillLogInForm(page, username, password);
 }
 
 /**
@@ -284,13 +273,4 @@ export async function confirmDelete(page: Page): Promise<void> {
 		.getByRole('alertdialog')
 		.getByRole('button', { name: DELETE_CONFIRM_BUTTON_NAME })
 		.click();
-}
-
-/**
- * 行の⋮メニューを開き、名前が `name` に一致する項目を押す
- * (行の操作はメニューにまとめてある → docs/ui.md「UI 全般」)。
- */
-export async function clickRowMenuItem(page: Page, row: Locator, name: RegExp): Promise<void> {
-	await row.getByRole('button', { name: ROW_ACTIONS_BUTTON_NAME }).click();
-	await page.getByRole('menu').getByRole('menuitem', { name }).click();
 }
