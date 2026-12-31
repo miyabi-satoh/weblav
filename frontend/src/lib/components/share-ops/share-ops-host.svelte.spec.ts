@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import type { components } from '#lib/api/schema.js';
 import ShareOpsHost from './share-ops-host.svelte';
 import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
@@ -40,7 +41,7 @@ async function renderHost() {
 	stopEffects = $effect.root(() => {
 		ops = new ShareOpsState(
 			() => dir,
-			() => [],
+			() => [{ id: 2, name: '共有', access: 'all' } as components['schemas']['ShareResponse']],
 			async () => {},
 			new EntrySelection(() => '')
 		);
@@ -70,11 +71,43 @@ it('keeps a delete dialog opened in another folder when the earlier delete reque
 	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
 
 	ops.open({ kind: 'delete', targets: [{ ...file, name: '別.pdf', path: '写真/別.pdf' }] });
-	await expect.element(page.getByRole('heading', { name: '別.pdf' })).toBeVisible();
+	await expect
+		.element(page.getByRole('heading', { name: '「別.pdf」を削除しますか？' }))
+		.toBeVisible();
 	answer(failure(500, 'internal_error'));
 	await expect.element(page.getByText('サーバーで問題が発生しました。')).toBeVisible();
 	await new Promise((resolve) => setTimeout(resolve));
 	expect(ops.dialog).toMatchObject({ kind: 'delete', targets: [{ name: '別.pdf' }] });
+});
+
+it('does not transfer what was chosen later when an abandoned check finishes', async () => {
+	const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+	get.mockImplementation((_url: string, options: { params: { query: { path: string } } }) =>
+		Promise.resolve(
+			ok({
+				share: { id: 2, name: '共有' },
+				path: options.params.query.path,
+				parent: '',
+				access: 'all',
+				entries: []
+			})
+		)
+	);
+	post.mockReturnValueOnce(promise);
+	const { ops, moveTo } = await renderHost();
+	ops.open({ kind: 'transfer', op: 'copy', targets: [file] });
+	await page.getByRole('button', { name: 'ここにコピー' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	moveTo('写真');
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+
+	const other = { ...file, name: '別.pdf', path: '写真/別.pdf' };
+	ops.open({ kind: 'transfer', op: 'copy', targets: [other] });
+	await expect.element(page.getByRole('button', { name: 'ここにコピー' })).toBeEnabled();
+	answer(ok({ conflicts: [], totalBytes: 1, availableBytes: 2, trash: false, listed: [] }));
+	await new Promise((resolve) => setTimeout(resolve));
+	expect(post).toHaveBeenCalledTimes(1);
+	await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
 });
 
 it('starts a single file download only after the server accepts it', async () => {

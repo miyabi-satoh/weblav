@@ -108,6 +108,7 @@
 			dirPath={dir.path}
 			targets={transfer.targets}
 			shares={ops.shares()}
+			errorDialog={ops.errorDialog}
 			onstarted={() => ops.selection.stop()}
 			ondone={ops.onchanged}
 		/>

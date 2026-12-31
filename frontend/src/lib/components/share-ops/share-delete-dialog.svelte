@@ -43,18 +43,24 @@
 					body: { paths: current.map((target) => target.path) }
 				})
 			),
-		onchecked: (data) => (forcePermanent ? { ...data, trash: false } : data)
+		onchecked: (data) => {
+			// 前の対象の応答を待つ間に開き直しても、操作できるようにする。
+			busy = false;
+			return forcePermanent ? { ...data, trash: false } : data;
+		}
 	});
 
 	async function confirm() {
 		if (dialog.checked === null || busy) return;
 		const opened = dialog.checked;
 		const { target: doomed, result } = opened;
+		// 待つ間に別の共有へ移ることがあるので、先に取っておく。後で読むと、完全に消し直す先が移った先の共有になる。
+		const from = shareId;
 		busy = true;
 		try {
 			const started = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/delete', {
-					params: { path: { id: shareId } },
+					params: { path: { id: from } },
 					body: { paths: doomed.map((target) => target.path), permanent: !result.trash }
 				})
 			);
@@ -65,12 +71,14 @@
 				'delete',
 				jobSubject(doomed),
 				ondone,
-				result.trash ? { shareId, targets: doomed, ondone } : undefined
+				result.trash ? { shareId: from, targets: doomed, ondone } : undefined
 			);
 		} finally {
 			// 待つ間に閉じて、ほかのものを消すために開き直していたら、そちらは閉じない。
-			if (dialog.checked === opened) dialog.close();
-			busy = false;
+			if (dialog.checked === opened) {
+				dialog.close();
+				busy = false;
+			}
 		}
 	}
 </script>

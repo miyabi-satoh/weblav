@@ -32,7 +32,7 @@
 	import { onDestroy } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import { MESSAGES } from '#lib/api/errors.ts';
-	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import type { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { pickerContentClass, pickerHeaderClass } from '#lib/dir-picker.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -40,7 +40,6 @@
 	import { accessAtLeast, lastSegment } from '#lib/share-ops.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 	import ListedContents from './listed-contents.svelte';
 	import ShareDirPicker from './share-dir-picker.svelte';
@@ -57,6 +56,7 @@
 		dirPath,
 		targets,
 		shares,
+		errorDialog,
 		onstarted,
 		ondone
 	}: {
@@ -67,6 +67,8 @@
 		dirPath: string;
 		targets: ShareTarget[];
 		shares: ShareResponse[];
+		/** 失敗の理由を出す先。応答を待つ間にこの部品が作り直されても出せるよう、呼び出し側が持つ。 */
+		errorDialog: ErrorDialogState;
 		/** 動かし・写し始めたとき。 */
 		onstarted?: () => void;
 		/** 処理が終わった後の画面の更新。 */
@@ -80,8 +82,8 @@
 		listed: ListedAs[];
 	} | null>(null);
 	let busy = $state<OnConflict | 'check' | null>(null);
-	const errorDialog = new ErrorDialogState(() => ondone());
-	// 開くたびに作り直される (→ `share-ops-host.svelte`)。前のものが待っていた応答で、今開いているものを閉じさせない。
+	// 開くたびに作り直される (→ `share-ops-host.svelte`)。前のものが待っていた応答で先へ進むと、
+	// 今の props (後から選んだもの) を読んで、確かめていないものを動かしてしまう。
 	let destroyed = false;
 	onDestroy(() => (destroyed = true));
 
@@ -130,7 +132,7 @@
 				client.POST('/api/v1/shares/transfer/check', { body: body(dest) })
 			);
 			// 確かめている間に窓を閉じた・行き先を選び直したなら、実行しない。
-			if (result?.data == null || !open || picked !== dest) return;
+			if (destroyed || result?.data == null || !open || picked !== dest) return;
 			const checked = result.data;
 			// 移動は同じディスクの中なら場所を変えるだけなので、空きはコピーでだけ見る (サーバーと同じ)。
 			if (op === 'copy' && checked.totalBytes > checked.availableBytes) {
@@ -153,16 +155,17 @@
 
 	async function begin(onConflict: OnConflict) {
 		if (busy !== null || picked === null) return;
-		const dest = picked;
+		const request = { ...body(picked), onConflict };
+		const subject = jobSubject(targets);
 		busy = onConflict;
 		try {
 			const result = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/transfer', {
-					body: { ...body(dest), onConflict }
+					body: request
 				})
 			);
 			if (result?.data == null) return;
-			shareJobs.track(result.data.jobId, op, jobSubject(targets), ondone);
+			shareJobs.track(result.data.jobId, request.op, subject, ondone);
 			if (destroyed) return;
 			onstarted?.();
 			open = false;
@@ -295,5 +298,3 @@
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
-
-<ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />

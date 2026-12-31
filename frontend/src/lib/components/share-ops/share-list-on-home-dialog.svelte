@@ -51,6 +51,8 @@
 			),
 		onchecked: (data) => {
 			value = 'public';
+			// 前の対象の応答を待つ間に開き直しても、操作できるようにする。
+			saving = false;
 			return data;
 		}
 	});
@@ -89,9 +91,10 @@
 				}),
 			() => ondone()
 		);
+		// 待つ間に閉じて、ほかのものを載せるために開き直していたら、そちらには関わらない。
+		if (dialog.checked !== opened) return;
 		saving = false;
-		// 待つ間に閉じて、ほかのものを載せるために開き直していたら、そちらは閉じない。
-		if (done !== null && dialog.checked === opened) dialog.close();
+		if (done !== null) dialog.close();
 	}
 </script>
 
