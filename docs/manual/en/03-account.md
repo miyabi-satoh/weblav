@@ -20,7 +20,9 @@ The WebLAV window has no “Log out” item.
 The WebLAV window is used as “This computer’s user”, without logging in. This user is an administrator. To log in as this user from a browser on another device, select the username at the top right of the window, choose “Access from other devices”, and set a password. Removing the password logs out other devices, and they can no longer log in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
 
 <!-- os: windows -->
-If you created the first administrator in version 1.0, that administrator becomes “This computer’s user”. The username and password stay the same, and you can log in from other devices as before.
+If you had exactly one administrator in version 1.0, that administrator becomes “This computer’s user”. The username and password stay the same, and you can log in from other devices as before. A recovery code you kept no longer works. If you forget the password, set a new one in “Access from other devices” in the WebLAV window.
+
+If you had two or more administrators, a new user named after your Windows username is created and becomes “This computer’s user”. The existing administrators can still be used.
 <!-- /os -->
 
 Change your username, password, and recovery code on the account page.

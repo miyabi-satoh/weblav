@@ -75,3 +75,5 @@ Run a reverse proxy such as nginx or Caddy on the same computer as WebLAV. Let i
 **If you forget step 2, someone who knows an administrator password can also add “Shares” from other devices on the network.**
 
 To add “Shares”, use the WebLAV window on the computer running WebLAV.
+
+To show a QR code for other devices, open the HTTPS address in a browser and show it on that page. It does not appear in the WebLAV window.
