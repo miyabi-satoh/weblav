@@ -15,10 +15,10 @@ use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Imp, NSObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
-use objc2_foundation::{NSData, NSError, NSString, NSURL, NSURLResponse};
+use objc2_foundation::{NSComparisonResult, NSData, NSError, NSString, NSURL, NSURLResponse};
 use objc2_web_kit::{WKDownload, WKDownloadDelegate, WKWebView};
 
-use super::super::{DownloadOutcome, Hooks};
+use super::super::{DownloadOutcome, Hooks, file_name};
 use super::save::Saving;
 
 thread_local! {
@@ -250,35 +250,109 @@ fn suggested_path(name: &str) -> PathBuf {
     let folder = directories::UserDirs::new()
         .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
         .unwrap_or_default();
-    unused_path(&folder, name)
+    unused_path(&folder, name, &receiving())
 }
 
-/// `folder` の `name`。既にあれば、名前に番号を付ける。
-fn unused_path(folder: &Path, name: &str) -> PathBuf {
-    let (stem, extension) = name.split_at(name.find('.').unwrap_or(name.len()));
+/// すべてのウィンドウの、受けている途中のダウンロードの保存先。
+fn receiving() -> Vec<PathBuf> {
+    DELEGATES.with_borrow(|delegates| {
+        delegates
+            .values()
+            .flat_map(|delegate| {
+                let saving = delegate.ivars().saving.borrow();
+                saving
+                    .iter()
+                    .map(|(_, saving)| saving.chosen().to_path_buf())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    })
+}
+
+/// `folder` の `name`。使われていれば、拡張子の前に番号を付ける。
+/// ADR: 受けている途中の保存先 (`receiving`) も使われているとみなす。終わるまでファイルができず、保存の窓が置き換えの
+/// 確認を出さないので、同じ名前のまま保存すると、後に終わったほうが先のものを黙って上書きするため。
+fn unused_path(folder: &Path, name: &str, receiving: &[PathBuf]) -> PathBuf {
+    let base = Path::new(name);
+    let stem = base.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = base
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
     let mut path = folder.join(name);
     let mut number = 1;
-    while path.exists() {
+    while path.exists() || receiving.iter().any(|other| same_file(other, &path)) {
         path = folder.join(format!("{stem} ({number}){extension}"));
         number += 1;
     }
     path
 }
 
+/// 2つの保存先が同じファイルになるか。まだファイルがないので、フォルダーと名前で比べる。
+/// サンドボックスの中の「ダウンロード」フォルダーは、コンテナの中のリンクなので、保存の窓が返す実体のパスに直して比べる。
+/// macOS のファイル名は、ふつう大文字と小文字・濁点の持ち方を区別しない。
+fn same_file(a: &Path, b: &Path) -> bool {
+    let folder = |path: &Path| {
+        let folder = path.parent().unwrap_or(path);
+        folder.canonicalize().unwrap_or(folder.to_path_buf())
+    };
+    let name = |path: &Path| NSString::from_str(&file_name(path));
+    name(a).caseInsensitiveCompare(&name(b)) == NSComparisonResult::Same && folder(a) == folder(b)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::unused_path;
     use crate::test_support::TempDir;
 
     #[test]
-    fn unused_path_numbers_a_name_that_is_taken() {
-        let dir = TempDir::new("macos-downloads-name");
-        let path = |name: &str| dir.path().join(name);
-        assert_eq!(unused_path(dir.path(), "a.tar.gz"), path("a.tar.gz"));
-        for name in ["a.tar.gz", "a (1).tar.gz", "メモ"] {
-            std::fs::write(path(name), "").expect("既存のファイルを書けなかった");
+    fn unused_path_puts_the_number_before_the_extension() {
+        let dir = TempDir::new("macos-downloads-number");
+        for (name, numbered) in [
+            ("2026.01.01 メモ.pdf", "2026.01.01 メモ (1).pdf"),
+            ("report v1.2.pdf", "report v1.2 (1).pdf"),
+            ("a.tar.gz", "a.tar (1).gz"),
+            (".env", ".env (1)"),
+            ("メモ", "メモ (1)"),
+        ] {
+            assert_eq!(unused_path(&dir, name, &[]), dir.join(name));
+            std::fs::write(dir.join(name), "").expect("既存のファイルを書けなかった");
+            assert_eq!(unused_path(&dir, name, &[]), dir.join(numbered));
         }
-        assert_eq!(unused_path(dir.path(), "a.tar.gz"), path("a (2).tar.gz"));
-        assert_eq!(unused_path(dir.path(), "メモ"), path("メモ (1)"));
+    }
+
+    #[test]
+    fn unused_path_skips_every_number_that_is_taken() {
+        let dir = TempDir::new("macos-downloads-numbers");
+        std::fs::write(dir.join("a.txt"), "").expect("既存のファイルを書けなかった");
+        let receiving = [dir.join("a (1).txt")];
+        assert_eq!(
+            unused_path(&dir, "a.txt", &receiving),
+            dir.join("a (2).txt")
+        );
+    }
+
+    #[test]
+    fn unused_path_avoids_the_destinations_of_running_downloads() {
+        let dir = TempDir::new("macos-downloads-receiving");
+        let folder = dir.join("Downloads");
+        let link = dir.join("link");
+        std::fs::create_dir(&folder).expect("フォルダーを作れなかった");
+        std::os::unix::fs::symlink(&folder, &link).expect("リンクを作れなかった");
+        let numbered = |name: &str, receiving: PathBuf| {
+            unused_path(&link, name, &[receiving]) != link.join(name)
+        };
+
+        assert!(numbered("a.txt", link.join("a.txt")));
+        assert!(numbered("a.txt", folder.join("a.txt")), "リンクの先");
+        assert!(numbered("a.txt", folder.join("A.TXT")), "大文字と小文字");
+        assert!(
+            numbered("\u{304c}.txt", folder.join("\u{304b}\u{3099}.txt")),
+            "濁点の持ち方"
+        );
+        assert!(!numbered("a.txt", folder.join("b.txt")), "別の名前");
+        assert!(!numbered("a.txt", dir.join("a.txt")), "別のフォルダー");
     }
 }

@@ -105,32 +105,77 @@ async function downloadRow(running, name) {
 	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 }
 
-scenario('共有を追加した直後でも、保存の窓は「ダウンロード」フォルダーで開く', async (ctx) => {
-	const running = await ctx.launch({ openWindowOnLaunch: true });
-	const { folder, shareName } = await withShareWindow(ctx);
-	// 本物の「ダウンロード」フォルダーに保存するので、ほかのファイルと重ならない名前にする
-	const name = `weblav-e2e-${Date.now()}.txt`;
-	const saved = path.join(os.homedir(), 'Downloads', name);
-	ctx.deferAfterStop(() => fs.rm(saved, { force: true }));
-	await fs.writeFile(path.join(folder, name), 'saved to Downloads');
-	await windowActions(running, shareName).openShare();
-	// 窓で選ぶと、macOS がこのフォルダーを最後に使った場所として覚える
-	await pickAndAddRoot(running, await ctx.work('just-shared'));
-	await downloadRow(running, name);
-	await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
-	await waitFor(
-		() => dialogPlace(running.pid),
-		(place) => place === 'ダウンロード',
-		{ label: '「ダウンロード」フォルダーで開く' }
-	);
-	// 場所を変えずに保存し、コンテナの中の同じ名前のフォルダーでないことも見る
-	await pressKey(running.pid, 'return');
-	await waitFor(
-		() => fs.readFile(saved, 'utf8').catch(() => null),
-		(text) => text === 'saved to Downloads',
-		{ label: '「ダウンロード」フォルダーに保存される' }
-	);
-});
+/** `file` の頭の `length` 文字 */
+async function readHead(file, length) {
+	const handle = await fs.open(file);
+	try {
+		const { buffer } = await handle.read(Buffer.alloc(length), 0, length, 0);
+		return buffer.toString();
+	} finally {
+		await handle.close();
+	}
+}
+
+scenario(
+	'共有を追加した直後でも、保存の窓は「ダウンロード」フォルダーで開き、受けている途中の保存先と同じ名前には番号を付ける',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder, shareName } = await withShareWindow(ctx);
+		// 本物の「ダウンロード」フォルダーに保存するので、ほかのファイルと重ならない名前にする
+		const base = `weblav-e2e-${Date.now()}`;
+		const name = `${base}.bin`;
+		const downloads = path.join(os.homedir(), 'Downloads');
+		const saved = path.join(downloads, name);
+		const numbered = path.join(downloads, `${base} (1).bin`);
+		ctx.deferAfterStop(async () => {
+			for (const file of [saved, numbered]) await fs.rm(file, { force: true });
+		});
+		removeReceivingOnCleanup(ctx);
+		// 1つめを受けている間に、2つめの保存の窓が開く大きさ (VM の中では送る速さを 240Mbit/s に絞ってある)。
+		// テキストは圧縮して送られ、すぐに終わるので、.bin にする
+		const size = 1024 ** 3;
+		await fs.writeFile(path.join(folder, name), 'first');
+		await fs.truncate(path.join(folder, name), size);
+		await windowActions(running, shareName).openShare();
+		// 窓で選ぶと、macOS がこのフォルダーを最後に使った場所として覚える
+		await pickAndAddRoot(running, await ctx.work('just-shared'));
+		const saveAsSuggested = async () => {
+			await downloadRow(running, name);
+			await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+			await waitFor(
+				() => dialogPlace(running.pid),
+				(place) => place === 'ダウンロード',
+				{ label: '「ダウンロード」フォルダーで開く' }
+			);
+			await pressKey(running.pid, 'return');
+			await waitFor(
+				() => panelShown(running.pid),
+				(shown) => !shown,
+				{ label: '保存の窓が閉じる' }
+			);
+		};
+		// 場所と名前を変えずに保存し、コンテナの中の同じ名前のフォルダーでないことも見る
+		await saveAsSuggested();
+		const next = path.join(folder, 'next.bin');
+		await fs.writeFile(next, 'second');
+		await fs.rename(next, path.join(folder, name));
+		await saveAsSuggested();
+		await waitFor(
+			() => fs.readFile(numbered, 'utf8').catch(() => null),
+			(text) => text === 'second',
+			{ label: '後のものは番号を付けて保存される' }
+		);
+		// 先のものが終わっていれば、保存先にあるファイルを避けただけになる
+		assert.equal(await fs.stat(saved).catch(() => null), null, '先のものは、まだ受けている途中');
+		await waitFor(
+			() => fs.stat(saved).catch(() => null),
+			(stat) => stat !== null,
+			{ label: '先のものは元の名前で保存される', timeout: 120_000 }
+		);
+		assert.equal((await fs.stat(saved)).size, size);
+		assert.equal(await readHead(saved, 5), 'first');
+	}
+);
 
 scenario(
 	'保存の窓で「置き換え」を選ぶと、既にあるファイルが新しい内容になり、共有の中の元のファイルを選んでも内容が残る',
@@ -164,17 +209,6 @@ scenario(
 		assert.equal(await fs.readFile(source, 'utf8'), contents);
 	}
 );
-
-/** `file` の頭の `length` 文字 */
-async function readHead(file, length) {
-	const handle = await fs.open(file);
-	try {
-		const { buffer } = await handle.read(Buffer.alloc(length), 0, length, 0);
-		return buffer.toString();
-	} finally {
-		await handle.close();
-	}
-}
 
 scenario(
 	'同じファイルのダウンロードが重なっても、それぞれ選んだ所に最後まで保存し、途中で別のものを取り消しても続く',
