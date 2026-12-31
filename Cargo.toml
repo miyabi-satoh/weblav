@@ -194,13 +194,17 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSWindow",
     "NSView",
 ] }
-# アプリのウィンドウの WebView の設定と、ページの alert・confirm・prompt (→ src/tray/app_window/macos.rs・macos_dialogs.rs)。
+# アプリのウィンドウの WebView の設定と、ページの alert・confirm・prompt、ダウンロード
+# (→ src/tray/app_window/macos.rs・macos_dialogs.rs・macos_downloads.rs)。
 # wry が引いている版。
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
     "std",
     "block2",
     "objc2-app-kit",
+    "WKDownload",
+    "WKDownloadDelegate",
     "WKFrameInfo",
+    "WKNavigationDelegate",
     "WKPreferences",
     "WKSecurityOrigin",
     "WKUIDelegate",
@@ -230,6 +234,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSRunLoop",
     "NSString",
     "NSURL",
+    "NSURLResponse",
 ] }
 # ログイン項目からの起動の見分けで読む、起動の Apple event のキーと値 (→ src/tray/embedded.rs の launched_as_login_item)。
 objc2-core-services = { version = "0.3.2", default-features = false, features = [
