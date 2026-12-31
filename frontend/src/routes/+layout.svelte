@@ -30,6 +30,7 @@
 	import ShareJobsPanel from '#lib/components/share-ops/share-jobs-panel.svelte';
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { showKeptToast } from '#lib/toast-after-reload.ts';
 	import { refuseFileDrop } from '#lib/file-drag.ts';
 	import { mdUp } from '#lib/breakpoints.ts';
 	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
@@ -54,6 +55,8 @@
 		document.documentElement.lang = getLocale();
 		document.documentElement.dir = getTextDirection();
 	});
+
+	onMount(showKeptToast);
 
 	// デスクトップの Linux だけに当てるスタイルの目印 (→ layout.css の text-rendering)。Android も platform は Linux になる。
 	// 非推奨の platform を使うのは、代わりの userAgentData が、LAN から開く HTTP の画面では使えないため。

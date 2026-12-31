@@ -13,6 +13,9 @@
 	import { gotoWithoutLeaveConfirm } from '#lib/leave-confirm.ts';
 	import { LeaveGuard } from '#lib/leave-guard.svelte.ts';
 	import { pageTitle } from '#lib/page-title.ts';
+	import { fetchOrNull } from '#lib/api/load.ts';
+	import { addressWithPort } from '#lib/share-url.ts';
+	import { keepToastForReload } from '#lib/toast-after-reload.ts';
 	import { canAddRoots } from '#lib/root-location.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -239,22 +242,45 @@
 		startDownload(adminBackupHref(issued.data.ticket), `weblav-backup-${stamp}.zip`);
 	}
 
-	function stageBackup(body: FormData) {
-		return client.POST('/api/v1/admin/backup/restore/stage', {
+	/** 戻すとポートが変わるときに、確認に出す新しいアドレス。 */
+	let restoredAddress = $state<string | undefined>(undefined);
+
+	async function stageBackup(body: FormData) {
+		const result = await client.POST('/api/v1/admin/backup/restore/stage', {
 			// openapi-fetch は FormData をそのまま送るが、生成された型はスキーマの形のままなので合わせる。
 			body: body as unknown as components['schemas']['StageBackupRequest']
 		});
+		restoredAddress = undefined;
+		const newPort = result.data?.newPort;
+		if (newPort != null) {
+			// 取れなければ、ポートの番号だけを出す。
+			const connection = await fetchOrNull(client.GET('/api/v1/connection-info'));
+			if (connection) restoredAddress = addressWithPort(page.url, connection, newPort);
+		}
+		return result;
 	}
 
 	function restoreBackup(id: string) {
 		return client.POST('/api/v1/admin/backup/restore', { body: { id } });
 	}
 
-	// 戻すとセッションが消える。アプリのウィンドウは自動でログインし直す。
-	async function handleRestored() {
-		toast.success(
-			isWindowSession(page.data.user) ? m.backup_restored_window_toast() : m.backup_restored_toast()
-		);
+	/** データは戻したが、戻せなかった設定があることの案内。閉じたらログインへ送る。 */
+	let restoreNotice = $state<string | null>(null);
+
+	async function handleRestored({
+		unusablePort,
+		settingsFailed
+	}: components['schemas']['RestoreBackupResponse']) {
+		if (settingsFailed) restoreNotice = m.backup_restored_settings_failed();
+		else if (unusablePort != null)
+			restoreNotice = m.backup_restored_port_unusable({ port: String(unusablePort) });
+		else await leaveAfterRestore();
+	}
+
+	// 戻すとセッションが消える。アプリのウィンドウは、ページごと読み込み直して自動でログインし直す。
+	async function leaveAfterRestore() {
+		if (isWindowSession(page.data.user)) keepToastForReload(m.backup_restored_window_toast());
+		else toast.success(m.backup_restored_toast());
 		// 戻した後は書きかけの値に意味が無いので、離れるときの確認を出さない。
 		await gotoWithoutLeaveConfirm(resolve('login'));
 	}
@@ -504,7 +530,17 @@
 			</div>
 			<div class="flex flex-col gap-2">
 				<BackupRestore stage={stageBackup} restore={restoreBackup} onrestored={handleRestored}>
-					{#snippet confirmNote()}
+					{#snippet confirmNote(newPort)}
+						{#if newPort !== null}
+							<span class="mb-2 block">
+								{restoredAddress
+									? m.backup_restore_confirm_address({
+											port: String(newPort),
+											address: restoredAddress
+										})
+									: m.backup_restore_confirm_port({ port: String(newPort) })}
+							</span>
+						{/if}
 						{isWindowSession(page.data.user)
 							? m.backup_restore_confirm_window_relogin()
 							: m.backup_restore_confirm_relogin()}
@@ -524,6 +560,19 @@
 		{/if}
 	</div>
 </div>
+
+<ErrorDialog
+	bind:open={
+		() => restoreNotice !== null,
+		(open) => {
+			if (open || restoreNotice === null) return;
+			restoreNotice = null;
+			void leaveAfterRestore();
+		}
+	}
+	title={m.backup_restored_partly_title()}
+	message={restoreNotice ?? ''}
+/>
 
 <LeaveConfirmDialog
 	guard={leaveGuard}

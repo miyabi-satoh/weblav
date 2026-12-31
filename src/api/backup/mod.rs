@@ -7,6 +7,7 @@
 //! (→ docs/access.md「操作の前のパスワードの確認」)。
 
 mod archive;
+mod settings;
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
@@ -123,6 +124,18 @@ pub(super) struct StagedBackupResponse {
     created_at: i64,
     /// 作った weblav の版。
     app_version: String,
+    /// 戻すとポートが変わるときの、新しいポート。
+    new_port: Option<u16>,
+}
+
+/// 戻した結果。データは戻っている。
+#[derive(Debug, Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RestoreBackupResponse {
+    /// バックアップにあったが使えず、今のポートのままにしたときの、そのポート。
+    unusable_port: Option<u16>,
+    /// 設定ファイルを読み書きできないなどで、設定を戻せなかったか。
+    settings_failed: bool,
 }
 
 /// utoipa の OpenAPI ドキュメント用のダミー構造体 (実際は `axum::extract::Multipart` で受け取る)。
@@ -200,7 +213,7 @@ async fn issue_download_ticket(
     Ok(Json(response))
 }
 
-/// 今の DB を zip にして返す。作りながら送る。
+/// 今の DB と、画面で変えられる設定を zip にして返す。作りながら送る。
 /// 引換券は、合っていてもいなくても使い済みにする。
 #[utoipa::path(
     get,
@@ -228,7 +241,10 @@ async fn download_backup(
         return Err(AppError::NotFound);
     }
     let snapshot = archive::snapshot(&state.pool, &state.backup_work_dir).await?;
-    let manifest = Manifest::now();
+    let manifest = Manifest {
+        settings: settings::collect(&state).await,
+        ..Manifest::now()
+    };
     // 全員の非公開のものまで持ち出せる操作なので、誰がいつ取ったかを残す。
     record_or_warn(&state.pool, &OpRecord::new(Op::DownloadBackup, &admin)).await;
 
@@ -270,13 +286,13 @@ async fn stage_restore(
     stage(&state, multipart).await.map(Json)
 }
 
-/// 受け取ったバックアップで、今のデータを置き換える。全員のセッションを消すので、この要求の送り手もログインし直す。
+/// 受け取ったバックアップで、今のデータを置き換え、入っていれば設定も戻す。全員のセッションを消すので、この要求の送り手もログインし直す。
 #[utoipa::path(
     post,
     path = "/admin/backup/restore",
     request_body = RestoreBackupRequest,
     responses(
-        (status = 204, description = "戻した"),
+        (status = OK, body = RestoreBackupResponse, description = "データを戻した。設定に戻せないものがあれば、それも返す"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "受け取ったものが無い・期限切れ"),
@@ -288,11 +304,11 @@ async fn restore(
     admin: ConfirmedAdmin,
     State(state): State<AppState>,
     AppJson(payload): AppJson<RestoreBackupRequest>,
-) -> Result<StatusCode, AppError> {
-    {
+) -> Result<Json<RestoreBackupResponse>, AppError> {
+    let manifest = {
         let _users_guard = state.users_write_lock.lock().await;
-        restore_staged(&state, &payload.id).await?;
-    }
+        restore_staged(&state, &payload.id).await?
+    };
     tracing::info!(user_id = admin.id, "restored data from a backup");
     // 戻した後のデータに書く。ユーザーの id は戻す前のもので、戻した後では別の人を指しうるので残さない。
     record_or_warn(
@@ -300,8 +316,14 @@ async fn restore(
         &OpRecord::by(Op::RestoreBackup, None, &admin.username),
     )
     .await;
+    // ADR: データを戻し終えてから戻す。データは1つのトランザクションで入れ替わるので、設定ファイルの読み書きに失敗しても、
+    // 戻ったデータが半端にならない。先に設定を変えると、データを戻せなかったときに設定だけが変わって残る。
+    let response = match &manifest.settings {
+        Some(settings) => settings::restore(&state, settings).await,
+        None => RestoreBackupResponse::default(),
+    };
     end_session(&admin.user_session()?.session).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(response))
 }
 
 /// multipart の `file` を受け取って置き、目録を返す。
@@ -342,16 +364,20 @@ pub(super) async fn stage(
         id: id.clone(),
         created_at: manifest.created_at,
         app_version: manifest.app_version.clone(),
+        new_port: match &manifest.settings {
+            Some(settings) => settings::new_port(state, settings).await,
+            None => None,
+        },
     };
     state.restore_staging.put(id, dir, manifest);
     Ok(response)
 }
 
-/// 置いておいたバックアップ `id` で、今のデータを置き換える。
+/// 置いておいたバックアップ `id` で、今のデータを置き換え、その目録を返す。
 ///
 /// 呼び出し側は `users_write_lock` を持っていること (鍵の順は `users_write_lock` が先、
 /// → `AppState::users_write_lock`)。
-async fn restore_staged(state: &AppState, id: &str) -> Result<(), AppError> {
+async fn restore_staged(state: &AppState, id: &str) -> Result<Manifest, AppError> {
     let _contents_guard = state.contents_write_lock.lock().await;
     // 走査は `contents_write_lock` を取らずに結果を書き込むので、走っている間は戻さない。
     if !state.archive_scans.is_idle() {
@@ -381,7 +407,7 @@ async fn restore_staged(state: &AppState, id: &str) -> Result<(), AppError> {
             {
                 tracing::warn!(%error, "failed to create this computer's user after a restore");
             }
-            Ok(())
+            Ok(staged.manifest.clone())
         }
         // ディスクの空き不足のような一時的な失敗で、大きなファイルを送り直させないため。
         Err(err) => {

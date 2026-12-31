@@ -7,7 +7,8 @@ import BackupRestore from './backup-restore.svelte';
 it('ライブラリのスキャン中に断られたら、待てば復元できることを伝える', async () => {
 	const onrestored = vi.fn();
 	const { container } = await render(BackupRestore, {
-		stage: async () => ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0' }),
+		stage: async () =>
+			ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: null }),
 		restore: async () => failure(409, 'conflict'),
 		onrestored
 	});

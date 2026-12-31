@@ -144,6 +144,47 @@ async fn update_server_settings(
     AppJson(payload): AppJson<ServerSettings>,
 ) -> Result<Json<ServerSettingsResponse>, AppError> {
     validate(&payload)?;
+    let Saved { before, saved, .. } = save(&state, move |before, listen| {
+        // ポートを変えていない保存では開かない。ずらして起動しているときに、ほかの項目を保存できなくなるため。
+        let opened = if payload.port == before.port {
+            None
+        } else {
+            Some(open_port(listen, payload.port)?)
+        };
+        Ok((payload, opened, ()))
+    })
+    .await?;
+    record_changes(
+        &state.pool,
+        Op::UpdateServerSettings,
+        &admin,
+        &before,
+        &saved,
+    )
+    .await;
+    tracing::info!(?payload, "server settings saved");
+    Ok(Json(ServerSettingsResponse::new(saved, &state.listen)))
+}
+
+/// `save` の結果。
+pub(super) struct Saved<T> {
+    pub before: ServerSettings,
+    pub saved: ServerSettings,
+    /// `plan` が決めたときに分かったこと。
+    pub noted: T,
+}
+
+/// 設定を `config.toml` に書き、すぐ効かせる。`plan` は、書く前の値から、書く値と、切り替えるポートを開いたものを決める。
+/// 使えない番号を保存しないよう、ポートは書く前に開く。書けなければ、開いたものは捨てられて閉じる。
+pub(super) async fn save<T: Send + 'static>(
+    state: &AppState,
+    plan: impl FnOnce(
+        ServerSettings,
+        &ListenPort,
+    ) -> Result<(ServerSettings, Option<Opened>, T), AppError>
+    + Send
+    + 'static,
+) -> Result<Saved<T>, AppError> {
     // 別のタスクで動かす。接続が切れてハンドラが捨てられても、書いた値を効かせ終えるまで続け、
     // その間は次の保存を待たせるため。
     let guard = state.config_write_lock.clone().lock_owned().await;
@@ -152,20 +193,14 @@ async fn update_server_settings(
     let listen = state.listen.clone();
     let owner = state.owner.clone();
     let pool = state.pool.clone();
-    let (before, saved) = tokio::spawn(async move {
+    tokio::spawn(async move {
         let _guard = guard;
         let opening = listen.clone();
-        let (before, saved, opened) = run_blocking(move || {
+        let (before, saved, opened, noted) = run_blocking(move || {
             let before = read_saved(&path)?;
-            // 使えない番号を保存しないよう、書く前に開く。書けなければ、開いたものは捨てられて閉じる。
-            // ポートを変えていない保存では開かない。ずらして起動しているときに、ほかの項目を保存できなくなるため。
-            let opened = if payload.port == before.port {
-                None
-            } else {
-                Some(open_port(&opening, payload.port)?)
-            };
-            write_saved(&path, &payload)?;
-            Ok::<_, AppError>((before, read_saved(&path)?, opened))
+            let (settings, opened, noted) = plan(before, &opening)?;
+            write_saved(&path, &settings)?;
+            Ok::<_, AppError>((before, read_saved(&path)?, opened, noted))
         })
         .await??;
         // 効かせる前に直す。後にすると、新しい日数で延ばしたばかりの期限まで直すため。
@@ -186,19 +221,13 @@ async fn update_server_settings(
         {
             (owner.app)(AppRequest::PortSettled);
         }
-        Ok::<_, AppError>((before, saved))
+        Ok::<_, AppError>(Saved {
+            before,
+            saved,
+            noted,
+        })
     })
-    .await??;
-    record_changes(
-        &state.pool,
-        Op::UpdateServerSettings,
-        &admin,
-        &before,
-        &saved,
-    )
-    .await;
-    tracing::info!(?payload, "server settings saved");
-    Ok(Json(ServerSettingsResponse::new(saved, &state.listen)))
+    .await?
 }
 
 /// ブラウザーが接続を断るポート。WHATWG Fetch の「bad port」の表をそのまま写した
@@ -212,7 +241,7 @@ pub(crate) const BROWSER_BLOCKED_PORTS: &[u16] = &[
     6669, 6679, 6697, 10080,
 ];
 
-fn validate(settings: &ServerSettings) -> Result<(), AppError> {
+pub(super) fn validate(settings: &ServerSettings) -> Result<(), AppError> {
     if settings.port == 0 {
         return Err(AppError::Validation("port must be 1 or greater".into()));
     }
@@ -240,7 +269,7 @@ fn validate(settings: &ServerSettings) -> Result<(), AppError> {
     Ok(())
 }
 
-fn open_port(listen: &ListenPort, port: u16) -> Result<Opened, AppError> {
+pub(super) fn open_port(listen: &ListenPort, port: u16) -> Result<Opened, AppError> {
     listen.open(port).map_err(|err| {
         tracing::warn!(port, %err, "the new port is unavailable");
         AppError::ValidationDetailed {
@@ -256,19 +285,28 @@ fn broken_config(err: impl std::fmt::Display) -> AppError {
     AppError::ConfigUnreadable(format!("config.toml cannot be read: {err}"))
 }
 
-fn read_saved(path: &Path) -> Result<ServerSettings, AppError> {
-    let config = Config::load_from(path).map_err(|err| match err {
+/// `config.toml` を読む。無ければ既定値。
+pub(super) fn read_config(path: &Path) -> Result<Config, AppError> {
+    Config::load_from(path).map_err(|err| match err {
         config::Error::Read { source, .. } => AppError::Io(source),
         err => broken_config(crate::error::error_chain(&err)),
-    })?;
-    Ok(ServerSettings::from_config(&config))
+    })
+}
+
+fn read_saved(path: &Path) -> Result<ServerSettings, AppError> {
+    Ok(ServerSettings::from_config(&read_config(path)?))
 }
 
 fn write_saved(path: &Path, settings: &ServerSettings) -> Result<(), AppError> {
-    config::edit_file(path, |doc| apply(doc, settings)).map_err(|err| match err {
+    config::edit_file(path, |doc| apply(doc, settings)).map_err(edit_error)
+}
+
+/// `config.toml` を書き換えられなかった理由。
+pub(super) fn edit_error(err: config::EditError) -> AppError {
+    match err {
         config::EditError::Io(err) => AppError::Io(err),
         config::EditError::Broken(err) => broken_config(err),
-    })
+    }
 }
 
 /// 該当する項目だけを書き換える。表 (`[server]` など) が無ければ足す。

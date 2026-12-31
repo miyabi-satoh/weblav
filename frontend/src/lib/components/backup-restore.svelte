@@ -16,14 +16,15 @@
 	import LoadingButton from '#lib/components/loading-button.svelte';
 
 	type Staged = components['schemas']['StagedBackupResponse'];
+	type Restored = components['schemas']['RestoreBackupResponse'];
 
 	type Props = {
 		stage: (body: FormData) => Promise<ApiResult<Staged>>;
-		restore: (id: string) => Promise<ApiResult>;
-		/** 戻し終えたあとの後処理 (ログインへ送るなど)。 */
-		onrestored: () => void | Promise<void>;
-		/** 確認ダイアログの説明に足す文 (ログインし直す旨など)。 */
-		confirmNote?: Snippet;
+		restore: (id: string) => Promise<ApiResult<Restored>>;
+		/** 戻し終えたあとの後処理 (戻せなかった設定の案内・ログインへ送るなど)。 */
+		onrestored: (restored: Restored) => void | Promise<void>;
+		/** 確認ダイアログの説明に足す文 (ログインし直す旨など)。引数は、戻すと変わるときの新しいポート。 */
+		confirmNote?: Snippet<[newPort: number | null]>;
 		class?: string;
 	};
 
@@ -74,13 +75,13 @@
 
 		try {
 			const result = await restore(staged.id);
-			if (!result.response.ok) {
+			if (!result.response.ok || !result.data) {
 				confirmOpen = false;
 				showFailure(result);
 				return;
 			}
 			confirmOpen = false;
-			await onrestored();
+			await onrestored(result.data);
 		} catch (e) {
 			confirmOpen = false;
 			errorDialog.show(thrownMessage(e));
@@ -118,9 +119,9 @@
 			createdAt: formatDateTime(staged.createdAt * 1000),
 			appVersion: staged.appVersion
 		})}
-	{/if}
-	{#if confirmNote}
-		<span class="mt-2 block">{@render confirmNote()}</span>
+		{#if confirmNote}
+			<span class="mt-2 block">{@render confirmNote(staged.newPort ?? null)}</span>
+		{/if}
 	{/if}
 </ConfirmDialog>
 

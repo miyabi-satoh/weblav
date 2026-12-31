@@ -77,7 +77,11 @@ The records are listed newest first on the “Activity” tab in the admin pages
 
    ![The Backup section in Site settings](images/maintenance-backup.webp)
 
-Files inside shares are not included.
+A backup contains content, users, the activity records, and Site settings. Files inside shares are not included.
+
+The port is restored too. If it differs from the current one, the confirmation before restoring shows the new address. If another app is using that port, the current port is kept.
+
+Settings you wrote by hand in `config.toml` (→ [Advanced settings](14-advanced.md)) are not included, except `port`, `expiry_days`, `max_size_mb`, and `language`. If you have written any, keep a separate copy of `config.toml`.
 
 <!-- os: macos -->
 If you restore on a different Mac, permission to read the shared folders is not restored, so choose the same folder again for each share (→ “Choose the location again after moving the folder” in [Add shares](04-shares.md)).
@@ -125,7 +129,7 @@ The version appears under “About WebLAV” at the bottom of the “Site settin
 Files inside shares are not deleted.
 
 <!-- os: windows -->
-**On Windows, settings and data are also deleted, including users and registered content.** If you will reinstall and continue using WebLAV, first make a backup as described in “Back up and restore” above.
+**On Windows, settings and data are also deleted, including users and registered content.** If you will reinstall and continue using WebLAV, first make a backup as described in “Back up and restore” above. If you wrote settings by hand in `config.toml`, copy that file too.
 <!-- /os -->
 
 ## Where settings and data are stored
