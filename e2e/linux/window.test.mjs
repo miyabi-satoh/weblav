@@ -140,10 +140,14 @@ scenario('保存の窓は「ダウンロード」フォルダーで開き、付�
 	await pressKeys(KEY.enter);
 	const saved = await waitFor(() => findInHome(name), Boolean, { label: '選んだ名前で保存される' });
 	ctx.defer(() => fs.rm(saved, { force: true }));
-	// 決めていないデスクトップでは xdg-user-dir がホームを返し、アプリもフォルダーを指定しない
-	const downloads = spawnSync('xdg-user-dir', ['DOWNLOAD'], { encoding: 'utf8' }).stdout?.trim();
-	if (downloads && downloads !== os.homedir()) assert.equal(path.dirname(saved), downloads);
-	assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
+	// 「ダウンロード」フォルダーを決めていないデスクトップ (xdg-user-dirs のない Hyprland など) では、ホームで開く
+	const { stdout } = spawnSync('xdg-user-dir', ['DOWNLOAD'], { encoding: 'utf8' });
+	assert.equal(path.dirname(saved), stdout?.trim() || os.homedir());
+	await waitFor(
+		() => fs.readFile(saved, 'utf8'),
+		(text) => text === 'hello from weblav e2e',
+		{ label: '中身も保存される' }
+	);
 });
 
 scenario(

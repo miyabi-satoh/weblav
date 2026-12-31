@@ -143,9 +143,11 @@ fn save_download(download: &webkit2gtk::Download, hooks: Hooks) {
         let mut dialog = rfd::AsyncFileDialog::new().set_file_name(suggested);
         // ADR: 「ダウンロード」フォルダーで開く。指定しないと最後に使ったフォルダーで開き、共有を追加した直後は共有の中になる。
         // そのままバックアップを保存すると、データベースの入ったファイルが、共有を見られる人の全員に渡る。
-        if let Some(downloads) = glib::user_special_dir(glib::UserDirectory::Downloads) {
-            dialog = dialog.set_directory(downloads);
-        }
+        // 「ダウンロード」フォルダーを決めていないデスクトップ (xdg-user-dirs のない Hyprland など) では、ホームで開く。
+        let downloads = glib::user_special_dir(glib::UserDirectory::Downloads)
+            .filter(|dir| dir.is_dir())
+            .unwrap_or_else(glib::home_dir);
+        dialog = dialog.set_directory(downloads);
         if let Some(window) = saving.shown_window() {
             dialog = dialog.set_parent(window.as_ref());
         }
