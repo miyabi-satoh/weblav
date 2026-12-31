@@ -58,7 +58,9 @@
 	let creating = $state(false);
 	// パスワードの不一致はまだ何も処理していないので、エラーダイアログ
 	// (「処理に失敗しました」) ではなく確認欄の下に出す。
-	let createPasswordMismatch = $state(false);
+	const createPasswordMismatch = $derived(
+		createPasswordConfirm !== '' && createPassword !== createPasswordConfirm
+	);
 	// 入力中のダイアログを外側クリックやEscで閉じてしまわないようにする
 	// (コンテンツ管理のフォームと同じ扱い)。
 	const createForm = new FormDirtyState(() => ({
@@ -68,7 +70,6 @@
 	}));
 
 	function openCreateDialog() {
-		createPasswordMismatch = false;
 		createUsername = '';
 		createPassword = '';
 		createPasswordConfirm = '';
@@ -78,14 +79,9 @@
 
 	async function handleCreateSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		if (creating) return;
 		// サーバー側にはCLIの`--create-user`のような確認入力の仕組みが無い(1回きりの
 		// リクエストのため)。ここで一致を確かめてから送る。
-		if (createPassword !== createPasswordConfirm) {
-			createPasswordMismatch = true;
-			return;
-		}
-		createPasswordMismatch = false;
+		if (creating || createPasswordMismatch) return;
 		creating = true;
 		const created = await errorDialog.attempt(() =>
 			client.POST('/api/v1/admin/users', {
@@ -220,7 +216,10 @@
 					type="submit"
 					loading={creating}
 					disabled={
-						createUsername.trim() === '' || createPassword === '' || createPasswordConfirm === ''
+						createUsername.trim() === '' ||
+						createPassword === '' ||
+						createPasswordConfirm === '' ||
+						createPasswordMismatch
 					}
 				>
 					{m.action_add()}
