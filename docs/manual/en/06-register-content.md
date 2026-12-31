@@ -62,11 +62,7 @@ Shortcuts to a file have no pattern fields and cannot become libraries or HTML P
 
 ### Limit what you show
 
-By default, everything in a folder that a shortcut points to is visible. To limit what you show, use “Include patterns” and “Exclude patterns” under “Location and display”. Select “Edit...”, write one pattern per line, select “Use these patterns”, then select “Save” in that section.
-
-- `*.pdf`: files with a matching name at any level
-- `backup/`: folders with that name at any level
-- `docs/*.pdf`: files directly inside “docs” at the top (a pattern containing `/` starts at the top of the folder)
+By default, everything in a folder that a shortcut points to is visible. To limit what you show, use “Include patterns” and “Exclude patterns” under “Location and display”. Select “Edit...”, write one pattern per line, select “Use these patterns”, then select “Save” in that section. For example, `*.pdf` matches PDFs, and `backup/` matches folders named “backup” (→ [Write patterns](15-patterns.md)).
 
 If “Include patterns” is empty, everything is included. “Exclude patterns” takes priority. Filtered-out items don't appear in the folder view, downloads, or search, for viewers or for people who can change the folder. They still appear on the share screen and under “In shares” in search. To hide them there too, use the share's “Hidden items” (→ [Add shares](04-shares.md)). When only “Include patterns” is set, subfolders appear even if no file inside them matches.
 

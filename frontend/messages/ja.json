@@ -875,6 +875,7 @@
 	"common_delete_section_irreversible": "削除すると元に戻せません。",
 	"common_none": "なし",
 	"pattern_field_apply_button": "このパターンにする",
+	"pattern_field_help_link": "パターンの書き方",
 	"pattern_field_edit_label": "編集... {name}",
 	"contents_delete_section_files_note": "コンピューターの中のフォルダーやファイルは消えません。",
 	"account_delete_section_note": "自分が作成したコンテンツは残ります。「作成者のみ」のものは「非表示」になります。",

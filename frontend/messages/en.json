@@ -1078,6 +1078,7 @@
 	"common_delete_section_irreversible": "Deleting can't be undone.",
 	"common_none": "None",
 	"pattern_field_apply_button": "Use these patterns",
+	"pattern_field_help_link": "How to write patterns",
 	"pattern_field_edit_label": "Edit... {name}",
 	"contents_delete_section_files_note": "Folders and files on your computer are not deleted.",
 	"account_delete_section_note": "Your content is kept. Your “Creator only” content becomes “Hidden”.",

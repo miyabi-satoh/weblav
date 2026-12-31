@@ -526,6 +526,24 @@ mod tests {
         assert!(!filter("", "?.txt").allows_file("か\u{3099}.txt"));
     }
 
+    /// マニュアルの「パターンの書き方」(`docs/manual/ja/15-patterns.md`) に載せた例のとおりに当たること。
+    #[test]
+    fn examples_in_the_manual_match_as_described() {
+        let hides = |pattern: &str, rel: &str| !filter("", pattern).allows_file(rel);
+        assert!(hides("[ABC]組*", "x/A組.pdf"));
+        assert!(!hides("第?回.pdf", "第十二回.pdf"));
+        assert!(hides("[[]旧]資料/", "x/[旧]資料/a.pdf"));
+        assert!(!hides("[[]旧]資料/", "旧資料/a.pdf"));
+        assert!(hides("[[]重要]*", "[重要]連絡.pdf"));
+        assert!(!hides("[[]重要]*", "重要.pdf"));
+        assert!(hides("/backup/", "backup/a.txt"));
+        assert!(!hides("/backup/", "x/backup/a.txt"));
+        assert!(hides("docs/**/*.pdf", "docs/a.pdf"));
+        assert!(hides("docs/**/*.pdf", "docs/x/y/a.pdf"));
+        assert!(hides("[[]old]docs/", "[old]docs/a.txt"));
+        assert!(hides("[{]a[}]", "{a}"));
+    }
+
     #[test]
     fn trailing_backslash_marks_a_folder_only_on_windows() {
         assert_eq!(dir_body("private/", false), Some("private"));

@@ -97,3 +97,12 @@ it('保存を渡さなければ、確定しても値に入れるだけにする'
 	await expect.element(dialog).not.toBeInTheDocument();
 	await expect.element(page.getByText('*.bak')).toBeVisible();
 });
+
+it('開くと欄にフォーカスがあり、書き方のページへは新しいタブで移る', async () => {
+	await render(PatternField, { ...props, value: '*.tmp' });
+	await edit.click();
+	await expect.element(textarea).toHaveFocus();
+	const link = dialog.getByRole('link', { name: 'パターンの書き方' });
+	await expect.element(link).toHaveAttribute('href', '/help/patterns');
+	await expect.element(link).toHaveAttribute('target', '_blank');
+});

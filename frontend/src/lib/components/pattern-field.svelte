@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { ApiResult } from '#lib/api/client.ts';
 	import { errorMessage, isConfirmationCancelled, thrownMessage } from '#lib/api/errors.ts';
 	import { pickedValueClass, sectionHeadingClass } from '#lib/page-layout.ts';
@@ -151,11 +152,25 @@
 		class="sm:max-w-lg"
 		interactOutsideBehavior={closeBehavior}
 		escapeKeydownBehavior={closeBehavior}
+		onOpenAutoFocus={(event) => {
+			// 既定では先頭のマニュアルへのリンクにフォーカスが移る。すぐ書けるように、欄へ移す。
+			event.preventDefault();
+			textarea?.focus();
+		}}
 	>
 		<form class={dialogFormClass} onsubmit={handleSubmit}>
 			<Dialog.Header>
 				<Dialog.Title>{label}</Dialog.Title>
 				<Dialog.Description>{help}</Dialog.Description>
+				<!-- 書きかけを残したまま読めるように、新しいタブで開く。 -->
+				<a
+					href={resolve('/help/[slug]', { slug: 'patterns' })}
+					target="_blank"
+					rel="noopener"
+					class="inline-flex h-11 w-fit items-center text-xs text-muted-foreground underline underline-offset-4"
+				>
+					{m.pattern_field_help_link()}
+				</a>
 			</Dialog.Header>
 			<Dialog.Body>
 				<div class="flex flex-col gap-2">

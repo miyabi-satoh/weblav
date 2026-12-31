@@ -89,7 +89,7 @@ To keep part of a share out of view, write patterns in the share's “Hidden ite
 1. On the computer running WebLAV, select the share's row to open its edit page.
 2. Select “Edit...” in the “Hidden items” section, write one pattern per line (for example, `private/`), and select “Save”.
 
-Patterns are written the same way as a content item's exclude patterns (→ [Register content](06-register-content.md)). Patterns that contain `/` start at the top of the share.
+Patterns are written the same way as a content item's exclude patterns (→ [Write patterns](15-patterns.md)).
 
 A folder that contains items matching them can't be renamed, moved, copied, or deleted on the share screen. A folder can't be moved, copied, or renamed either when items inside would match them at the new place.
 
