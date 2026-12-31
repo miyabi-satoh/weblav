@@ -422,13 +422,17 @@ async function inVm(deb, tests) {
 			'echo "== journal"; sudo journalctl -b --no-pager -o short-precise'
 		].join('; ');
 		try {
-			// 入っていないコマンド (Hyprland の VM の gnome-extensions など) は、その旨がファイルに残る。応えない VM で止まらないよう区切る
+			// 入っていないコマンド (Hyprland の VM の gnome-extensions など) は、その旨がファイルに残る。応えない VM で止まらないよう
+			// 区切り、区切ったときも、そこまでに取れた分を残す
 			const { stdout } = await execFileAsync(
 				VM_SH,
 				['ssh', VM_NAME, `{ ${command}; } 2>&1; true`],
 				{ timeout: 60_000, maxBuffer: 256 * 1024 * 1024 }
-			);
-			await fs.writeFile(path.join(process.env.VM_OUT_DIR, 'session.txt'), stdout);
+			).catch((error) => {
+				console.error(`[linux-check-vm] セッションの記録が途中で切れました: ${error.message}`);
+				return error;
+			});
+			await fs.writeFile(path.join(process.env.VM_OUT_DIR, 'session.txt'), stdout ?? '');
 		} catch (error) {
 			console.error(`[linux-check-vm] セッションの記録を残せません: ${error.message}`);
 		}
@@ -506,9 +510,9 @@ async function inVm(deb, tests) {
 		console.error(`[linux-check-vm] ${error.message}`);
 	}
 	if (copied) {
-		if (code !== 0) await saveSessionRecord();
-		// 写す間の Ctrl+C は、テストの間に押した分と別に数える
+		// 記録を残して材料を写す間の Ctrl+C は、テストの間に押した分と別に数える
 		interrupts = 0;
+		if (code !== 0) await saveSessionRecord();
 		try {
 			await collectFailures();
 		} catch (error) {
