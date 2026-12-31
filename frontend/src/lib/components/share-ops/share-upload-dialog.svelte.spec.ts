@@ -100,7 +100,7 @@ describe('ShareUploadDialog', () => {
 
 		const unlisted = page.getByRole('listitem').filter({ hasText: '一覧には出ません' });
 		await expect.element(unlisted).toBeVisible();
-		await expect.element(unlisted).toHaveTextContent(/^b\.txt/);
+		await expect.element(unlisted).toMatchTextContent(/^b\.txt/);
 	});
 
 	it('sends only the failed files again', async () => {

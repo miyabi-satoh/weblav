@@ -19,6 +19,7 @@
 	import { byIdMap } from '#lib/content-tree.ts';
 	import { isDirectoryContentType, isPathContentType } from '#lib/content-types.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
+	import { LatestRequest } from '#lib/latest-request.ts';
 	import { offersAddRoot } from '#lib/root-location.ts';
 	import { selectableVisibilities } from '#lib/visibility.ts';
 	import { parentPath } from '#lib/path-trail.ts';
@@ -71,6 +72,7 @@
 	let createParent = $state<Content | null>(null);
 	const form = new ContentFormState();
 	let saving = $state(false);
+	const saveRequests = new LatestRequest();
 	let dirPickerOpen = $state(false);
 	let confirmRegisterOpen = $state(false);
 	const errorDialog = new ErrorDialogState();
@@ -88,6 +90,9 @@
 		open = false;
 		dirPickerOpen = false;
 		confirmRegisterOpen = false;
+		// 送りかけの追加は止められないが、移った先で開き直したダイアログには関わらせない。
+		saveRequests.invalidate();
+		saving = false;
 	});
 
 	/**
@@ -138,6 +143,7 @@
 	async function saveContent() {
 		if (saving) return;
 		saving = true;
+		const isCurrent = saveRequests.begin();
 
 		try {
 			const result = await errorDialog.attempt(() =>
@@ -147,7 +153,7 @@
 			);
 			if (result?.data) {
 				// 保存を待つ間にほかの画面へ移っていたら、連れ戻さず、作ったものを今の画面の一覧に出すだけにする。
-				if (!open) {
+				if (!isCurrent()) {
 					await refreshAll();
 					return;
 				}
@@ -156,10 +162,12 @@
 				await goto(resolve('/contents/[id]', { id: String(result.data.id) }));
 			}
 		} finally {
-			saving = false;
-			// 成否によらず確認ダイアログは閉じる。失敗時はフォームが残るので、
-			// エラー内容 (選べないパス等) を直して選び直せる。
-			confirmRegisterOpen = false;
+			if (isCurrent()) {
+				saving = false;
+				// 成否によらず確認ダイアログは閉じる。失敗時はフォームが残るので、
+				// エラー内容 (選べないパス等) を直して選び直せる。
+				confirmRegisterOpen = false;
+			}
 		}
 	}
 </script>

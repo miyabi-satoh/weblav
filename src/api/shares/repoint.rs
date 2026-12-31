@@ -291,6 +291,29 @@ pub(super) async fn refresh_list_views(state: &AppState, dir: &Path, after: &str
     }
 }
 
+/// 一部だけ消えた `dir` (実体のパス) を表示に含むか、その中を登録先にする、一覧の表示を使うコンテンツ。
+async fn list_views_overlapping(pool: &sqlx::SqlitePool, dir: &Path) -> Result<Vec<i64>, AppError> {
+    let dir = stored_path(dir)?;
+    let mut conn = pool.acquire().await?;
+    Ok(folder_rows(&mut conn)
+        .await?
+        .into_iter()
+        .filter(|row| row.list_view && (dir.starts_with(&row.path) || row.path.starts_with(&dir)))
+        .map(|row| row.id)
+        .collect())
+}
+
+/// `dir` (実体のパス) を完全に消す途中で止まり、一部だけ消えたことを、一覧の表示を使うフォルダーの索引に映させる。
+/// どこまで消えたかは分からないので、中を登録先にするコンテンツも読み直させる。
+pub(super) async fn refresh_after_partial_deletion(state: &AppState, dir: &Path) {
+    match list_views_overlapping(&state.pool, dir).await {
+        Ok(ids) => refresh_after_change(state, ids),
+        Err(err) => {
+            tracing::warn!(error = %crate::error::error_chain(&err), "finding folders to refresh after a partial deletion failed");
+        }
+    }
+}
+
 /// 一覧の表示を使うコンテンツの中を、裏で読み直させる。共有の中に置いた・動かしたものが、
 /// 次の再スキャンを待たずに一覧に出るようにするため (→ `archive::refresh_changed_dirs`)。
 pub(in crate::api) fn refresh_after_change(state: &AppState, ids: impl IntoIterator<Item = i64>) {
@@ -643,6 +666,23 @@ pub(in crate::api) mod tests {
 
         assert_eq!(rels(&pool, id).await, vec!["ab.pdf"]);
         assert_eq!(content_path(&pool, id).await, root.display().to_string());
+    }
+
+    /// 途中まで消したフォルダーでは、それを含むコンテンツも、中を登録先にするコンテンツも読み直す。
+    #[sqlx::test]
+    async fn a_partial_deletion_refreshes_contents_above_and_inside(pool: sqlx::SqlitePool) {
+        let above = sep_path(&["srv"]);
+        let doomed = above.join("教材");
+        let above_id = insert_folder(&pool, &above, true).await;
+        let inside_id = insert_folder(&pool, &doomed.join("英検"), true).await;
+        insert_folder(&pool, &doomed.join("数検"), false).await;
+        insert_folder(&pool, &above.join("教材2"), true).await;
+
+        let mut ids = list_views_overlapping(&pool, &doomed)
+            .await
+            .expect("引けなかった");
+        ids.sort_unstable();
+        assert_eq!(ids, vec![above_id, inside_id]);
     }
 
     /// 上書きでは、登録先そのものやその中を登録先にするコンテンツの行も消す。上の階層のコンテンツは、

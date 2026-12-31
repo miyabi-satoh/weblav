@@ -104,6 +104,28 @@ it('追加している間にほかの画面へ移ると閉じ、終わっても�
 	expect(goto).not.toHaveBeenCalled();
 });
 
+it('移った先で開き直したダイアログを、前の追加が終わっても閉じない', async () => {
+	const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+	post.mockReturnValue(promise);
+	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
+	component.start(null, 'group');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
+	await userEvent.fill(field('content-title'), '教材');
+	await page.getByRole('button', { name: '追加' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	navigateAway(beforeNavigate);
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+
+	component.start(null, 'group');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
+	// 前の追加を待つ間も、新しいダイアログは操作できる。
+	await expect.element(page.getByRole('button', { name: 'キャンセル' })).toBeEnabled();
+	answer(ok({ id: 4 }, 201));
+	await expect.poll(() => refreshAll.mock.calls.length).toBe(1);
+	expect(goto).not.toHaveBeenCalled();
+	await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
+});
+
 it('空白のタイトルを断られても入力したダイアログを残す', async () => {
 	post.mockResolvedValue(failure(422, 'invalid_request_body'));
 	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });

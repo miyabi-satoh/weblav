@@ -78,7 +78,8 @@
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		if (saving || dialog.checked === null) return;
-		const path = dialog.checked.target.path;
+		const opened = dialog.checked;
+		const path = opened.target.path;
 		saving = true;
 		const done = await errorDialog.attempt(
 			() =>
@@ -89,7 +90,8 @@
 			() => ondone()
 		);
 		saving = false;
-		if (done !== null) dialog.close();
+		// 待つ間に閉じて、ほかのものを載せるために開き直していたら、そちらは閉じない。
+		if (done !== null && dialog.checked === opened) dialog.close();
 	}
 </script>
 

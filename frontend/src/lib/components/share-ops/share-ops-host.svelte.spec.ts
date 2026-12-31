@@ -7,8 +7,12 @@ import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 import type { ShareDir, ShareTarget } from '#lib/share-ops.ts';
 import { failure, ok } from '#lib/spec-support.ts';
 
-const { get, startDownload } = vi.hoisted(() => ({ get: vi.fn(), startDownload: vi.fn() }));
-vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
+const { get, post, startDownload } = vi.hoisted(() => ({
+	get: vi.fn(),
+	post: vi.fn(),
+	startDownload: vi.fn()
+}));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post } }));
 vi.mock('#lib/download.ts', () => ({ startDownload }));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
 
@@ -16,6 +20,7 @@ let stopEffects: (() => void) | undefined;
 afterEach(() => {
 	stopEffects?.();
 	get.mockReset();
+	post.mockReset();
 	startDownload.mockReset();
 });
 
@@ -51,6 +56,25 @@ it('closes the open dialog when the folder changes', async () => {
 	moveTo('写真');
 	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 	expect(ops.dialog).toBeNull();
+});
+
+it('keeps a delete dialog opened in another folder when the earlier delete request finishes', async () => {
+	const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+	const checked = ok({ trash: true, listed: [] });
+	post.mockResolvedValueOnce(checked).mockReturnValueOnce(promise).mockResolvedValueOnce(checked);
+	const { ops, moveTo } = await renderHost();
+	ops.open({ kind: 'delete', targets: [file] });
+	await page.getByRole('button', { name: '削除' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(2);
+	moveTo('写真');
+	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+
+	ops.open({ kind: 'delete', targets: [{ ...file, name: '別.pdf', path: '写真/別.pdf' }] });
+	await expect.element(page.getByRole('heading', { name: '別.pdf' })).toBeVisible();
+	answer(failure(500, 'internal_error'));
+	await expect.element(page.getByText('サーバーで問題が発生しました。')).toBeVisible();
+	await new Promise((resolve) => setTimeout(resolve));
+	expect(ops.dialog).toMatchObject({ kind: 'delete', targets: [{ name: '別.pdf' }] });
 });
 
 it('starts a single file download only after the server accepts it', async () => {

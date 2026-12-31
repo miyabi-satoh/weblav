@@ -48,7 +48,8 @@
 
 	async function confirm() {
 		if (dialog.checked === null || busy) return;
-		const { target: doomed, result } = dialog.checked;
+		const opened = dialog.checked;
+		const { target: doomed, result } = opened;
 		busy = true;
 		try {
 			const started = await errorDialog.attempt(() =>
@@ -67,7 +68,8 @@
 				result.trash ? { shareId, targets: doomed, ondone } : undefined
 			);
 		} finally {
-			dialog.close();
+			// 待つ間に閉じて、ほかのものを消すために開き直していたら、そちらは閉じない。
+			if (dialog.checked === opened) dialog.close();
 			busy = false;
 		}
 	}

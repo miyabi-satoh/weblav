@@ -29,6 +29,7 @@
 	 * 移動・コピー (→ docs/ui.md「共有の中の画面」)。置き先を選び、同じ名前があれば「上書き」「番号を付ける」「飛ばす」を選ばせる。
 	 * 始めたら裏で続く処理になるので、進み具合はルートのレイアウトの欄 (`share-jobs-panel.svelte`) に任せて閉じる。
 	 */
+	import { onDestroy } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import { MESSAGES } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
@@ -80,6 +81,9 @@
 	} | null>(null);
 	let busy = $state<OnConflict | 'check' | null>(null);
 	const errorDialog = new ErrorDialogState(() => ondone());
+	// 開くたびに作り直される (→ `share-ops-host.svelte`)。前のものが待っていた応答で、今開いているものを閉じさせない。
+	let destroyed = false;
+	onDestroy(() => (destroyed = true));
 
 	// 足せる場所なら今いるフォルダーから、足せなければ共有の一覧から始める。
 	let start = $derived(
@@ -159,6 +163,7 @@
 			);
 			if (result?.data == null) return;
 			shareJobs.track(result.data.jobId, op, jobSubject(targets), ondone);
+			if (destroyed) return;
 			onstarted?.();
 			open = false;
 		} finally {

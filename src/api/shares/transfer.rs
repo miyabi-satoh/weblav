@@ -890,6 +890,16 @@ async fn start_delete(
     Ok((StatusCode::ACCEPTED, Json(JobStartedResponse { job_id })))
 }
 
+/// 選んだもの1つを消した結果。
+enum Deletion {
+    /// 消し終えた。消す前に測った大きさ (測れなかったら `None`) を持つ。
+    Done(Option<u64>),
+    /// 中止で、何も消していない。
+    NotStarted,
+    /// 完全に消す途中で止まり、一部だけ消えたかもしれない。失敗で止まったなら、その理由を持つ。
+    Partial(Option<AppError>),
+}
+
 async fn run_delete(
     state: AppState,
     job: Arc<Job>,
@@ -900,7 +910,7 @@ async fn run_delete(
     let mut changes = Vec::new();
     let mut result = Ok(Completion::Done);
     let mut bytes = Some(0_u64);
-    // 中で止まって、一部だけ消えたかもしれないもの。
+    // 中を消す途中で止まり、一部だけ消えたかもしれないフォルダー。
     let mut partly_deleted = None;
     for path in paths {
         if job.progress.is_cancelled() {
@@ -910,40 +920,52 @@ async fn run_delete(
         let trash = state.share_trash.clone();
         let target = path.clone();
         let measuring = Arc::clone(&job);
-        let deleted = run_blocking(move || {
+        let deleted = run_blocking(move || -> Result<Deletion, AppError> {
             let size = size_to_record(&target);
             // 大きなフォルダーは測るのに時間がかかるので、その間の中止も効かせる。
             if measuring.progress.is_cancelled() {
-                return Ok(None);
+                return Ok(Deletion::NotStarted);
             }
-            if permanent {
-                let removed = fsops::delete_permanently(&target, &measuring.progress)?;
-                return Ok(removed.then_some(size));
+            if !permanent {
+                fsops::send_to_trash(&[target], &trash)?;
+                return Ok(Deletion::Done(size));
             }
-            fsops::send_to_trash(&[target], &trash).map(|()| Some(size))
+            let is_dir = target.is_dir();
+            match fsops::delete_permanently(&target, &measuring.progress) {
+                Ok(true) => Ok(Deletion::Done(size)),
+                Ok(false) if is_dir => Ok(Deletion::Partial(None)),
+                Ok(false) => Ok(Deletion::NotStarted),
+                Err(err) if is_dir => Ok(Deletion::Partial(Some(err))),
+                Err(err) => Err(err),
+            }
         })
         .await;
         match deleted {
-            Ok(Ok(None)) => {
+            Ok(Ok(Deletion::NotStarted)) => {
                 result = Ok(Completion::Stopped);
-                partly_deleted = Some(path);
                 break;
             }
-            Ok(Ok(Some(size))) => {
+            Ok(Ok(Deletion::Partial(err))) => {
+                result = err.map_or(Ok(Completion::Stopped), Err);
+                partly_deleted = Some(path);
+                // どこまで消えたかは測っていないので、大きさは分からないものにする。
+                bytes = None;
+                break;
+            }
+            Ok(Ok(Deletion::Done(size))) => {
                 bytes = bytes.zip(size).map(|(sum, size)| sum + size);
                 changes.push(Change::Deleted(path));
                 job.progress.add_item();
             }
             Ok(Err(err)) | Err(err) => {
                 result = Err(err);
-                partly_deleted = Some(path);
                 break;
             }
         }
     }
     repoint::apply(&state, &changes).await;
     if let Some(path) = partly_deleted {
-        repoint::refresh_list_views(&state, &path, "a partial deletion").await;
+        repoint::refresh_after_partial_deletion(&state, &path).await;
     }
     let deleted = job.progress.items.load(Ordering::Relaxed);
     finish(&state, &job, log_id, &result, (deleted, bytes)).await;
