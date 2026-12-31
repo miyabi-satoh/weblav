@@ -20,16 +20,22 @@ export function attemptName(file, attempt) {
 	return attempt > 1 ? `${name}-${attempt}` : name;
 }
 
-/** 落ちた回の記録に写したアプリのログ (scenario.mjs の captureEvidence の app-logs) に、panic の行 (src/logging.rs) があるか */
-async function panicked(dir) {
+/** `dir` の下のファイルのうち `wanted` が選んだものに、アプリの panic の行 (src/logging.rs) があるか */
+export async function hasPanic(dir, wanted = () => true) {
 	const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
 	for (const entry of entries) {
 		const file = path.join(entry.parentPath, entry.name);
-		if (!entry.isFile() || !file.split(path.sep).includes('app-logs')) continue;
+		if (!entry.isFile() || !wanted(file)) continue;
 		if ((await fs.readFile(file, 'utf8')).includes('a panic occurred')) return true;
 	}
 	return false;
 }
+
+/** その回の記録に写したアプリのログ (scenario.mjs の app-logs) に、panic の行があるか */
+const panicked = (dir) => hasPanic(dir, (file) => file.split(path.sep).includes('app-logs'));
+
+/** テストの出力 (spec の集計の行) から、飛ばしたテストの数を読む */
+const skippedCount = (output) => Number(output.match(/^ℹ skipped (\d+)$/m)?.[1] ?? 0);
 
 function signalTree(child, force) {
 	if (!child?.pid) return;
@@ -55,6 +61,8 @@ function signalTree(child, force) {
  * 落ちたファイルは流し直し、通れば成功として数えて、最後に `⚠ Flaky test` の行を出す。
  * `crashesSince` は、渡した時刻 (ms) から後に、OS の記録で WebLAV が落ちた回数を返す。落ちた回は、流し直して通っても不具合が隠れるだけなので、流し直さない。
  * 通ったテストの途中で落ちていても、最後に数えて、全体を失敗にする。数えられなかったときも失敗にする。
+ * 一部のスレッドだけが panic で終わってアプリが動き続けたときは、OS の記録に残らないので、シナリオが写したアプリのログで見る。
+ * 飛ばしたテストは失敗にせず、数を結果に出す。
  * `stopCode` で終わったファイルがあれば、流し直さず、残りも流さずにその終了コードを返す (続けても通らないと分かったとき)
  */
 export async function runFiles({
@@ -126,17 +134,18 @@ export async function runFiles({
 		crashesSince(since).catch((error) => {
 			console.error(`[${label}] WebLAV が落ちたかを調べられません: ${error.message}`);
 		});
+	/** 記録に写したアプリのログに panic があるか。読めないときは、あるとみる */
+	const panicInLogs = (dir) =>
+		panicked(dir).catch((error) => {
+			console.error(`[${label}] アプリのログを読めません: ${error.message}`);
+			return true;
+		});
 	/**
 	 * `since` に始めて落ちた回の間に、WebLAV が落ちたか。調べられないときは、落ちたとみる。
 	 * メインスレッドの panic は巻き戻して普通に終わり、OS のクラッシュの記録に残らないので、アプリのログでも見る
 	 */
-	const crashed = async (dir, since) => {
-		const inLog = await panicked(dir).catch((error) => {
-			console.error(`[${label}] アプリのログを読めません: ${error.message}`);
-			return true;
-		});
-		return inLog || (await countCrashes(since)) !== 0;
-	};
+	const crashed = async (dir, since) =>
+		(await panicInLogs(dir)) || (await countCrashes(since)) !== 0;
 	const startedAt = Date.now();
 	const results = [];
 	let stopped = false;
@@ -149,6 +158,8 @@ export async function runFiles({
 			/** 落ちた回の記録の置き場 */
 			const failures = [];
 			let passed = false;
+			let skipped = 0;
+			let panicDir;
 			// 直らない失敗が続いたら、流し直さない。広く壊れているときに残りを何度も流すと、VM の時間の上限で打ち切られ、記録が残らない
 			const attempts = brokenFiles < MAX_RETRIED_FAILURES ? 1 + RETRIES : 1;
 			for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -159,7 +170,9 @@ export async function runFiles({
 				const { code, output } = await runFile(file, attempt);
 				passed = code === 0 && !interrupted;
 				stopped = stopCode !== undefined && code === stopCode;
+				skipped = skippedCount(output);
 				if (passed) {
+					if (await panicInLogs(dir)) panicDir = dir;
 					// テストが自分で残した記録があれば、消さない
 					await fs.rmdir(dir).catch((error) => {
 						if (error.code !== 'ENOTEMPTY' && error.code !== 'ENOENT') throw error;
@@ -178,7 +191,7 @@ export async function runFiles({
 				console.log(`[${label}] 落ちたので流し直します (${attempt + 1} 回目): ${file}`);
 			}
 			if (!passed) brokenFiles++;
-			results.push({ file, passed, failures });
+			results.push({ file, passed, failures, skipped, panicDir });
 		}
 		// 通ったテストの途中で落ちていても、アプリの不具合なので成功にしない
 		if (!interrupted && !stopped) crashes = await countCrashes(startedAt);
@@ -187,10 +200,14 @@ export async function runFiles({
 		for (const signal of signals) process.removeListener(signal, interrupt);
 	}
 	console.log(`[${label}] 結果:`);
-	for (const { file, passed, failures } of results) {
-		console.log(`  ${passed ? '成功' : '失敗'}: ${file}`);
+	for (const { file, passed, failures, skipped, panicDir } of results) {
+		const note = skipped ? ` (${skipped} 件は飛ばした)` : '';
+		console.log(`  ${passed && !panicDir ? '成功' : '失敗'}: ${file}${note}`);
 		for (const dir of failures) console.log(`    記録: ${dir}`);
+		if (panicDir) console.log(`    テストは通ったが、WebLAV の一部が落ちた。記録: ${panicDir}`);
 	}
+	const skippedTotal = results.reduce((sum, { skipped }) => sum + skipped, 0);
+	if (skippedTotal) console.log(`  飛ばしたテスト: ${skippedTotal} 件`);
 	if (stopped && results.length < files.length)
 		console.log(`  流していない: ${files.length - results.length} ファイル`);
 	for (const { file, passed, failures } of results)
@@ -205,5 +222,5 @@ export async function runFiles({
 		console.error(`[${label}] 実行中に WebLAV が落ちました (${crashes} 回)`);
 		return 1;
 	}
-	return results.every((result) => result.passed) ? 0 : 1;
+	return results.every(({ passed, panicDir }) => passed && !panicDir) ? 0 : 1;
 }

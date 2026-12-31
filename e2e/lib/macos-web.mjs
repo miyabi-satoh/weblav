@@ -259,6 +259,19 @@ ${BRING_FRONT}
 	);
 }
 
+/** `text` のキーを ⌘ と一緒に WebLAV に送る。WebLAV が前面でなければ送らない */
+export function pressCommandKey(pid, text) {
+	return jxa(
+		`ObjC.import('AppKit');
+${BRING_FRONT}
+	bringFront();
+	delay(0.3);
+	if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
+	Application('System Events').keystroke(args.text, { using: 'command down' });`,
+		{ pid, text }
+	);
+}
+
 /** アプリが出しているメニュー (右クリックのメニューなど。メニューバーは除く) の項目を読む */
 export function describeMenus(pid) {
 	return jxa(

@@ -146,6 +146,69 @@ process.exit(1);
 	assert.deepEqual(await fs.readdir(evidence), ['panic']);
 });
 
+test('通ったシナリオの間にアプリの一部が panic で落ちていたら、ログを残して全体を失敗にする', async (t) => {
+	const dir = await tempDir(t, 'weblav-run-panic-passing-');
+	const evidence = path.join(dir, 'failures');
+	const logs = path.join(dir, 'logs');
+	const file = path.join(dir, 'panic.test.mjs');
+	await fs.writeFile(
+		file,
+		`
+import fs from 'node:fs/promises';
+import { defineScenarios } from ${JSON.stringify(new URL('./scenario.mjs', import.meta.url).href)};
+const logs = ${JSON.stringify(logs)};
+let launched = 0;
+const platform = {
+  async preflight() {},
+  // 新しいデータでの起動は、前のログを消す
+  async launch() {
+    await fs.rm(logs, { recursive: true, force: true });
+    await fs.mkdir(logs, { recursive: true });
+    await fs.writeFile(logs + '/weblav.log', launched++ === 0 ? 'ERROR a panic occurred' : 'INFO started');
+    return {};
+  },
+  async stop() {},
+  logDirs: () => [logs],
+  async captureEvidence() {}
+};
+const { scenario } = defineScenarios(platform);
+scenario('起動し直す', async (ctx) => { await ctx.launch(); await ctx.launch(); });
+`
+	);
+	const options = { cwd: dir, failureDir: evidence, label: '確認' };
+	assert.equal(await runFiles({ ...options, files: [file] }), 1);
+	// 通ったので、流し直さない
+	assert.deepEqual(await fs.readdir(evidence), ['panic']);
+	assert.match(
+		await fs.readFile(
+			path.join(evidence, 'panic', '起動し直す', 'panic-1', 'app-logs', 'weblav.log'),
+			'utf8'
+		),
+		/a panic occurred/
+	);
+});
+
+test('飛ばしたテストの数を結果に出し、失敗にはしない', async (t) => {
+	const dir = await tempDir(t, 'weblav-run-skipped-');
+	const file = path.join(dir, 'skipped.test.mjs');
+	await fs.writeFile(
+		file,
+		"import test from 'node:test'; test('通る', () => {}); test('飛ばす', { skip: '無い' }, () => {});\n"
+	);
+	const lines = [];
+	t.mock.method(console, 'log', (line) => lines.push(line));
+	const code = await runFiles({
+		files: [file],
+		cwd: dir,
+		failureDir: path.join(dir, 'failures'),
+		label: '確認'
+	});
+	t.mock.restoreAll();
+	assert.equal(code, 0);
+	assert.ok(lines.includes(`  成功: ${file} (1 件は飛ばした)`), lines.join('\n'));
+	assert.equal(lines.at(-1), '  飛ばしたテスト: 1 件');
+});
+
 test('流し直しても通らないファイルが続いたら、その後のファイルは流し直さない', async (t) => {
 	const dir = await tempDir(t, 'weblav-run-broken-');
 	const files = ['a', 'b', 'c', 'd'].map((name) => path.join(dir, `${name}.test.mjs`));

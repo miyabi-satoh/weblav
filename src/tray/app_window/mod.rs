@@ -1,6 +1,8 @@
 //! WebLAV の画面 (ログイン・管理・閲覧) を、アプリのウィンドウの WebView で開く
 //! (→ docs/architecture.md「アプリのウィンドウ」)。OS で違う部分は `platform` に分ける。
 
+#[cfg(any(target_os = "macos", test))]
+mod page_dialog;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
@@ -133,12 +135,38 @@ impl DownloadOutcome {
     /// `path` へのダウンロードが失敗した。
     #[cfg(not(target_os = "linux"))]
     fn failed(path: &std::path::Path) -> Self {
-        Self::Failed(
-            path.file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
-        )
+        Self::Failed(file_name(path))
+    }
+}
+
+pub fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// ページが続けて落ちるときに、読み直しを止める回数と、数える間。開くたびに落ちるページで、読み直し続けないため。
+#[cfg(not(windows))]
+const CRASH_RELOADS: usize = 2;
+#[cfg(not(windows))]
+const CRASH_WINDOW: Duration = Duration::from_secs(60);
+
+/// 落ちたページを自動で読み直した時刻。
+#[cfg(not(windows))]
+#[derive(Default)]
+struct CrashReloads(Vec<Instant>);
+
+#[cfg(not(windows))]
+impl CrashReloads {
+    /// `now` に落ちたページを、読み直してよいか。
+    fn allow(&mut self, now: Instant) -> bool {
+        self.0.retain(|at| now.duration_since(*at) < CRASH_WINDOW);
+        if self.0.len() >= CRASH_RELOADS {
+            return false;
+        }
+        self.0.push(now);
+        true
     }
 }
 
@@ -148,6 +176,12 @@ type UrlCallback = Box<dyn Fn(String)>;
 pub struct WindowCallbacks {
     pub(super) login_redirect: Box<dyn Fn(WindowId, String)>,
     pub(super) open_new_window: UrlCallback,
+    /// ダウンロードの保存先が決まり、保存を始めた。Windows は、WebView2 が自分の一覧に出す。
+    #[cfg(not(windows))]
+    pub(super) download_saving: Box<dyn Fn(WindowId, String)>,
+    /// ページを動かすプロセスが落ちた。Windows は、WebView2 が自分で読み直すか、エラーのページを出す。
+    #[cfg(not(windows))]
+    pub(super) page_crashed: Box<dyn Fn(WindowId)>,
     pub(super) download_finished: Box<dyn Fn(WindowId, DownloadOutcome)>,
     /// ページを出さないまま用の済んだ追加のウィンドウを閉じる。
     pub(super) close_unshown: Box<dyn Fn(WindowId)>,
@@ -204,6 +238,17 @@ impl Hooks {
         self.downloading.set(self.downloading.get() + 1);
     }
 
+    /// `path` への保存を始めた。
+    #[cfg(not(windows))]
+    fn download_saving(&self, path: &std::path::Path) {
+        (self.callbacks.download_saving)(self.id, file_name(path));
+    }
+
+    #[cfg(not(windows))]
+    fn page_crashed(&self) {
+        (self.callbacks.page_crashed)(self.id);
+    }
+
     fn download_finished(&self, outcome: DownloadOutcome) {
         self.downloading
             .set(self.downloading.get().saturating_sub(1));
@@ -228,8 +273,9 @@ pub struct AppWindow {
     window: Rc<Window>,
     #[cfg(not(windows))]
     zoom_index: usize,
+    #[cfg(not(windows))]
+    crash_reloads: CrashReloads,
     downloading: Rc<Cell<usize>>,
-    #[cfg(windows)]
     shown: Rc<Cell<bool>>,
 }
 
@@ -429,6 +475,12 @@ impl AppWindow {
                 NewWindowResponse::Deny
             })
             .with_on_page_load_handler(move |event, _url| {
+                #[cfg(target_os = "macos")]
+                if matches!(event, PageLoadEvent::Started)
+                    && let Some(window) = showing.upgrade()
+                {
+                    platform::page_started(&window);
+                }
                 if matches!(event, PageLoadEvent::Started)
                     && !shown.replace(true)
                     && let Some(window) = showing.upgrade()
@@ -448,7 +500,10 @@ impl AppWindow {
                     window.set_title(&title);
                 }
             });
-        let webview = platform::build(platform::handle_downloads(builder, &hooks), &window)?;
+        let builder = platform::handle_downloads(builder, &hooks);
+        #[cfg(not(windows))]
+        let builder = platform::watch_crashes(builder, &hooks);
+        let webview = platform::build(builder, &window)?;
         let native = platform::Native::attach(&webview, &window, context, &hooks, locale)?;
         Ok(Self {
             native,
@@ -456,8 +511,9 @@ impl AppWindow {
             window,
             #[cfg(not(windows))]
             zoom_index: DEFAULT_ZOOM_INDEX,
+            #[cfg(not(windows))]
+            crash_reloads: CrashReloads::default(),
             downloading: hooks.downloading,
-            #[cfg(windows)]
             shown: hooks.shown,
         })
     }
@@ -467,7 +523,6 @@ impl AppWindow {
     }
 
     /// ウィンドウを出したか。
-    #[cfg(windows)]
     pub fn shown(&self) -> bool {
         self.shown.get()
     }
@@ -525,6 +580,8 @@ impl AppWindow {
             && window.downloading()
         {
             window.script(STOP_PLAYBACK_SCRIPT);
+            #[cfg(target_os = "macos")]
+            window.native.retire();
             window.window.set_visible(false);
             retired.push(window);
         }
@@ -541,6 +598,25 @@ impl AppWindow {
     pub fn load_url(&self, url: &str) {
         if let Err(error) = self.webview.load_url(url) {
             tracing::error!(%error, "failed to load app window URL");
+        }
+    }
+
+    /// アプリの側から読み直す。ページの `location.reload()` は、ページを動かすプロセスが落ちていると届かない。
+    #[cfg(not(windows))]
+    pub fn reload(&self) {
+        if let Err(error) = self.webview.reload() {
+            tracing::error!(%error, "failed to reload the app window");
+        }
+    }
+
+    /// ページを動かすプロセスが落ちて空になったウィンドウを読み直す。短い間に続けて落ちるなら、空のまま残す
+    /// (利用者が再読み込みすれば、また読む)。
+    #[cfg(not(windows))]
+    pub fn reload_after_crash(&mut self) {
+        let reload = self.crash_reloads.allow(Instant::now());
+        tracing::warn!(window = ?self.id(), reload, "the page process of an app window ended unexpectedly");
+        if reload {
+            self.reload();
         }
     }
 
@@ -801,6 +877,19 @@ mod tests {
         assert_eq!(zoom_index(5, 1), 6);
         assert_eq!(zoom_index(6, -1), 5);
         assert_eq!(zoom_index(12, 0), 5);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn crashing_pages_are_reloaded_a_limited_number_of_times() {
+        let start = Instant::now();
+        let mut reloads = CrashReloads::default();
+        assert!(reloads.allow(start));
+        assert!(reloads.allow(start + Duration::from_secs(1)));
+        assert!(!reloads.allow(start + Duration::from_secs(2)));
+        // 間があけば、また読み直す。
+        assert!(reloads.allow(start + CRASH_WINDOW));
+        assert!(!reloads.allow(start + CRASH_WINDOW));
     }
 
     #[test]

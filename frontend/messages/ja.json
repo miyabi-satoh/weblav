@@ -267,6 +267,8 @@
 	"computer_quit_button": "WebLAV を終了",
 	"computer_quit_error_title": "WebLAV を終了できませんでした",
 	"computer_moved_port_notice": "ポート {configured} を使えないため、{actual} で実行中です。",
+	"computer_download_started_toast": "「{name}」のダウンロードを始めました。",
+	"computer_download_finished_toast": "「{name}」をダウンロードしました。",
 	"computer_settings_heading": "このコンピューター",
 	"computer_settings_login_item_label": "ログイン時に起動",
 	"computer_settings_sign_in_item_label": "サインイン時に起動",

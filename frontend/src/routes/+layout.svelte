@@ -29,6 +29,7 @@
 	import NavigationProgress from '#lib/components/navigation-progress.svelte';
 	import ShareJobsPanel from '#lib/components/share-ops/share-jobs-panel.svelte';
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
+	import { toast } from 'svelte-sonner';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { refuseFileDrop } from '#lib/file-drag.ts';
 	import { mdUp } from '#lib/breakpoints.ts';
@@ -69,6 +70,20 @@
 	$effect(() =>
 		on(window, 'weblav:settings-changed', () => {
 			if (page.data.user?.movedPort) void refreshAll();
+		})
+	);
+
+	// アプリのウィンドウのダウンロードは、ブラウザーと違って一覧も印も出ないので、始まりと終わりを知らせる
+	// (→ docs/architecture.md「アプリのウィンドウ」)。失敗はアプリが窓で伝える。
+	$effect(() =>
+		on(window, 'weblav:download', (event) => {
+			const { state, name } = (event as CustomEvent<{ state: string; name: string }>).detail;
+			// すぐに終わったら、始まりの知らせを終わりの知らせに替える。
+			if (state === 'finished') {
+				toast.success(m.computer_download_finished_toast({ name }), { id: name });
+			} else {
+				toast(m.computer_download_started_toast({ name }), { id: name });
+			}
 		})
 	);
 
