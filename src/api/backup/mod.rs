@@ -418,7 +418,7 @@ async fn restore_staged(state: &AppState, id: &str) -> Result<Manifest, AppError
                 && let Err(error) =
                     crate::owner::ensure_owner_account(&state.pool, &owner.os_name).await
             {
-                tracing::warn!(%error, "failed to create this computer's user after a restore");
+                tracing::warn!(%error, "failed to create the user running WebLAV after a restore");
             }
             Ok(staged.manifest.clone())
         }

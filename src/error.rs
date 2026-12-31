@@ -38,7 +38,7 @@ pub enum AppError {
     #[error("forbidden")]
     Forbidden,
     /// WebLAV を実行しているユーザーで許されない操作（docs/access.md「WebLAV を実行しているユーザー」）。
-    #[error("this computer's user is protected")]
+    #[error("the user running WebLAV is protected")]
     OwnerAccountLocked,
     #[error("invalid credentials")]
     InvalidCredentials,
