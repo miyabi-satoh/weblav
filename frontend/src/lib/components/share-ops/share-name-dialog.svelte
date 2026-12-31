@@ -8,6 +8,7 @@
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
+	import { LatestRequest } from '#lib/latest-request.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -39,6 +40,7 @@
 
 	let name = $state('');
 	let saving = $state(false);
+	const requests = new LatestRequest();
 	let inputElement = $state<HTMLInputElement | null>(null);
 	const form = new FormDirtyState(() => ({ name }));
 	const errorDialog = new ErrorDialogState(() => ondone());
@@ -50,6 +52,9 @@
 		untrack(() => {
 			name = initial;
 			form.markPristine();
+			// 閉じる前に送ったものが後から終わっても、開き直したダイアログを閉じさせない。
+			requests.invalidate();
+			saving = false;
 		});
 	});
 
@@ -71,10 +76,12 @@
 			return;
 		}
 		saving = true;
+		const isCurrent = requests.begin();
 		const done = await errorDialog.attempt(
 			() => request(trimmed),
 			() => ondone()
 		);
+		if (!isCurrent()) return;
 		saving = false;
 		if (done !== null) open = false;
 	}

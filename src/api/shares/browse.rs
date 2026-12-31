@@ -17,7 +17,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::contents::{self, FolderEntry, ServedFile, Visibility};
-use crate::api::fs::path_to_string;
+use crate::api::fs::{path_to_string, read_dir_error};
 use crate::api::hidden::{Hidden, with_hidden};
 use crate::api::roots::load_roots_and_unreachable;
 use crate::api::sort::SortOrder;
@@ -103,6 +103,7 @@ pub struct ShareBrowseResponse {
         (status = OK, body = ShareBrowseResponse, description = "共有の中の一覧"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・場所が無い、見られない、フォルダーでない"),
+        (status = 422, body = crate::error::ErrorResponse, description = "OS の権限で読めない (`folderUnreadable`)"),
         (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
@@ -395,6 +396,7 @@ pub struct ShareDirsResponse {
         (status = OK, body = ShareDirsResponse, description = "フォルダーの一覧"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・場所が無い、見られない、フォルダーでない"),
+        (status = 422, body = crate::error::ErrorResponse, description = "OS の権限で読めない (`folderUnreadable`)"),
         (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),
     )
 )]
@@ -409,7 +411,7 @@ async fn list_share_dirs(
     let rel = resolved.rel.clone();
     let entries = with_hidden(&state, move |hidden| {
         ensure_dir(&dir)?;
-        read_subdirs(&dir, &rel, hidden).map_err(AppError::from)
+        read_subdirs(&dir, &rel, hidden).map_err(|err| read_dir_error(&dir, err))
     })
     .await?;
     let parent =

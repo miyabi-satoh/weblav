@@ -31,9 +31,11 @@
 	export async function openFor(type: ContentType) {
 		if (loading) return;
 		loading = true;
+		const openedFrom = parentId;
 		try {
 			const data = await fetchContentDialogData(errorDialog);
-			if (!data) return;
+			// 取る間にほかのグループへ移っていたら、押した画面でないので開かない。
+			if (!data || parentId !== openedFrom) return;
 			contents = data.contents;
 			hasSharedFolders = data.hasSharedFolders;
 			const parent =

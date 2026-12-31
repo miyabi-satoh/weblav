@@ -150,7 +150,7 @@ pub struct UploadResponse {
         (status = 403, body = crate::error::ErrorResponse, description = "この場所に足せない"),
         (status = 404, body = crate::error::ErrorResponse, description = "共有・フォルダーが無い、見られない"),
         (status = 409, body = crate::error::ErrorResponse, description = "共有に書き込めない (`share_read_only`)"),
-        (status = 413, body = crate::error::ErrorResponse, description = "1つのファイルが上限を超えた"),
+        (status = 413, body = crate::error::ErrorResponse, description = "1つのファイルが上限を超えた・置き先のディスクの形式が持てる大きさを超えた (`file_too_large_for_disk`)"),
         (status = 422, body = crate::error::ErrorResponse, description = "ファイルが無い、名前が使えない (`entryNameInvalid`)・表示しない名前 (`entryNameHidden`)"),
         (status = 507, body = crate::error::ErrorResponse, description = "置き先の空きが足りない"),
         (status = 503, body = crate::error::ErrorResponse, description = "共有のある NAS やディスクにつながらない"),

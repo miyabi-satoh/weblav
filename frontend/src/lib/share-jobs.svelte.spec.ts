@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POLL_MS, SHOW_AFTER_MS, ShareJobsState, jobProgressRatio } from './share-jobs.svelte';
+import {
+	POLL_MS,
+	SHOW_AFTER_MS,
+	ShareJobsState,
+	jobFailedTitle,
+	jobProgressRatio
+} from './share-jobs.svelte';
+import * as m from '#lib/paraglide/messages.js';
 import { ok } from '#lib/spec-support.ts';
 
 const { get, del } = vi.hoisted(() => ({ get: vi.fn(), del: vi.fn() }));
@@ -31,7 +38,7 @@ describe('ShareJobsState', () => {
 	it('shows a job only once it has run for a second', async () => {
 		get.mockResolvedValue(ok(job('running', 1)));
 		const jobs = new ShareJobsState();
-		jobs.track('j1', 'copy', 'Copying “a”');
+		jobs.track('j1', 'copy', { name: 'a', count: 1 });
 
 		await vi.advanceTimersByTimeAsync(SHOW_AFTER_MS - 1);
 		expect(jobs.visible).toHaveLength(0);
@@ -46,12 +53,15 @@ describe('ShareJobsState', () => {
 		const finished = vi.fn();
 		jobs.onfinish = finished;
 		const ondone = vi.fn();
-		jobs.track('j1', 'copy', 'Copying “a”', ondone);
+		jobs.track('j1', 'copy', { name: 'a', count: 1 }, ondone);
 
 		await vi.advanceTimersByTimeAsync(POLL_MS);
 		expect(jobs.jobs).toHaveLength(0);
 		expect(ondone).toHaveBeenCalledTimes(1);
-		expect(finished).toHaveBeenCalledWith({ job: job('succeeded', 4) });
+		expect(finished).toHaveBeenCalledWith({
+			job: job('succeeded', 4),
+			subject: { name: 'a', count: 1 }
+		});
 
 		// 終わった後は読み直さない。
 		await vi.advanceTimersByTimeAsync(POLL_MS * 4);
@@ -62,7 +72,7 @@ describe('ShareJobsState', () => {
 		get.mockResolvedValue(ok(job('running')));
 		del.mockResolvedValue(ok(undefined, 204));
 		const jobs = new ShareJobsState();
-		jobs.track('j1', 'copy', 'Copying “a”');
+		jobs.track('j1', 'copy', { name: 'a', count: 1 });
 
 		await jobs.cancel('j1');
 		expect(del).toHaveBeenCalledWith('/api/v1/shares/jobs/{id}', {
@@ -105,6 +115,21 @@ describe('ShareJobsState.resume', () => {
 		expect(lost).not.toHaveBeenCalled();
 	});
 
+	it('names what finished while the page was closed when it was started here', async () => {
+		localStorage.setItem(
+			key,
+			JSON.stringify([{ id: 'j1', startedAt: Date.now(), subject: { name: 'a', count: 2 } }])
+		);
+		get.mockResolvedValue(ok([job('failed', 1)]));
+		const { jobs, finished } = setup();
+		await jobs.resume(7);
+
+		expect(finished).toHaveBeenCalledWith({
+			job: job('failed', 1),
+			subject: { name: 'a', count: 2 }
+		});
+	});
+
 	it('says the result is unknown when the server no longer has the job', async () => {
 		rememberStarted();
 		get.mockResolvedValue(ok([]));
@@ -135,14 +160,28 @@ describe('ShareJobsState.resume', () => {
 		const { jobs, finished, lost } = setup();
 		await jobs.resume(7);
 		vi.useFakeTimers();
-		jobs.track('j1', 'copy', 'Copying “a”');
-		expect(localStorage.getItem(key)).toContain('j1');
+		jobs.track('j1', 'copy', { name: 'a', count: 1 });
+		expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toMatchObject([
+			{ id: 'j1', subject: { name: 'a', count: 1 } }
+		]);
 		get.mockResolvedValue(ok(job('succeeded', 4)));
 		await vi.advanceTimersByTimeAsync(POLL_MS);
 
 		expect(finished).toHaveBeenCalledTimes(1);
 		expect(lost).not.toHaveBeenCalled();
 		expect(localStorage.getItem(key)).toBe('[]');
+	});
+});
+
+describe('jobFailedTitle', () => {
+	it('says the name of one item, the count of many, or only the operation', () => {
+		expect(jobFailedTitle('copy', { name: 'a', count: 1 })).toBe(
+			m.shares_job_copy_failed_title({ name: 'a' })
+		);
+		expect(jobFailedTitle('move', { name: 'a', count: 3 })).toBe(
+			m.shares_job_move_failed_title_many({ count: '3' })
+		);
+		expect(jobFailedTitle('delete')).toBe(m.shares_job_delete_failed_title_generic());
 	});
 });
 

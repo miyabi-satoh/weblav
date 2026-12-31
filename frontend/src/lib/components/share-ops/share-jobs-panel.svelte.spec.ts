@@ -45,6 +45,35 @@ it('offers permanent deletion for what is left of a job rejected by the trash', 
 	});
 });
 
+it('shows every failure in turn, naming what failed', async () => {
+	await render(ShareJobsPanel, { props: { userId: undefined, bottomOffset: 0 } });
+	const failed = {
+		id: 'j3',
+		op: 'copy' as const,
+		state: 'failed' as const,
+		error: 'insufficient_storage' as const,
+		doneItems: 0,
+		totalItems: 1,
+		doneBytes: 0,
+		totalBytes: 0,
+		skipped: 0
+	};
+	shareJobs.onfinish?.({ job: failed, subject: { name: '英検', count: 1 } });
+	shareJobs.onfinish?.({
+		job: { ...failed, id: 'j4', op: 'move' },
+		subject: { name: '数検', count: 1 }
+	});
+	await expect
+		.element(page.getByRole('heading', { name: '「英検」のコピーが途中で止まりました' }))
+		.toBeVisible();
+	await page.getByRole('button', { name: '閉じる' }).click();
+	await expect
+		.element(page.getByRole('heading', { name: '「数検」の移動が途中で止まりました' }))
+		.toBeVisible();
+	await page.getByRole('button', { name: '閉じる' }).click();
+	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+});
+
 it('keeps the error visible when the permanent deletion fails', async () => {
 	post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
 	post.mockResolvedValueOnce(failure(404, 'not_found'));

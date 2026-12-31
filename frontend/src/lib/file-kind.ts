@@ -65,10 +65,15 @@ export function isLinksFileName(fileName: string): boolean {
 
 /**
  * `isText` は、サーバーが中身を見てテキストと判定したか (一覧の API の `isText`)。
- * リンクの一覧のファイルはテキストでも、ビューアーでなく一覧の画面で開く。
+ * リンクの一覧のファイルはテキストでも、ビューアーでなく一覧の画面で開く。その画面が無い所 (共有の中) では
+ * `linksPage` を偽にし、ほかのテキストと同じく開く。
  */
-export function viewerFileKind(fileName: string, isText: boolean): ViewerFileKind | undefined {
-	if (isLinksFileName(fileName)) return undefined;
+export function viewerFileKind(
+	fileName: string,
+	isText: boolean,
+	linksPage = true
+): ViewerFileKind | undefined {
+	if (linksPage && isLinksFileName(fileName)) return undefined;
 	const extension = fileExtension(fileName);
 	const kind = extension === undefined ? undefined : VIEWER_EXTENSIONS[extension];
 	return kind ?? (isText ? 'text' : undefined);

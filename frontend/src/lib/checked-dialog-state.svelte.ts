@@ -52,6 +52,8 @@ export class CheckedDialogState<T, D, R> {
 			});
 			return () => {
 				stale = true;
+				// 外から対象を外された・替えられたときも、次の対象を確かめ終えるまで、前の対象のまま開かない。
+				this.#checked = null;
 			};
 		});
 	}

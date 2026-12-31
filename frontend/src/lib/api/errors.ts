@@ -25,6 +25,7 @@ export const MESSAGES: Record<ErrorCode, () => string> = {
 	too_many_requests: m.error_too_many_requests,
 	invalid_request_body: m.error_invalid_request_body,
 	file_too_large: m.error_file_too_large,
+	file_too_large_for_disk: m.error_file_too_large_for_disk,
 	database_unavailable: m.error_database_unavailable,
 	internal_error: m.error_internal_error,
 	conflict: m.error_conflict,

@@ -117,6 +117,10 @@ pub enum AppError {
     /// アプリケーションが定める実際の上限)。
     #[error("file too large")]
     FileTooLarge,
+    /// 置き先のディスクの形式が、この大きさのファイルを持てない (FAT32 の 4GB など。→ `api::shares::fsops`)。
+    /// こちらが決めた上限の `FileTooLarge` と分けるのは、置き先を変えれば置けると伝えるため。
+    #[error("the file is too large for the destination disk")]
+    FileTooLargeForDisk,
     /// 共有のある NAS や外付けのディスクにつながらない場合 (→ `folder_reach`)。
     /// 「見つからない」と分けるのは、画面が「しばらくしてから開き直す」と伝えられるようにするため。
     #[error("the shared folder is not reachable")]
@@ -166,6 +170,7 @@ pub enum ErrorCode {
     TooManyRequests,
     InvalidRequestBody,
     FileTooLarge,
+    FileTooLargeForDisk,
     InternalError,
     Conflict,
     ScanRunning,
@@ -278,6 +283,10 @@ impl AppError {
             Self::ScanRunning => (StatusCode::CONFLICT, ErrorCode::ScanRunning),
             Self::ConfigUnreadable(_) => (StatusCode::CONFLICT, ErrorCode::ConfigUnreadable),
             Self::FileTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::FileTooLarge),
+            Self::FileTooLargeForDisk => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ErrorCode::FileTooLargeForDisk,
+            ),
             Self::FolderUnreachable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::FolderUnreachable,

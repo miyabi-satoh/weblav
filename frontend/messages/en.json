@@ -64,6 +64,7 @@
 	"error_too_many_requests": "Too many login attempts. Please try again later.",
 	"error_invalid_request_body": "Please check your input.",
 	"error_file_too_large": "The file is too large.",
+	"error_file_too_large_for_disk": "This file is too large for the destination disk. Disks in the FAT32 format, such as some USB drives, can't store files of 4 GB or larger.",
 	"error_database_unavailable": "Unable to connect to the database. Please try again later.",
 	"error_internal_error": "A problem occurred on the server.",
 	"error_conflict": "The operation conflicted with the current state.",
@@ -968,6 +969,7 @@
 	"shares_upload_too_large": "Can't upload: larger than the {size} limit.",
 	"shares_upload_renamed": "A file with the same name exists, so it was saved as “{name}”.",
 	"shares_upload_extension_fixed": "The extension didn't match the contents, so it was saved as “{name}”.",
+	"shares_upload_unlisted": "It isn't listed here because it doesn't match this item's patterns.",
 	"shares_upload_folder": "Folders can't be uploaded.",
 	"shares_upload_leave_title": "Stop uploading?",
 	"shares_upload_leave_description": "If you leave this page, the remaining files won't be uploaded.",
@@ -1066,7 +1068,15 @@
 			}
 		}
 	],
-	"shares_job_failed_title": "The operation stopped partway",
+	"shares_job_copy_failed_title": "Copying “{name}” stopped partway",
+	"shares_job_move_failed_title": "Moving “{name}” stopped partway",
+	"shares_job_delete_failed_title": "Deleting “{name}” stopped partway",
+	"shares_job_copy_failed_title_many": "Copying {count} items stopped partway",
+	"shares_job_move_failed_title_many": "Moving {count} items stopped partway",
+	"shares_job_delete_failed_title_many": "Deleting {count} items stopped partway",
+	"shares_job_copy_failed_title_generic": "Copying stopped partway",
+	"shares_job_move_failed_title_generic": "Moving stopped partway",
+	"shares_job_delete_failed_title_generic": "Deleting stopped partway",
 	"shares_job_lost_title": "The result is unknown",
 	"shares_job_lost_description": "WebLAV stopped while copying, moving, or deleting, so it is not known whether everything was finished. Check the folder, and try again if something is left.",
 	"shares_job_skipped": [

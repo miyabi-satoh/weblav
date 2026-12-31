@@ -48,4 +48,25 @@ describe('ShareNameDialog', () => {
 		expect(request).toHaveBeenCalledWith('a');
 		expect(ondone).not.toHaveBeenCalled();
 	});
+
+	it('stays open when a request sent before it was reopened finishes', async () => {
+		const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+		const request = vi.fn().mockReturnValue(promise);
+		const ondone = vi.fn();
+		const props = { title: '新しいフォルダー', submitLabel: '作成', request, ondone };
+		const { rerender } = await render(ShareNameDialog, { props: { open: true, ...props } });
+		await userEvent.fill(page.getByRole('textbox', { name: '名前' }), 'a');
+		await userEvent.click(page.getByRole('button', { name: '作成' }));
+		await expect.poll(() => request.mock.calls.length).toBe(1);
+
+		await rerender({ open: false });
+		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+		await rerender({ open: true });
+		await expect.element(page.getByRole('dialog')).toBeVisible();
+		answer({ response: new Response(null, { status: 201 }) });
+		await expect.poll(() => ondone.mock.calls.length).toBe(1);
+		// `ondone` の後の処理まで進めてから見る。
+		await new Promise((resolve) => setTimeout(resolve));
+		await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
+	});
 });
