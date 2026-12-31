@@ -378,6 +378,20 @@ struct Page {
     modified_ms: i64,
 }
 
+/// 一覧の並び順。ファイルを新しい順に、その後にフォルダーを名前の順に並べる。
+fn compare_pages(a: &Page, b: &Page) -> std::cmp::Ordering {
+    // フォルダーの題の末尾の `/` は比べない。`trip` が `trip 2024` の後に来るため。
+    let name = |page: &Page| page.title.trim_end_matches('/').to_owned();
+    a.listing
+        .cmp(&b.listing)
+        .then_with(|| match a.listing {
+            // フォルダーどうしは更新日時を比べない。
+            true => std::cmp::Ordering::Equal,
+            false => b.modified_ms.cmp(&a.modified_ms),
+        })
+        .then_with(|| name(a).cmp(&name(b)))
+}
+
 /// HTML のファイルの題。無い・読めないときは `None`。
 /// 中身が手元に無いファイルも、読まずに `None` にする。読むとダウンロードが始まり、一覧を開くだけで全部が落ちてくるため
 /// (→ docs/ui.md「画像のプレビュー」)。
@@ -459,20 +473,7 @@ async fn pages_in(
                 })
             })
             .collect();
-        pages.sort_by(|a, b| {
-            // フォルダーどうしは更新日時を比べず、名前の順にする。
-            a.listing
-                .cmp(&b.listing)
-                .then_with(|| match a.listing {
-                    true => std::cmp::Ordering::Equal,
-                    false => b.modified_ms.cmp(&a.modified_ms),
-                })
-                .then_with(|| {
-                    // フォルダーの題の末尾の `/` は比べない。`trip` が `trip 2024` の後に来るため。
-                    let name = |page: &Page| page.title.trim_end_matches('/').to_owned();
-                    name(a).cmp(&name(b))
-                })
-        });
+        pages.sort_by(compare_pages);
         Ok((dir_rel, pages))
     })
     .await
@@ -594,6 +595,26 @@ mod tests {
         let metadata = std::fs::metadata(&file).expect("ファイルの情報を読めなかった");
         assert_eq!(page_title(&file, &metadata), None);
         assert_eq!(root.fetches(), 0, "題のために中身を取りに来た");
+    }
+
+    #[test]
+    fn pages_are_sorted_newest_first_and_then_folders_by_name() {
+        let page = |title: &str, listing, modified_ms| Page {
+            href: String::new(),
+            title: title.to_owned(),
+            listing,
+            modified_ms,
+        };
+        let mut pages = [
+            page("trip 2024/", true, 9),
+            page("old", false, 1),
+            page("trip/", true, 1),
+            page("b", false, 2),
+            page("a", false, 2),
+        ];
+        pages.sort_by(compare_pages);
+        let titles: Vec<_> = pages.iter().map(|page| page.title.as_str()).collect();
+        assert_eq!(titles, ["a", "b", "old", "trip/", "trip 2024/"]);
     }
 
     #[test]
