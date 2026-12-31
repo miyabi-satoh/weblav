@@ -280,48 +280,13 @@ pub(super) fn write_zip<W: Write>(
     Ok(out)
 }
 
-/// 目録と DB の名前の前に付くフォルダー (`<名前>/`)。zip の直下にあれば空文字列。
-///
-/// 1つのフォルダーに包まれた形も読む。Safari はダウンロードした zip を自動で展開し、
-/// 利用者がそのフォルダーを圧縮し直すとこの形になるため。
-fn entry_prefix(archive: &ZipArchive<File>) -> Result<String, ReadError> {
-    if archive.index_for_name(MANIFEST_ENTRY).is_some() {
-        return Ok(String::new());
-    }
-    let mut folder: Option<String> = None;
-    for name in archive.file_names() {
-        let name = name.map_err(zip_read_error)?;
-        if is_added_by_macos(&name) {
-            continue;
-        }
-        // 直下にほかのファイルがある・フォルダーが2つ以上あるものは、包み直しただけの形ではない。
-        let (top, _) = name.split_once('/').ok_or(ReadError::Invalid)?;
-        match &folder {
-            Some(folder) if folder != top => return Err(ReadError::Invalid),
-            Some(_) => {}
-            None => folder = Some(top.to_string()),
-        }
-    }
-    folder
-        .map(|folder| format!("{folder}/"))
-        .ok_or(ReadError::Invalid)
-}
-
-/// Finder の圧縮が足す、ファイルの付帯情報。
-fn is_added_by_macos(name: &str) -> bool {
-    let file_name = name.rsplit('/').next().unwrap_or(name);
-    name.starts_with("__MACOSX/") || file_name == ".DS_Store" || file_name.starts_with("._")
-}
-
 /// 目録を読み、この版で戻せるバックアップかを確かめる。
 pub(super) fn read_manifest(path: &Path) -> Result<Manifest, ReadError> {
     let mut archive = ZipArchive::new(File::open(path)?).map_err(zip_read_error)?;
 
-    let prefix = entry_prefix(&archive)?;
-
     let mut bytes = Vec::new();
     archive
-        .by_name(&format!("{prefix}{MANIFEST_ENTRY}"))
+        .by_name(MANIFEST_ENTRY)
         .map_err(zip_read_error)?
         .take(MAX_MANIFEST_BYTES)
         .read_to_end(&mut bytes)
@@ -336,9 +301,7 @@ pub(super) fn read_manifest(path: &Path) -> Result<Manifest, ReadError> {
     if manifest.format != FORMAT {
         return Err(ReadError::Invalid);
     }
-    archive
-        .by_name(&format!("{prefix}{DB_ENTRY}"))
-        .map_err(zip_read_error)?;
+    archive.by_name(DB_ENTRY).map_err(zip_read_error)?;
     Ok(manifest)
 }
 
@@ -366,12 +329,11 @@ pub(super) async fn restore(
 fn extract_db(zip_path: &Path, db_out: &Path) -> Result<(), ReadError> {
     let mut archive = ZipArchive::new(File::open(zip_path)?).map_err(zip_read_error)?;
 
-    let db_name = format!("{}{DB_ENTRY}", entry_prefix(&archive)?);
     let mut has_db = false;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(zip_read_error)?;
         let name = entry.name().map_err(zip_read_error)?.into_owned();
-        if name == db_name {
+        if name == DB_ENTRY {
             // 2つ目があるのは、このアプリが作ったものではない。
             if has_db {
                 return Err(ReadError::Invalid);
@@ -580,61 +542,6 @@ mod tests {
             .expect("写しの DB を読めるはず");
         pool.close().await;
         titles
-    }
-
-    /// `entries` を並べた zip から、目録と DB を読む。DB の中身を返す。
-    fn read_entries(tmp: &TempDir, entries: &[(&str, &[u8])]) -> Result<Vec<u8>, ReadError> {
-        let zip_path = tmp.path().join("upload.zip");
-        let db_path = tmp.path().join("extracted.db");
-        let _ = std::fs::remove_file(&db_path);
-        let mut zip = ZipWriter::new(File::create(&zip_path).expect("zip を作れるはず"));
-        for (name, bytes) in entries {
-            zip.start_file(*name, SimpleFileOptions::default())
-                .expect("項目を足せるはず");
-            zip.write_all(bytes).expect("項目を書けるはず");
-        }
-        zip.finish().expect("zip を閉じられるはず");
-        read_manifest(&zip_path)?;
-        extract_db(&zip_path, &db_path)?;
-        Ok(std::fs::read(&db_path).expect("取り出した DB を読めるはず"))
-    }
-
-    /// 展開したフォルダーを圧縮し直したバックアップも読む。
-    #[test]
-    fn backup_zipped_again_with_its_folder_is_readable() {
-        let tmp = TempDir::new("backup_zipped_again_with_its_folder");
-        let manifest = serde_json::to_vec(&Manifest::now()).expect("目録を書けるはず");
-        let read = |entries: &[(&str, &[u8])]| read_entries(&tmp, entries);
-
-        for entries in [
-            &[("manifest.json", manifest.as_slice()), ("weblav.db", b"db")][..],
-            &[
-                ("backup/", b""),
-                ("backup/.DS_Store", b"x"),
-                ("__MACOSX/backup/._weblav.db", b"x"),
-                ("backup/manifest.json", &manifest),
-                ("backup/weblav.db", b"db"),
-            ],
-        ] {
-            assert_eq!(read(entries).expect("読めるはず"), b"db", "{entries:?}");
-        }
-        for entries in [
-            // どちらを戻すか決められない。
-            &[
-                ("a/manifest.json", manifest.as_slice()),
-                ("a/weblav.db", b"db"),
-                ("b/manifest.json", &manifest),
-                ("b/weblav.db", b"db"),
-            ][..],
-            &[("a/manifest.json", &manifest), ("b/weblav.db", b"db")],
-            &[("a/manifest.json", &manifest), ("weblav.db", b"db")],
-            &[("a/b/manifest.json", &manifest), ("a/b/weblav.db", b"db")],
-        ] {
-            assert!(
-                matches!(read(entries), Err(ReadError::Invalid)),
-                "{entries:?}"
-            );
-        }
     }
 
     #[test]
