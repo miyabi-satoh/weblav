@@ -4,9 +4,14 @@ import { render } from 'vitest-browser-svelte';
 import AxesPage from './+page.svelte';
 import { field, ok } from '#lib/spec-support.ts';
 
-const { get, put, post } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
+const { get, put, post, del } = vi.hoisted(() => ({
+	get: vi.fn(),
+	put: vi.fn(),
+	post: vi.fn(),
+	del: vi.fn()
+}));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
-vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put, POST: post } }));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put, POST: post, DELETE: del } }));
 const axis = {
 	id: 1,
 	name: '種類',
@@ -27,6 +32,7 @@ afterEach(() => {
 	get.mockReset();
 	put.mockReset();
 	post.mockReset();
+	del.mockReset();
 });
 
 it('階層番号が入力途中なら Esc で追加ダイアログを閉じない', async () => {
@@ -191,6 +197,36 @@ it('分類の新しい名前に $ の記法が入っていても、書きかけ�
 	await dialog.getByRole('button', { name: '保存' }).click();
 	await expect.element(dialog).not.toBeInTheDocument();
 	await expect.element(template).toHaveValue('{A$$B$&} 書きかけ');
+});
+
+it('分類を削除しても、書きかけのテンプレートからその分類だけを外して残す', async () => {
+	const current = {
+		...content,
+		visibility: 'public',
+		parentId: null,
+		path: '/srv/教材',
+		includePatterns: null,
+		excludePatterns: null,
+		autoRescan: { mode: 'off', hours: null, time: null }
+	};
+	get.mockResolvedValue(ok([current]));
+	put.mockResolvedValue(ok({ ...current, titleTemplate: null }));
+	del.mockResolvedValue(ok(undefined, 204));
+	await showPage();
+	const template = page.getByRole('textbox', { name: '表示タイトルの形式' });
+	await userEvent.fill(template, '{種類} {fileName} 書きかけ');
+	await page.getByRole('button', { name: '種類 の操作' }).click();
+	await page.getByRole('menuitem', { name: '削除...' }).click();
+	const dialog = page.getByRole('alertdialog');
+	await dialog.getByRole('button', { name: '削除' }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await expect.element(template).toHaveValue('{fileName} 書きかけ');
+	// 書きかけのまま、保存していない扱いで残る。
+	await expect
+		.element(
+			page.getByRole('form', { name: '表示タイトルの形式' }).getByRole('button', { name: '保存' })
+		)
+		.toBeEnabled();
 });
 
 it('階層の値の種類の数を3桁ごとに区切る', async () => {

@@ -725,13 +725,17 @@ async fn replace_axis_values(
 /// 画面はそれらの軸の値を、今のパターンで見えるアイテムから並べるので、パターンで一時的に外した値の行は送られない。
 /// 全部を入れ替えると、外している間にほかの値を直して保存しただけで、その値の表示名と並び順が消えるため。
 /// 残す行は、前の並びで直前にあった (送られてきたか残した) 行の後ろに置き、前と同じ並びを保つ。
+/// ただし、同じ表示名の行が送られてきていれば、そのすぐ後ろに置く。同じ表示名の値は1つにまとめ、いちばん上の行の位置で
+/// 並べる (→ `archive::ValueKey`) ので、上に残すと、画面に出ない行が、並べ直した値を前の位置へ引き戻すため。
 /// 値は画面から消せない (アイテムに現れる限り並ぶ) ので、送られてこない行を消す意図とは読まない。
 ///
 /// 値は、導出 (`archive::DirLevelDict`) と同じく NFC に揃えて比べる。画面が送るのは NFC なので、濁点の分かれた形 (NFD) で
 /// 保存した前の行をそのまま比べると、同じ値の古い行が残り、導出でそちらの表示名が効くことがある。
 fn keep_unsent_rows(before: &[AxisDictRow], sent: &[AxisDictRow]) -> Vec<AxisDictRow> {
     let nfc = super::file_filter::nfc;
+    let label = |row: &AxisDictRow| nfc(row.display()).into_owned();
     let sent_values: HashSet<_> = sent.iter().map(|row| nfc(&row.raw_value)).collect();
+    let sent_labels: HashSet<String> = sent.iter().map(label).collect();
     let mut merged: Vec<AxisDictRow> = sent.to_vec();
     let mut before = before.to_vec();
     before.sort_by_key(|row| row.position);
@@ -739,6 +743,15 @@ fn keep_unsent_rows(before: &[AxisDictRow], sent: &[AxisDictRow]) -> Vec<AxisDic
     let mut previous: Option<&str> = None;
     for row in &before {
         if !sent_values.contains(&nfc(&row.raw_value)) {
+            let row_label = label(row);
+            if sent_labels.contains(&row_label) {
+                let last = merged
+                    .iter()
+                    .rposition(|kept| label(kept) == row_label)
+                    .expect("同じ表示名の行が送られてきている");
+                merged.insert(last + 1, row.clone());
+                continue;
+            }
             let at = previous
                 .and_then(|previous| {
                     merged
@@ -1369,6 +1382,27 @@ mod tests {
                 ("2023", Some("令和5年度"), 2),
             ]
         );
+    }
+
+    /// 残す行と同じ表示名の行が送られてきていれば、その後ろに置く。並べ直した値を、画面に出ない行が前の位置へ引き戻さない。
+    #[test]
+    fn keep_unsent_rows_puts_hidden_values_after_the_sent_row_with_the_same_name() {
+        let before = vec![
+            dict_row("spring", Some("春"), 0),
+            dict_row("SPRING", Some("春"), 1),
+            dict_row("外した値", None, 2),
+            dict_row("autumn", Some("秋"), 3),
+        ];
+        // spring と 外した値 をパターンで外している間に、秋 を前へ動かして保存した。
+        let sent = vec![
+            dict_row("autumn", Some("秋"), 0),
+            dict_row("SPRING", Some("春"), 1),
+        ];
+
+        let merged = keep_unsent_rows(&before, &sent);
+
+        let got: Vec<_> = merged.iter().map(|row| row.raw_value.as_str()).collect();
+        assert_eq!(got, ["autumn", "SPRING", "spring", "外した値"]);
     }
 
     /// 送られた順を `position` にし、生の値と表示名の前後の空白を落とす。空の表示名は付けていないものとみなす。
