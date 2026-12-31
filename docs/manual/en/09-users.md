@@ -17,7 +17,7 @@ After you add the user, their edit page opens. To make them an administrator, ch
 - **Standard user**: Can register content. They can change or delete only content they registered. They cannot change content registered by other people. They cannot open the admin pages.
 - **Admin**: Can change or delete all content. They can also manage users, shares, and site settings.
 
-Change your own username and password from the menu under your username at the top right. You can also delete your own account there (→ [Log in and display](03-account.md)).
+Change your own username and password from the menu under your username at the top right. Unless you are the “User running WebLAV” described below, you can also delete your own account there (→ [Log in and display](03-account.md)).
 
 Some rows in the “Users” list do not open.
 
