@@ -14,7 +14,7 @@ use utoipa_axum::routes;
 
 use crate::auth::Viewer;
 use crate::error::AppError;
-use crate::folder_reach::{OTHERS_WAIT, Reach};
+use crate::folder_reach::{OTHERS_WAIT, Reach, TARGET_WAIT};
 use crate::state::AppState;
 
 use super::archive_items;
@@ -286,6 +286,8 @@ struct SearchResponse {
     /// 大きなフォルダーを途中までしか辿っていないか (1つのフォルダーで 20,000 件まで)。
     /// その先のファイルとリンクの一覧は探していない。語を足しても広がらないので、打ち切りとは分けて伝える。
     folders_incomplete: bool,
+    /// つながらない NAS やディスクのフォルダー・ショートカットがあり、飛ばしたか。範囲がどれもつながらなければ 503 にする。
+    folders_unreachable: bool,
     /// リンクの一覧のファイルの中のリンク。当たりのよい順 (同じ程度なら題の順)。区画ごとの上限 (100 件) で打ち切る。
     links: Vec<SearchLinkHit>,
     /// `links` を打ち切ったか。
@@ -298,7 +300,7 @@ struct SearchResponse {
     /// 大きな共有を途中までしか辿っていないか (1つの共有で 20,000 件まで)。
     /// フォルダーと分けるのは、NAS 全体のような共有では、どの語でも打ち切りになり、何が途中までかを伝え分けるため。
     shares_incomplete: bool,
-    /// 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。どれもつながらなければ 503 にする。
+    /// 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。範囲がどれもつながらなければ 503 にする。
     shares_unreachable: bool,
 }
 
@@ -311,6 +313,7 @@ impl SearchResponse {
             files: Vec::new(),
             files_truncated: false,
             folders_incomplete: false,
+            folders_unreachable: false,
             links: Vec::new(),
             links_truncated: false,
             shares: Vec::new(),
@@ -332,7 +335,7 @@ impl SearchResponse {
         (status = OK, body = SearchResponse, description = "区画ごとの検索結果"),
         (status = 401, body = crate::error::ErrorResponse, description = "範囲の場所を開くにはログインが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "範囲の場所が無いか、開けないか、グループ・フォルダー・アーカイブ・共有の中のフォルダーでない"),
-        (status = 503, body = crate::error::ErrorResponse, description = "範囲がどれも、つながらない NAS やディスクの共有"),
+        (status = 503, body = crate::error::ErrorResponse, description = "範囲がどれも、つながらない NAS やディスクの場所 (語が空なら 200)"),
     )
 )]
 async fn search(
@@ -345,6 +348,12 @@ async fn search(
     let mut scopes = Vec::new();
     let mut share_targets = Vec::new();
     let mut scope_titles = Vec::new();
+    // 範囲が1つだけなら、ほかに探す場所が無いので、眠っている NAS が起きるまで待つ。いくつもあれば、ほかの場所を待たせない。
+    let wait = if query.iter().filter(|(key, _)| key == "scope").count() == 1 {
+        TARGET_WAIT
+    } else {
+        OTHERS_WAIT
+    };
     for (key, value) in query {
         if key == "q" {
             q = value;
@@ -361,7 +370,7 @@ async fn search(
             let id: i64 = id.parse().map_err(|_| AppError::NotFound)?;
             match kind {
                 "c" => {
-                    let scope = contents::search_scope(&state, &viewer, id, path).await?;
+                    let scope = contents::search_scope(&state, &viewer, id, path, wait).await?;
                     scope_titles.push(scope.title.clone());
                     scopes.push(scope);
                 }
@@ -383,22 +392,24 @@ async fn search(
             share_scopes.push(scope);
         }
     }
-    // 1つでも探せる場所があれば、つながらない共有を飛ばして探す。NAS が1つ眠っているだけで、ほかの場所の検索まで
+    // 1つでも探せる場所があれば、つながらない場所を飛ばして探す。NAS が1つ眠っているだけで、ほかの場所の検索まで
     // 失敗させないため。
     let shares_unreachable = share_scopes.iter().any(|scope| !scope.reachable());
-    if scopes.is_empty()
-        && !share_scopes.is_empty()
-        && !share_scopes.iter().any(ShareScope::reachable)
-    {
-        return Err(AppError::FolderUnreachable);
-    }
+    let folders_unreachable = scopes.iter().any(|scope| !scope.reachable);
+    let everywhere = scopes.is_empty() && share_scopes.is_empty();
+    scopes.retain(|scope| scope.reachable);
     let Some(terms) = Terms::parse(limit_query(&q)) else {
         return Ok(Json(SearchResponse {
+            folders_unreachable,
             shares_unreachable,
             ..SearchResponse::empty(scope_titles)
         }));
     };
-    let search_contents = scopes.len() + share_scopes.len() == 0 || !scopes.is_empty();
+    // 語が空のときは断らない。画面はチップに出す名前だけを尋ねているため。
+    if !everywhere && scopes.is_empty() && !share_scopes.iter().any(ShareScope::reachable) {
+        return Err(AppError::FolderUnreachable);
+    }
+    let search_contents = everywhere || !scopes.is_empty();
     let walk_shares = async {
         if !share_scopes.is_empty() {
             share_search::walk(&state, share_scopes, &terms).await
@@ -432,6 +443,7 @@ async fn search(
         files: in_contents.files,
         files_truncated: in_contents.files_truncated,
         folders_incomplete: in_contents.folders_incomplete,
+        folders_unreachable: folders_unreachable || in_contents.folders_unreachable,
         links: in_contents.links,
         links_truncated: in_contents.links_truncated,
         shares: in_shares.hits,
@@ -451,6 +463,7 @@ struct ContentSide {
     files: Vec<SearchFileHit>,
     files_truncated: bool,
     folders_incomplete: bool,
+    folders_unreachable: bool,
     links: Vec<SearchLinkHit>,
     links_truncated: bool,
 }
@@ -461,7 +474,8 @@ async fn search_in_contents(
     terms: &Terms,
     scope: &[contents::SearchScope],
 ) -> Result<ContentSide, AppError> {
-    let found = contents::search_contents(state, viewer, terms, scope).await?;
+    let mut found = contents::search_contents(state, viewer, terms, scope).await?;
+    let folders_unreachable = drop_unreachable(state, &mut found).await?;
     let archives = found
         .archives
         .iter()
@@ -495,9 +509,30 @@ async fn search_in_contents(
         files,
         files_truncated,
         folders_incomplete: in_folders.incomplete,
+        folders_unreachable,
         links: in_folders.links,
         links_truncated: in_folders.links_truncated,
     })
+}
+
+/// 中を探すもののうち、つながらない NAS やディスクのものを、検索全体を待たせずに外す。外したものがあったかを返す。
+async fn drop_unreachable(
+    state: &AppState,
+    found: &mut contents::ContentSearch,
+) -> Result<bool, AppError> {
+    let paths: Vec<&str> = (found.folders.iter().map(|folder| &folder.path))
+        .chain(found.archives.iter().map(|archive| &archive.path))
+        .chain(found.links_files.iter().map(|file| &file.path))
+        .map(String::as_str)
+        .collect();
+    let reachable = super::roots::reachable_all(state, &paths, OTHERS_WAIT).await?;
+    let any_unreachable = reachable.contains(&false);
+    let mut keep = reachable.into_iter();
+    let mut keep = || keep.next().expect("パスと同じ数の結果がある");
+    found.folders.retain(|_| keep());
+    found.archives.retain(|_| keep());
+    found.links_files.retain(|_| keep());
+    Ok(any_unreachable)
 }
 
 /// コンテンツの側の区画に出したものの実体のパス。共有の中の区画で、同じものを2度並べないため。

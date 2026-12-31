@@ -19,6 +19,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import { ArchivePagedList } from '#lib/archive-paged-list.svelte.ts';
 	import {
+		archiveEmptyMessage,
 		archiveListInit,
 		viewChunks,
 		viewRenew,
@@ -153,7 +154,7 @@
 			<ListFilterEmpty />
 		{:else}
 			<p class={pageEmptyTextClass}>
-				{view.folderMissing ? m.error_detail_archive_folder_missing() : m.archive_view_empty()}
+				{archiveEmptyMessage(view, data.filters, m.folder_browse_empty())}
 			</p>
 		{/if}
 	{:else}

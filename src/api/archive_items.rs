@@ -831,6 +831,7 @@ fn item_hit_cmp(a: &ItemHit, b: &ItemHit) -> std::cmp::Ordering {
 /// アーカイブの見せるアイテムを、表示タイトルと軸の値で探す。表示タイトル順に並べ、
 /// `search::RESULT_LIMIT` 件で打ち切って、打ち切ったかを添えて返す。
 /// 導出の結果はメモリに持ったものを使い、持っていないフォルダーは作る。作ったものは大きいときだけ持つ (`index_if_cached_or_build`)。
+/// つながらない NAS やディスクのアーカイブは、呼び出し側が外してから渡す (→ `search::drop_unreachable`)。
 pub(super) async fn search_items(
     state: &AppState,
     archives: Vec<SearchableArchive>,
@@ -838,17 +839,7 @@ pub(super) async fn search_items(
 ) -> Result<(Vec<(super::search::Score, SearchFileHit)>, bool), AppError> {
     let mut sources: Vec<(SearchableArchive, Arc<ArchiveIndex>, FileFilter)> =
         Vec::with_capacity(archives.len());
-    // つながらない NAS やディスクのアーカイブは、検索全体を待たせずに飛ばす。
-    let paths: Vec<&str> = archives
-        .iter()
-        .map(|archive| archive.path.as_str())
-        .collect();
-    let reachable = super::roots::reachable_all(state, &paths, OTHERS_WAIT).await?;
-    for (archive, _) in archives
-        .into_iter()
-        .zip(reachable)
-        .filter(|(_, reachable)| *reachable)
-    {
+    for archive in archives {
         // 探す間に消されたフォルダーは、飛ばす。断ると検索ごと 404 になる。
         let loaded = match archive_index::index_if_cached_or_build(state, archive.id).await {
             Ok(index) => FileFilter::load(&state.pool, archive.id)

@@ -237,10 +237,16 @@ struct WordTally<'a> {
 
 fn summarize_filename_words(rel_paths: &[String]) -> FilenameWordsResponse {
     let item_count = rel_paths.len();
+    // 照合 (`archive::match_filename_word`) と同じく NFC に揃えてから数える。揃えないと、Mac で付けた名前 (NFD) と
+    // ほかで付けた名前の同じ語が、見た目の同じ2つの候補に分かれるため。
+    let stems: Vec<_> = rel_paths
+        .iter()
+        .map(|rel_path| super::file_filter::nfc(super::archive::file_stem(rel_path)))
+        .collect();
     let mut tallies: HashMap<String, WordTally> = HashMap::new();
-    for rel_path in rel_paths {
+    for stem in &stems {
         let mut seen_in_item = HashSet::new();
-        for word in filename_word_candidates(super::archive::file_stem(rel_path)) {
+        for word in filename_word_candidates(stem) {
             let key = word.to_lowercase();
             let tally = tallies.entry(key.clone()).or_default();
             // 候補は綴りごとに1つなので、綴りはアイテムごとに1回だけ数えられる。
@@ -426,6 +432,17 @@ mod tests {
     fn summarize_filename_words_prefers_the_alphabetically_first_spelling_on_ties() {
         let summary = summarize_filename_words(&paths(&["kyu_x.pdf", "KYU_y.pdf", "z.pdf"]));
         assert_eq!(summary.words[0], word("KYU", 2, false));
+    }
+
+    /// Mac で付けた名前 (NFD) とほかで付けた名前 (NFC) の同じ語は、1つに数えて NFC で返す。
+    #[test]
+    fn summarize_filename_words_counts_decomposed_and_composed_names_together() {
+        let summary = summarize_filename_words(&paths(&[
+            "\u{30AB}\u{3099}\u{30A4}\u{30C8}\u{3099}_1.pdf",
+            "\u{30AC}\u{30A4}\u{30C9}_2.pdf",
+            "z.pdf",
+        ]));
+        assert_eq!(summary.words[0], word("\u{30AC}\u{30A4}\u{30C9}", 2, false));
     }
 
     #[test]

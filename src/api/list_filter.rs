@@ -4,9 +4,6 @@
 //! 手元に全件が無い画面に代わってサーバーで絞る (→ docs/archive.md「一覧の API を区切って返す」)。
 //! 強調の位置は画面が出すので、ここは当たるかだけを返す。両方を `list-filter-cases.json` の同じ表でテストする。
 
-/// 前の字にまとめて揃える印。半角カナの濁点・半濁点 (ﾊﾞ) は、前の字と合わせて初めて「バ」になるため。
-const VOICING_MARKS: [char; 4] = ['\u{FF9E}', '\u{FF9F}', '\u{3099}', '\u{309A}'];
-
 /// 空白 (全角を含む) で区切った語。揃えてから分ける。語が無ければ空 (全部に当たる)。
 pub(super) fn parse_terms(query: &str) -> Vec<Vec<char>> {
     super::search::normalize(query)
@@ -15,30 +12,13 @@ pub(super) fn parse_terms(query: &str) -> Vec<Vec<char>> {
         .collect()
 }
 
-/// 揃えた文字の並び。濁点・半濁点は前の字とまとめて揃える (画面の `normalizedUnits` と同じ)。
-fn normalized_chars(text: &str) -> Vec<char> {
-    let source: Vec<char> = text.chars().collect();
-    let mut chars = Vec::with_capacity(source.len());
-    let mut index = 0;
-    while index < source.len() {
-        let mut cluster = String::from(source[index]);
-        while index + 1 < source.len() && VOICING_MARKS.contains(&source[index + 1]) {
-            index += 1;
-            cluster.push(source[index]);
-        }
-        chars.extend(super::search::normalize(&cluster).chars());
-        index += 1;
-    }
-    chars
-}
-
 /// どの語も `text` に当たるか (画面の `matchFilter` が `null` でないこと)。
 /// 語は、続きのまま含まれているか、その順に間を空けて現れれば当たる (fzf と同じ考え方)。
 pub(super) fn matches(text: &str, terms: &[Vec<char>]) -> bool {
     if terms.is_empty() {
         return true;
     }
-    let chars = normalized_chars(text);
+    let chars: Vec<char> = super::search::normalize(text).chars().collect();
     terms.iter().all(|term| {
         // 間を空けた当たりは続いた当たりも含むので、当たるかだけなら順に現れるかを見れば足りる。
         let mut rest = chars.iter();

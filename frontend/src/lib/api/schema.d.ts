@@ -1415,15 +1415,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 再スキャンの進み具合。画面は再スキャンの応答を待つ間、これを繰り返し見て出す
-         *     (→ docs/archive.md「スキャン」)。
+         * 再スキャンの進み具合と、終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
+         *     応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。
          */
         get: operations["rescan_progress"];
         put?: never;
         /**
          * アーカイブの再スキャン。
          * @description 権限は `AuthUser`。`user` は自分が作ったものだけ (→ docs/access.md「ロールと操作」)。
-         *     終わるまで応答しない。進み具合は `GET` の同じパスで見る。
+         *     終わるまで応答しない。進み具合と、応答を受け取れなかったときの結果は `GET` の同じパスで見る。
          */
         post: operations["rescan"];
         /**
@@ -2551,6 +2551,11 @@ export interface components {
             /** @description 件数の多い順、同数なら語の昇順。 */
             words: components["schemas"]["FilenameWord"][];
         };
+        /** @description 終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。 */
+        FinishedRescanResponse: {
+            error?: components["schemas"]["ErrorResponse"] | null;
+            result?: components["schemas"]["RescanResponse"] | null;
+        };
         FolderBrowseResponse: {
             /**
              * @description ルートに近い順の祖先グループ。自分自身は含まない。
@@ -3060,6 +3065,7 @@ export interface components {
              * @description 走査を始めてからの秒数。走査していなければ 0。
              */
             elapsedSeconds: number;
+            finished?: components["schemas"]["FinishedRescanResponse"] | null;
             phase?: components["schemas"]["RescanPhase"] | null;
             /** Format: int64 */
             total: number;
@@ -3208,6 +3214,8 @@ export interface components {
              *     その先のファイルとリンクの一覧は探していない。語を足しても広がらないので、打ち切りとは分けて伝える。
              */
             foldersIncomplete: boolean;
+            /** @description つながらない NAS やディスクのフォルダー・ショートカットがあり、飛ばしたか。範囲がどれもつながらなければ 503 にする。 */
+            foldersUnreachable: boolean;
             /** @description リンクの一覧のファイルの中のリンク。当たりのよい順 (同じ程度なら題の順)。区画ごとの上限 (100 件) で打ち切る。 */
             links: components["schemas"]["SearchLinkHit"][];
             /** @description `links` を打ち切ったか。 */
@@ -3226,7 +3234,7 @@ export interface components {
             sharesIncomplete: boolean;
             /** @description `shares` を打ち切ったか。 */
             sharesTruncated: boolean;
-            /** @description 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。どれもつながらなければ 503 にする。 */
+            /** @description 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。範囲がどれもつながらなければ 503 にする。 */
             sharesUnreachable: boolean;
         };
         SearchShareHit: {
@@ -8204,7 +8212,10 @@ export interface operations {
     };
     rescan_progress: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。 */
+                requestId?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8253,7 +8264,10 @@ export interface operations {
     };
     rescan: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。 */
+                requestId?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8872,7 +8886,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 範囲がどれも、つながらない NAS やディスクの共有 */
+            /** @description 範囲がどれも、つながらない NAS やディスクの場所 (語が空なら 200) */
             503: {
                 headers: {
                     [name: string]: unknown;

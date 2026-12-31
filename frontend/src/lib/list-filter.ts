@@ -8,10 +8,23 @@ function normalize(text: string): string {
 	return text.normalize('NFKC').toLowerCase();
 }
 
-/** 前の字にまとめて揃える印。半角カナの濁点・半濁点 (ﾊﾞ) は、前の字と合わせて初めて「バ」になるため。 */
-const VOICING_MARKS = new Set(['\uFF9E', '\uFF9F', '\u3099', '\u309A']);
+/** 前の字に付く印。アクセントや濁点の分かれた形 (Mac で付けた名前) と、半角カナの濁点・半濁点 (ﾊﾞ)。 */
+const COMBINING_MARK = /^[\p{M}\uFF9E\uFF9F]$/u;
+/** ハングルの、前の字と1文字にまとまりうる字母 (Mac で付けた名前では、1文字が2つか3つに分かれる)。 */
+const HANGUL_JAMO = /^[\u1160-\u11FF\u3131-\u318E\uD7B0-\uD7FB\uFFA0-\uFFDC]$/u;
 
-/** 揃えた文字の並びと、それぞれが元の文字列の何文字目から何文字目 (コードポイント単位) から来たか。 */
+/** `next` を、前の字 `cluster` と一緒に揃えるか。別々に揃えると、全体を揃えたときと違う文字になるもの。 */
+function joinsPrevious(cluster: string, next: string): boolean {
+	if (COMBINING_MARK.test(next)) return true;
+	return (
+		HANGUL_JAMO.test(next) && normalize(cluster + next) !== normalize(cluster) + normalize(next)
+	);
+}
+
+/**
+ * 揃えた文字の並びと、それぞれが元の文字列の何文字目から何文字目 (コードポイント単位) から来たか。
+ * 語は全体を一度に揃えるので (`parseFilterTerms`)、ここも全体を揃えた並びと同じ文字になるように区切る。
+ */
 function normalizedUnits(text: string): { chars: string[]; origins: number[][] } {
 	const source = Array.from(text);
 	const chars: string[] = [];
@@ -19,7 +32,7 @@ function normalizedUnits(text: string): { chars: string[]; origins: number[][] }
 	for (let index = 0; index < source.length; index++) {
 		let cluster = source[index];
 		const start = index;
-		while (index + 1 < source.length && VOICING_MARKS.has(source[index + 1])) {
+		while (index + 1 < source.length && joinsPrevious(cluster, source[index + 1])) {
 			cluster += source[++index];
 		}
 		const from = Array.from({ length: index - start + 1 }, (_, offset) => start + offset);
@@ -28,7 +41,9 @@ function normalizedUnits(text: string): { chars: string[]; origins: number[][] }
 			origins.push(from);
 		}
 	}
-	return { chars, origins };
+	// 前後の字で形の変わる文字 (語末のギリシャ文字の Σ) は、区切ると別の文字になるので、文字は全体を揃えたものを使う。
+	const whole = Array.from(normalize(text));
+	return { chars: whole.length === chars.length ? whole : chars, origins };
 }
 
 /** 空白 (全角を含む) で区切った語。揃えてから分ける。 */

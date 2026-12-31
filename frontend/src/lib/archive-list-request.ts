@@ -5,6 +5,7 @@
 
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.js';
+import * as m from '#lib/paraglide/messages.js';
 import type {
 	Chunk,
 	ChunkFetch,
@@ -20,6 +21,7 @@ import { withQuery } from '#lib/href.ts';
 
 type ArchiveViewItem = components['schemas']['ArchiveViewItem'];
 type ExcludedItem = components['schemas']['ExcludedItem'];
+type ArchiveAxis = components['schemas']['ArchiveAxisResponse'];
 
 /**
  * 画面の URL の軸の絞り込み (`?科目=国語`)。共有されたリンクの形は変えないので、画面の URL は軸の名前をそのままキーにする。
@@ -44,6 +46,33 @@ export function archiveListConditions(url: URL): {
 		sort: parseArchiveSort(url.searchParams.get('sort')),
 		nameFilter: url.searchParams.get(LIST_FILTER_QUERY) ?? ''
 	};
+}
+
+/**
+ * クエリで選ばれている、軸の選択肢。どの選択肢にも一致しない値はサーバーが無視するので
+ * (→ docs/archive.md「エンドポイント一覧」)、画面も絞り込み中として扱わない。
+ */
+export function selectedAxisOption(axis: ArchiveAxis, filters: Record<string, string>) {
+	const current = filters[axis.name];
+	return axis.options.find((option) => option.value === current);
+}
+
+/** 軸で絞り込んでいるか。 */
+export function hasAxisFilters(axes: ArchiveAxis[], filters: Record<string, string>): boolean {
+	return axes.some((axis) => selectedAxisOption(axis, filters) !== undefined);
+}
+
+/**
+ * 並べるものが無いときの文言。絞り込んでいないのに「絞り込みに一致しない」と言わないよう、理由で分ける。
+ * `nothing` は、フォルダーそのものに並べるものが無いときの、画面ごとの文言。
+ */
+export function archiveEmptyMessage(
+	view: { axes: ArchiveAxis[]; folderMissing: boolean },
+	filters: Record<string, string>,
+	nothing: string
+): string {
+	if (view.folderMissing) return m.error_detail_archive_folder_missing();
+	return hasAxisFilters(view.axes, filters) ? m.archive_view_empty() : nothing;
 }
 
 /**

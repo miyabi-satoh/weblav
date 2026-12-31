@@ -17,6 +17,8 @@ export class ArchiveRescanState {
 	result = $state<string | null>(null);
 	/** ボタンから押せないか。保存に続くスキャンの間も押させない (押すと 409 になるため)。 */
 	busy = $state(false);
+	/** 再スキャンが終わるたびに増える数。タブの画面が、索引から作った表示を取り直す合図にする。 */
+	finished = $state(0);
 
 	/** ボタンからの再スキャン。結果は見出しの下に出す。失敗は `onerror` に渡す。 */
 	async run(id: number, onerror: (message: string) => void): Promise<void> {
@@ -36,6 +38,7 @@ export class ArchiveRescanState {
 						added: formatNumber(scan.result.added),
 						removed: formatNumber(scan.result.removed)
 					});
+			this.finished++;
 			await refreshAll();
 		} finally {
 			this.busy = false;
@@ -68,7 +71,9 @@ export class ArchiveRescanState {
 			},
 			signal
 		);
-		if (finished) await refreshAll();
+		if (!finished) return;
+		this.finished++;
+		await refreshAll();
 	}
 
 	/** 別のコンテンツへ移ったときに、前のコンテンツの結果を残さない。 */

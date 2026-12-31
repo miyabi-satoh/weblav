@@ -2785,6 +2785,8 @@ pub(super) struct SearchScope {
     path: String,
     /// 範囲のコンテンツのタイトル。フォルダーの中の階層との組み立ては画面がする。
     pub(super) title: String,
+    /// つながらない NAS やディスクの場所でないか。つながらなければ、階層が開けるかは確かめていない。
+    pub(super) reachable: bool,
 }
 
 /// 範囲にできる種類と階層の形か。階層を持てるのはフォルダーだけで、空の区切り (`a//b`・末尾の `/`) は
@@ -2802,11 +2804,13 @@ fn check_scope_target(content_type: ContentType, path: &str) -> Result<(), AppEr
 
 /// 範囲に指定されたグループ・フォルダーを、開けることを確かめて引く。
 /// 開けなければ、その画面を開くのと同じく 401/404 にする。ほかの種類と、無い階層は 404。
+/// NAS やディスクの場所は、つながるのを `wait` まで待つ。
 pub(super) async fn search_scope(
     state: &AppState,
     viewer: &Viewer,
     id: i64,
     path: &str,
+    wait: std::time::Duration,
 ) -> Result<SearchScope, AppError> {
     let row = sqlx::query!(
         r#"SELECT type as "content_type: ContentType", title, path FROM contents WHERE id = ?"#,
@@ -2826,8 +2830,12 @@ pub(super) async fn search_scope(
     }
     // ファイルシステムに触る前に確かめる (理由は `folder_root` と同じ)。
     ensure_viewable(&state.pool, viewer, id).await?;
+    let reachable = match row.path.as_deref() {
+        Some(target) => super::roots::reachable_all(state, &[target], wait).await?[0],
+        None => true,
+    };
     // フォルダーは、階層が無くても登録先を確かめる。消えた登録先を範囲にすると、どの語でも空になるため。
-    if row.content_type == ContentType::Folder {
+    if row.content_type == ContentType::Folder && reachable {
         let target = resolve_path(state, &folder_path(row.path)?, path, Some(id)).await?;
         if !path_is_dir(&target).await? {
             return Err(AppError::NotFound);
@@ -2838,6 +2846,7 @@ pub(super) async fn search_scope(
         content_type: row.content_type,
         path: path.to_string(),
         title: row.title,
+        reachable,
     })
 }
 
@@ -2954,6 +2963,7 @@ pub(super) async fn search_contents(
                         links_files.push(super::folder_search::LinksFileContent {
                             id: row.id,
                             title: row.title.clone(),
+                            path: row.path.clone().unwrap_or_default(),
                             ancestors: groups.lineage(row.parent_id),
                         });
                     }

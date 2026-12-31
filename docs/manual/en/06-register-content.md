@@ -187,4 +187,4 @@ To see how it looks to viewers, select “View on site” next to the heading of
 After deleting, administrators return to the list in the admin pages. Others return to the group the item was in (Home if it wasn't in a group).
 
 - Deleting a shortcut or library does not delete files on your computer.
-- Deleting a group moves its contents out of the group, to the top level.
+- Deleting a group moves its contents out of the group, to Home.

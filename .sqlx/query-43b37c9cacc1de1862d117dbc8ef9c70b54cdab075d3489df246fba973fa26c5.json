@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rel_path FROM archive_items\n         WHERE archive_id = ? AND file_size IS NULL AND modified_ns IS NULL\n         ORDER BY rel_path",
+  "describe": {
+    "columns": [
+      {
+        "name": "rel_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "archive_items",
+            "name": "rel_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "43b37c9cacc1de1862d117dbc8ef9c70b54cdab075d3489df246fba973fa26c5"
+}
