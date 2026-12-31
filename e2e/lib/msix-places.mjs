@@ -8,7 +8,7 @@ import path from 'node:path';
  * VM の中で流す (msix-vm-run.mjs が VM に写し、VM の中の msix-run.mjs が流す)。流すのはこの順で、指定の順によらない。
  * package は最後に置く。package は前の版 (別のフォルダー) を先に起動し、Windows はトレイのアイコンの GUID を、最初に登録した
  * 実行ファイルのパスに結び付ける。試しの署名のパッケージでは、パスが変わると登録を引き継がない (同じ会社の Authenticode の署名の
- * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが出ずにすべて落ちる
+ * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが GUID なしで登録され、GUID で引く確認 (アイコンの数など) が落ちる
  */
 export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'window', 'package'];
 

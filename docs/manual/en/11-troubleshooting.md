@@ -19,7 +19,7 @@ Check these in order.
 4. If the name address (such as `http://my-pc.local:8370`) does not open, select the address on the Share this page screen and switch to the numeric address (such as `http://192.168.1.13:8370`). The QR code changes to that address too.
 5. Check the settings of the computer running WebLAV.
 <!-- os: windows -->
-   - **Windows**: In Settings > Network & internet > the network you use, set “Network profile type” to “Private network”.
+   - **Windows**: In Settings > Network & internet > the network you use, set “Network profile type” to “Private network”. On Windows 10, go to Settings > Network & Internet > Status, select “Properties” for the network you use, and select “Private”.
 <!-- /os -->
 <!-- os: macos -->
    - **macOS**: On macOS 13 or later, go to System Settings > Network > Firewall > Options. On macOS 12 or earlier, go to System Preferences > Security & Privacy > Firewall. Allow incoming connections for WebLAV.

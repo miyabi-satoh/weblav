@@ -241,7 +241,7 @@ ${DPI_AWARE_MEMBERS}
 // FIX: Windows 10 のタスクバーの通知領域 (ToolbarWindow32) は、UI Automation にアイコンが出ない (VM の win10-22h2 で、
 // 通知領域の中の要素は名前のない Pane だけだった)。アイコンの位置は、GUID で Shell_NotifyIconGetRect から取る。
 // 返すのは「HRESULT 左 上 右 下」(物理ピクセル)。S_OK (0) は見えている、S_FALSE (1) は「非表示のアイコン」の中に隠れている、
-// それ以外 (E_FAIL など) は登録されていない
+// それ以外 (E_FAIL など) は GUID では登録されていない
 const ICON_RECT_TYPE = `
 Add-Type @"
 using System;
@@ -260,13 +260,34 @@ ${DPI_AWARE_MEMBERS}
         int hr = Shell_NotifyIconGetRect(ref id, out r);
         return hr + " " + r.Left + " " + r.Top + " " + r.Right + " " + r.Bottom;
     }
+
+    // GUID なしで登録したアイコンは、持ち主の窓 (tray-icon が作る tray_icon_app) と番号で引く。番号は tray-icon が 1 から振る
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string name);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    public static string LocateByWindow(int[] pids) {
+        BeDpiAware();
+        for (IntPtr hWnd = IntPtr.Zero; (hWnd = FindWindowExW(IntPtr.Zero, hWnd, "tray_icon_app", null)) != IntPtr.Zero;) {
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (Array.IndexOf(pids, (int)pid) < 0) continue;
+            for (uint number = 1; number <= 8; number++) {
+                NOTIFYICONIDENTIFIER id = new NOTIFYICONIDENTIFIER();
+                id.cbSize = (uint)Marshal.SizeOf(typeof(NOTIFYICONIDENTIFIER));
+                id.hWnd = hWnd;
+                id.uID = number;
+                RECT r;
+                if (Shell_NotifyIconGetRect(ref id, out r) == 0) return r.Left + " " + r.Top + " " + r.Right + " " + r.Bottom;
+            }
+        }
+        return "";
+    }
 }
 "@
 `;
 
 /**
  * GUID で引いたアイコンの状態。`visible` (見えていて、`rect` に位置がある)・`hidden` (「非表示のアイコン」の中)・
- * `missing` (登録されていない) のどれか
+ * `missing` (GUID では登録されていない。GUID なしのものは locateTrayIconWithoutGuid で引く) のどれか
  */
 async function locateTrayIcon() {
 	const value = (
@@ -280,6 +301,21 @@ async function locateTrayIcon() {
 	if (!Number.isInteger(hr)) throw new Error(`トレイのアイコンの位置を読めませんでした: ${value}`);
 	if (hr === 0) return { state: 'visible', rect: { left, top, right, bottom } };
 	return { state: hr === 1 ? 'hidden' : 'missing' };
+}
+
+/**
+ * 動いている WebLAV が GUID なしで登録した、見えているアイコンの位置 (物理ピクセル)。なければ `null`。
+ * Windows 10 は、MSIX の更新の後に GUID での登録を断る (src/tray/mod.rs の tray_guid_accepted)。終わったアプリが残した
+ * アイコンは、持ち主の窓がないので引かない
+ */
+async function locateTrayIconWithoutGuid() {
+	const value = (
+		await runPowerShell(`${ICON_RECT_TYPE}
+[E2ETrayRect]::LocateByWindow([int[]]@(Get-Process -Name weblav -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }))`)
+	).trim();
+	if (!value) return null;
+	const [left, top, right, bottom] = value.split(' ').map(Number);
+	return { left, top, right, bottom };
 }
 
 // 強制終了したアプリのアイコンは、マウスが上を通るまで通知領域に残る (Explorer がアプリの窓に尋ねて、いないと分かってから消す)。
@@ -297,6 +333,11 @@ public static class E2ETraySweep {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
 ${DPI_AWARE_MEMBERS}
+    public static bool Ready() {
+        IntPtr tray = FindWindowW("Shell_TrayWnd", null);
+        return tray != IntPtr.Zero && FindWindowExW(tray, IntPtr.Zero, "TrayNotifyWnd", null) != IntPtr.Zero;
+    }
+
     public static int Sweep() {
         BeDpiAware();
         IntPtr notify = FindWindowExW(FindWindowW("Shell_TrayWnd", null), IntPtr.Zero, "TrayNotifyWnd", null);
@@ -333,6 +374,34 @@ export async function clearTrayGhosts() {
 		(icon) => icon.state === 'missing',
 		{ label: '残ったトレイのアイコンが消える', timeout: 5000 }
 	);
+}
+
+/**
+ * Windows 10 が覚えた、GUID と実行ファイルのパスの結び付きを忘れさせる。Windows 11 は断らないので、何もしない。
+ * エクスプローラーは正常に終わるときに結び付きを保存するので、強制終了する。残っていたアイコンも消える
+ */
+export async function forgetTrayGuid() {
+	if (!TASKBAR_WITHOUT_UIA) return;
+	await runPowerShell(`${SWEEP_TYPE}
+$old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue)
+$old | Stop-Process -Force
+$old | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+$deadline = (Get-Date).AddSeconds(60)
+while (-not [E2ETraySweep]::Ready()) {
+    if ((Get-Date) -ge $deadline) { throw 'エクスプローラーを起動し直した後、通知領域ができません' }
+    Start-Sleep -Milliseconds 500
+}
+# 通知領域に、常駐のアイコンが並び終えるまで少し待つ
+Start-Sleep -Seconds 3`);
+}
+
+/** Windows 10 で、アイコンが GUID で登録されるまで待つ。更新の後に断られる前提がそろったことを見る */
+export async function waitTrayGuidRegistered() {
+	if (!TASKBAR_WITHOUT_UIA) return;
+	await waitFor(locateTrayIcon, (icon) => icon.state === 'visible', {
+		label: 'トレイのアイコンが GUID で登録される',
+		timeout: 20_000
+	});
 }
 
 /** 閉じたあと、閉じたままであることを `duration` の間見続ける */
@@ -386,11 +455,13 @@ return ''
 	const found = stdout.trim();
 	if (found) return found;
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で引いた位置を本物のマウスで押す (ICON_RECT_TYPE の FIX)。
+	// 先に GUID で引くのは、更新で終わった前の版のアイコンが残っていれば、それを押して落ちるようにするため。
 	// 「非表示のアイコン」の中に隠れているときは押せないので、見つからないとする
 	if (!TASKBAR_WITHOUT_UIA) return null;
 	const icon = await locateTrayIcon();
-	if (icon.state !== 'visible') return null;
-	await clickCenter(icon.rect);
+	const rect = icon.state === 'missing' ? await locateTrayIconWithoutGuid() : icon.rect;
+	if (!rect) return null;
+	await clickCenter(rect);
 	return 'taskbar';
 }
 
@@ -428,7 +499,7 @@ export async function countTrayIcons() {
 	}
 	// UI Automation に出ないタスクバー (Windows 10) では、GUID で登録を引く (ICON_RECT_TYPE の FIX)。
 	// 同じ GUID のアイコンは1つしか登録できないので、数は 0 か 1 になる。WebLAV が動いていなければ、
-	// 引けても強制終了したものの残り (SWEEP_TYPE) なので数えない
+	// 引けても強制終了したものの残り (SWEEP_TYPE) なので数えない。GUID なしで登録したアイコンは数えない
 	if (count > 0 || !TASKBAR_WITHOUT_UIA) return count;
 	if ((await locateTrayIcon()).state === 'missing') return 0;
 	const running = (
@@ -508,10 +579,14 @@ export async function openTrayMenu(pid) {
 			(icon) => icon.state,
 			() => '読めなかった'
 		);
+		const withoutGuid = await locateTrayIconWithoutGuid().then(
+			(rect) => (rect ? 'あった' : 'なかった'),
+			() => '読めなかった'
+		);
 		throw new Error(
 			`トレイのアイコン「${ICON_NAME}」が見つかりません (最後に見たとき、` +
 				`「非表示のアイコンを表示する」は${chevron === undefined ? '見ていない' : chevron ? 'あった' : 'なかった'}、` +
-				`「非表示のアイコン」は${overflow}、GUID で引いたアイコンは ${byGuid}。例えば、まだ登録されていない、Shell_TrayWnd を` +
+				`「非表示のアイコン」は${overflow}、GUID で引いたアイコンは ${byGuid}、GUID なしのアイコンは${withoutGuid}。例えば、まだ登録されていない、Shell_TrayWnd を` +
 				'読めていない、シェブロンの名前が日本語でも英語でもない、など)',
 			{ cause: error }
 		);

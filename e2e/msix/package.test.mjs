@@ -25,8 +25,17 @@ import {
 	sleep,
 	visibleWindows,
 	waitFor,
+	waitRestarted,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
+import {
+	closeLeftoverTrayMenu,
+	closeTrayMenu,
+	closeTrayOverflow,
+	forgetTrayGuid,
+	openTrayMenu,
+	waitTrayGuidRegistered
+} from '../lib/windows-tray.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 // パッケージとしての出し入れ (docs/distribution.md「MSIX (Windows)」): 更新でデータとログイン時の起動の状態が残ること、
@@ -34,8 +43,11 @@ import { defineScenarios } from '../lib/scenario.mjs';
 
 const { scenario } = defineScenarios(platform);
 
-/** 前の版で管理者とフォルダーを登録して更新し、新しい版でも使えることを見る */
-async function update(ctx, prepare) {
+/**
+ * 前の版で管理者とフォルダーを登録して更新し、新しい版でも使えることを見る。
+ * `afterUpdate` は、更新で止まった WebLAV を Windows が起動し直したものを受け取る (前の版を動かしたまま更新するときだけ渡す)
+ */
+async function update(ctx, prepare, afterUpdate) {
 	const folder = await helloFolder(ctx, 'package');
 	const old = await addPackage(msixPath(OLD_REVISION));
 	let running = await ctx.launch({ pkg: old });
@@ -48,17 +60,37 @@ async function update(ctx, prepare) {
 	assert.equal(updated.familyName, old.familyName);
 	assert.notEqual(updated.version, old.version, '新しい版に替わっている');
 	const signInState = await readStartupTaskState(updated);
+	if (afterUpdate) await afterUpdate(await waitRestarted({ pkg: updated, pid: running.pid }));
 	running = await relaunch(ctx);
 	assert.equal(running.pkg.version, updated.version, '新しい版が動いている');
 	assert.deepEqual(entryNames(await running.api.browse(share.id)), ['hello']);
 	return { running, signInState };
 }
 
+/**
+ * トレイのアイコンを押すと、`running` のメニューが開くことを見る。アイコンが見えるだけでは、終わった前の版が残した、
+ * 押せないアイコンと見分けられない
+ */
+async function assertTrayMenuOpens(ctx, running) {
+	ctx.defer(() => quit(running));
+	ctx.defer(() => closeTrayOverflow());
+	ctx.defer(() => closeLeftoverTrayMenu(running.pid));
+	await openTrayMenu(running.pid);
+	await closeTrayMenu(running.pid);
+}
+
 scenario(
-	'前の版から更新すると、データ・登録したフォルダーが残り、切ってあったサインイン時に起動は切れたまま',
+	'前の版から更新すると、起動し直した新しい版のトレイのメニューが開き、データ・登録したフォルダーが残り、切ってあったサインイン時に起動は切れたまま',
 	async (ctx) => {
-		const { signInState } = await update(ctx, (running) =>
-			writeStartupTaskState(running.pkg, STARTUP_TASK_STATE.disabled)
+		// 前のテストが新しい版で登録していると、断られるのが古い版になり、更新の後に断られる動きを見られない
+		await forgetTrayGuid();
+		const { signInState } = await update(
+			ctx,
+			async (running) => {
+				await waitTrayGuidRegistered();
+				await writeStartupTaskState(running.pkg, STARTUP_TASK_STATE.disabled);
+			},
+			(restarted) => assertTrayMenuOpens(ctx, restarted)
 		);
 		assert.equal(signInState, STARTUP_TASK_STATE.disabled);
 	}

@@ -55,7 +55,7 @@ pub enum WindowMessage {
     DownloadElsewhere(String),
     /// ダウンロードが終わって少したった。WebView2 の一覧を閉じる。
     #[cfg(windows)]
-    CloseDownloadList(WindowId),
+    CloseDownloadList(WindowId, u64),
 }
 
 /// 頼みを受けた後に、アプリを終えるか。
@@ -169,9 +169,9 @@ impl WindowSet {
             #[cfg(windows)]
             WindowMessage::DownloadElsewhere(url) => self.download_elsewhere(&url),
             #[cfg(windows)]
-            WindowMessage::CloseDownloadList(id) => {
+            WindowMessage::CloseDownloadList(id, change) => {
                 if let Some(window) = self.find(id) {
-                    window.close_download_list();
+                    window.close_download_list(change);
                 }
             }
         }
@@ -306,11 +306,11 @@ impl WindowSet {
                 send(&elsewhere, WindowMessage::DownloadElsewhere(url));
             }),
             #[cfg(windows)]
-            close_download_list: Box::new(move |id| {
+            close_download_list: Box::new(move |id, change| {
                 let proxy = close_list.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(DOWNLOAD_LIST_SHOWN);
-                    send(&proxy, WindowMessage::CloseDownloadList(id));
+                    send(&proxy, WindowMessage::CloseDownloadList(id, change));
                 });
             }),
             #[cfg(target_os = "linux")]
