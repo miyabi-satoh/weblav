@@ -53,6 +53,21 @@ describe('rescanArchive without a response', () => {
 		expect(onProgress.mock.calls.at(-1)).toEqual([undefined]);
 	});
 
+	it('waits in the same way when a reverse proxy gives up waiting', async () => {
+		post.mockResolvedValue({
+			error: '<html>504 Gateway Time-out</html>',
+			response: new Response(null, { status: 504 })
+		});
+		get
+			.mockResolvedValueOnce(progressOf('reading'))
+			.mockImplementation(answerSentRequest({ result: RESULT, error: null }));
+
+		const scan = rescanArchive(5, vi.fn());
+		await vi.runAllTimersAsync();
+
+		expect(await scan).toEqual({ ok: true, result: RESULT });
+	});
+
 	it('returns the failure of the scan', async () => {
 		get.mockImplementation(
 			answerSentRequest({

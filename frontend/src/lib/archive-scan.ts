@@ -165,6 +165,8 @@ export async function rescanArchive(
 		const { data, error, response } = await client.POST('/api/v1/contents/{id}/rescan', {
 			params: { path: { id }, query: { requestId } }
 		});
+		// リバースプロキシが、待つ上限 (nginx の既定は60秒) で打ち切った。スキャンは続いている。
+		if (response.status === 504) throw new NoResponseError('gateway timeout');
 		if (!response.ok || !data) return failedScan(error);
 		return { ok: true, result: data };
 	} catch (e) {
