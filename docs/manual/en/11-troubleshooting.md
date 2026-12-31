@@ -4,13 +4,20 @@
 
 Check these in order.
 
-1. Check that the device is connected to the same Wi-Fi as the server computer.
-2. Check that you are opening the current address. To see it, select the share icon at the top right, then choose “Show QR code...”.
+1. Check that WebLAV is running and that its computer is not asleep.
+2. Check that the device is on the same network as the computer running WebLAV.
+   - On a smartphone, use Wi-Fi instead of mobile data.
+   - Guest Wi-Fi may block connections to other devices. Use your regular Wi-Fi.
+   - If you use a VPN, turn it off.
+3. Check that you are opening the current address. To see it, select the share icon at the top right of the WebLAV window, then choose “Show QR code...”.
 
    ![The Share this page screen](images/share-qr.webp)
 
-3. If the name address (such as `http://my-pc.local:8370`) does not open, select the address on the Share this page screen and switch to the numeric address (such as `http://192.168.1.13:8370`). The QR code changes to that address too.
-4. Check the server computer settings.
+   If there is no share icon, `bind` in the config file is not `"0.0.0.0"`.
+   - If you use HTTPS, open the HTTPS address. The share icon also appears on pages opened with that address.
+   - Otherwise, set `bind` to `"0.0.0.0"` and restart WebLAV (→ [Advanced settings](14-advanced.md)).
+4. If the name address (such as `http://my-pc.local:8370`) does not open, select the address on the Share this page screen and switch to the numeric address (such as `http://192.168.1.13:8370`). The QR code changes to that address too.
+5. Check the settings of the computer running WebLAV.
 <!-- os: windows -->
    - **Windows**: In Settings > Network & internet > the network you use, set “Network profile type” to “Private network”.
 <!-- /os -->
@@ -18,14 +25,17 @@ Check these in order.
    - **macOS**: On macOS 13 or later, go to System Settings > Network > Firewall > Options. On macOS 12 or earlier, go to System Preferences > Security & Privacy > Firewall. Allow incoming connections for WebLAV.
 <!-- /os -->
 <!-- os: linux -->
-   - **Ubuntu**: If you have turned on the firewall (ufw), enter `sudo ufw allow 8370/tcp` in Terminal (if the number after `:` in that address is not 8370, use that number).
-   - **Arch Linux**: If you have turned on a firewall (such as firewalld or nftables), allow connections to 8370/tcp (the number after `:` in that address).
+   - **Ubuntu**: If you have turned on the firewall (ufw), enter `sudo ufw allow 8370/tcp` in Terminal (if the number after `:` in the address from step 3 is not 8370, use that number).
+   - **Arch Linux**: If you have turned on a firewall (such as firewalld or nftables), allow connections to 8370/tcp (the number after `:` in the address from step 3).
 <!-- /os -->
-5. Check the device settings, if it opens in one browser but not another.
+<!-- os: windows macos -->
+   - If you use security software from another company, allow connections to WebLAV in that software.
+<!-- /os -->
+6. Check the device settings, if only that device or browser cannot open it.
    - **iPhone and iPad**: In Settings > Privacy & Security > Local Network, turn on the browser.
-   - **Mac**: In System Settings > Privacy & Security > Local Network, turn on the browser.
+   - **Mac** (macOS 15 or later): In System Settings > Privacy & Security > Local Network, turn on the browser.
    - If your smartphone or tablet asks for “Nearby devices” permission, allow it for the browser.
-6. Reconnect to Wi-Fi or restart the router.
+7. Reconnect to Wi-Fi or restart the router.
 
 ## The port number changed
 
