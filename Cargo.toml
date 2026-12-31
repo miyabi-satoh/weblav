@@ -124,6 +124,8 @@ wry = { version = "0.58.2", default-features = false, features = ["os-webview"] 
 # 既に依存に入っている flate2 (zlib-rs) を使う。
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 globset = "0.4.21"
+# globset が作成する正規表現を、文字ごとに比べる形で使う (→ src/api/file_filter.rs)。
+regex = { version = "1.13.1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 
 [target."cfg(windows)".dependencies]
 windows = { version = "0.62.2", features = [
