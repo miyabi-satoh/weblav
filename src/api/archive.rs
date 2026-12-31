@@ -1515,20 +1515,20 @@ async fn fill_previews(
         let root = PathBuf::from(scanned_path);
         let batch = batch.to_vec();
         let reader_progress = std::sync::Arc::clone(&progress);
-        let (items, complete) = run_blocking(move || {
-            let read = read_batch(&root, batch, &KnownFiles::new(), &reader_progress);
-            // 途中で NAS やディスクが外れたら、残りを読めなかったものとして覚えずに止める。つながったら続きを読むため。
-            if !root.is_dir() {
-                return Err(AppError::FolderUnreachable);
-            }
-            Ok(read)
+        let (items, complete, reachable) = run_blocking(move || {
+            let (items, complete) = read_batch(&root, batch, &KnownFiles::new(), &reader_progress);
+            (items, complete, root.is_dir())
         })
-        .await??;
+        .await?;
         let mut tx = begin_scan_write(&state.pool, id, scanned_path).await?;
         for item in items.iter().filter(|item| item.file.is_some()) {
             write_item(&mut tx, id, item, true).await?;
         }
         tx.commit().await?;
+        // 途中で NAS やディスクが外れたら、残りを読めなかったものとして覚えずに止める。つながったら続きを読むため。
+        if !reachable {
+            return Err(AppError::FolderUnreachable);
+        }
         let failed = items.into_iter().filter(|item| item.file.is_none());
         state
             .archive_scans
