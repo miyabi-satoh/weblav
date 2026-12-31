@@ -916,6 +916,25 @@ export const platform = {
 		await attempt('network.txt', async () =>
 			fs.writeFile(path.join(dir, 'network.txt'), ctx.error?.network ?? (await networkState()))
 		);
+		// 「補助アクセスは許可されません」(-1719) で断られたとき、macOS がアプリごとにどう判定したかを見る。
+		// VM の複製が終わると、ログごと消える。
+		await attempt('accessibility.log', async () => {
+			const { stdout } = await execFileAsync(
+				'log',
+				[
+					'show',
+					'--last',
+					'2m',
+					'--info',
+					'--style',
+					'compact',
+					'--predicate',
+					'subsystem == "com.apple.accessibility.per-app-access"'
+				],
+				{ timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }
+			);
+			await fs.writeFile(path.join(dir, 'accessibility.log'), stdout);
+		});
 		const state = await attempt('windows', desktopState);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
 		const screenErrors = [];
