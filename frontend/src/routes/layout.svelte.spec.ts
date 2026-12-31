@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { toast } from 'svelte-sonner';
+import { backupRestoring } from '#lib/backup-restoring.ts';
 import { keepToastForReload } from '#lib/toast-after-reload.ts';
 import RootLayout from './+layout.svelte';
 
@@ -67,6 +68,15 @@ it('設定のポートを使えずに起動していると、ヘッダーの下�
 	// アプリから、設定が変わったと知らされたとき (src/tray/window_set.rs)
 	window.dispatchEvent(new Event('weblav:settings-changed'));
 	expect(refreshAll).toHaveBeenCalledOnce();
+
+	// 復元している間は、セッションが消えているので取り直さない。
+	backupRestoring.begin();
+	try {
+		window.dispatchEvent(new Event('weblav:settings-changed'));
+		expect(refreshAll).toHaveBeenCalledOnce();
+	} finally {
+		backupRestoring.end();
+	}
 });
 
 it('ページを読み込み直す前に預けた知らせを、1回だけ出す', async () => {

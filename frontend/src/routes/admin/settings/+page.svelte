@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { isWindowSession } from '#lib/window-session.ts';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { client } from '#lib/api/client.ts';
 	import { adminBackupHref, adminLogsHref } from '#lib/api/urls.ts';
+	import { backupRestoring } from '#lib/backup-restoring.ts';
 	import { startDownload } from '#lib/download.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
@@ -260,9 +261,19 @@
 		return result;
 	}
 
-	function restoreBackup(id: string) {
-		return client.POST('/api/v1/admin/backup/restore', { body: { id } });
+	async function restoreBackup(id: string) {
+		backupRestoring.begin();
+		let restored = false;
+		try {
+			const result = await client.POST('/api/v1/admin/backup/restore', { body: { id } });
+			restored = result.data !== undefined;
+			return result;
+		} finally {
+			// 復元できたら、案内を閉じてログインへ移るまで続ける。
+			if (!restored) backupRestoring.end();
+		}
 	}
+	onDestroy(() => backupRestoring.end());
 
 	/** データは戻したが、戻せなかった設定があることの案内。閉じたらログインへ送る。 */
 	let restoreNotice = $state<string | null>(null);

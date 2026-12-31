@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { goto } from '$app/navigation';
 import SettingsPage from './+page.svelte';
+import { backupRestoring } from '#lib/backup-restoring.ts';
 import { failure, field, ok } from '#lib/spec-support.ts';
 
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
@@ -72,7 +73,15 @@ it('復元の前に新しいアドレスを示し、戻せなかった設定は�
 			? ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: 3100 })
 			: ok({ unusablePort: 3100, settingsFailed: false })
 	);
-	const { container } = await render(SettingsPage, { params: {}, data: data as never });
+	const inWindow = {
+		...data,
+		isComputer: true,
+		computerSettings: { os: 'macos', loginItem: 'off', menuLanguage: 'ja' }
+	};
+	const { container, unmount } = await render(SettingsPage, {
+		params: {},
+		data: inWindow as never
+	});
 	const input = container.querySelector('input[type="file"]') as HTMLInputElement;
 	await userEvent.upload(page.elementLocator(input), new File(['zip'], 'backup.zip'));
 	await expect
@@ -85,11 +94,34 @@ it('復元の前に新しいアドレスを示し、戻せなかった設定は�
 		.element(notice.getByText('ポート 3100 は使えないため', { exact: false }))
 		.toBeVisible();
 	expect(goto).not.toHaveBeenCalled();
+	// 復元で設定が変わった知らせやフォーカスが届いても、消えたセッションで取り直さない。
+	get.mockClear();
+	window.dispatchEvent(new Event('weblav:settings-changed'));
+	window.dispatchEvent(new Event('focus'));
+	expect(get).not.toHaveBeenCalled();
 	await notice.getByRole('button', { name: '閉じる' }).click();
 	await expect.poll(() => vi.mocked(goto).mock.calls.length).toBe(1);
 	// ウィンドウはページごと読み込み直すので、知らせは読み込み直した後に出す。
 	expect(success).not.toHaveBeenCalled();
 	expect(Object.values(sessionStorage)).toEqual(['バックアップから復元しました。']);
+	await unmount();
+	expect(backupRestoring.active).toBe(false);
+});
+
+it('復元に失敗したら、設定が変わった知らせで取り直す状態に戻る', async () => {
+	post.mockImplementation(async (path: string) =>
+		path.endsWith('/stage')
+			? ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: null })
+			: failure(409, 'conflict')
+	);
+	const { container } = await render(SettingsPage, { params: {}, data: data as never });
+	const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+	await userEvent.upload(page.elementLocator(input), new File(['zip'], 'backup.zip'));
+	await page.getByRole('button', { name: '復元', exact: true }).click();
+	await expect
+		.element(page.getByText('ライブラリをスキャンしているため', { exact: false }))
+		.toBeVisible();
+	expect(backupRestoring.active).toBe(false);
 });
 
 it('保存ボタンは、その区画の値を変えるまで押せない', async () => {

@@ -1,5 +1,7 @@
 // ADR: ブラウザーで流す (名前を .svelte.spec.ts にする)。client は相対のパスで要求を作るので、Node では URL にならないため。
 import { afterEach, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
+import { backupRestoring } from '#lib/backup-restoring.ts';
 import { client } from './client';
 import { NoResponseError } from './errors';
 
@@ -17,6 +19,8 @@ const required = () =>
 
 afterEach(() => {
 	request.mockReset();
+	vi.mocked(goto).mockReset();
+	backupRestoring.end();
 	vi.restoreAllMocks();
 });
 
@@ -104,4 +108,24 @@ it('ファイルを送る要求の失敗は、サーバーが応答しないと�
 	await expect(send()).rejects.toBe(failure);
 	probe.mockRejectedValueOnce(failure);
 	await expect(send()).rejects.toThrow(NoResponseError);
+});
+
+it('ログインが切れていればログインへ送るが、復元している間の読むだけの要求では送らない', async () => {
+	const expired = () =>
+		vi
+			.fn()
+			.mockResolvedValue(
+				Response.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })
+			);
+
+	backupRestoring.begin();
+	await client.GET('/api/v1/app/settings', { fetch: expired() });
+	expect(goto).not.toHaveBeenCalled();
+	// 復元の要求そのものの 401 は、始める前にログインが切れていたとき。
+	await client.POST('/api/v1/admin/backup/restore', { body: { id: 'a' }, fetch: expired() });
+	expect(goto).toHaveBeenCalledOnce();
+
+	backupRestoring.end();
+	await client.GET('/api/v1/app/settings', { fetch: expired() });
+	expect(goto).toHaveBeenCalledTimes(2);
 });

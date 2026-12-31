@@ -26,8 +26,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::completed_reader::{CompletedReader, ZIP_BUFFER_BYTES};
-use super::operations::{Op, OpRecord, record_or_warn};
-use crate::auth::{self, AdminUser, ConfirmedAdmin};
+use super::operations::{Op, OpRecord, record_or_warn, spawn_with_client_ip};
+use crate::auth::{self, AdminUser, AuthUser, ConfirmedAdmin};
 use crate::error::{AppError, AppJson, multipart_error_to_app_error, run_blocking};
 use crate::state::AppState;
 
@@ -305,9 +305,22 @@ async fn restore(
     State(state): State<AppState>,
     AppJson(payload): AppJson<RestoreBackupRequest>,
 ) -> Result<Json<RestoreBackupResponse>, AppError> {
+    // 別のタスクで動かす。画面を閉じるか読み込み直して要求が捨てられても、データだけが戻った途中の状態で止めず、
+    // 設定を戻してセッションを消し終えるため。
+    spawn_with_client_ip(async move { restore_all(&admin, &state, &payload.id).await })
+        .await?
+        .map(Json)
+}
+
+/// データと設定を戻し、この要求のセッションを消す。
+async fn restore_all(
+    admin: &AuthUser,
+    state: &AppState,
+    id: &str,
+) -> Result<RestoreBackupResponse, AppError> {
     let manifest = {
         let _users_guard = state.users_write_lock.lock().await;
-        restore_staged(&state, &payload.id).await?
+        restore_staged(state, id).await?
     };
     tracing::info!(user_id = admin.id, "restored data from a backup");
     // 戻した後のデータに書く。ユーザーの id は戻す前のもので、戻した後では別の人を指しうるので残さない。
@@ -319,11 +332,11 @@ async fn restore(
     // ADR: データを戻し終えてから戻す。データは1つのトランザクションで入れ替わるので、設定ファイルの読み書きに失敗しても、
     // 戻ったデータが半端にならない。先に設定を変えると、データを戻せなかったときに設定だけが変わって残る。
     let response = match &manifest.settings {
-        Some(settings) => settings::restore(&state, settings).await,
+        Some(settings) => settings::restore(state, settings).await,
         None => RestoreBackupResponse::default(),
     };
     end_session(&admin.user_session()?.session).await?;
-    Ok(Json(response))
+    Ok(response)
 }
 
 /// multipart の `file` を受け取って置き、目録を返す。

@@ -11,6 +11,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { client } from '#lib/api/client.ts';
 	import { isAdmin } from '#lib/auth.ts';
+	import { backupRestoring } from '#lib/backup-restoring.ts';
 	import { messageForCode } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { headerIconActionClass, headerTextActionClass } from '#lib/header-action.ts';
@@ -71,7 +72,8 @@
 	// ほかの端末からポートを変えたときも、ポートをずらした知らせを消す (→ docs/architecture.md「アプリのウィンドウ」)。
 	$effect(() =>
 		on(window, 'weblav:settings-changed', () => {
-			if (page.data.user?.movedPort) void refreshAll();
+			// 復元でセッションが消えた後に取り直すと、ログインへ送られる。
+			if (page.data.user?.movedPort && !backupRestoring.active) void refreshAll();
 		})
 	);
 
