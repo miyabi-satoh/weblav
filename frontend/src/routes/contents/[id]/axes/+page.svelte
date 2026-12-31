@@ -871,12 +871,12 @@
 		});
 	}
 
-	/** インポートした後に、画面を読み直した内容に揃える。軸は作り直されるので、選んでいた軸の値の書きかけも残さない。 */
+	/** 適用した後に、画面を読み直した内容に揃える。軸は作り直されるので、選んでいた軸の値の書きかけも残さない。 */
 	async function reloadImported() {
 		selectedAxisId = null;
 		reloadAxisValues(null);
 		await refreshAll();
-		// 前と同じ表示タイトルをインポートすると、保存済みの値が変わらず、入力欄の書きかけが残るため。
+		// 前と同じ表示タイトルの形式を適用すると、保存済みの値が変わらず、入力欄の書きかけが残るため。
 		titleTemplateInput = savedTitleTemplate;
 		templateForm.markPristine();
 	}

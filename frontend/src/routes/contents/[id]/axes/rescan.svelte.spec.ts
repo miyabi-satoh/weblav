@@ -47,7 +47,7 @@ it('再スキャンで情報を取り直しても打ちかけのテンプレー�
 	});
 	const children = createRawSnippet(() => ({ render: () => '<span></span>' }));
 	await render(ContentLayout, { params: { id: '5' }, data: data as never, children });
-	const template = page.getByRole('textbox', { name: '表示タイトルのテンプレート' });
+	const template = page.getByRole('textbox', { name: '表示タイトルの形式' });
 	await userEvent.fill(template, '{fileName} 書きかけ');
 	await page.getByRole('button', { name: '教材 の操作' }).click();
 	await page.getByRole('menuitem', { name: '再スキャン' }).click();
