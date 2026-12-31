@@ -91,7 +91,7 @@ The port is restored too. If it differs from the current one, the confirmation b
 Settings you wrote by hand in `config.toml` (→ [Advanced settings](14-advanced.md)) are not included, except `port`, `expiry_days`, `max_size_mb`, and `language`. If you have written any, keep a separate copy of `config.toml`.
 
 <!-- os: macos -->
-If you restore on a different Mac, or on the same Mac after the WebLAV data has been deleted, permission to read the shared folders is not restored, so choose the same folder again for each share (→ “Choose the location again after moving the folder” in [Add shares](04-shares.md)).
+If you restore on a different Mac, or on the same Mac after the WebLAV data has been deleted, permission to read the shared folders is not restored, so choose the same folder again for each share. The steps are the same as in “Choose the location again after moving the folder” in [Add shares](04-shares.md).
 <!-- /os -->
 
 ## Update
