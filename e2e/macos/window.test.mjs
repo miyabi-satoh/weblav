@@ -293,7 +293,7 @@ scenario('表示メニューと ⌘+・⌘= でページを拡大し、実際の
 });
 
 scenario(
-	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちた後も再読み込みで戻る',
+	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちた後も ⌘R で戻る',
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
@@ -315,8 +315,9 @@ scenario(
 		// 遅れて読み直さないことを一定時間見る
 		await sleep(3000);
 		assert.ok(!(await hasElement(running.pid, heading)), '続けて落ちるときは、読み直し続けない');
-		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
-		await waitElement(running.pid, heading, { label: '再読み込みで戻る' });
+		// メニューの項目でなくキーで読み直す。WKWebView は、落ちたページのままだと ⌘ のキーをメニューに渡さない
+		await pressCommandKey(running.pid, 'r');
+		await waitElement(running.pid, heading, { label: '⌘R で戻る' });
 	}
 );
 

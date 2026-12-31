@@ -224,6 +224,9 @@ struct Hooks {
     /// ウィンドウを出したか。追加のウィンドウは、ページを読み始めてから出す。
     shown: Rc<Cell<bool>>,
     downloading: Rc<Cell<usize>>,
+    /// ページを動かすプロセスが落ちて、まだ読み直していないか。
+    #[cfg(target_os = "macos")]
+    page_gone: Rc<Cell<bool>>,
     callbacks: Rc<WindowCallbacks>,
 }
 
@@ -417,12 +420,16 @@ impl AppWindow {
             window: Rc::downgrade(&window),
             shown: Rc::new(Cell::new(!extra)),
             downloading: Rc::default(),
+            #[cfg(target_os = "macos")]
+            page_gone: Rc::default(),
             callbacks: Rc::new(callbacks),
         };
         let window_id = window.id();
         let navigation = hooks.clone();
         let new_window = hooks.clone();
         let shown = Rc::clone(&hooks.shown);
+        #[cfg(target_os = "macos")]
+        let page_gone = Rc::clone(&hooks.page_gone);
         let own_origin = origin.to_owned();
         let new_window_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
@@ -476,10 +483,11 @@ impl AppWindow {
             })
             .with_on_page_load_handler(move |event, _url| {
                 #[cfg(target_os = "macos")]
-                if matches!(event, PageLoadEvent::Started)
-                    && let Some(window) = showing.upgrade()
-                {
-                    platform::page_started(&window);
+                if matches!(event, PageLoadEvent::Started) {
+                    page_gone.set(false);
+                    if let Some(window) = showing.upgrade() {
+                        platform::page_started(&window);
+                    }
                 }
                 if matches!(event, PageLoadEvent::Started)
                     && !shown.replace(true)
