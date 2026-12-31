@@ -256,6 +256,12 @@ scenario('表示メニューと ⌘+・⌘= でページを拡大し、実際の
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx);
 
+	const view = (await readAppMenu(running.pid)).find((menu) => menu.title === '表示');
+	assert.equal(
+		view.items.filter((title) => title === '拡大').length,
+		1,
+		'⌘= を受けるだけの項目は見えない'
+	);
 	const heading = { role: 'AXHeading', name: shareName };
 	const original = await elementFrame(running.pid, heading);
 	await pressAppMenuItem(running.pid, '表示', '拡大');

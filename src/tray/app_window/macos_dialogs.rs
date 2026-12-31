@@ -103,15 +103,17 @@ fn find(window: &NSWindow) -> Option<Rc<PageDialogs>> {
     WINDOWS.with_borrow(|windows| windows.get(&key(window)).cloned())
 }
 
-/// ページを読み込み始めた。
+/// 新しいページに切り替わった。前のページが出した窓は閉じる。新しいページのスクリプトはこの後に動くので、
+/// そのページの窓は閉じない (wry は `didCommitNavigation` で知らせる)。
 pub fn page_started(window: &NSWindow) {
     if let Some(page) = find(window) {
+        page.cancel(window);
         page.guard.borrow_mut().page_changed();
     }
 }
 
-/// ページが出している窓を、取り消したものとして閉じる。アプリの確認のシートを出す前に呼ぶ
-/// (前のシートが残ると、確認のシートは出ないまま待ち続ける)。
+/// ページが出している窓を、取り消したものとして閉じる。アプリの確認や保存の窓を出す前に呼ぶ
+/// (前のシートが残ると、後のシートは出ないまま待ち続ける)。
 pub fn cancel(window: &NSWindow) {
     if let Some(page) = find(window) {
         page.cancel(window);

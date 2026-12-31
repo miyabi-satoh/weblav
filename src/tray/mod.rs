@@ -252,20 +252,35 @@ const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
 fn build_tray(menu: Menu, tooltip: &str) -> tray_icon::Result<TrayIcon> {
     let tray = build_tray_icon(menu.clone(), tooltip, Some(TRAY_ICON_GUID))?;
     // Windows 10 は、GUID と実行ファイルの置き場所を結びつけて覚え、MSIX の更新で置き場所が変わると登録を断る。
-    // tray-icon は断られても成功を返すので、アイコンの差し替えが通るかで見分け、断られていれば GUID なしで登録し直す
+    // tray-icon は断られても成功を返すので、アイコンの差し替えが通るかで見分け、断られていれば GUID なしで登録し直す。
+    // エクスプローラーより先に起動したときも差し替えは通らないが、タスクバーが出れば tray-icon が登録し直すので、GUID のまま待つ
     // (→ docs/distribution.md「システムトレイ (`weblav`)」)。位置を取る方法は、隠れているだけのアイコンでも失敗する。
     #[cfg(windows)]
     if let Err(error) = tray.set_icon(Some(make_tray_icon())) {
+        if !taskbar_exists() {
+            tracing::info!(
+                "the taskbar is not ready; the tray icon will be registered when it appears"
+            );
+            return Ok(tray);
+        }
         tracing::warn!(%error, "the tray icon was refused; registering it without the GUID");
         drop(tray);
         let tray = build_tray_icon(menu, tooltip, None)?;
         if let Err(error) = tray.set_icon(Some(make_tray_icon())) {
-            // エクスプローラーがまだ無ければここに来る。出てくれば、tray-icon が登録し直す。
-            tracing::warn!(%error, "the tray icon is not shown yet");
+            tracing::warn!(%error, "the tray icon was refused without the GUID too");
         }
         return Ok(tray);
     }
     Ok(tray)
+}
+
+#[cfg(windows)]
+fn taskbar_exists() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::{PCWSTR, w};
+
+    // SAFETY: クラス名は NUL で終わる定数で、ウィンドウの名前は問わない (NULL)。
+    unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.is_ok()
 }
 
 fn build_tray_icon(menu: Menu, tooltip: &str, guid: Option<u128>) -> tray_icon::Result<TrayIcon> {

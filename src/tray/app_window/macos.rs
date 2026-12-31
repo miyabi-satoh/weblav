@@ -27,9 +27,7 @@ use tao::monitor::MonitorHandle;
 use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::accelerator::{Accelerator, Code, Key, KeyAccelerator, Modifiers};
-use tray_icon::menu::{
-    AboutMetadata, ContextMenu, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu,
-};
+use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
@@ -492,6 +490,8 @@ fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
         dialog = dialog.set_file_name(name);
     }
     if let Some(owner) = owner {
+        // ページの窓が出たままだと、保存の窓がその後ろで待ち続ける。
+        dialogs::cancel(ns_window(owner));
         dialog = dialog.set_parent(owner);
     }
     match dialog.save_file() {
@@ -649,7 +649,6 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         &zoom_in_equal,
     ])
     .expect("failed to create view menu");
-    hide_last_item(&view);
     let window = Submenu::new(label("ウインドウ", "Window"), true);
     window
         .append_items(&[
@@ -667,6 +666,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         .expect("failed to create application menu");
     // FIX: メインメニューが無いと、WKWebView に ⌘C・⌘V などのキーが届かない (メニューバーだけのアプリでも要る)。
     menu.init_for_nsapp();
+    hide_zoom_in_equal();
     // ウインドウの一覧と、ヘルプの検索の欄を macOS に足してもらう。
     window.set_as_windows_menu_for_nsapp();
     help.set_as_help_menu_for_nsapp();
@@ -696,11 +696,18 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
     }
 }
 
-/// 最後の項目を隠す。割り当てたキーは、隠れていても効く。
-fn hide_last_item(menu: &Submenu) {
-    // SAFETY: muda のメニューは、`menu` が生きている間 NSMenu を指す。
-    let menu = unsafe { &*menu.ns_menu().cast::<NSMenu>() };
-    if let Some(item) = menu.itemAtIndex(menu.numberOfItems() - 1) {
+/// メインメニューから、⌘= を受けるだけの項目を隠す。割り当てたキーは、隠れていても効く。
+/// muda の `Submenu::ns_menu` は、メインメニューに出ているものとは別の NSMenu を返すので、NSApp からたどる。
+fn hide_zoom_in_equal() {
+    let mtm = MainThreadMarker::new().expect("the app menu must be built on the main thread");
+    let Some(main) = NSApplication::sharedApplication(mtm).mainMenu() else {
+        return;
+    };
+    let equal = (0..main.numberOfItems())
+        .filter_map(|index| main.itemAtIndex(index)?.submenu())
+        .flat_map(|menu| (0..menu.numberOfItems()).filter_map(move |index| menu.itemAtIndex(index)))
+        .find(|item| item.keyEquivalent().to_string() == "=");
+    if let Some(item) = equal {
         item.setAllowsKeyEquivalentWhenHidden(true);
         item.setHidden(true);
     }
