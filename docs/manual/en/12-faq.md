@@ -40,7 +40,7 @@ On Linux, WebLAV does not make thumbnails of videos, documents, or HEIC files. O
 
 Yes. Log in and use it in a browser.
 Only adding “Shares”, choosing their location again, and changing “Hidden items” have to be done on the computer running WebLAV.
-To log in as “This computer’s user”, set a password first (→ [Log in and display](03-account.md)).
+If you have only used the WebLAV window, set a password in the window first (→ “Manage WebLAV from other devices” in [Log in and display](03-account.md)).
 
 ## Does every viewer need an account?
 

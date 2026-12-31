@@ -28,7 +28,7 @@ pub struct UserListItem {
     /// そのユーザーが作成者の `private` の件数。削除の確認で、`hidden` として残る件数を
     /// 示すため (→ docs/access.md「ユーザーの削除と作成者」)。
     pub private_content_count: i64,
-    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。
+    /// WebLAV を実行しているユーザーか（docs/access.md「WebLAV を実行しているユーザー」）。
     pub is_owner: bool,
 }
 
@@ -194,7 +194,7 @@ async fn reject_self_then_confirm(admin: &AuthUser, id: i64) -> Result<(), AppEr
     admin.require_confirmation().await
 }
 
-/// このコンピューターのユーザーの行は変えさせない (→ docs/access.md「このコンピューターのユーザー」)。
+/// WebLAV を実行しているユーザーの行は変えさせない (→ docs/access.md「WebLAV を実行しているユーザー」)。
 /// 本人が自分の行を操作しても、`reject_self_then_confirm` の 403 より先にこの 409 を返す。
 pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(), AppError> {
     if sqlx::query_scalar!(
@@ -220,7 +220,7 @@ pub(super) async fn reject_owner(pool: &sqlx::SqlitePool, id: i64) -> Result<(),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
-        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーのロールは変更できない"),
+        (status = 409, body = crate::error::ErrorResponse, description = "WebLAV を実行しているユーザーのロールは変更できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "最後のadminを降格しようとした"),
     )
 )]
@@ -279,7 +279,7 @@ struct ResetPasswordRequest {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
-        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーのパスワードは再設定できない"),
+        (status = 409, body = crate::error::ErrorResponse, description = "WebLAV を実行しているユーザーのパスワードは再設定できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "パスワードが下限より短い"),
     )
 )]
@@ -335,7 +335,7 @@ struct RenameUserRequest {
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
-        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーのユーザー名は変更できない"),
+        (status = 409, body = crate::error::ErrorResponse, description = "WebLAV を実行しているユーザーのユーザー名は変更できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "ユーザー名が空、またはほかのユーザーが使っている"),
     )
 )]
@@ -377,7 +377,7 @@ async fn update_username(
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
         (status = 403, body = crate::error::ErrorResponse, description = "admin以外・自分自身・パスワードの確かめ直しが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "存在しないユーザー"),
-        (status = 409, body = crate::error::ErrorResponse, description = "このコンピューターのユーザーは削除できない"),
+        (status = 409, body = crate::error::ErrorResponse, description = "WebLAV を実行しているユーザーは削除できない"),
         (status = 422, body = crate::error::ErrorResponse, description = "最後のadminを削除しようとした"),
     )
 )]

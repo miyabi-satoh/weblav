@@ -3,9 +3,14 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ShareButton from './share-button.svelte';
 import { ok } from '#lib/spec-support.ts';
+import * as m from '#lib/paraglide/messages.js';
 
-const { get, writeText } = vi.hoisted(() => ({ get: vi.fn(), writeText: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://server.local:8370/groups/3?x=1') } }));
+const { get, writeText, state } = vi.hoisted(() => ({
+	get: vi.fn(),
+	writeText: vi.fn(),
+	state: { url: new URL('http://server.local:8370/groups/3?x=1') }
+}));
+vi.mock('$app/state', () => ({ page: state }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
 
 function connection(port: number, previousPorts: number[]) {
@@ -20,6 +25,19 @@ function connection(port: number, previousPorts: number[]) {
 
 // ビューアーは履歴だけを書き換えるので、`page.url` は変わらない。アドレス欄のほうを共有する。
 const original = location.href;
+const pageUrl = state.url;
+const trigger = page.getByRole('button', { name: 'このページを共有' });
+
+/** 渡せるアドレスが1つもないときの答え。 */
+function noAddress(onAllInterfaces: boolean) {
+	return ok({
+		onAllInterfaces,
+		port: 8370,
+		previousPorts: [],
+		mdnsHostname: null,
+		lanAddresses: []
+	});
+}
 
 async function openQr() {
 	history.replaceState(history.state, '', '/groups/3?x=1&preview=a.pdf');
@@ -31,11 +49,12 @@ async function openQr() {
 }
 
 async function openQrMenu() {
-	await page.getByRole('button', { name: 'このページを共有' }).click();
+	await trigger.click();
 	await page.getByRole('menuitem', { name: 'QR コードを表示...' }).click();
 }
 afterEach(() => {
 	history.replaceState(history.state, '', original);
+	state.url = pageUrl;
 	get.mockReset();
 	writeText.mockReset();
 	localStorage.removeItem('weblav:share-host');
@@ -70,4 +89,27 @@ it('開き直すと、ページを開いた後に変わったポートのアド�
 	await expect
 		.element(page.getByText('http://server.local:8390/groups/3?x=1&preview=a.pdf'))
 		.toBeVisible();
+});
+
+it('ほかの端末から開けない設定で、渡せるアドレスがなければ、アイコンを出さない', async () => {
+	state.url = new URL('http://localhost:8370/');
+	get.mockResolvedValue(noAddress(false));
+	await render(ShareButton);
+	await expect.element(trigger).not.toBeInTheDocument();
+});
+
+it('名前も LAN のアドレスもないだけなら、アイコンを残して理由を出す', async () => {
+	state.url = new URL('http://localhost:8370/');
+	get.mockResolvedValue(noAddress(true));
+	await render(ShareButton);
+	await openQrMenu();
+	await expect.element(page.getByText(m.share_unavailable())).toBeVisible();
+});
+
+it('渡せるアドレスで開いたページでは、設定を聞かずにアイコンを出す', async () => {
+	state.url = new URL('https://weblav.school.example/');
+	get.mockResolvedValue(noAddress(false));
+	await render(ShareButton);
+	await expect.element(trigger).toBeVisible();
+	expect(get).not.toHaveBeenCalled();
 });

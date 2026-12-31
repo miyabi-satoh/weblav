@@ -2,9 +2,12 @@
 
 #[path = "macos_dialogs.rs"]
 mod dialogs;
+#[path = "macos_downloads.rs"]
+mod downloads;
+#[path = "macos_save.rs"]
+mod save;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
@@ -33,7 +36,7 @@ use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem,
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
-use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
+use super::{AppWindow, BrowserAction, Confirm, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
 pub const NEW_WINDOW_MODIFIER: &str = "metaKey";
@@ -52,40 +55,12 @@ pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
     builder
 }
 
-/// ダウンロードの保存先を、保存の窓で選ばせる。
-pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebViewBuilder<'a> {
-    let saving: Rc<RefCell<HashMap<String, VecDeque<PathBuf>>>> = Rc::default();
-    let starting = Rc::clone(&saving);
-    let start_hooks = hooks.clone();
-    let end_hooks = hooks.clone();
-    builder
-        .with_download_started_handler(move |url, destination| {
-            let save = save_as(start_hooks.shown_window().as_deref(), destination);
-            if save {
-                start_hooks.download_started();
-                start_hooks.download_saving(destination);
-                starting
-                    .borrow_mut()
-                    .entry(url)
-                    .or_default()
-                    .push_back(destination.clone());
-            }
-            start_hooks.close_if_unshown("a download");
-            save
-        })
-        .with_download_completed_handler(move |url, _, success| {
-            let path = saving
-                .borrow_mut()
-                .get_mut(&url)
-                .and_then(|paths| paths.pop_front());
-            if let Some(path) = path {
-                end_hooks.download_finished(if success {
-                    DownloadOutcome::Saved(path)
-                } else {
-                    DownloadOutcome::failed(&path)
-                });
-            }
-        })
+/// ダウンロードを始めさせる。wry は、受け手がなければ始める前に断る。始まったものは `downloads` が受け持つ。
+pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, _hooks: &Hooks) -> WebViewBuilder<'a> {
+    builder.with_download_started_handler(|_, _| {
+        tracing::error!("a download was not taken over from wry; refusing it");
+        false
+    })
 }
 
 /// FIX: wry (0.58.2) は、ページを動かすプロセスが落ちた知らせを受けるだけで何もせず、受け手がいるので
@@ -110,6 +85,7 @@ pub fn page_started(window: &Window) {
 /// ページの中の検索 (`NSTextFinder`) と、検索バーを載せる入れ物。
 pub struct Native {
     dialogs: dialogs::Dialogs,
+    _downloads: downloads::Downloads,
     _page_gone_keys: Option<PageGoneKeys>,
     finder: Retained<NSTextFinder>,
     _find_container: Retained<FindBarContainer>,
@@ -177,6 +153,7 @@ impl Native {
         }
         Ok(Self {
             dialogs: dialogs::Dialogs::attach(&view, native.retain()),
+            _downloads: downloads::Downloads::attach(&view, hooks, mtm),
             _page_gone_keys: PageGoneKeys::watch(native.retain(), Rc::clone(&hooks.page_gone)),
             finder,
             _find_container: container,
@@ -527,14 +504,19 @@ pub fn bring_to_front(window: &Window) {
     ns_window(window).makeKeyAndOrderFront(None);
 }
 
-/// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`false`)。
-/// `destination` には wry が「ダウンロード」フォルダーと提案のファイル名を入れて渡すので、名前だけを使う。
+/// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`None`)。
+/// `suggested` は、「ダウンロード」フォルダーと提案のファイル名。
 /// ADR: サンドボックスの中では「ダウンロード」フォルダーに書けない (その権限を持たない)。保存の窓で選んだ所は、
 /// 今の権限 (利用者が選んだファイルの読み書き) で書ける。リカバリコードやバックアップは `blob:` のダウンロードなので、
 /// ブラウザーに渡しても開けない。
-fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
+/// ADR: 窓は、いつも「ダウンロード」フォルダーで開く。指定しないと macOS は最後に選んだフォルダーで開き、共有を足した
+/// 直後はその共有になる。そこにバックアップを保存すると、ユーザーの情報の入った DB が、ほかのデバイスから取れてしまう。
+fn save_as(owner: Option<&Window>, suggested: &Path) -> Option<PathBuf> {
     let mut dialog = rfd::FileDialog::new();
-    if let Some(name) = destination.file_name().and_then(|name| name.to_str()) {
+    if let Some(folder) = suggested.parent() {
+        dialog = dialog.set_directory(folder);
+    }
+    if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
         dialog = dialog.set_file_name(name);
     }
     if let Some(owner) = owner {
@@ -542,13 +524,7 @@ fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
         dialogs::cancel(ns_window(owner));
         dialog = dialog.set_parent(owner);
     }
-    match dialog.save_file() {
-        Some(path) => {
-            *destination = path;
-            true
-        }
-        None => false,
-    }
+    dialog.save_file()
 }
 
 /// 前面に出す。ウィンドウを開いている間は Dock と ⌘Tab に出す (`Regular`)。閉じたら `set_menu_bar_only` で戻す。

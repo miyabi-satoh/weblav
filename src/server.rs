@@ -89,7 +89,7 @@ impl StartupError {
 
 /// 動いているサーバー。`stop` で止める。
 pub struct Running {
-    /// トレイと共有するこのコンピューターのユーザーの設定（docs/access.md「このコンピューターのユーザー」）。
+    /// トレイと共有する WebLAV を実行しているユーザーの設定（docs/access.md「WebLAV を実行しているユーザー」）。
     pub owner: Option<crate::owner::OwnerMode>,
     /// 実際の待ち受けのアドレス。設定のポートが使えずにずらしたときは `configured` と違う。
     pub addr: SocketAddr,

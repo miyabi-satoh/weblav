@@ -86,7 +86,7 @@ Of the Site settings, “Start at sign-in” and “Detailed logs” are not inc
 Of the Site settings, “Start at login” and “Detailed logs” are not included.
 <!-- /os -->
 
-The port is restored too. If it differs from the current one, the confirmation before restoring shows the new address. If another app is using that port, the current port is kept.
+The port is restored too. If it differs from the current one, the confirmation before restoring shows the new address. If another app is using that port, WebLAV keeps running on the current port and tells you so. Once the other app stops using the port, restart WebLAV to go back to the port in the backup.
 
 Settings you wrote by hand in `config.toml` (→ [Advanced settings](14-advanced.md)) are not included, except `port`, `expiry_days`, `max_size_mb`, and `language`. If you have written any, keep a separate copy of `config.toml`.
 

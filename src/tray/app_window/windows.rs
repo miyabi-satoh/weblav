@@ -2,6 +2,7 @@
 //!
 //! 検索・拡大と縮小・履歴の移動・再読み込みのキーは、WebView2 が Edge と同じものを自分で受ける。
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -11,8 +12,9 @@ use tao::platform::windows::MonitorHandleExtWindows;
 use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,
-    COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
-    COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2, ICoreWebView2_4,
+    COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED, COREWEBVIEW2_DOWNLOAD_STATE,
+    COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2,
+    ICoreWebView2_4, ICoreWebView2_9, ICoreWebView2DownloadOperation,
 };
 use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
@@ -99,9 +101,34 @@ fn read_string(
     Ok(take_pwstr(value))
 }
 
+impl AppWindow {
+    /// ダウンロードの一覧を閉じる。続いているダウンロードがあれば、進み具合が見えるように残す。`change` (成功したか
+    /// 取り消したときの番号) の後に別のダウンロードが動いていれば、その結果が見えるように残す。
+    /// FIX: WebView2 の一覧は、Edge と違って自分では閉じず、ページを押しても Esc でも閉じない。
+    /// 右上のボタン (検索・共有・ユーザーメニューなど) を覆ったままになる。
+    pub fn close_download_list(&self, change: u64) {
+        if self.downloading.get() > 0 || self.download_change.get() != change {
+            return;
+        }
+        // SAFETY: メインスレッドで、開いているウィンドウの WebView に頼む。
+        let closed = self
+            .webview
+            .webview()
+            .cast::<ICoreWebView2_9>()
+            .and_then(|view| unsafe { view.CloseDefaultDownloadDialog() });
+        if let Err(error) = closed {
+            tracing::warn!(%error, "failed to close the download list");
+        }
+    }
+}
+
 /// 途中のダウンロードを数える (閉じたウィンドウのものも、終わるまで続けるため)。
+/// FIX: WebView2 は、途中で切れたダウンロードを自動で数回やり直し、そのたびに DownloadStarting を呼ぶ。前の回の操作には
+/// 終わりを知らせないので、保存先が同じものは1つと数える。最後の回の失敗も、前の回までの操作をすべて持ち続けて
+/// いないと知らせない。
 fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result<()> {
     let hooks = hooks.clone();
+    let running: Rc<RefCell<Vec<(String, ICoreWebView2DownloadOperation)>>> = Rc::default();
     let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         // SAFETY: WebView2 がハンドラを呼んでいる間の、有効な引数を使う。
@@ -119,9 +146,18 @@ fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result
             }
             // FIX: wry (0.58.2) は、ハンドラを渡さなくても既定のものを付け、先に「処理済み」にして一覧を隠す。
             args.SetHandled(false)?;
-            hooks.download_started();
+            let target = read_string(|value| operation.ResultFilePath(value))?;
+            let retried = {
+                let mut running = running.borrow_mut();
+                let retried = running.iter().any(|(path, _)| *path == target);
+                running.push((target.clone(), operation.clone()));
+                retried
+            };
+            if !retried {
+                hooks.download_started();
+            }
             let finishing = hooks.clone();
-            let finished = std::cell::Cell::new(false);
+            let running = Rc::clone(&running);
             let mut token = 0;
             operation.add_StateChanged(
                 &StateChangedEventHandler::create(Box::new(move |operation, _| {
@@ -130,12 +166,24 @@ fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result
                     };
                     let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
                     operation.State(&mut state)?;
-                    if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS || finished.replace(true) {
+                    let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+                    operation.InterruptReason(&mut reason)?;
+                    // 一覧の「一時停止」も中断として届く。同じ操作のまま再開できるので、終わりと数えない。
+                    if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS
+                        || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED
+                    {
+                        return Ok(());
+                    }
+                    let ended = {
+                        let mut running = running.borrow_mut();
+                        let before = running.len();
+                        running.retain(|(path, _)| *path != target);
+                        running.len() < before
+                    };
+                    if !ended {
                         return Ok(());
                     }
                     let completed = state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED;
-                    let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
-                    operation.InterruptReason(&mut reason)?;
                     let canceled = reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED;
                     let path = read_string(|value| operation.ResultFilePath(value))
                         .map(PathBuf::from)
@@ -147,6 +195,12 @@ fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result
                     } else {
                         DownloadOutcome::failed(&path)
                     });
+                    if completed || canceled {
+                        (finishing.callbacks.close_download_list)(
+                            finishing.id,
+                            finishing.download_change.get(),
+                        );
+                    }
                     Ok(())
                 })),
                 &mut token,

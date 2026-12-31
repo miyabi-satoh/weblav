@@ -30,18 +30,27 @@
 
 	onMount(() => {
 		canShare = typeof navigator.share === 'function';
+		// このページのアドレスを渡せるときは、出すと決まっているので聞かない。
+		if (shareableUrls(page.url, undefined).length === 0) void readConnection();
 	});
+
+	async function readConnection() {
+		// 読み直せなければ、前に読めたものを使う。
+		connection = (await fetchOrNull(client.GET('/api/v1/connection-info'))) ?? connection ?? null;
+	}
 
 	// PC の名前と IP のアドレスを候補に足すため。開くたびに読む。ページを開いた後に、ポートを変えられることがあるため。
 	async function loadConnection() {
 		shared = new URL(location.href);
-		// 読み直せなければ、前に読めたものを使う。
-		connection = (await fetchOrNull(client.GET('/api/v1/connection-info'))) ?? connection ?? null;
+		await readConnection();
 	}
 
 	let urls = $derived(shareableUrls(shared ?? page.url, connection ?? undefined));
 	let storedHost = $state(readStored(HOST_STORAGE_KEY));
 	let url = $derived(pickShareUrl(urls, storedHost));
+	// ほかの端末から開けない設定 (bind) では、ここで操作しても使えるようにならないので、アイコンごと出さない。
+	// 分かるまでは出しておく。ふつうの設定で、アイコンが遅れて出ないようにするため。
+	let blockedByBind = $derived(connection?.onAllInterfaces === false && urls.length === 0);
 
 	function selectUrl(next: string) {
 		storedHost = new URL(next).host;
@@ -70,45 +79,51 @@
 	}
 </script>
 
-<DropdownMenu.Root>
-	<WithTooltip label={m.share_trigger_label()}>
-		{#snippet child({ props })}
-			<DropdownMenu.Trigger {...props} class={headerIconActionClass}>
-				<ShareIcon class="size-5" />
-				<span class="sr-only">{m.share_trigger_label()}</span>
-			</DropdownMenu.Trigger>
-		{/snippet}
-	</WithTooltip>
-	<DropdownMenu.Content align="end">
-		<DropdownMenu.Item onSelect={showQr}><QrCodeIcon />{m.share_qr_menu_item()}</DropdownMenu.Item>
-		{#if canShare}
-			<DropdownMenu.Item onSelect={shareWithApps}>
-				<ShareIcon />{m.share_apps_menu_item()}
+{#if !blockedByBind}
+	<DropdownMenu.Root>
+		<WithTooltip label={m.share_trigger_label()}>
+			{#snippet child({ props })}
+				<DropdownMenu.Trigger {...props} class={headerIconActionClass}>
+					<ShareIcon class="size-5" />
+					<span class="sr-only">{m.share_trigger_label()}</span>
+				</DropdownMenu.Trigger>
+			{/snippet}
+		</WithTooltip>
+		<DropdownMenu.Content align="end">
+			<DropdownMenu.Item onSelect={showQr}>
+				<QrCodeIcon />{m.share_qr_menu_item()}
 			</DropdownMenu.Item>
-		{/if}
-	</DropdownMenu.Content>
-</DropdownMenu.Root>
+			{#if canShare}
+				<DropdownMenu.Item onSelect={shareWithApps}>
+					<ShareIcon />{m.share_apps_menu_item()}
+				</DropdownMenu.Item>
+			{/if}
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
 
-<Dialog.Root bind:open={qrOpen}>
-	<Dialog.Content>
-		<Dialog.Header>
-			<Dialog.Title>{m.share_dialog_title()}</Dialog.Title>
-			{#if url}
-				<Dialog.Description>{m.share_dialog_description()}</Dialog.Description>
-			{/if}
-		</Dialog.Header>
-		<Dialog.Body>
-			{#if connection === undefined}
-				<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
-			{:else if url}
-				<QrAddress bind:url={() => url ?? '', selectUrl} choices={urls} qrAlt={m.share_qr_alt()} />
-			{:else if connection?.onAllInterfaces === false}
-				<p class="text-sm text-muted-foreground">{m.share_bind_local()}</p>
-			{:else if connection}
-				<p class="text-sm text-muted-foreground">{m.share_unavailable()}</p>
-			{:else}
-				<p class="text-sm text-muted-foreground">{m.share_load_failed()}</p>
-			{/if}
-		</Dialog.Body>
-	</Dialog.Content>
-</Dialog.Root>
+	<Dialog.Root bind:open={qrOpen}>
+		<Dialog.Content>
+			<Dialog.Header>
+				<Dialog.Title>{m.share_dialog_title()}</Dialog.Title>
+				{#if url}
+					<Dialog.Description>{m.share_dialog_description()}</Dialog.Description>
+				{/if}
+			</Dialog.Header>
+			<Dialog.Body>
+				{#if connection === undefined}
+					<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+				{:else if url}
+					<QrAddress
+						bind:url={() => url ?? '', selectUrl}
+						choices={urls}
+						qrAlt={m.share_qr_alt()}
+					/>
+				{:else if connection}
+					<p class="text-sm text-muted-foreground">{m.share_unavailable()}</p>
+				{:else}
+					<p class="text-sm text-muted-foreground">{m.share_load_failed()}</p>
+				{/if}
+			</Dialog.Body>
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}

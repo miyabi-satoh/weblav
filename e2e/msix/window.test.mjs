@@ -70,7 +70,7 @@ scenario('初めて開くと (設定ファイルが無い起動)、ウィンド�
 });
 
 scenario(
-	'パスワードを聞かずにこのコンピューターのユーザーで入り、閉じても動き続け、トレイから開き直せる',
+	'パスワードを聞かずに WebLAV を実行しているユーザーで入り、閉じても動き続け、トレイから開き直せる',
 	async (ctx) => {
 		const running = await launchWindow(ctx);
 		const [window] = await appWindows(running.pid);
@@ -141,24 +141,30 @@ scenario('保存していない変更があると、閉じる前に確かめ、�
 	}
 });
 
-scenario('ビューアーの「ダウンロード」で、ダウンロードのフォルダーに保存する', async (ctx) => {
-	const running = await launchWindow(ctx);
-	const name = `weblav-e2e-${Date.now()}.txt`;
-	await openShare(ctx, running, { [name]: 'hello from weblav e2e' });
-	const saved = path.join(os.homedir(), 'Downloads', name);
-	ctx.defer(() => fs.rm(saved, { force: true }));
-	await press('a', name);
-	await press('a', 'ダウンロード');
-	await waitFor(() => fileExists(saved), Boolean, { label: '保存される', timeout: 20_000 });
-	assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
-	// 右上の一覧は、WebView2 のプロセスの、題のない別の窓で出る
-	await waitFor(
-		visibleWindows,
-		(windows) => windows.some((w) => w.className === 'Chrome_WidgetWin_1' && w.title === ''),
-		{ label: 'ダウンロードの一覧が出る' }
-	);
-	assert.equal((await appWindows(running.pid)).length, 1);
-});
+scenario(
+	'ビューアーの「ダウンロード」で、ダウンロードのフォルダーに保存し、出た一覧は少したつと閉じる',
+	async (ctx) => {
+		const running = await launchWindow(ctx);
+		const name = `weblav-e2e-${Date.now()}.txt`;
+		await openShare(ctx, running, { [name]: 'hello from weblav e2e' });
+		const saved = path.join(os.homedir(), 'Downloads', name);
+		ctx.defer(() => fs.rm(saved, { force: true }));
+		await press('a', name);
+		await press('a', 'ダウンロード');
+		await waitFor(() => fileExists(saved), Boolean, { label: '保存される', timeout: 20_000 });
+		assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
+		// 右上の一覧は、WebView2 のプロセスの、題のない別の窓で出る
+		const isList = (w) => w.className === 'Chrome_WidgetWin_1' && w.title === '';
+		await waitFor(visibleWindows, (windows) => windows.some(isList), {
+			label: 'ダウンロードの一覧が出る'
+		});
+		await waitFor(visibleWindows, (windows) => !windows.some(isList), {
+			label: 'ダウンロードの一覧が閉じる',
+			timeout: 20_000
+		});
+		assert.equal((await appWindows(running.pid)).length, 1);
+	}
+);
 
 scenario(
 	'ウィンドウの中の外へのリンクは、既定のブラウザーで開き、ウィンドウは移らない',

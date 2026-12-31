@@ -18,7 +18,7 @@ import {
 	waitSecondExit,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
-import { changePortWhileRunning, count } from '../lib/common.mjs';
+import { changePortWhileRunning, restoreBackup, count } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
 	chooseTrayMenuItem,
@@ -104,7 +104,7 @@ scenario('アイコンは1つだけ出る', async (ctx) => {
 });
 
 scenario(
-	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
+	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る。ポートを変えると消え、復元で使えないポートに戻すとまた出る',
 	async (ctx) => {
 		const configured = PORT + 10;
 		await occupyConfiguredPort(ctx, configured);
@@ -115,12 +115,20 @@ scenario(
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].separator, true, '知らせの下に区切りがある');
 		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
-		await changePortWhileRunning(running.api, configured + 2);
+		const backup = await changePortWhileRunning(running.api, configured + 2);
 		await menuUntil(
 			running.pid,
 			(menu) => menu[0].text === labels.appOpen,
 			'ポートの知らせと区切りが消える'
 		);
+		// バックアップのポートはまだ使われているので、今のポートで動き続けて、また知らせる
+		await restoreBackup(running.api, backup);
+		const restored = await menuUntil(
+			running.pid,
+			(menu) => menu[0].text === labels.portMoved(configured, configured + 2),
+			'戻したポートを使えない知らせが出る'
+		);
+		assert.equal(restored[1].separator, true, '知らせの下に区切りがある');
 	}
 );
 

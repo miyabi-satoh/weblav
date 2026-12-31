@@ -383,7 +383,7 @@ function makeSharedDir(): string {
 
 /**
  * 管理者でログインしたページを開く。ログイン画面は撮らないので API で入る。
- * `owner` なら、アプリのウィンドウで開いた、このコンピューターのユーザーの画面にする。
+ * `owner` なら、アプリのウィンドウで開いた、WebLAV を実行しているユーザーの画面にする。
  * `macos` は、そのうえでパスを macOS の形にする。
  * `anonymous` なら、ログインしていない人の画面 (編集の操作などが出ない) にする。
  */
@@ -405,6 +405,7 @@ async function newPage(
 		locale: data().browserLang
 	});
 	const page = await context.newPage();
+	await mockConnectionInfo(page, 'my-pc.local');
 	if (anonymous) return page;
 	await logInByApi(page.request, TEST_ADMIN.username, TEST_ADMIN.password);
 	if (owner) {
@@ -622,8 +623,18 @@ async function shootUsers(page: Page) {
 	}
 
 	if (want('users-page')) {
+		// 使い捨ての backend には WebLAV を実行しているユーザーがいないので、管理者をそのユーザーとして写す。
+		await page.route('**/api/v1/admin/users', async (route) => {
+			const res = await route.fetch();
+			const users = (await res.json()) as { username: string; isOwner: boolean }[];
+			await route.fulfill({
+				response: res,
+				json: users.map((user) => ({ ...user, isOwner: user.username === TEST_ADMIN.username }))
+			});
+		});
 		await gotoReady(page, '/admin/users');
 		await shotBetween(page, 'users-page', adminNav(page), row(page, 'tanaka'), { padBottom: 16 });
+		await page.unroute('**/api/v1/admin/users');
 	}
 	if (want('user-menu')) {
 		await gotoReady(page, '/admin/users');
@@ -1205,7 +1216,6 @@ async function shootAdmin() {
 		}
 
 		if (want('share-qr')) {
-			await mockConnectionInfo(page, 'my-pc.local');
 			await gotoReady(page, '/');
 			await page.getByRole('button', { name: t('share_trigger_label') }).click();
 			await page.getByRole('menuitem', { name: t('share_qr_menu_item') }).click();

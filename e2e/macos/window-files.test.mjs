@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -20,9 +21,9 @@ import {
 	waitElement,
 	waitFocusWithin
 } from '../lib/macos-web.mjs';
-import { platform, sleep, waitFor } from '../lib/macos.mjs';
+import { dialogPlace, pickAndAddRoot, platform, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { withShareWindow, windowActions } from './fixtures.mjs';
+import { removeReceivingOnCleanup, withShareWindow, windowActions } from './fixtures.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -98,13 +99,194 @@ scenario(
 	}
 );
 
+/** `name` の行の「ダウンロード」を押す */
+async function downloadRow(running, name) {
+	await press(running.pid, { role: 'AXPopUpButton', name: `${name} の操作` });
+	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+}
+
+/** `file` の頭の `length` 文字 */
+async function readHead(file, length) {
+	const handle = await fs.open(file);
+	try {
+		const { buffer } = await handle.read(Buffer.alloc(length), 0, length, 0);
+		return buffer.toString();
+	} finally {
+		await handle.close();
+	}
+}
+
+scenario(
+	'共有を追加した直後でも、保存の窓は「ダウンロード」フォルダーで開き、受けている途中の保存先と同じ名前には番号を付ける',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder, shareName } = await withShareWindow(ctx);
+		// 本物の「ダウンロード」フォルダーに保存するので、ほかのファイルと重ならない名前にする
+		const base = `weblav-e2e-${Date.now()}`;
+		const name = `${base}.bin`;
+		const downloads = path.join(os.homedir(), 'Downloads');
+		const saved = path.join(downloads, name);
+		const numbered = path.join(downloads, `${base} (1).bin`);
+		ctx.deferAfterStop(async () => {
+			for (const file of [saved, numbered]) await fs.rm(file, { force: true });
+		});
+		removeReceivingOnCleanup(ctx);
+		// 1つめを受けている間に、2つめの保存の窓が開く大きさ (VM の中では送る速さを 240Mbit/s に絞ってある)。
+		// テキストは圧縮して送られ、すぐに終わるので、.bin にする
+		const size = 1024 ** 3;
+		await fs.writeFile(path.join(folder, name), 'first');
+		await fs.truncate(path.join(folder, name), size);
+		await windowActions(running, shareName).openShare();
+		// 窓で選ぶと、macOS がこのフォルダーを最後に使った場所として覚える
+		await pickAndAddRoot(running, await ctx.work('just-shared'));
+		const saveAsSuggested = async () => {
+			await downloadRow(running, name);
+			await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+			await waitFor(
+				() => dialogPlace(running.pid),
+				(place) => place === 'ダウンロード',
+				{ label: '「ダウンロード」フォルダーで開く' }
+			);
+			await pressKey(running.pid, 'return');
+			await waitFor(
+				() => panelShown(running.pid),
+				(shown) => !shown,
+				{ label: '保存の窓が閉じる' }
+			);
+		};
+		// 場所と名前を変えずに保存し、コンテナの中の同じ名前のフォルダーでないことも見る
+		await saveAsSuggested();
+		const next = path.join(folder, 'next.bin');
+		await fs.writeFile(next, 'second');
+		await fs.rename(next, path.join(folder, name));
+		await saveAsSuggested();
+		await waitFor(
+			() => fs.readFile(numbered, 'utf8').catch(() => null),
+			(text) => text === 'second',
+			{ label: '後のものは番号を付けて保存される' }
+		);
+		// 先のものが終わっていれば、保存先にあるファイルを避けただけになる
+		assert.equal(await fs.stat(saved).catch(() => null), null, '先のものは、まだ受けている途中');
+		await waitFor(
+			() => fs.stat(saved).catch(() => null),
+			(stat) => stat !== null,
+			{ label: '先のものは元の名前で保存される', timeout: 120_000 }
+		);
+		assert.equal((await fs.stat(saved)).size, size);
+		assert.equal(await readHead(saved, 5), 'first');
+	}
+);
+
+scenario(
+	'保存の窓で「置き換え」を選ぶと、既にあるファイルが新しい内容になり、共有の中の元のファイルを選んでも内容が残る',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder, saveDir } = await withShareWindow(ctx);
+		const contents = 'hello from weblav e2e';
+		const existing = path.join(saveDir, 'note.txt');
+		await fs.writeFile(existing, 'old contents, longer than the new ones');
+		// 書き写すと、途中で失敗したときに元のファイルを失う。名前の変更で置き換えたことを、ファイルの番号が変わることで見る
+		const inode = async (file) => (await fs.stat(file)).ino;
+		const old = await inode(existing);
+		await downloadRow(running, 'note.txt');
+		await choosePath(running.pid, saveDir, { replace: true });
+		await waitFor(
+			() => fs.readFile(existing, 'utf8'),
+			(text) => text === contents,
+			{ label: '新しい内容に置き換わる' }
+		);
+		assert.notEqual(await inode(existing), old, '名前の変更で置き換える');
+
+		const source = path.join(folder, 'note.txt');
+		const before = await inode(source);
+		await downloadRow(running, 'note.txt');
+		await choosePath(running.pid, folder, { replace: true });
+		await waitFor(
+			() => inode(source),
+			(ino) => ino !== before,
+			{ label: '元のファイルが置き換わる' }
+		);
+		assert.equal(await fs.readFile(source, 'utf8'), contents);
+	}
+);
+
+scenario(
+	'同じファイルのダウンロードが重なっても、それぞれ選んだ所に最後まで保存し、途中で別のものを取り消しても続く',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder, saveDir, shareName } = await withShareWindow(ctx);
+		removeReceivingOnCleanup(ctx);
+		const file = path.join(folder, 'same.bin');
+		const firstDir = path.join(saveDir, 'first');
+		const secondDir = path.join(saveDir, 'second');
+		await fs.mkdir(firstDir);
+		await fs.mkdir(secondDir);
+		// 1つめを受けている間に、2回の保存の窓の操作が終わる大きさ (VM の中では送る速さを 240Mbit/s に絞ってある)
+		const size = 2 * 1024 ** 3;
+		await fs.writeFile(file, 'first');
+		await fs.truncate(file, size);
+		await windowActions(running, shareName).openShare();
+		await downloadRow(running, 'same.bin');
+		await choosePath(running.pid, firstDir);
+
+		// 取り違えを中身で見分けられるよう、同じ名前の別のファイルに替える。1つめは、開いてある元のファイルが送られ続ける
+		const next = path.join(folder, 'next.bin');
+		await fs.writeFile(next, 'second');
+		await fs.rename(next, file);
+		await downloadRow(running, 'same.bin');
+		await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(
+			() => panelShown(running.pid),
+			(shown) => !shown,
+			{ label: '保存を取り消す' }
+		);
+		await downloadRow(running, 'same.bin');
+		await choosePath(running.pid, secondDir);
+		await waitSaved(secondDir, 'same.bin', '後から始めたほうが先に保存される');
+		assert.equal(await fs.readFile(path.join(secondDir, 'same.bin'), 'utf8'), 'second');
+		assert.deepEqual(await fs.readdir(firstDir), [], '受けている途中のものは、まだ保存先に出ない');
+
+		const saved = path.join(firstDir, 'same.bin');
+		await waitFor(
+			() => fs.stat(saved).catch(() => null),
+			(stat) => stat !== null,
+			{ label: '先に始めたほうも保存される', timeout: 180_000 }
+		);
+		assert.equal((await fs.stat(saved)).size, size);
+		assert.equal(await readHead(saved, 5), 'first');
+	}
+);
+
+scenario(
+	'「ダウンロード」を続けて2回押すと、保存の窓が続けて出て、片方を取り消しても、もう片方は保存する',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { saveDir } = await withShareWindow(ctx);
+		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
+		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' }, { times: 2 });
+		await waitFor(() => panelShown(running.pid), Boolean, { label: '1つめの保存の窓が出る' });
+		await pressKey(running.pid, 'escape');
+		// 閉じかけの1つめを、2つめと取り違えないため
+		await sleep(1000);
+		await choosePath(running.pid, saveDir);
+		await waitSaved(saveDir, 'note.txt');
+		assert.equal(
+			await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'),
+			'hello from weblav e2e'
+		);
+		await sleep(1000);
+		assert.equal(await panelShown(running.pid), false, '保存の窓は、押した回数だけ出る');
+	}
+);
+
 scenario(
 	'ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する',
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { saveDir } = await withShareWindow(ctx, { photo: true });
 
-		// 保存の窓は前の場所で開く。移ったことを見分けられるよう、2回目は別の名前のフォルダーに保存する
+		// どちらの保存かを見分けられるよう、別のフォルダーに保存する
 		const dir = path.join(saveDir, 'from-viewer');
 		const photoDir = path.join(saveDir, 'from-photo-viewer');
 		await fs.mkdir(dir, { recursive: true });

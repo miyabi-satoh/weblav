@@ -221,6 +221,10 @@ pub fn run(
                     controls.port_settled();
                     windows.settings_changed();
                 }
+                AppRequest::PortMoved { configured, actual } => {
+                    controls.port_moved(configured, actual);
+                    windows.settings_changed();
+                }
                 AppRequest::Settings(change, reply) => {
                     if controls.change(change, reply) {
                         windows.settings_changed();
@@ -238,6 +242,9 @@ pub fn run(
             // Windows のサインアウト・シャットダウンのとき。
             // tao はこのイベントを送った直後にプロセスを終えるので、ここでサーバーを止めきる。
             Event::LoopDestroyed => {
+                // Windows は、消さずに終わったアイコンを触るまで残す。Store の更新で閉じられたときに残すと、
+                // 起動し直した後に、押せないアイコンが並ぶ。
+                _tray_icon = None;
                 close_and_shut_down(&mut windows, &mut controls, &mut server);
             }
             // 窓を閉じるまでイベントループは止まる。窓はモーダルで、閉じるまでほかの操作を受けないため。

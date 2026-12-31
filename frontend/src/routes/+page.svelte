@@ -76,21 +76,17 @@
 			{/snippet}
 		</BrowseControls>
 		<ContentList entries={data.contents} actions count />
-	{:else if offerFirstShare}
-		<div class={['flex flex-col items-start gap-3', browseGutterClass]}>
-			<p class="text-sm text-muted-foreground">{m.home_first_share_note()}</p>
-			<RootAddButton />
-		</div>
-	{:else if homeShares.length === 0}
-		<!-- 共有が並ぶときは出さない。開けるものがあるのに「ありません」と読めるため。 -->
+	{:else}
 		<p class={pageEmptyTextClass}>{m.home_empty()}</p>
+		{#if offerFirstShare}
+			<div class={['mt-3', browseGutterClass]}>
+				<RootAddButton />
+			</div>
+		{/if}
 	{/if}
 	{#if homeShares.length > 0}
 		<!-- 共有はコンテンツとは別の区画にして、一覧の下に置く。ホームの主役はコンテンツのため。 -->
-		<section
-			class={data.contents.length > 0 ? 'mt-12' : undefined}
-			aria-labelledby="home-shares-heading"
-		>
+		<section class="mt-12" aria-labelledby="home-shares-heading">
 			<h2 id="home-shares-heading" class={['mb-2', sectionHeadingClass, browseGutterClass]}>
 				{m.shares_heading()}
 			</h2>

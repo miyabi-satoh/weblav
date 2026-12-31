@@ -132,7 +132,7 @@ pub(super) struct StagedBackupResponse {
 #[derive(Debug, Default, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct RestoreBackupResponse {
-    /// バックアップにあったが使えず、今のポートのままにしたときの、そのポート。
+    /// バックアップにあったが、サイト設定では保存できない番号なので戻さなかったポート。
     unusable_port: Option<u16>,
     /// 設定ファイルを読み書きできないなどで、設定を戻せなかったか。
     settings_failed: bool,
@@ -412,13 +412,13 @@ async fn restore_staged(state: &AppState, id: &str) -> Result<Manifest, AppError
         // 戻した DB の公開フォルダーを読めるようにする (→ docs/distribution.md「ビルド・配布の方法」)。
         Ok(()) => {
             crate::folder_access::restore(&state.pool).await;
-            // 戻した DB に、このコンピューターのユーザーが無ければ作る (→ docs/access.md「このコンピューターのユーザー」)。
+            // 戻した DB に、WebLAV を実行しているユーザーが無ければ作る (→ docs/access.md「WebLAV を実行しているユーザー」)。
             // 戻すのはもう済んでいるので、作れなくても戻しは失敗にしない。次に起動したときに作り直す。
             if let Some(owner) = &state.owner
                 && let Err(error) =
                     crate::owner::ensure_owner_account(&state.pool, &owner.os_name).await
             {
-                tracing::warn!(%error, "failed to create this computer's user after a restore");
+                tracing::warn!(%error, "failed to create the user running WebLAV after a restore");
             }
             Ok(staged.manifest.clone())
         }

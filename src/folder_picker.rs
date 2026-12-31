@@ -112,11 +112,16 @@ fn show_dialog() -> Option<PathBuf> {
 ///
 /// Windows は、前面にいないプロセス (ブラウザーで押した続きのサーバー) が窓を前面にするのを許さない。
 /// 最前面に置く見えない窓を作って持ち主にし、窓をその上に出す。
+/// 持ち主がアプリのウィンドウではないので、OS はアプリのウィンドウの操作を止めない。止めないと、窓の間に押した × が
+/// 閉じた後に効き、選んだフォルダーを追加する前にウィンドウが閉じるので、自分で止める。
 #[cfg(windows)]
 fn show_dialog() -> Option<PathBuf> {
+    let owner = windows_owner::TopmostOwner::new();
+    // `owner` より先に drop する。操作できるウィンドウがないまま持ち主を消すと、ほかのアプリが前面になるため。
+    let _disabled = windows_owner::DisabledWindows::new();
     let dialog = rfd::FileDialog::new();
-    match windows_owner::TopmostOwner::new() {
-        Some(owner) => dialog.set_parent(&owner).pick_folder(),
+    match &owner {
+        Some(owner) => dialog.set_parent(owner).pick_folder(),
         None => dialog.pick_folder(),
     }
 }
@@ -129,12 +134,54 @@ mod windows_owner {
         DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
         Win32WindowHandle, WindowHandle,
     };
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN,
-        SetForegroundWindow, WS_EX_TOPMOST, WS_POPUP,
+        CreateWindowExW, DestroyWindow, EnumThreadWindows, GetSystemMetrics, IsWindowVisible,
+        SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, WS_EX_TOPMOST, WS_POPUP,
     };
-    use windows::core::w;
+    use windows::core::{BOOL, w};
+
+    /// 操作を止めた、このスレッドの見えているウィンドウ。drop で戻す。
+    pub struct DisabledWindows(Vec<HWND>);
+
+    impl DisabledWindows {
+        pub fn new() -> Self {
+            let mut found: Vec<HWND> = Vec::new();
+            // SAFETY: `found` は列挙が終わるまで生きる。列挙は、戻る前にすべて呼び終わる。
+            unsafe {
+                let _ = EnumThreadWindows(
+                    GetCurrentThreadId(),
+                    Some(collect),
+                    LPARAM(&raw mut found as isize),
+                );
+                for window in &found {
+                    let _ = EnableWindow(*window, false);
+                }
+            }
+            Self(found)
+        }
+    }
+
+    unsafe extern "system" fn collect(window: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: `found` は `DisabledWindows::new` が渡す `Vec<HWND>`。
+        unsafe {
+            if IsWindowVisible(window).as_bool() && IsWindowEnabled(window).as_bool() {
+                (*(found.0 as *mut Vec<HWND>)).push(window);
+            }
+        }
+        true.into()
+    }
+
+    impl Drop for DisabledWindows {
+        fn drop(&mut self) {
+            for window in &self.0 {
+                // SAFETY: もう無いウィンドウには、失敗を返すだけ。
+                let _ = unsafe { EnableWindow(*window, true) };
+            }
+        }
+    }
 
     /// 窓の持ち主にする、最前面の見えない窓。drop で消す。
     pub struct TopmostOwner(HWND);

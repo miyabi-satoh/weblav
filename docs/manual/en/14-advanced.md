@@ -76,4 +76,4 @@ Run a reverse proxy such as nginx or Caddy on the same computer as WebLAV. Let i
 
 To add “Shares”, use the WebLAV window on the computer running WebLAV.
 
-To show a QR code for other devices, open the HTTPS address in a browser and show it on that page. It does not appear in the WebLAV window.
+To show a QR code for other devices, open the HTTPS address in a browser and show it on that page. The share icon does not appear in the WebLAV window.

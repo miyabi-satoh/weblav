@@ -86,7 +86,7 @@ impl RunningSettings {
 pub struct ServerSettingsResponse {
     /// `config.toml` に書かれている値 (無ければ既定値)。
     saved: ServerSettings,
-    /// 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。
+    /// 実際に待ち受けているポート。保存したポートを使えずにほかの番号で動いているときは、保存した値と違う。
     running_port: u16,
     /// `config.toml` に書いていないときの値。画面が、変えてある項目に印を付け、戻せるようにするため。
     defaults: ServerSettings,
@@ -146,12 +146,12 @@ async fn update_server_settings(
     validate(&payload)?;
     let Saved { before, saved, .. } = save(&state, move |before, listen| {
         // ポートを変えていない保存では開かない。ずらして起動しているときに、ほかの項目を保存できなくなるため。
-        let opened = if payload.port == before.port {
-            None
+        let port_change = if payload.port == before.port {
+            PortChange::Keep
         } else {
-            Some(open_port(listen, payload.port)?)
+            PortChange::Switch(open_port(listen, payload.port)?)
         };
-        Ok((payload, opened, ()))
+        Ok((payload, port_change, ()))
     })
     .await?;
     record_changes(
@@ -174,14 +174,21 @@ pub(super) struct Saved<T> {
     pub noted: T,
 }
 
-/// 設定を `config.toml` に書き、すぐ効かせる。`plan` は、書く前の値から、書く値と、切り替えるポートを開いたものを決める。
-/// 使えない番号を保存しないよう、ポートは書く前に開く。書けなければ、開いたものは捨てられて閉じる。
+/// 設定を書いた後の、待ち受けるポート。
+pub(super) enum PortChange {
+    /// 変えない。
+    Keep,
+    /// 開いたポートに切り替える。
+    Switch(Opened),
+    /// 書いたポートを今は開けないので、今のポートで動き続けて知らせる。次の起動では、書いたポートから試す。
+    StayMovedFrom(u16),
+}
+
+/// 設定を `config.toml` に書き、すぐ効かせる。`plan` は、書く前の値から、書く値と、待ち受けるポートをどうするかを決める。
+/// ポートは書く前に開く。書けなければ、開いたものは捨てられて閉じる。
 pub(super) async fn save<T: Send + 'static>(
     state: &AppState,
-    plan: impl FnOnce(
-        ServerSettings,
-        &ListenPort,
-    ) -> Result<(ServerSettings, Option<Opened>, T), AppError>
+    plan: impl FnOnce(ServerSettings, &ListenPort) -> Result<(ServerSettings, PortChange, T), AppError>
     + Send
     + 'static,
 ) -> Result<Saved<T>, AppError> {
@@ -196,11 +203,11 @@ pub(super) async fn save<T: Send + 'static>(
     tokio::spawn(async move {
         let _guard = guard;
         let opening = listen.clone();
-        let (before, saved, opened, noted) = run_blocking(move || {
+        let (before, saved, port_change, noted) = run_blocking(move || {
             let before = read_saved(&path)?;
-            let (settings, opened, noted) = plan(before, &opening)?;
+            let (settings, port_change, noted) = plan(before, &opening)?;
             write_saved(&path, &settings)?;
-            Ok::<_, AppError>((before, read_saved(&path)?, opened, noted))
+            Ok::<_, AppError>((before, read_saved(&path)?, port_change, noted))
         })
         .await??;
         // 効かせる前に直す。後にすると、新しい日数で延ばしたばかりの期限まで直すため。
@@ -215,11 +222,18 @@ pub(super) async fn save<T: Send + 'static>(
             tracing::warn!(error = %crate::error::error_chain(&err), "updating the expiry of existing sessions failed");
         }
         running.apply(saved);
-        if let Some(opened) = opened
-            && listen.switch_to(opened)
-            && let Some(owner) = owner
-        {
-            (owner.app)(AppRequest::PortSettled);
+        let notice = match port_change {
+            PortChange::Keep => None,
+            PortChange::Switch(opened) => {
+                listen.switch_to(opened).then_some(AppRequest::PortSettled)
+            }
+            PortChange::StayMovedFrom(configured) => Some(AppRequest::PortMoved {
+                configured,
+                actual: listen.stay_moved_from(configured),
+            }),
+        };
+        if let (Some(notice), Some(owner)) = (notice, owner) {
+            (owner.app)(notice);
         }
         Ok::<_, AppError>(Saved {
             before,

@@ -67,7 +67,7 @@ export const CONTAINER = path.join(
 );
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
 const DATABASE = path.join(HOME, 'weblav.db');
-// このコンピューターのユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
+// WebLAV を実行しているユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
 const ADMIN_USERNAME = 'e2e-admin';
 
 /**
@@ -342,9 +342,10 @@ ${BRING_FRONT}
  * 出ている選択・保存の窓で、「フォルダへ移動」(⌘⇧G) に `location` を打って移り、決める。窓が閉じるまで待つ。
  * 窓の中身は別のプロセス (openAndSavePanelService) が描く。利用者と同じ経路になるよう、キーで操作する。
  * 窓は忙しいと何秒も遅れ、その間に打ったキーは落ちるか、前の段のものとして使われる。時間でなく、窓の状態を見てから次のキーを打つ。
- * 届いたか分からないキーは打ち直さない。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落とす
+ * 届いたか分からないキーは打ち直さない。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落とす。
+ * `replace` は、保存の窓で同じ名前のファイルがある所を選び、続く確認で「置き換え」を押す
  */
-export function chooseInDialog(pid, location) {
+export function chooseInDialog(pid, location, { replace = false } = {}) {
 	return jxa(
 		`${PANEL}
 	const se = Application('System Events');
@@ -426,9 +427,38 @@ export function chooseInDialog(pid, location) {
 	} finally {
 		$.TISSelectInputSource(inputSource);
 	}
+	if (args.replace) {
+		let button = null;
+		waitUntil('「置き換え」の確認が出る', () => {
+			const sheets = panels().flatMap((p) => byRole(list(p), 'AXSheet'));
+			button = sheets.flatMap((el) => byRole(list(el), 'AXButton')).find((el) => str(el, 'AXTitle') === '置き換え') ?? null;
+			return button ? null : '確認のシート=' + JSON.stringify(sheets.map((el) => list(el).map((child) => role(child) + ':' + str(child, 'AXTitle'))));
+		});
+		const code = $.AXUIElementPerformAction(button, $('AXPress'));
+		// 押したことで窓が閉じると、返事が届かないことがある (kAXErrorCannotComplete)。閉じたかは続けて見る
+		if (code !== 0 && code !== -25204) throw new Error('「置き換え」を押せない (' + code + ')');
+	}
 	waitUntil('窓が閉じる', () => (panels().length === 0 ? null : '窓が残っている'));
 `,
-		{ pid, location, stepLimit: PANEL_STEP_MS, totalLimit: PANEL_TOTAL_MS }
+		{ pid, location, replace, stepLimit: PANEL_STEP_MS, totalLimit: PANEL_TOTAL_MS }
+	);
+}
+
+/** 出ている選択・保存の窓が、キーを受けて決められるようになるまで待ち、いまの場所の名前を返す */
+export function dialogPlace(pid) {
+	return jxa(
+		`${PANEL}
+	let name = null;
+	waitUntil('窓の場所を読める', () => {
+		const panel = isFront() ? focusedPanel() : null;
+		if (!panel) return '前面のアプリか、フォーカスのある窓が違う';
+		name = place(panel);
+		if (name === null) return '場所の名前が無い';
+		return bool(part(panel, 'OKButton'), 'AXEnabled') ? null : '選ぶボタンを押せない';
+	});
+	return name;
+`,
+		{ pid, stepLimit: PANEL_STEP_MS, totalLimit: PANEL_TOTAL_MS }
 	);
 }
 

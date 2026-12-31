@@ -130,14 +130,18 @@ export async function waitFocusWithin(pid, query) {
 	);
 }
 
-/** `query` に合う要素を押す (AXPress。VoiceOver で押すのと同じ) */
-export async function press(pid, query, options = {}) {
+/** `query` に合う要素を押す (AXPress。VoiceOver で押すのと同じ)。`times` は続けて押す回数で、押した結果を見ずに押す */
+export async function press(pid, query, { times = 1, ...options } = {}) {
 	await waitElement(pid, query, options);
 	return jxa(
 		`${WEB}
 	const el = need(args.query);
-	if ($.AXUIElementPerformAction(el, $('AXPress')) !== 0) throw new Error('押せない: ' + JSON.stringify(args.query));`,
-		{ pid, query }
+	for (let i = 0; i < args.times; i++) {
+		// 間を空けないと、WebKit が前の移動を取り消して、1回分しか始めないことがある (macOS 26)
+		if (i > 0) delay(0.3);
+		if ($.AXUIElementPerformAction(el, $('AXPress')) !== 0) throw new Error('押せない: ' + JSON.stringify(args.query));
+	}`,
+		{ pid, query, times }
 	);
 }
 
@@ -197,9 +201,9 @@ export async function panelShown(pid) {
 }
 
 /** 保存・ファイル選択の窓が出るのを待ち、`location` を選ぶ。保存の窓では、始めの場所と名前の違うフォルダーを渡す */
-export async function choosePath(pid, location) {
+export async function choosePath(pid, location, options) {
 	await waitFor(() => panelShown(pid), Boolean, { label: '保存・ファイル選択の窓が出る' });
-	await chooseInDialog(pid, location);
+	await chooseInDialog(pid, location, options);
 }
 
 /**

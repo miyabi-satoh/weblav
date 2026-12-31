@@ -58,7 +58,7 @@ fn main() {
     }
 }
 
-/// OS のログイン名。このコンピューターのユーザーの最初の名前にする (→ `weblav::owner`)。
+/// OS のログイン名。WebLAV を実行しているユーザーの最初の名前にする (→ `weblav::owner`)。
 #[cfg(unix)]
 fn login_name() -> Option<String> {
     // SAFETY: getpwuid returns a process-owned record; copy the name immediately.

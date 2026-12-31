@@ -162,12 +162,12 @@
 			<Dialog.Header>
 				<Dialog.Title>{label}</Dialog.Title>
 				<Dialog.Description>{help}</Dialog.Description>
-				<!-- 書きかけを残したまま読めるように、新しいタブで開く。 -->
+				<!-- 書きかけを残したまま読めるように、新しいタブで開く。高さは文字のまま (→ docs/ui.md「UI 全般」のタップ領域の例外)。 -->
 				<a
 					href={resolve('/help/[slug]', { slug: 'patterns' })}
 					target="_blank"
 					rel="noopener"
-					class="inline-flex h-11 w-fit items-center text-xs text-muted-foreground underline underline-offset-4"
+					class="w-fit text-xs text-muted-foreground underline underline-offset-4"
 				>
 					{m.pattern_field_help_link()}
 				</a>

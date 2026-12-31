@@ -1,10 +1,12 @@
 // アイコンだけのボタンのツールチップ (→ docs/ui.md「ツールチップ」)。
 import { createContent, expect, logInAsAdmin, test } from './fixtures';
 import { rowActions } from './steps';
+import { mockConnectionInfo } from '../scripts/shot-page.ts';
 
 test('ヘッダーのアイコンだけのボタンは、ポインターを合わせたときとキーボードで移ったときに名前のツールチップを出す', async ({
 	page
 }) => {
+	await mockConnectionInfo(page, 'my-pc.local');
 	await page.goto('/');
 	const search = page.getByRole('link', { name: 'Search' });
 	await search.hover();

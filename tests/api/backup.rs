@@ -187,7 +187,7 @@ async fn backup_contains_only_the_settings_changeable_on_screen(pool: SqlitePool
 }
 
 /// 設定も戻し、手で書いたほかの項目は残す。ポートが変わることは、戻す前に返す。
-/// ポートを使えなければ今のポートのままにし、ほかの設定とデータは戻す。
+/// ポートを今は使えなくても設定には書き、今のポートで動き続けて、ずらして起動したときと同じように知らせる。
 #[sqlx::test]
 async fn restoring_a_backup_brings_back_the_settings(pool: SqlitePool) {
     let source = temp_test_dir("restore-settings-source");
@@ -229,28 +229,70 @@ async fn restoring_a_backup_brings_back_the_settings(pool: SqlitePool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         parse_json(&body),
-        serde_json::json!({ "unusablePort": port, "settingsFailed": false })
+        serde_json::json!({ "unusablePort": null, "settingsFailed": false })
     );
     assert_eq!(content_titles(&pool).await, ["資料"]);
     assert_eq!(listen.port(), 8370);
+    assert_eq!(listen.moved_from(), Some(port));
     let (text, config) = read_config(&dir);
     assert!(text.contains("# 手で書いた"), "{text}");
     assert!(text.contains("filter = \"debug\""), "{text}");
-    assert_eq!(config.server.port, 8370);
+    assert_eq!(config.server.port, port);
     assert_eq!(config.upload.max_size_mb, Some(500));
     assert_eq!(config.session.expiry_days, 30);
     assert_eq!(config.tray.language, TrayLanguage::En);
 
+    // 動いているポートを保存すると、知らせは消える。
+    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (status, body) = send_json(
+        app.clone(),
+        "PUT",
+        "/api/v1/admin/server-settings",
+        &cookie,
+        r#"{"port":8370,"uploadMaxSizeMb":500,"sessionExpiryDays":30}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(listen.moved_from(), None);
+
     // ポートが空けば、そのポートに切り替わる。前のポートも、次に起動するまで使える。
     drop(taken);
-    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
     let (_, body) = stage_backup(app.clone(), &cookie, &zip).await;
     let (status, body) = restore_backup(app, &cookie, &staged_id(&body)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(parse_json(&body)["unusablePort"], serde_json::Value::Null);
     assert_eq!(listen.port(), port);
     assert_eq!(listen.previous(), [8370]);
     assert_eq!(read_config(&dir).1.server.port, port);
+}
+
+/// サイト設定で保存できないポートは書かず、その番号を返す。
+#[sqlx::test]
+async fn a_port_that_browsers_refuse_is_reported_and_not_restored(pool: SqlitePool) {
+    let source = temp_test_dir("restore-refused-port-source");
+    let (app, cookie, _) = app_with_config(&pool, &source, "[server]\nport = 6000\n").await;
+    let zip = download_backup(app, &cookie).await;
+
+    let dir = temp_test_dir("restore-refused-port");
+    std::fs::write(dir.join("config.toml"), "[server]\nport = 8370\n")
+        .expect("config.toml を作れなかった");
+    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
+    let app = AppParts {
+        listen: listen.clone(),
+        ..AppParts::in_dir(&dir)
+    }
+    .build(pool)
+    .await;
+    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = restore_backup(app, &cookie, &staged_id(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        parse_json(&body),
+        serde_json::json!({ "unusablePort": 6000, "settingsFailed": false })
+    );
+    assert_eq!(read_config(&dir).1.server.port, 8370);
+    assert_eq!(listen.moved_from(), None);
 }
 
 /// 設定ファイルが壊れていても、データは戻し、設定を戻せなかったことを返す。設定の無いバックアップなら、設定に触れない。

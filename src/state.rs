@@ -69,7 +69,7 @@ pub struct AppState {
     /// ユーザーの行を確かめてから書き換える処理を直列化するための鍵。`users`テーブルへの書き込み全般ではなく、
     /// 確かめてから書くまでの間にほかのリクエストに行を変えられると困る処理が取る。
     /// admin数の不変条件 (→ docs/access.md「admin の最後の1人」) を検査する権限変更・削除、
-    /// このコンピューターのユーザーかの確かめ (`reject_owner`) や作成 (`ensure_owner_account`) の後に書く処理、
+    /// WebLAV を実行しているユーザーかの確かめ (`reject_owner`) や作成 (`ensure_owner_account`) の後に書く処理、
     /// ユーザーの削除と行き違うと外部キーで落ちる書き込み、バックアップを戻す処理がこれに当たる。
     /// 権限変更・削除は「adminの人数を数える→更新する」という2手順で、SQLiteの
     /// DEFERREDトランザクションはSELECT時点では書き込みロックを取らない。この鍵が
@@ -80,7 +80,7 @@ pub struct AppState {
     /// ただしコンテンツの側も書き換える処理 (ユーザーの削除で作成者の記録を消す (→ docs/access.md「ユーザーの削除と作成者」)・
     /// バックアップを戻す) は`contents_write_lock`も取る。両方を取るときの順は、この鍵が先。
     pub users_write_lock: Arc<Mutex<()>>,
-    /// このコンピューターのユーザーを使うときの設定（docs/access.md「このコンピューターのユーザー」）。
+    /// WebLAV を実行しているユーザーを使うときの設定（docs/access.md「WebLAV を実行しているユーザー」）。
     pub owner: Option<crate::owner::OwnerMode>,
     /// バックアップを作る・戻すときの作業用の置き場 (`AppDirs::backup_work_dir`)。
     pub backup_work_dir: PathBuf,

@@ -142,6 +142,9 @@ windows = { version = "0.62.2", features = [
     "Win32_System_WindowsProgramming",
     "Win32_Globalization",
     "Win32_UI_WindowsAndMessaging",
+    # フォルダー選択の窓の間、アプリのウィンドウの操作を止める (→ src/folder_picker.rs)。
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
     # OS が作る縮小画像 (→ src/os_thumbnail/windows.rs) と、ごみ箱 (→ src/api/shares/recycle_bin.rs)。
     "Win32_Graphics_Gdi",
     "Win32_System_Com",
@@ -155,7 +158,7 @@ raw-window-handle = "0.6.2"
 webview2-com = "0.39.1"
 
 [target."cfg(unix)".dependencies]
-# このコンピューターのユーザーの名前にする OS のログイン名 (→ src/main.rs)。
+# WebLAV を実行しているユーザーの名前にする OS のログイン名 (→ src/main.rs)。
 # ディスクの種類 (→ src/api/volume.rs) を調べるのにも使う。既に引いている版。
 libc = "0.2.189"
 
@@ -191,13 +194,17 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSWindow",
     "NSView",
 ] }
-# アプリのウィンドウの WebView の設定と、ページの alert・confirm・prompt (→ src/tray/app_window/macos.rs・macos_dialogs.rs)。
+# アプリのウィンドウの WebView の設定と、ページの alert・confirm・prompt、ダウンロード
+# (→ src/tray/app_window/macos.rs・macos_dialogs.rs・macos_downloads.rs)。
 # wry が引いている版。
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
     "std",
     "block2",
     "objc2-app-kit",
+    "WKDownload",
+    "WKDownloadDelegate",
     "WKFrameInfo",
+    "WKNavigationDelegate",
     "WKPreferences",
     "WKSecurityOrigin",
     "WKUIDelegate",
@@ -208,6 +215,7 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
 # ログイン項目からの起動の見分け (→ src/tray/embedded.rs の launched_as_login_item)。
 # 共有の security-scoped bookmark (→ src/folder_access.rs)。
 # 共有の中のものを消すとき、ごみ箱へ送る (→ src/api/shares/fsops.rs)。
+# ダウンロードを受ける一時フォルダー (→ src/tray/app_window/macos_save.rs)。
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
     "NSAppleEventDescriptor",
@@ -222,9 +230,11 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSFileManager",
     "NSLocale",
     "NSObjCRuntime",
+    "NSPathUtilities",
     "NSRunLoop",
     "NSString",
     "NSURL",
+    "NSURLResponse",
 ] }
 # ログイン項目からの起動の見分けで読む、起動の Apple event のキーと値 (→ src/tray/embedded.rs の launched_as_login_item)。
 objc2-core-services = { version = "0.3.2", default-features = false, features = [

@@ -53,13 +53,24 @@ pub struct Controls {
     app_menu: Option<AppMenu>,
 }
 
-/// 設定のポートが使えずにずらしたときだけ、メニューの先頭に出したままにする項目。
+/// 設定のポートが使えず、ほかの番号で動いているときだけ、メニューの先頭に出したままにする項目。
 /// ほかの端末のブックマークが開けない理由に、気づけるように。
 struct PortMoved {
     item: MenuItem,
     separator: PredefinedMenuItem,
     configured: u16,
     actual: u16,
+}
+
+impl PortMoved {
+    fn new(locale: TrayLocale, configured: u16, actual: u16) -> Self {
+        Self {
+            item: MenuItem::new(locale.port_moved_label(configured, actual), false, None),
+            separator: PredefinedMenuItem::separator(),
+            configured,
+            actual,
+        }
+    }
 }
 
 /// 「ログイン時に起動」。対応していない OS・版では出さない。
@@ -95,12 +106,7 @@ impl Controls {
             .language
             .append_items(&[&items.system_language, &ja_item, &en_item])
             .expect("failed to append tray menu item");
-        let port_moved = (configured != actual).then(|| PortMoved {
-            item: MenuItem::new(locale.port_moved_label(configured, actual), false, None),
-            separator: PredefinedMenuItem::separator(),
-            configured,
-            actual,
-        });
+        let port_moved = (configured != actual).then(|| PortMoved::new(locale, configured, actual));
         let login = login_item::supported().then(|| {
             let state = login_item::State::Off;
             LoginItem {
@@ -236,6 +242,19 @@ impl Controls {
             }
         }
         changed
+    }
+
+    /// バックアップから戻したポートが使えず、`actual` で動き続けている。知らせの項目を先頭に出す。
+    pub fn port_moved(&mut self, configured: u16, actual: u16) {
+        // 前の知らせがあれば、番号を変えて出し直す。
+        self.port_settled();
+        let moved = PortMoved::new(self.locale(), configured, actual);
+        if let Some(menu) = &self.menu
+            && let Err(error) = menu.insert_items(&[&moved.item, &moved.separator], 0)
+        {
+            tracing::warn!(%error, "failed to add the port notice to the tray menu");
+        }
+        self.port_moved = Some(moved);
     }
 
     /// 管理画面でポートを切り替えて、ずらして動いている状態が終わった。知らせの項目を外す。
