@@ -24,6 +24,7 @@
 	import { actionColumnClass, columnFromSmClass, dragHandleClass } from '#lib/table-columns.ts';
 	import { byPosition } from '#lib/sort.ts';
 	import { axisSourceLabel } from '#lib/axis-labels.ts';
+	import { archiveRescan } from '#lib/archive-rescan.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import IntegerInput from '#lib/components/integer-input.svelte';
 	import type { components } from '#lib/api/schema.js';
@@ -435,6 +436,9 @@
 		const target = deletingAxis;
 		const originalTemplate = currentContent.titleTemplate ?? '';
 		let templateChanged = false;
+		let deleted = false;
+		// 表示タイトルの書きかけ。テンプレートを保存すると入力欄が保存済みの値に戻るので、控えて戻す。
+		const draft = templateForm.dirty ? titleTemplateInput : null;
 		// テンプレートを直した後に、軸の削除が断られたら、テンプレートを元に戻す。
 		// 軸が残ったまま、テンプレートからだけ消えた状態にしないため。戻せなかったら、その失敗を見せる。
 		// 届かなかった (例外) ときは、削除が済んだか分からないので戻さない。
@@ -459,6 +463,7 @@
 				if (await restoreTemplate()) errorDialog.showError(error);
 				return;
 			}
+			deleted = true;
 			axes = axes.filter((axis) => axis.id !== target.id);
 			if (selectedAxisId === target.id) selectedAxisId = null;
 			deletingAxis = null;
@@ -467,6 +472,11 @@
 			errorDialog.show(thrownMessage(e));
 		} finally {
 			axisDeleting = false;
+			if (draft !== null) {
+				// 保存済みの値との比べ直し (`templateForm`) が済んでから戻す。先に戻すと、書きかけが保存済みの扱いになる。
+				await tick();
+				titleTemplateInput = deleted ? removeAxisFromTemplate(draft, target.name) : draft;
+			}
 		}
 	}
 
@@ -475,7 +485,8 @@
 
 	let axisValueRows = $state<AxisValueRow[]>([]);
 	// 値の表の変更。軸を切り替える・ページを離れるときに、保存していない行を黙って捨てないため。
-	const valuesForm = new FormDirtyState(() => ({ rows: axisValueRows }));
+	// 行は写して渡す。`$state` の行のまま渡すと、基準の値も同じ行を指し、欄に打った変更が基準にも入って変更なしに見えるため。
+	const valuesForm = new FormDirtyState(() => ({ rows: axisValueRows.map((row) => ({ ...row })) }));
 	// 切り替えを確かめている先の軸。
 	let pendingAxisId = $state<number | null>(null);
 
@@ -527,7 +538,28 @@
 		if (axisId !== null) loadAxisValues(axisId);
 	}
 
-	async function loadAxisValues(axisId: number) {
+	// 再スキャンでアイテムが変わると、値の候補と件数が古くなるので取り直す。
+	const rescan = archiveRescan();
+	/** 取り直し済みの、終わった再スキャンの数。 */
+	let seenRescans = untrack(() => rescan?.finished ?? 0);
+	/** 値の表が、終わった再スキャンより前のものか。 */
+	let valuesOutdated = false;
+	$effect(() => {
+		const finished = rescan?.finished ?? 0;
+		if (finished === seenRescans) return;
+		seenRescans = finished;
+		untrack(() => {
+			if (selectedAxisId === null) return;
+			valuesOutdated = true;
+			if (!axisValuesLoaded) reloadAxisValues(selectedAxisId);
+			// 打ちかけ・保存中の表は残し、保存した後に取り直す。
+			else if (!valuesForm.dirty && !axisValuesSaving) void loadAxisValues(selectedAxisId, true);
+			if (selectedAxisSource === 'filenameWord') void loadFilenameWords();
+		});
+	});
+
+	/** `refresh` なら、出している表を残したまま取り直す。待つ間に表を書き換えられたか、取れなかったら、そのまま残す。 */
+	async function loadAxisValues(axisId: number, refresh = false) {
 		const isCurrent = axisValuesRequests.begin();
 		try {
 			const {
@@ -537,8 +569,9 @@
 			} = await client.GET('/api/v1/contents/{id}/axes/{axis_id}/values', {
 				params: { path: { id: data.contentId, axis_id: axisId } }
 			});
-			if (!isCurrent()) return;
+			if (!isCurrent() || (refresh && valuesForm.dirty)) return;
 			if (!response.ok || !values) {
+				if (refresh) return;
 				axisValueRows = [];
 				axisValuesLoadError = errorMessage(error);
 				return;
@@ -546,8 +579,9 @@
 			axisValueRows = toAxisValueRows(values);
 			valuesForm.markPristine();
 			axisValuesLoaded = true;
+			valuesOutdated = false;
 		} catch (e) {
-			if (isCurrent()) {
+			if (isCurrent() && !refresh) {
 				axisValueRows = [];
 				axisValuesLoadError = thrownMessage(e);
 			}
@@ -650,6 +684,8 @@
 			return;
 		}
 		axisValuesSavingId = axisId;
+		// 再スキャンの後の取り直しが保存より後に届いて、保存した表を前の値に戻さないようにする。
+		axisValuesRequests.invalidate();
 
 		try {
 			const result = await errorDialog.attempt(() =>
@@ -666,6 +702,8 @@
 			if (selectedAxisId !== axisId) return;
 			axisValueRows = toAxisValueRows(values);
 			valuesForm.markPristine();
+			// 保存の応答は送った行だけなので、再スキャンで見つかった値は取り直して足す。
+			if (valuesOutdated) void loadAxisValues(axisId, true);
 		} finally {
 			axisValuesSavingId = null;
 			await resumeIfIdle();
@@ -705,14 +743,16 @@
 
 	async function loadFilenameWords() {
 		const isCurrent = filenameWordsRequests.begin();
-		filenameWords = { status: 'loading' };
+		// 取り直しの間と、取り直せなかったときは、前の候補を出したままにする。
+		const shown = filenameWords.status === 'loaded' ? filenameWords : null;
+		if (!shown) filenameWords = { status: 'loading' };
 		const words = await fetchOrNull(
 			client.GET('/api/v1/contents/{id}/filename-words', {
 				params: { path: { id: data.contentId } }
 			})
 		);
 		if (!isCurrent()) return;
-		filenameWords = words ? { status: 'loaded', response: words } : { status: 'failed' };
+		filenameWords = words ? { status: 'loaded', response: words } : (shown ?? { status: 'failed' });
 	}
 
 	let selectedRawValues = $derived(axisValueRows.map((row) => row.rawValue));
@@ -772,6 +812,8 @@
 	$effect(() => {
 		const axisId = selectedAxisId;
 		const rawValues = axisValueRows.map((row) => row.rawValue);
+		// 再スキャンでアイテムが変わったときも数え直す。
+		void rescan?.finished;
 		// 照合する位置を変えたときも数え直す。
 		for (const row of axisValueRows) void row.matchPosition;
 		const source = selectedAxisSource;

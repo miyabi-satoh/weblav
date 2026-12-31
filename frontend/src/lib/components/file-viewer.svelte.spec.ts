@@ -1,7 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import FileViewer from './file-viewer.svelte';
+import { noResponseMessage } from '#lib/api/errors.ts';
 import { fileViewer } from '#lib/file-viewer.svelte.ts';
 
 vi.mock('$app/navigation', () => ({
@@ -13,7 +14,19 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$app/state', () => ({
 	page: { data: { user: null }, state: {}, url: new URL('http://localhost/') }
 }));
+const { serverUp } = vi.hoisted(() => ({ serverUp: vi.fn() }));
+beforeEach(() => {
+	serverUp.mockReturnValue(true);
+	const realFetch = window.fetch;
+	vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+		if (input !== '/api/v1/health') return realFetch(input, init);
+		return serverUp()
+			? Promise.resolve(new Response())
+			: Promise.reject(new TypeError('Failed to fetch'));
+	});
+});
 afterEach(() => {
+	vi.restoreAllMocks();
 	fileViewer.open = false;
 });
 
@@ -30,4 +43,20 @@ it('読めない PDF は新しいタブで開くリンクを表示する', async
 	await expect
 		.element(page.getByRole('link', { name: '新しいタブで開く' }).last())
 		.toHaveAttribute('href', src);
+});
+
+it('サーバーの応答がなくて読めなかったときは、接続を確認してもらう', async () => {
+	serverUp.mockReturnValue(false);
+	await render(FileViewer);
+	fileViewer.show(
+		[
+			{
+				type: 'file',
+				file: { src: 'data:image/heic,broken', title: '写真', fileName: 'a.heic', kind: 'image' }
+			}
+		],
+		0,
+		async () => {}
+	);
+	await expect.element(page.getByText(noResponseMessage())).toBeVisible();
 });

@@ -72,6 +72,21 @@ describe('ShareDeleteDialog', () => {
 		expect(post).toHaveBeenCalledOnce();
 	});
 
+	it('retries in the share it deleted from even after moving to another share', async () => {
+		const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+		post.mockResolvedValueOnce(ok({ trash: true, listed: [] })).mockReturnValueOnce(promise);
+		const screen = await render(ShareDeleteDialog, {
+			props: { targets, shareId: 2, ondone: () => {} }
+		});
+		await userEvent.click(page.getByRole('button', { name: '削除' }));
+		await expect.poll(() => post.mock.calls.length).toBe(2);
+		await screen.rerender({ shareId: 3 });
+		answer(ok({ jobId: 'j3' }, 202));
+
+		await expect.poll(() => track.mock.calls.length).toBe(1);
+		expect(track.mock.calls[0][4]).toMatchObject({ shareId: 2, targets });
+	});
+
 	it('keeps its text while it closes', async () => {
 		post.mockResolvedValueOnce(ok({ trash: true, listed: [] }));
 		await render(ShareDeleteDialog, { props: { targets, shareId: 2, ondone: () => {} } });
@@ -106,6 +121,6 @@ describe('ShareDeleteDialog', () => {
 			params: { path: { id: 2 } },
 			body: { paths: ['教材/英検', '教材/memo.txt'], permanent: false }
 		});
-		expect(track.mock.calls[0][2]).toBe('2\u00a0件を削除しています');
+		expect(track.mock.calls[0][2]).toEqual({ name: '英検', count: 2 });
 	});
 });

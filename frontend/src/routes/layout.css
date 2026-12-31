@@ -430,6 +430,12 @@
 	text-wrap: wrap;
 }
 
+/* ダイアログの見出しと説明には、ファイルやフォルダーの名前が入る。空白のない長い名前が、右端からはみ出したり、
+ * 下のボタンの列を押し広げたりしないように、名前の途中でも折り返す (→ docs/ui.md「UI 全般」)。 */
+:is([data-slot$='dialog-title'], [data-slot$='dialog-description']) {
+	overflow-wrap: anywhere;
+}
+
 /* 画像のビューアー (PhotoSwipe) の上部のバーに地を敷く。拡大した画像がバーの下に回っても、
  * 数字・題名・ボタンが画像の明るさに負けないように (→ docs/ui.md「画像のプレビュー」)。
  * PhotoSwipe の CSS は後から読まれるので、詳細度を上げて勝たせる。 */

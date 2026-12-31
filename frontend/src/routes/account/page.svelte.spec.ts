@@ -60,6 +60,16 @@ it('パスワードを保存して成功を知らせる', async () => {
 	});
 });
 
+it('確認欄が違うと理由を示して保存を押せなくする', async () => {
+	await render(AccountPage, { params: {}, data: { me } as never });
+	await userEvent.fill(field('account-new-password'), 'new-password');
+	await userEvent.fill(field('account-new-password-confirm'), 'different');
+	await expect.element(page.getByText('パスワードが一致しません。')).toBeVisible();
+	await expect
+		.element(page.getByRole('form', { name: 'パスワード' }).getByRole('button', { name: '保存' }))
+		.toBeDisabled();
+});
+
 it('リカバリコードの作成日と作り直す操作を表示する', async () => {
 	await render(AccountPage, { params: {}, data: { me } as never });
 	await expect.element(page.getByText(/に作成しました。/)).toBeVisible();
@@ -79,7 +89,7 @@ it('パスワードの確かめ直しをやめると、失敗を知らせずに�
 it('アカウントを削除すると、共有の処理の進み具合を追うのをやめる', async () => {
 	del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
 	await render(AccountPage, { params: {}, data: { me } as never });
-	shareJobs.track('job', 'copy', '「a」をコピーしています');
+	shareJobs.track('job', 'copy', { name: 'a', count: 1 });
 	await page.getByRole('button', { name: '削除...' }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: '削除' }).click();
 	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();

@@ -34,7 +34,7 @@ export class ShareOpsState {
 	readonly onchanged: () => Promise<void>;
 	/** いくつか選んで操作するときの選択。操作を始めたら終える。 */
 	readonly selection: EntrySelection;
-	/** ダウンロードを始められなかった理由。`share-ops-host.svelte` が出す。 */
+	/** ダウンロードや移動・コピーを始められなかった理由。`share-ops-host.svelte` が出す。 */
 	readonly errorDialog = new ErrorDialogState(() => this.onchanged());
 	#downloading = false;
 
@@ -61,17 +61,21 @@ export class ShareOpsState {
 	/**
 	 * ダウンロードする。ファイル1つはそのまま、フォルダーかいくつもなら1つの zip にまとめる。
 	 * zip は、選んだものを先にサーバーへ渡し、受け取った券の URL をブラウザーに開かせる。
+	 * ファイル1つも、先に開けることを確かめる。ブラウザーに任せてから断られると、エラーの画面の HTML を
+	 * そのファイルの名前で保存するブラウザーがあり、元のファイルが壊れたように見えるため。
 	 */
 	async download(targets: ShareTarget[]) {
 		const [first] = targets;
 		if (first === undefined || this.#downloading) return;
 		const { shareId } = this.dir();
-		if (targets.length === 1 && !first.isDir) {
-			this.#save(shareDownloadHref(shareId, first.path), first.name);
-			return;
-		}
 		this.#downloading = true;
 		try {
+			if (targets.length === 1 && !first.isDir) {
+				if (await this.#canDownload(shareId, first.path)) {
+					this.#save(shareDownloadHref(shareId, first.path), first.name);
+				}
+				return;
+			}
 			const issued = await this.errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/zip', {
 					params: { path: { id: shareId } },
@@ -83,6 +87,20 @@ export class ShareOpsState {
 		} finally {
 			this.#downloading = false;
 		}
+	}
+
+	/** ファイルを開けるか。開けなければ理由を出す。 */
+	async #canDownload(shareId: number, path: string): Promise<boolean> {
+		const opened = await this.errorDialog.attempt(() =>
+			client.GET('/api/v1/shares/{id}/download', {
+				params: { path: { id: shareId }, query: { path } },
+				parseAs: 'stream'
+			})
+		);
+		if (opened === null) return false;
+		// 確かめるのは応答の頭だけなので、中身は受け取らずに切る。HEAD は、断られた理由が本文で届かないので使わない。
+		await opened.response.body?.cancel();
+		return true;
 	}
 
 	#save(href: string, name: string) {

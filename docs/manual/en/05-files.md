@@ -62,6 +62,7 @@ Progress appears for each file. If you select “Stop” partway, files already 
 
 - If a file with the same name exists, the new file is not overwritten but saved with a number, such as `photo (1).jpg`. The saved name is shown.
 - If a photo's contents do not match its extension (for example, an iPhone photo arrives as JPEG with a `.HEIC` name), the extension is corrected when it is saved.
+- If you upload from a folder listed on Home and the file doesn't match its patterns, the file is saved but doesn't appear in that list. The file's row says so.
 - If an administrator has set an upload limit, larger files cannot be sent (→ [Maintain WebLAV](10-maintenance.md)).
 
 ## Create a new folder
@@ -124,7 +125,7 @@ A share itself, and folders that contain another share or WebLAV's data, cannot 
 
 ## Long-running tasks
 
-When moving, copying, or deleting does not finish right away, its progress appears at the bottom right of the screen. It continues even if you go to another page. Select “Stop” to stop it. What was already done stays as it is. If you stop during an overwrite before the replacement happens, the existing item stays as it is.
+When moving, copying, or deleting does not finish right away, its progress appears at the bottom right of the screen. It continues even if you go to another page. Select “Stop” to stop it. What was already done stays as it is. If you stop a deletion in a place with no trash, files already deleted cannot be restored. If you stop during an overwrite before the replacement happens, the existing item stays as it is.
 
 Quitting WebLAV stops any task in progress.
 

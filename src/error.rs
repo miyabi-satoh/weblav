@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 /// エラーとその原因(source)チェーンを1つの文字列に組み立てる。
 /// `thiserror` の `#[error(...)]` は最上位のメッセージしか出さないため、
-/// `toml::de::Error` が持つ行番号やDB接続の失敗理由等の詳細を落とさないように辿る。
+/// DB接続の失敗理由等の詳細を落とさないように辿る。
 /// 本体の起動失敗と `weblav-cli` の両方で使う。
 pub fn error_chain(err: &(dyn std::error::Error + 'static)) -> String {
     let mut chain = err.to_string();
@@ -117,6 +117,10 @@ pub enum AppError {
     /// アプリケーションが定める実際の上限)。
     #[error("file too large")]
     FileTooLarge,
+    /// 置き先のディスクの形式が、この大きさのファイルを持てない (FAT32 の 4GB など。→ `api::shares::fsops`)。
+    /// こちらが決めた上限の `FileTooLarge` と分けるのは、置き先を変えれば置けると伝えるため。
+    #[error("the file is too large for the destination disk")]
+    FileTooLargeForDisk,
     /// 共有のある NAS や外付けのディスクにつながらない場合 (→ `folder_reach`)。
     /// 「見つからない」と分けるのは、画面が「しばらくしてから開き直す」と伝えられるようにするため。
     #[error("the shared folder is not reachable")]
@@ -166,6 +170,7 @@ pub enum ErrorCode {
     TooManyRequests,
     InvalidRequestBody,
     FileTooLarge,
+    FileTooLargeForDisk,
     InternalError,
     Conflict,
     ScanRunning,
@@ -278,6 +283,10 @@ impl AppError {
             Self::ScanRunning => (StatusCode::CONFLICT, ErrorCode::ScanRunning),
             Self::ConfigUnreadable(_) => (StatusCode::CONFLICT, ErrorCode::ConfigUnreadable),
             Self::FileTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::FileTooLarge),
+            Self::FileTooLargeForDisk => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ErrorCode::FileTooLargeForDisk,
+            ),
             Self::FolderUnreachable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::FolderUnreachable,
@@ -301,13 +310,13 @@ impl AppError {
 ///
 /// 汎用の文言では直しようがない422には `detail` を添える。こちらも機械可読な契約で、
 /// 画面が値を差し込んで文言を組み立てる (→ `api::error_detail`)。
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorResponse {
     error: ErrorBody,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ErrorBody {
     code: ErrorCode,
@@ -316,27 +325,32 @@ struct ErrorBody {
     detail: Option<crate::api::error_detail::ValidationDetail>,
 }
 
+/// 応答の後に、同じ形で失敗を伝え直すときにも使う (→ `api::archive` の `FinishedRescanResponse`)。
+impl From<&AppError> for ErrorResponse {
+    fn from(err: &AppError) -> Self {
+        let detail = match err {
+            AppError::ValidationDetailed { detail, .. } => Some(detail.clone()),
+            _ => None,
+        };
+        Self {
+            error: ErrorBody {
+                code: err.code(),
+                message: err.to_string(),
+                detail,
+            },
+        }
+    }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, code) = self.status_and_code();
+        let (status, _) = self.status_and_code();
         if status.is_server_error() {
             // Debugでログに出す: `Database`バリアントの元の sqlx::Error まで残すため。
             // レスポンスボディ側(Display)はDB内部の詳細を漏らさない定型文のまま。
             tracing::error!(error = ?self, "API error");
         }
-        let message = self.to_string();
-        let detail = match self {
-            Self::ValidationDetailed { detail, .. } => Some(detail),
-            _ => None,
-        };
-        let body = ErrorResponse {
-            error: ErrorBody {
-                code,
-                message,
-                detail,
-            },
-        };
-        (status, Json(body)).into_response()
+        (status, Json(ErrorResponse::from(&self))).into_response()
     }
 }
 

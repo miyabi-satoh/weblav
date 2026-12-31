@@ -8,6 +8,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use regex::{RegexSet, RegexSetBuilder};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
@@ -25,11 +26,11 @@ use crate::state::AppState;
 #[derive(Clone, Default)]
 pub(super) struct FileFilter {
     /// 対象のファイル。パターンが無ければ `None` で、全ファイルが対象。
-    include: Option<GlobSet>,
+    include: Option<PatternSet>,
     /// ファイルにもフォルダーにも当てる除外。
-    exclude: GlobSet,
+    exclude: PatternSet,
     /// `/` で終わるパターンの除外。フォルダーにだけ当てる。
-    exclude_dirs: GlobSet,
+    exclude_dirs: PatternSet,
 }
 
 impl FileFilter {
@@ -51,38 +52,38 @@ impl FileFilter {
 
     /// 対象と除外の文字列 (1行に1パターン) から作る。正しくないパターンは 422 で、どの行かを返す。
     pub(super) fn parse(include: Option<&str>, exclude: Option<&str>) -> Result<Self, AppError> {
-        let mut include_set = GlobSetBuilder::new();
+        let mut include_set = PatternSetBuilder::new();
         let mut has_include = false;
         for pattern in lines(include) {
-            let parsed = Parsed::new(pattern);
+            let parsed = Parsed::new(pattern, cfg!(windows));
             // フォルダーを対象にしたときは、その中のファイルを対象にする。対象はファイルにしか当てないため。
             let glob = if parsed.dir_only {
                 format!("{}/**", parsed.glob)
             } else {
                 parsed.glob
             };
-            include_set.add(compile(&glob, pattern)?);
+            include_set.add(&glob, pattern)?;
             has_include = true;
         }
-        let mut exclude_set = GlobSetBuilder::new();
-        let mut exclude_dirs = GlobSetBuilder::new();
+        let mut exclude_set = PatternSetBuilder::new();
+        let mut exclude_dirs = PatternSetBuilder::new();
         for pattern in lines(exclude) {
-            let parsed = Parsed::new(pattern);
+            let parsed = Parsed::new(pattern, cfg!(windows));
             let set = if parsed.dir_only {
                 &mut exclude_dirs
             } else {
                 &mut exclude_set
             };
-            set.add(compile(&parsed.glob, pattern)?);
+            set.add(&parsed.glob, pattern)?;
         }
         Ok(Self {
             include: if has_include {
-                Some(build(include_set)?)
+                Some(include_set.build()?)
             } else {
                 None
             },
-            exclude: build(exclude_set)?,
-            exclude_dirs: build(exclude_dirs)?,
+            exclude: exclude_set.build()?,
+            exclude_dirs: exclude_dirs.build()?,
         })
     }
 
@@ -155,13 +156,18 @@ struct Parsed {
 
 impl Parsed {
     /// `/` を含まないパターンはどの階層の名前にも当て、含むものは登録先の一番上から見る (.gitignore と同じ)。
-    fn new(pattern: &str) -> Self {
+    ///
+    /// Windows では、先頭と末尾の `\` も `/` と同じに読む。globset は途中の `\` を区切りに直すが、端に残ると
+    /// どの名前にも当たらず、隠したつもりのものが見えたままになるため (Syncthing・FreeFileSync も、Windows では `\` を区切りとして読む)。
+    /// ほかの OS では、`\` は次の記号をただの文字にする記法のまま読む。
+    fn new(pattern: &str, windows: bool) -> Self {
         let pattern = nfc(pattern);
-        let (body, dir_only) = match pattern.strip_suffix('/') {
+        let separator = |c: char| c == '/' || (windows && c == '\\');
+        let (body, dir_only) = match pattern.strip_suffix(separator) {
             Some(body) => (body, true),
             None => (pattern.as_ref(), false),
         };
-        let glob = match body.strip_prefix('/') {
+        let glob = match body.strip_prefix(separator) {
             Some(anchored) => anchored.to_string(),
             None if body.contains('/') => body.to_string(),
             None => format!("**/{body}"),
@@ -180,8 +186,84 @@ fn compile(glob: &str, pattern: &str) -> Result<globset::Glob, AppError> {
         .map_err(|_| invalid(pattern))
 }
 
-fn build(builder: GlobSetBuilder) -> Result<GlobSet, AppError> {
-    builder.build().map_err(|_| invalid(""))
+/// パターンの集まり。どれかに当たるかを見る。
+#[derive(Clone, Default)]
+struct PatternSet {
+    globs: GlobSet,
+    /// `?` か `[ ]` を含むもの (→ `char_regex`)。
+    by_char: RegexSet,
+}
+
+impl PatternSet {
+    fn is_match(&self, rel: &str) -> bool {
+        self.globs.is_match(rel) || self.by_char.is_match(rel)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.globs.is_empty() && self.by_char.is_empty()
+    }
+}
+
+struct PatternSetBuilder {
+    globs: GlobSetBuilder,
+    by_char: Vec<String>,
+}
+
+impl PatternSetBuilder {
+    fn new() -> Self {
+        Self {
+            globs: GlobSetBuilder::new(),
+            by_char: Vec::new(),
+        }
+    }
+
+    /// `glob` を足す。`pattern` は、正しくないときに返す元の行。
+    fn add(&mut self, glob: &str, pattern: &str) -> Result<(), AppError> {
+        let compiled = compile(glob, pattern)?;
+        if glob.contains(['?', '[']) {
+            self.by_char
+                .push(char_regex(&compiled).ok_or_else(|| invalid(pattern))?);
+        } else {
+            self.globs.add(compiled);
+        }
+        Ok(())
+    }
+
+    fn build(self) -> Result<PatternSet, AppError> {
+        Ok(PatternSet {
+            globs: self.globs.build().map_err(|_| invalid(""))?,
+            by_char: RegexSetBuilder::new(self.by_char)
+                .dot_matches_new_line(true)
+                .build()
+                .map_err(|_| invalid(""))?,
+        })
+    }
+}
+
+/// `glob` を、1文字ずつ比べる正規表現にする。
+///
+/// FIX: globset 0.4 は名前をバイトの並びとして比べる正規表現 (`(?-u)`、ASCII でない文字は `\xNN` の並び) を作成するので、
+/// `?` が日本語の1文字に当たらず、`[重要]` がどの日本語にも当たりうる。記法の読み方は globset のものを使い、
+/// 作成された正規表現のバイトを文字に戻す。
+fn char_regex(glob: &globset::Glob) -> Option<String> {
+    let mut rest = glob.regex().strip_prefix("(?-u)")?;
+    let mut regex = Vec::with_capacity(rest.len());
+    while let Some(at) = rest.find('\\') {
+        regex.extend_from_slice(&rest.as_bytes()[..at]);
+        let escaped = &rest[at + 1..];
+        // ASCII の記号は `\` と記号の2文字で書かれ、`\x` で始まるのはバイトだけ。
+        let used = if let Some(hex) = escaped.strip_prefix('x') {
+            regex.push(u8::from_str_radix(hex.get(..2)?, 16).ok()?);
+            3
+        } else {
+            let symbol = escaped.chars().next()?.len_utf8();
+            regex.extend_from_slice(&rest.as_bytes()[at..=at + symbol]);
+            symbol
+        };
+        rest = &escaped[used..];
+    }
+    regex.extend_from_slice(rest.as_bytes());
+    String::from_utf8(regex).ok()
 }
 
 fn invalid(pattern: &str) -> AppError {
@@ -411,6 +493,78 @@ mod tests {
         assert!(!filter.allows_file("what?.mp3"));
         assert!(filter.allows_file("songmix.mp3"));
         assert!(filter.allows_file("a.mp3"));
+    }
+
+    /// `[ ]` は中のどれか1文字、`?` は何かの1文字。日本語も1文字ずつ比べる。
+    #[test]
+    fn brackets_and_question_marks_match_one_character() {
+        let brackets = filter("", "[重要]*");
+        assert!(!brackets.allows_file("重さ.pdf"));
+        assert!(!brackets.allows_file("x/要約.pdf"));
+        assert!(brackets.allows_file("資料.pdf"));
+        assert!(brackets.allows_file("音楽.mp3"));
+
+        let question = filter("第?回.pdf", "");
+        assert!(question.allows_file("第二回.pdf"));
+        assert!(question.allows_file("第2回.PDF"));
+        assert!(!question.allows_file("第十二回.pdf"));
+        assert!(!question.allows_file("第/回.pdf"));
+
+        let range = filter("", "[あ-ん]?/\n[!a-z]_*");
+        assert!(!range.allows_dir("x/いぬ"));
+        assert!(range.allows_dir("イヌ"));
+        assert!(!range.allows_file("表_1.txt"));
+        assert!(range.allows_file("a_1.txt"));
+
+        // Mac で付けた名前 (NFD) の「が」も1文字。
+        assert!(!filter("", "?.txt").allows_file("か\u{3099}.txt"));
+    }
+
+    /// マニュアルの「パターンの書き方」(`docs/manual/ja/15-patterns.md`) に載せた例のとおりに当たること。
+    #[test]
+    fn examples_in_the_manual_match_as_described() {
+        let hides = |pattern: &str, rel: &str| !filter("", pattern).allows_file(rel);
+        assert!(hides("[ABC]組*", "x/A組.pdf"));
+        assert!(!hides("第?回.pdf", "第十二回.pdf"));
+        assert!(hides("[[]旧]資料/", "x/[旧]資料/a.pdf"));
+        assert!(!hides("[[]旧]資料/", "旧資料/a.pdf"));
+        assert!(hides("[[]重要]*", "[重要]連絡.pdf"));
+        assert!(!hides("[[]重要]*", "重要.pdf"));
+        assert!(hides("/backup/", "backup/a.txt"));
+        assert!(!hides("/backup/", "x/backup/a.txt"));
+        assert!(hides("docs/**/*.pdf", "docs/a.pdf"));
+        assert!(hides("docs/**/*.pdf", "docs/x/y/a.pdf"));
+        assert!(hides("[[]old]docs/", "[old]docs/a.txt"));
+        assert!(hides("*.{jpg,png}", "x/a.jpg"));
+        assert!(!hides("*.{jpg,png}", "x/a.gif"));
+        assert!(hides("[{]a[}]", "{a}"));
+    }
+
+    #[test]
+    fn backslash_at_either_end_is_a_separator_only_on_windows() {
+        let parsed = |pattern: &str, windows: bool| {
+            let Parsed { glob, dir_only } = Parsed::new(pattern, windows);
+            (glob, dir_only)
+        };
+        for pattern in [r"private\", "private/"] {
+            assert_eq!(parsed(pattern, true), ("**/private".into(), true));
+        }
+        for pattern in [r"\private\", "/private/"] {
+            assert_eq!(parsed(pattern, true), ("private".into(), true));
+        }
+        assert_eq!(parsed(r"\[a", false), (r"**/\[a".into(), false));
+    }
+
+    #[test]
+    fn trailing_backslash_hides_the_folder_or_is_rejected() {
+        let parsed = FileFilter::parse(None, Some(r"private\"));
+        if cfg!(windows) {
+            let filter = parsed.expect("フォルダーのパターンとして読めるはず");
+            assert!(!filter.allows_dir("x/private"));
+            assert!(filter.allows_file("private"), "ファイルには当てないはず");
+        } else {
+            assert!(parsed.is_err(), "正しくないパターンは断るはず");
+        }
     }
 
     #[test]

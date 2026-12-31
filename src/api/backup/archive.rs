@@ -1,7 +1,7 @@
 //! バックアップの zip を作る・読む・その中身で今のデータを置き換える (→ docs/access.md「バックアップとリストア」)。
 //!
 //! zip の中身:
-//! - `manifest.json`: 作った版と日時 (`Manifest`)
+//! - `manifest.json`: 作った版と日時、画面で変えられる設定 (`Manifest`)
 //! - `weblav.db`: DB の一貫したコピー (`VACUUM INTO`)
 
 use std::fs::File;
@@ -19,7 +19,7 @@ use crate::api::error_detail::ValidationDetail;
 use crate::config::{create_owner_only_dir, create_owner_only_file};
 use crate::error::{AppError, run_blocking};
 
-/// zip の形の版。入れるものや目録の項目を変えたら上げる。
+/// zip の形の版。前の版が読むと戻し損なう変え方をしたら上げる。読み飛ばしてよい項目を足すだけなら上げない。
 const FORMAT: u32 = 1;
 const MANIFEST_ENTRY: &str = "manifest.json";
 const DB_ENTRY: &str = "weblav.db";
@@ -50,6 +50,10 @@ pub(super) struct Manifest {
     /// マイグレーションの前に写したもの (→ `keep_before_migration`) だけが持つ、当てようとした DB の形の版。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub migrating_to: Option<i64>,
+    /// 画面で変えられる設定 (→ `super::settings`)。無ければ、戻すときに設定を変えない。
+    /// 形が違ってもデータは戻せるよう、目録を読むときには中を見ない。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<serde_json::Value>,
 }
 
 impl Manifest {
@@ -60,10 +64,12 @@ impl Manifest {
             created_at: crate::auth::unix_now(),
             schema_version: crate::db::schema_version(),
             migrating_to: None,
+            settings: None,
         }
     }
 
     /// マイグレーションを当てる前の、形の版が `schema_version` の DB の目録。
+    /// 更新は設定を変えないので、設定は入れない。
     fn before_migration(schema_version: i64) -> Self {
         Self {
             schema_version,

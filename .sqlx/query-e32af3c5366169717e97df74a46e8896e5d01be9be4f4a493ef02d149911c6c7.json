@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT last_scanned_at FROM contents WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "last_scanned_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "last_scanned_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e32af3c5366169717e97df74a46e8896e5d01be9be4f4a493ef02d149911c6c7"
+}

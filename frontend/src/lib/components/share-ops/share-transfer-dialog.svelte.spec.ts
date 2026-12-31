@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import type { components } from '#lib/api/schema.js';
 import ShareTransferDialog from './share-transfer-dialog.svelte';
+import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 import { ok } from '#lib/spec-support.ts';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -38,6 +39,7 @@ async function openConflict(access: ShareAccess, names = ['英検']) {
 			dirPath: '控え',
 			targets: names.map((name) => ({ name, path: `新/${name}`, isDir: true, listed: false })),
 			shares: [{ id: 2, name: '教材', access } as components['schemas']['ShareResponse']],
+			errorDialog: new ErrorDialogState(),
 			ondone: () => {}
 		}
 	});
@@ -91,6 +93,7 @@ describe('ShareTransferDialog', () => {
 				dirPath: '控え',
 				targets: [{ name: '英検', path: '新/英検', isDir: true, listed: false }],
 				shares: [{ id: 2, name: '教材', access: 'all' } as components['schemas']['ShareResponse']],
+				errorDialog: new ErrorDialogState(),
 				ondone: () => {}
 			}
 		});
@@ -124,6 +127,7 @@ describe('ShareTransferDialog', () => {
 			dirPath: '控え',
 			targets: [{ name: '英検', path: '新/英検', isDir: true, listed: false }],
 			shares: [share],
+			errorDialog: new ErrorDialogState(),
 			ondone: () => {}
 		};
 		const { rerender } = await render(ShareTransferDialog, { props });

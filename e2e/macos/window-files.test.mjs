@@ -61,31 +61,42 @@ scenario(
 	}
 );
 
-scenario('行の操作の「ダウンロード」は、保存の窓で選んだ所に保存する', async (ctx) => {
-	const running = await ctx.launch({ openWindowOnLaunch: true });
-	const { shareName, saveDir } = await withShareWindow(ctx);
-	const { windowCount } = windowActions(running, shareName);
-	const before = (await fs.readdir(saveDir)).sort();
-	const windows = await windowCount();
-	await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
-	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
-	await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
-	await pressKey(running.pid, 'escape');
-	await waitFor(
-		() => panelShown(running.pid),
-		(shown) => !shown,
-		{ label: '保存を取り消す' }
-	);
-	// 取り消した後に遅れて書き出すことも見るため、少し待ってから読む
-	await sleep(1000);
-	assert.deepEqual((await fs.readdir(saveDir)).sort(), before);
-	assert.equal(await windowCount(), windows);
-	await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
-	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
-	await choosePath(running.pid, saveDir);
-	await waitSaved(saveDir, 'note.txt');
-	assert.equal(await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'), 'hello from weblav e2e');
-});
+scenario(
+	'行の操作の「ダウンロード」は、保存の窓で選んだ所に保存し、終わると知らせる',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { shareName, saveDir } = await withShareWindow(ctx);
+		const { windowCount } = windowActions(running, shareName);
+		const before = (await fs.readdir(saveDir)).sort();
+		const windows = await windowCount();
+		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
+		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+		await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+		await pressKey(running.pid, 'escape');
+		await waitFor(
+			() => panelShown(running.pid),
+			(shown) => !shown,
+			{ label: '保存を取り消す' }
+		);
+		// 取り消した後に遅れて書き出すことも見るため、少し待ってから読む
+		await sleep(1000);
+		assert.deepEqual((await fs.readdir(saveDir)).sort(), before);
+		assert.equal(await windowCount(), windows);
+		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
+		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+		await choosePath(running.pid, saveDir);
+		await waitElement(running.pid, {
+			role: 'AXStaticText',
+			name: '「note.txt」をダウンロードしました。',
+			contains: true
+		});
+		await waitSaved(saveDir, 'note.txt');
+		assert.equal(
+			await fs.readFile(path.join(saveDir, 'note.txt'), 'utf8'),
+			'hello from weblav e2e'
+		);
+	}
+);
 
 scenario(
 	'ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する',

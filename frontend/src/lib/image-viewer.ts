@@ -5,6 +5,7 @@
  * 画像を開くまで読み込まないよう、本体と CSS は開くときに取りに行く。
  */
 
+import { loadFailureMessage } from '#lib/api/server-responds.ts';
 import { isWindowSession } from '#lib/window-session.ts';
 import type { ContentLocation } from '#lib/content-location.ts';
 import { page } from '$app/state';
@@ -200,6 +201,13 @@ export async function openImageViewer(
 		arrowPrevTitle: m.image_viewer_previous_button(),
 		arrowNextTitle: m.image_viewer_next_button(),
 		errorMsg: m.image_viewer_error()
+	});
+
+	viewer.addFilter('contentErrorElement', (element) => {
+		void loadFailureMessage(m.image_viewer_error()).then((message) => {
+			element.textContent = message;
+		});
+		return element;
 	});
 
 	viewer.addFilter('thumbEl', (thumbnail, data) => {

@@ -65,13 +65,14 @@ it('保存前に画面を離れようとすると確認する', async () => {
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
 });
 
-it('再設定の確認欄が違うと送らずに理由を示す', async () => {
+it('再設定の確認欄が違うと理由を示して保存を押せなくする', async () => {
 	await resetDialog();
 	await userEvent.fill(field('reset-password'), 'password123');
 	await userEvent.fill(field('reset-password-confirm'), 'different');
-	await page.getByRole('dialog').getByRole('button', { name: '保存' }).click();
 	await expect.element(page.getByText('パスワードが一致しません。')).toBeVisible();
-	expect(put).not.toHaveBeenCalled();
+	await expect
+		.element(page.getByRole('dialog').getByRole('button', { name: '保存' }))
+		.toBeDisabled();
 });
 
 it('パスワードの再設定が成功するとダイアログを閉じる', async () => {

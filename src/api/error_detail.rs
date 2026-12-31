@@ -12,7 +12,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 /// 422 の内訳。`kind` で場合分けし、文言に差し込む値を併せて渡す。
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ValidationDetail {
     /// 「作成者のみ」のグループに置けるのは、グループの作成者の「作成者のみ」のコンテンツだけ
@@ -66,7 +66,7 @@ pub enum ValidationDetail {
     /// `path` は最初に読めなかった場所の、登録先からの相対パス。登録先そのものなら空文字。
     #[serde(rename_all = "camelCase")]
     ArchiveFolderUnreadable { path: String },
-    /// フォルダーを選ぶ窓で開いたフォルダーか、コピー・移動しようとしたフォルダーの中を読めない (権限が無いなど)。どれが読めないかを、
+    /// 開いたフォルダーか、コピー・移動しようとしたフォルダーの中を読めない (権限が無いなど)。どれが読めないかを、
     /// 汎用の「入力内容を確認してください」では利用者が知りようがないため、名前を渡す。
     #[serde(rename_all = "camelCase")]
     FolderUnreadable { name: String },

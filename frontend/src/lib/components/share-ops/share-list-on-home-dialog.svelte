@@ -51,6 +51,8 @@
 			),
 		onchecked: (data) => {
 			value = 'public';
+			// 前の対象の応答を待つ間に開き直しても、操作できるようにする。
+			saving = false;
 			return data;
 		}
 	});
@@ -78,7 +80,8 @@
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		if (saving || dialog.checked === null) return;
-		const path = dialog.checked.target.path;
+		const opened = dialog.checked;
+		const path = opened.target.path;
 		saving = true;
 		const done = await errorDialog.attempt(
 			() =>
@@ -88,6 +91,8 @@
 				}),
 			() => ondone()
 		);
+		// 待つ間に閉じて、ほかのものを載せるために開き直していたら、そちらには関わらない。
+		if (dialog.checked !== opened) return;
 		saving = false;
 		if (done !== null) dialog.close();
 	}

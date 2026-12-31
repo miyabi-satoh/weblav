@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 今の DB を zip にして返す。作りながら送る。
+         * 今の DB と、画面で変えられる設定を zip にして返す。作りながら送る。
          *     引換券は、合っていてもいなくても使い済みにする。
          */
         get: operations["download_backup"];
@@ -33,7 +33,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 受け取ったバックアップで、今のデータを置き換える。全員のセッションを消すので、この要求の送り手もログインし直す。 */
+        /** 受け取ったバックアップで、今のデータを置き換え、入っていれば設定も戻す。全員のセッションを消すので、この要求の送り手もログインし直す。 */
         post: operations["restore"];
         delete?: never;
         options?: never;
@@ -1415,15 +1415,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 再スキャンの進み具合。画面は再スキャンの応答を待つ間、これを繰り返し見て出す
-         *     (→ docs/archive.md「スキャン」)。
+         * 再スキャンの進み具合と、終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
+         *     応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。
          */
         get: operations["rescan_progress"];
         put?: never;
         /**
          * アーカイブの再スキャン。
          * @description 権限は `AuthUser`。`user` は自分が作ったものだけ (→ docs/access.md「ロールと操作」)。
-         *     終わるまで応答しない。進み具合は `GET` の同じパスで見る。
+         *     終わるまで応答しない。進み具合と、応答を受け取れなかったときの結果は `GET` の同じパスで見る。
          */
         post: operations["rescan"];
         /**
@@ -2489,7 +2489,7 @@ export interface components {
          * @description API エラーの機械可読なコード。frontend はこの値で表示文言を選ぶ。
          * @enum {string}
          */
-        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "internal_error" | "conflict" | "scan_running" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "overwrite_not_trashed" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
+        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "file_too_large_for_disk" | "internal_error" | "conflict" | "scan_running" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "overwrite_not_trashed" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
         /**
          * @description レスポンスボディの共通envelope。`code` が機械可読な契約(frontendはこちらでi18nする)、
          *     `message` は英語のデバッグ用の説明文で、画面には出さない。
@@ -2550,6 +2550,11 @@ export interface components {
             itemCount: number;
             /** @description 件数の多い順、同数なら語の昇順。 */
             words: components["schemas"]["FilenameWord"][];
+        };
+        /** @description 終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。 */
+        FinishedRescanResponse: {
+            error?: components["schemas"]["ErrorResponse"] | null;
+            result?: components["schemas"]["RescanResponse"] | null;
         };
         FolderBrowseResponse: {
             /**
@@ -3060,6 +3065,7 @@ export interface components {
              * @description 走査を始めてからの秒数。走査していなければ 0。
              */
             elapsedSeconds: number;
+            finished?: components["schemas"]["FinishedRescanResponse"] | null;
             phase?: components["schemas"]["RescanPhase"] | null;
             /** Format: int64 */
             total: number;
@@ -3080,6 +3086,16 @@ export interface components {
         RestoreBackupRequest: {
             /** @description 受け取ったときに返した id。 */
             id: string;
+        };
+        /** @description 戻した結果。データは戻っている。 */
+        RestoreBackupResponse: {
+            /** @description 設定ファイルを読み書きできないなどで、設定を戻せなかったか。 */
+            settingsFailed: boolean;
+            /**
+             * Format: int32
+             * @description バックアップにあったが使えず、今のポートのままにしたときの、そのポート。
+             */
+            unusablePort?: number | null;
         };
         /**
          * @description ホームに載せると、新しく作る代わりに戻すコンテンツ (→ docs/shares.md「ホームに載せる」)。
@@ -3208,6 +3224,8 @@ export interface components {
              *     その先のファイルとリンクの一覧は探していない。語を足しても広がらないので、打ち切りとは分けて伝える。
              */
             foldersIncomplete: boolean;
+            /** @description つながらない NAS やディスクのフォルダー・ショートカットがあり、飛ばしたか。範囲がどれもつながらなければ 503 にする。 */
+            foldersUnreachable: boolean;
             /** @description リンクの一覧のファイルの中のリンク。当たりのよい順 (同じ程度なら題の順)。区画ごとの上限 (100 件) で打ち切る。 */
             links: components["schemas"]["SearchLinkHit"][];
             /** @description `links` を打ち切ったか。 */
@@ -3226,7 +3244,7 @@ export interface components {
             sharesIncomplete: boolean;
             /** @description `shares` を打ち切ったか。 */
             sharesTruncated: boolean;
-            /** @description 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。どれもつながらなければ 503 にする。 */
+            /** @description 範囲の共有に、つながらない NAS やディスクのものがあり、飛ばしたか。範囲がどれもつながらなければ 503 にする。 */
             sharesUnreachable: boolean;
         };
         SearchShareHit: {
@@ -3420,6 +3438,11 @@ export interface components {
             createdAt: number;
             /** @description 戻すときに指す id。 */
             id: string;
+            /**
+             * Format: int32
+             * @description 戻すとポートが変わるときの、新しいポート。
+             */
+            newPort?: number | null;
         };
         TransferCheckRequest: {
             from: components["schemas"]["TransferFrom"];
@@ -3791,12 +3814,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 戻した */
-            204: {
+            /** @description データを戻した。設定に戻せないものがあれば、それも返す */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RestoreBackupResponse"];
+                };
             };
             /** @description 未ログイン */
             401: {
@@ -7247,6 +7272,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description OS の権限で読めない (`folderUnreadable`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description フォルダーのある NAS やディスクにつながらない */
             503: {
                 headers: {
@@ -8204,7 +8238,10 @@ export interface operations {
     };
     rescan_progress: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。 */
+                requestId?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8253,7 +8290,10 @@ export interface operations {
     };
     rescan: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。 */
+                requestId?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8872,7 +8912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 範囲がどれも、つながらない NAS やディスクの共有 */
+            /** @description 範囲がどれも、つながらない NAS やディスクの場所 (語が空なら 200) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9209,6 +9249,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description OS の権限で読めない (`folderUnreadable`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 共有のある NAS やディスクにつながらない */
             503: {
                 headers: {
@@ -9405,6 +9454,15 @@ export interface operations {
             };
             /** @description 共有・場所が無い、見られない、フォルダーでない */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OS の権限で読めない (`folderUnreadable`) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9877,7 +9935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 1つのファイルが上限を超えた */
+            /** @description 1つのファイルが上限を超えた・置き先のディスクの形式が持てる大きさを超えた (`file_too_large_for_disk`) */
             413: {
                 headers: {
                     [name: string]: unknown;

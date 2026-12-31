@@ -2,7 +2,7 @@
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import LabeledInputBox from '#lib/components/labeled-input-box.svelte';
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import FolderIcon from '@lucide/svelte/icons/folder';
@@ -76,9 +76,15 @@
 		});
 	});
 
+	/**
+	 * 選んでいる範囲。結果 (`data`) が届く前に続けて外したときに、前に外した場所が戻らないよう、届くまでは押した結果を持つ。
+	 */
+	let selectedScopes = $derived(data.scopes);
+
 	// 履歴は置き換えにして、打つたびに戻るの段を増やさない。戻ると、検索を開く前の画面へ戻る。
-	function search(q: string, scopes = data.scopes) {
+	function search(q: string, scopes = selectedScopes) {
 		sent = q;
+		selectedScopes = scopes;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」)
 		void goto(searchHref(q, scopes, data.from), { replace: true, reset: false });
 	}
@@ -98,8 +104,14 @@
 	/** 検索を開く前にいた場所 (`from`) の題。その場所のチップを外したときだけ一覧に出す。 */
 	let fromTitle = $state<string | null>(null);
 	function hasScope(scope: SearchScope): boolean {
-		return data.scopes.some((item) => encodeSearchScope(item) === encodeSearchScope(scope));
+		return selectedScopes.some((item) => encodeSearchScope(item) === encodeSearchScope(scope));
 	}
+	/** 範囲の場所のチップ。名前は結果と一緒に届くので、結果にある場所のうち、まだ選んでいるものを出す。 */
+	let scopeChips = $derived(
+		data.scopes.flatMap((scope, index) =>
+			hasScope(scope) ? [{ scope, title: data.scopeTitles[index] ?? '' }] : []
+		)
+	);
 	async function loadPlaces() {
 		loadingPlaces = true;
 		const from = data.from;
@@ -141,7 +153,7 @@
 		return item && homePlaceIcon(item);
 	}
 	function addScope(scope: SearchScope) {
-		switchScope([...data.scopes, scope]);
+		switchScope([...selectedScopes, scope]);
 	}
 	/** チップの名前。フォルダーの中の階層は、最後の2段までを付ける。 */
 	function titleWithPath(title: string, path: string): string {
@@ -160,6 +172,8 @@
 		event.preventDefault();
 		const next = query.trim();
 		if (next !== data.q.trim()) search(next);
+		// 同じ語での移動は読み込み直しにならないので、失敗した検索はここで取り直す。
+		else if (data.failed) void refreshAll();
 	}
 
 	let result = $derived(data.result);
@@ -168,6 +182,15 @@
 	let linkHits = $derived(result?.links ?? []);
 	let shareHits = $derived(result?.shares ?? []);
 	let hasHits = $derived(result !== null && hasSearchHits(result));
+	/** 探していない所があることの断り。 */
+	let incompleteNotes = $derived(
+		[
+			result?.foldersIncomplete && m.search_folders_incomplete(),
+			result?.sharesIncomplete && m.search_shares_incomplete(),
+			result?.foldersUnreachable && m.search_folders_unreachable(),
+			result?.sharesUnreachable && m.search_shares_unreachable()
+		].filter((note) => typeof note === 'string')
+	);
 
 	// 2段目に出す、どこにあるか。上のグループから順に並べ、押すと選んだ段の画面を開く (→ docs/search.md「画面」)。
 
@@ -391,25 +414,10 @@
 	</p>
 {/snippet}
 
-{#snippet incompleteNotes(margin: string)}
-	{#if result?.foldersIncomplete}
-		<p class={[margin, pageEmptyTextClass]}>{m.search_folders_incomplete()}</p>
-	{/if}
-	{#if result?.sharesIncomplete}
-		<p class={[result.foldersIncomplete ? 'mt-2' : margin, pageEmptyTextClass]}>
-			{m.search_shares_incomplete()}
-		</p>
-	{/if}
-	{#if result?.sharesUnreachable}
-		<p
-			class={[
-				result.foldersIncomplete || result.sharesIncomplete ? 'mt-2' : margin,
-				pageEmptyTextClass
-			]}
-		>
-			{m.search_shares_unreachable()}
-		</p>
-	{/if}
+{#snippet incompleteNoteLines(margin: string)}
+	{#each incompleteNotes as note, index (note)}
+		<p class={[index === 0 ? margin : 'mt-2', pageEmptyTextClass]}>{note}</p>
+	{/each}
 {/snippet}
 
 <div class="py-6">
@@ -435,8 +443,7 @@
 
 		<!-- 範囲の場所のチップ。開いていた場所のチップが最初に入っている (→ docs/search.md「範囲」)。 -->
 		<div class="mt-2.5 flex flex-wrap items-center gap-2">
-			{#each data.scopes as scope, index (encodeSearchScope(scope))}
-				{const title = $derived(data.scopeTitles[index] ?? '')}
+			{#each scopeChips as { scope, title } (encodeSearchScope(scope))}
 				{const levels = $derived(searchScopeLevels(scope.path))}
 				<!-- 幅が足りなければフォルダーの名前 (頭の1字は残す) だけを縮める。階層は見分けるのに要るので縮めず、 -->
 				<!-- スマートフォンの幅でだけ上限を決めて、超えた分を切り詰める。先頭の空白 (` / 2025`) は詰めずに残す。 -->
@@ -463,7 +470,13 @@
 								aria-label={m.search_scope_remove_label({
 									title: titleWithPath(title, scope.path)
 								})}
-								onclick={() => switchScope(data.scopes.filter((_, i) => i !== index))}
+								onclick={() =>
+									switchScope(
+										selectedScopes.filter(
+											(item) => encodeSearchScope(item) !== encodeSearchScope(scope)
+										)
+									)
+								}
 							>
 								<XIcon class="size-4" />
 							</button>
@@ -550,7 +563,7 @@
 		<p class={['mt-6', pageEmptyTextClass]}>{m.search_fetch_failed()}</p>
 	{:else if result && !hasHits}
 		<p class={['mt-6', pageEmptyTextClass]}>{m.common_no_matches({ query: data.q.trim() })}</p>
-		{@render incompleteNotes('mt-2')}
+		{@render incompleteNoteLines('mt-2')}
 		{#if data.shareScopes.length > 0}
 			<div class={['mt-3', browseGutterClass]}>
 				<Button variant="outline" onclick={() => switchScope(data.shareScopes)}>
@@ -620,6 +633,6 @@
 				{/if}
 			</section>
 		{/if}
-		{@render incompleteNotes('mt-8')}
+		{@render incompleteNoteLines('mt-8')}
 	{/if}
 </div>

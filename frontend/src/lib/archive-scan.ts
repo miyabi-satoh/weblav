@@ -1,11 +1,12 @@
 import { client } from '#lib/api/client.ts';
-import { errorDetail, errorMessage, thrownMessage } from '#lib/api/errors.ts';
+import { errorDetail, errorMessage, NoResponseError, thrownMessage } from '#lib/api/errors.ts';
 import { fetchOrNull } from '#lib/api/load.ts';
 import type { components } from '#lib/api/schema.js';
 import { formatDuration, formatNumber } from '#lib/format.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 type RescanResponse = components['schemas']['RescanResponse'];
+type RescanProgress = components['schemas']['RescanProgressResponse'];
 
 export type ArchiveScanResult =
 	| { ok: true; result: RescanResponse }
@@ -20,13 +21,21 @@ const NOT_RETRYABLE = new Set(['archiveFolderMissing', 'archiveFolderUnreadable'
  */
 const PROGRESS_INTERVAL_MS = 1000;
 
-/** 走っているスキャンの進み具合の文言。走っていなければ `null`、見られなければ `undefined`。 */
-async function fetchProgress(id: number): Promise<string | null | undefined> {
-	const progress = await fetchOrNull(
-		client.GET('/api/v1/contents/{id}/rescan', { params: { path: { id } } })
+/**
+ * 応答が途切れた後、進み具合を続けて見られなかったらあきらめる回数。スリープから戻った端末が Wi-Fi に
+ * つながり直すまで (数秒) を待てればよい。
+ */
+const LOST_RESPONSE_MAX_FAILURES = 10;
+
+/** スキャンの進み具合と、`requestId` を渡せばその要求の終わった結果。見られなければ `null` (見られなくても、スキャンそのものは続く)。 */
+function fetchProgress(id: number, requestId?: number): Promise<RescanProgress | null> {
+	return fetchOrNull(
+		client.GET('/api/v1/contents/{id}/rescan', { params: { path: { id }, query: { requestId } } })
 	);
-	// 進み具合が見られなくても、スキャンそのものは続く。
-	if (!progress) return undefined;
+}
+
+/** 走っているスキャンの進み具合の文言。走っていなければ `null`。 */
+function progressMessage(progress: RescanProgress): string | null {
 	if (!progress.phase) return null;
 	const elapsed = formatDuration(progress.elapsedSeconds);
 	return progress.phase === 'listing'
@@ -56,10 +65,12 @@ async function pollProgress(
 	while (!signal.aborted) {
 		await sleep(PROGRESS_INTERVAL_MS);
 		if (signal.aborted) break;
-		const message = await fetchProgress(id);
+		const progress = await fetchProgress(id);
 		if (signal.aborted) break;
-		if (message) onProgress(message);
-		else if (message === null && stopWhenIdle) return true;
+		if (progress === null) continue;
+		const message = progressMessage(progress);
+		if (message !== null) onProgress(message);
+		else if (stopWhenIdle) return true;
 	}
 	return false;
 }
@@ -74,8 +85,9 @@ export async function waitForRunningScan(
 	onProgress: (message: string | undefined) => void,
 	signal: AbortSignal
 ): Promise<boolean> {
-	const first = await fetchProgress(id);
-	if (!first || signal.aborted) return false;
+	const progress = await fetchProgress(id);
+	const first = progress && progressMessage(progress);
+	if (first === null || signal.aborted) return false;
 	onProgress(first);
 	try {
 		return await pollProgress(id, onProgress, signal, true);
@@ -95,6 +107,45 @@ export async function cancelScan(id: number): Promise<void> {
 	if (!response.ok) throw new Error(`cancel failed: ${response.status}`);
 }
 
+/** 断られた応答の本文から、画面に出す失敗を作る。 */
+function failedScan(error: unknown): ArchiveScanResult {
+	const kind = errorDetail(error)?.kind;
+	return {
+		ok: false,
+		message: errorMessage(error),
+		retryable: kind === undefined || !NOT_RETRYABLE.has(kind)
+	};
+}
+
+/**
+ * 応答の途切れた再スキャンを終わるまで見て、その結果を返す。スキャンはサーバーで続くので、途切れただけで
+ * 失敗と伝えないため。スキャンがサーバーに届いていない・サーバーにつながらないなら `null`。
+ */
+async function waitForLostResult(
+	id: number,
+	requestId: number,
+	onProgress: (message: string) => void
+): Promise<ArchiveScanResult | null> {
+	let failures = 0;
+	while (failures < LOST_RESPONSE_MAX_FAILURES) {
+		const progress = await fetchProgress(id, requestId);
+		if (progress === null) {
+			failures++;
+		} else {
+			failures = 0;
+			const finished = progress.finished;
+			if (finished) {
+				return finished.result ? { ok: true, result: finished.result } : failedScan(finished.error);
+			}
+			const message = progressMessage(progress);
+			if (message === null) return null;
+			onProgress(message);
+		}
+		await sleep(PROGRESS_INTERVAL_MS);
+	}
+	return null;
+}
+
 /**
  * アーカイブを再スキャンする。失敗は投げずに、画面に出す文言にして返す。
  *
@@ -107,21 +158,23 @@ export async function rescanArchive(
 ): Promise<ArchiveScanResult> {
 	// 最初の問い合わせを間隔の後にするので、すぐ終わるスキャンでは何も出さない。
 	const progress = new AbortController();
+	// `crypto.randomUUID()` は、LAN の http で開いた画面では使えない。
+	const requestId = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
 	void pollProgress(id, onProgress, progress.signal, false);
 	try {
 		const { data, error, response } = await client.POST('/api/v1/contents/{id}/rescan', {
-			params: { path: { id } }
+			params: { path: { id }, query: { requestId } }
 		});
-		if (!response.ok || !data) {
-			const kind = errorDetail(error)?.kind;
-			return {
-				ok: false,
-				message: errorMessage(error),
-				retryable: kind === undefined || !NOT_RETRYABLE.has(kind)
-			};
-		}
+		// リバースプロキシが、待つ上限 (nginx の既定は60秒) で打ち切った。スキャンは続いている。
+		if (response.status === 504) throw new NoResponseError('gateway timeout');
+		if (!response.ok || !data) return failedScan(error);
 		return { ok: true, result: data };
 	} catch (e) {
+		if (e instanceof NoResponseError) {
+			progress.abort();
+			const result = await waitForLostResult(id, requestId, onProgress);
+			if (result !== null) return result;
+		}
 		return { ok: false, message: thrownMessage(e), retryable: true };
 	} finally {
 		progress.abort();

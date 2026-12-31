@@ -4690,6 +4690,7 @@ dependencies = [
  "open",
  "percent-encoding",
  "raw-window-handle",
+ "regex",
  "rfd",
  "rmp-serde",
  "rpassword",

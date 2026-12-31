@@ -9,7 +9,7 @@
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
+	import { jobSubject, shareJobs } from '#lib/share-jobs.svelte.ts';
 	import type { ShareTarget } from '#lib/share-ops.ts';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
@@ -43,17 +43,24 @@
 					body: { paths: current.map((target) => target.path) }
 				})
 			),
-		onchecked: (data) => (forcePermanent ? { ...data, trash: false } : data)
+		onchecked: (data) => {
+			// 前の対象の応答を待つ間に開き直しても、操作できるようにする。
+			busy = false;
+			return forcePermanent ? { ...data, trash: false } : data;
+		}
 	});
 
 	async function confirm() {
 		if (dialog.checked === null || busy) return;
-		const { target: doomed, result } = dialog.checked;
+		const opened = dialog.checked;
+		const { target: doomed, result } = opened;
+		// 待つ間に別の共有へ移ることがあるので、先に取っておく。後で読むと、完全に消し直す先が移った先の共有になる。
+		const from = shareId;
 		busy = true;
 		try {
 			const started = await errorDialog.attempt(() =>
 				client.POST('/api/v1/shares/{id}/delete', {
-					params: { path: { id: shareId } },
+					params: { path: { id: from } },
 					body: { paths: doomed.map((target) => target.path), permanent: !result.trash }
 				})
 			);
@@ -62,13 +69,16 @@
 			shareJobs.track(
 				started.data.jobId,
 				'delete',
-				jobLabel('delete', doomed),
+				jobSubject(doomed),
 				ondone,
-				result.trash ? { shareId, targets: doomed, ondone } : undefined
+				result.trash ? { shareId: from, targets: doomed, ondone } : undefined
 			);
 		} finally {
-			dialog.close();
-			busy = false;
+			// 待つ間に閉じて、ほかのものを消すために開き直していたら、そちらは閉じない。
+			if (dialog.checked === opened) {
+				dialog.close();
+				busy = false;
+			}
 		}
 	}
 </script>

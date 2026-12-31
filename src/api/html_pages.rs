@@ -376,6 +376,18 @@ struct Page {
     modified_ms: i64,
 }
 
+/// HTML のファイルの題。無い・読めないときは `None`。
+/// 中身が手元に無いファイルも、読まずに `None` にする。読むとダウンロードが始まり、一覧を開くだけで全部が落ちてくるため
+/// (→ docs/ui.md「画像のプレビュー」)。
+fn page_title(file: &FsPath, metadata: &std::fs::Metadata) -> Option<String> {
+    if super::cloud_files::is_online_only(metadata) {
+        return None;
+    }
+    let head = super::fs::read_head(file, TITLE_SNIFF_BYTES).ok()?;
+    let html = super::link_title::decode_html(&head, None)?;
+    super::link_title::html_title(&html)
+}
+
 /// `dir` の直下の、開けるページ。HTML のファイルと、index.html を持つフォルダー。新しい順。
 /// `_` で始まるものは、部品を置く場所として使われる名前なので並べない (開くことはできる)。
 /// `root` は登録したフォルダー。`root` からの `dir` の相対パスと一緒に返す。
@@ -418,13 +430,12 @@ async fn pages_in(
                 } else {
                     return None;
                 };
-                let title = super::fs::read_head(&file, TITLE_SNIFF_BYTES)
-                    .ok()
-                    .and_then(|head| super::link_title::decode_html(&head, None))
-                    .and_then(|html| super::link_title::html_title(&html))
+                let metadata = std::fs::metadata(&file).ok();
+                let title = metadata
+                    .as_ref()
+                    .and_then(|metadata| page_title(&file, metadata))
                     .unwrap_or(name);
-                let modified_ms = std::fs::metadata(&file)
-                    .ok()
+                let modified_ms = metadata
                     .and_then(|metadata| modified_at_millis(&metadata))
                     .unwrap_or_default();
                 Some(Page {
@@ -547,6 +558,20 @@ a:hover{text-decoration:underline}";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// OneDrive の「オンラインのみ」のファイルは、一覧の題のために読むと全部ダウンロードされるので読まない。
+    #[cfg(windows)]
+    #[test]
+    fn the_title_of_an_online_only_page_is_not_read() {
+        let root = super::super::cloud_files::placeholders::SyncRoot::new(
+            "html-pages-online-only",
+            &[("report.html", b"<title>Report</title>")],
+        );
+        let file = root.path().join("report.html");
+        let metadata = std::fs::metadata(&file).expect("ファイルの情報を読めなかった");
+        assert_eq!(page_title(&file, &metadata), None);
+        assert_eq!(root.fetches(), 0, "題のために中身を取りに来た");
+    }
 
     #[test]
     fn page_target_splits_the_id_and_the_rest() {

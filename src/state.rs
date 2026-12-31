@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -130,7 +130,16 @@ pub struct ArchiveScans {
     /// 走査の中止を頼んだ時刻 (UNIX 秒)。自動の再スキャンの見回りが、試したものとして数える
     /// (→ `crate::api::archive::spawn_auto_rescan`)。
     cancelled_at: StdMutex<HashMap<i64, i64>>,
+    /// 終わった再スキャンの、要求の番号と結果。アーカイブごとに新しい `FINISHED_LIMIT` 件を持つ。応答を受け取れなかった
+    /// 画面が、進み具合の口から受け取る (→ docs/archive.md「スキャン」)。
+    finished: StdMutex<HashMap<i64, VecDeque<(i64, crate::api::FinishedRescanResponse)>>>,
+    /// 名前だけを索引に足した後、裏で読もうとして読めなかったファイル (→ `crate::api::archive::refresh_changed_dirs`)。
+    unreadable_files: StdMutex<HashMap<i64, HashSet<String>>>,
 }
+
+/// アーカイブごとに持つ、終わった再スキャンの結果の数。応答の途切れた端末がつながり直すまでに、
+/// ほかの端末が再スキャンしても残ればよい。
+const FINISHED_LIMIT: usize = 5;
 
 impl ArchiveScans {
     /// 走っている走査が無いか。
@@ -180,13 +189,62 @@ impl ArchiveScans {
         }
     }
 
-    /// 中止を頼んだ時刻のうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、消したアーカイブの分を捨てて、
-    /// 記録が増え続けないようにするのに使う。
-    pub fn retain_cancelled(&self, keep: impl Fn(i64) -> bool) {
+    /// 中止を頼んだ時刻・終わった再スキャンの結果・読めなかったファイルのうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、
+    /// 消したアーカイブの分を捨てて、記録が増え続けないようにするのに使う。
+    pub fn retain_records(&self, keep: impl Fn(i64) -> bool) {
         self.cancelled_at
             .lock()
             .expect("archive_scans lock poisoned")
             .retain(|id, _| keep(*id));
+        self.finished
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .retain(|id, _| keep(*id));
+        self.unreadable_files
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .retain(|id, _| keep(*id));
+    }
+
+    /// 裏で読もうとして読めなかった `id` のファイルを覚える。
+    pub fn add_unreadable_files(&self, id: i64, rel_paths: impl IntoIterator<Item = String>) {
+        self.unreadable_files
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .entry(id)
+            .or_default()
+            .extend(rel_paths);
+    }
+
+    /// `id` の、裏で読もうとして読めなかったファイル。
+    pub fn unreadable_files(&self, id: i64) -> HashSet<String> {
+        self.unreadable_files
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// `id` の再スキャンの結果を覚える。排他を外す前に呼ぶ。後にすると、走っていないのに結果も無い間ができ、
+    /// 応答を待っていた画面が失敗と読むため。
+    pub fn finish(&self, id: i64, request_id: i64, result: crate::api::FinishedRescanResponse) {
+        let mut finished = self.finished.lock().expect("archive_scans lock poisoned");
+        let results = finished.entry(id).or_default();
+        results.push_back((request_id, result));
+        if results.len() > FINISHED_LIMIT {
+            results.pop_front();
+        }
+    }
+
+    /// `id` の、`request_id` を付けて頼まれた再スキャンの結果。
+    pub fn finished(&self, id: i64, request_id: i64) -> Option<crate::api::FinishedRescanResponse> {
+        let finished = self.finished.lock().expect("archive_scans lock poisoned");
+        let (_, result) = finished
+            .get(&id)?
+            .iter()
+            .find(|(finished_id, _)| *finished_id == request_id)?;
+        Some(result.clone())
     }
 
     /// `id` の走査の中止を最後に頼んだ時刻 (UNIX 秒)。
@@ -412,7 +470,7 @@ mod tests {
             scans.cancelled_at(1).is_some(),
             "中止を頼んだ時刻を覚えるはず"
         );
-        scans.retain_cancelled(|id| id != 1);
+        scans.retain_records(|id| id != 1);
         assert_eq!(
             scans.cancelled_at(1),
             None,

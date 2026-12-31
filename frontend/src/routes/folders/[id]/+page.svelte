@@ -100,6 +100,9 @@
 		};
 	}
 
+	// macOS のディスクから届く名前は、濁点の付け方が送った名前と違うことがあるので、そろえて比べる。
+	let listedNames = $derived(new Set(browse.entries.map((entry) => entry.name.normalize('NFC'))));
+
 	function linksHref(row: FolderEntryRow): string {
 		return linksFileHref(contentId, { path: row.path }, sortQuery(data.sort));
 	}
@@ -177,5 +180,5 @@
 </div>
 
 {#if shareDir !== null}
-	<ShareOpsHost ops={shareOps} />
+	<ShareOpsHost ops={shareOps} isListed={(name) => listedNames.has(name.normalize('NFC'))} />
 {/if}

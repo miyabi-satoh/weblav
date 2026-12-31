@@ -913,6 +913,35 @@ async fn a_folder_content_points_to_its_share(pool: SqlitePool) {
     assert_eq!(parse_json(&body)["share"], serde_json::Value::Null);
 }
 
+/// OS の権限で読めないフォルダーを開くと、サーバーの不具合でなく、その名前を添えた 422 になる。
+#[cfg(unix)]
+#[sqlx::test]
+async fn opening_a_folder_without_os_permission_names_it(pool: SqlitePool) {
+    let share = share_fixture(&pool, "shares-unreadable").await;
+    let locked = share.dir.join("教材/鍵");
+    std::fs::create_dir_all(&locked).expect("フォルダーを作れなかった");
+    let content =
+        insert_folder_by(&pool, "教材", share.dir.join("教材"), "public", None, None).await;
+    let _locked = test_support::Unreadable::new(locked);
+
+    for uri in [
+        browse_uri(share.id, "教材/鍵"),
+        share_path_uri(share.id, "dirs", "教材/鍵"),
+        format!(
+            "/api/v1/contents/{content}/browse?path={}",
+            utf8_percent_encode("鍵", NON_ALPHANUMERIC)
+        ),
+    ] {
+        let (status, body) = send_empty(share.app.clone(), "GET", &uri, &share.taro).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        assert_eq!(
+            parse_json(&body)["error"]["detail"],
+            serde_json::json!({ "kind": "folderUnreadable", "name": "鍵" }),
+            "{uri}"
+        );
+    }
+}
+
 /// `files` を `file` の欄に並べた multipart の要求。
 fn upload_request(uri: &str, cookie: &str, files: &[(&str, &[u8])]) -> Request<Body> {
     let fields: Vec<(&str, &str, &[u8])> = files

@@ -1,20 +1,25 @@
 //! アプリのウィンドウのうち、macOS (WKWebView と AppKit) だけの部分。
 
+#[path = "macos_dialogs.rs"]
+mod dialogs;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::ptr::{self, NonNull};
 use std::rc::Rc;
 use std::sync::{Once, OnceLock};
 
-use objc2::rc::Retained;
-use objc2::runtime::{Imp, ProtocolObject, Sel};
+use block2::RcBlock;
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::{AnyObject, Imp, ProtocolObject, Sel};
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSApplicationActivationPolicy,
-    NSAutoresizingMaskOptions, NSEvent, NSMenu, NSTextFinder, NSTextFinderAction,
-    NSTextFinderBarContainer, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSAutoresizingMaskOptions, NSEvent, NSEventMask, NSEventModifierFlags, NSMenu, NSTextFinder,
+    NSTextFinderAction, NSTextFinderBarContainer, NSView, NSWindow, NSWindowCollectionBehavior,
 };
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
@@ -23,9 +28,9 @@ use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::monitor::MonitorHandle;
 use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder};
-use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
+use tray_icon::menu::accelerator::{Accelerator, Code, Key, KeyAccelerator, Modifiers};
 use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
-use wry::{WebView, WebViewBuilder, WebViewExtMacOS};
+use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
 use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
@@ -58,6 +63,7 @@ pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebVi
             let save = save_as(start_hooks.shown_window().as_deref(), destination);
             if save {
                 start_hooks.download_started();
+                start_hooks.download_saving(destination);
                 starting
                     .borrow_mut()
                     .entry(url)
@@ -82,12 +88,29 @@ pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebVi
         })
 }
 
+/// FIX: wry (0.58.2) は、ページを動かすプロセスが落ちた知らせを受けるだけで何もせず、受け手がいるので
+/// WebKit の既定の読み直しも働かない。自分で読み直す (→ `AppWindow::reload_after_crash`)。
+pub fn watch_crashes<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebViewBuilder<'a> {
+    let hooks = hooks.clone();
+    builder.with_on_web_content_process_terminate_handler(move || {
+        hooks.page_gone.set(true);
+        hooks.page_crashed();
+    })
+}
+
 pub fn build(builder: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
     builder.build(window)
 }
 
+/// ページを読み込み始めた。
+pub fn page_started(window: &Window) {
+    dialogs::page_started(ns_window(window));
+}
+
 /// ページの中の検索 (`NSTextFinder`) と、検索バーを載せる入れ物。
 pub struct Native {
+    dialogs: dialogs::Dialogs,
+    _page_gone_keys: Option<PageGoneKeys>,
     finder: Retained<NSTextFinder>,
     _find_container: Retained<FindBarContainer>,
 }
@@ -97,7 +120,7 @@ impl Native {
         webview: &WebView,
         window: &Rc<Window>,
         _context: &WindowContext,
-        _hooks: &Hooks,
+        hooks: &Hooks,
         _locale: TrayLocale,
     ) -> wry::Result<Self> {
         // FIX: 全画面にできるかの指定が無いウィンドウでは、AppKit が読むたびに計算し、Dock に出す・戻す (`activate`・
@@ -153,9 +176,16 @@ impl Native {
             window.makeFirstResponder(Some(&view));
         }
         Ok(Self {
+            dialogs: dialogs::Dialogs::attach(&view, native.retain()),
+            _page_gone_keys: PageGoneKeys::watch(native.retain(), Rc::clone(&hooks.page_gone)),
             finder,
             _find_container: container,
         })
+    }
+
+    /// ウィンドウを閉じ、ダウンロードが終わるまで隠して残す。
+    pub fn retire(&self) {
+        self.dialogs.close();
     }
 
     pub fn find(&self, action: FindAction) {
@@ -180,6 +210,47 @@ impl Drop for Native {
             self.finder.setClient(None);
             self.finder.setFindBarContainer(None);
         }
+    }
+}
+
+/// FIX: WKWebView は、フォーカスがある間の ⌘ のキーを先に受け取り、ページを動かすプロセスがなくても
+/// 処理済みと答えるので、メニューに届かない。読み直しのキーが効かなくなるので、その間だけ先にメニューへ渡す。
+/// ADR: WebView からフォーカスを外す形にはしない。空のウィンドウを押すと WebView に戻り、また効かなくなるため。
+struct PageGoneKeys(Retained<AnyObject>);
+
+impl PageGoneKeys {
+    fn watch(window: Retained<NSWindow>, page_gone: Rc<Cell<bool>>) -> Option<Self> {
+        let window = Weak::from_retained(&window);
+        let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
+            let pass = event.as_ptr();
+            let Some(mtm) = MainThreadMarker::new().filter(|_| page_gone.get()) else {
+                return pass;
+            };
+            // SAFETY: AppKit が、この呼び出しの間は有効なイベントを渡す。
+            let event = unsafe { event.as_ref() };
+            let handled = event
+                .modifierFlags()
+                .contains(NSEventModifierFlags::Command)
+                && event
+                    .window(mtm)
+                    .is_some_and(|target| window.load().is_some_and(|window| window == target))
+                && NSApplication::sharedApplication(mtm)
+                    .mainMenu()
+                    .is_some_and(|menu| menu.performKeyEquivalent(event));
+            if handled { ptr::null_mut() } else { pass }
+        });
+        // SAFETY: ハンドラは、受け取ったイベントか null だけを返す。
+        unsafe {
+            NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &handler)
+        }
+        .map(Self)
+    }
+}
+
+impl Drop for PageGoneKeys {
+    fn drop(&mut self) {
+        // SAFETY: 監視を始めたときに返された値を渡す。
+        unsafe { NSEvent::removeMonitor(&self.0) };
     }
 }
 
@@ -400,7 +471,8 @@ pub fn confirm(window: Option<&AppWindow>, confirm: &Confirm) -> bool {
         activate();
         bring_to_front(&window.window);
         let parent = ns_window(&window.window);
-        let completion = block2::RcBlock::new(move |code| {
+        dialogs::cancel(parent);
+        let completion = RcBlock::new(move |code| {
             NSApplication::sharedApplication(mtm).stopModalWithCode(code);
         });
         // FIX: rfd 0.18 は同じ NSAlert をシートと runModal の両方で出すため、アイコンの無い
@@ -466,6 +538,8 @@ fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
         dialog = dialog.set_file_name(name);
     }
     if let Some(owner) = owner {
+        // ページの窓が出たままだと、保存の窓がその後ろで待ち続ける。
+        dialogs::cancel(ns_window(owner));
         dialog = dialog.set_parent(owner);
     }
     match dialog.save_file() {
@@ -527,6 +601,7 @@ impl AppMenu {
 
 /// アプリのメニューを作って NSApp に付ける。表示言語を変えたら作り直す。
 pub fn install_menu(locale: TrayLocale) -> AppMenu {
+    dialogs::set_locale(locale);
     let ja = locale == TrayLocale::Ja;
     let label = |j, e| if ja { j } else { e };
     let command = |code: Code| Some(Accelerator::new(Modifiers::META, code));
@@ -564,7 +639,16 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         true,
         command(Code::Digit0),
     );
-    let zoom_in = MenuItem::new(label("拡大", "Zoom In"), true, command(Code::Equal));
+    // 「+」を主にする。日本語の配列では、「=」と「+」が別のキーにあるため。
+    let zoom_in = MenuItem::new(label("拡大", "Zoom In"), true, None);
+    zoom_in
+        .set_key_accelerator(Some(KeyAccelerator::new(
+            Modifiers::META,
+            Key::Character("+".into()),
+        )))
+        .expect("the plus key is a valid key equivalent");
+    // US の配列では、「+」のキーを Shift なしで押すと「=」になる。その割り当てを、見えない項目で受ける。
+    let zoom_in_equal = MenuItem::new(label("拡大", "Zoom In"), true, command(Code::Equal));
     let zoom_out = MenuItem::new(label("縮小", "Zoom Out"), true, command(Code::Minus));
     let app = Submenu::new("WebLAV", true);
     app.append_items(&[
@@ -610,6 +694,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         &actual,
         &zoom_in,
         &zoom_out,
+        &zoom_in_equal,
     ])
     .expect("failed to create view menu");
     let window = Submenu::new(label("ウインドウ", "Window"), true);
@@ -629,6 +714,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         .expect("failed to create application menu");
     // FIX: メインメニューが無いと、WKWebView に ⌘C・⌘V などのキーが届かない (メニューバーだけのアプリでも要る)。
     menu.init_for_nsapp();
+    hide_zoom_in_equal();
     // ウインドウの一覧と、ヘルプの検索の欄を macOS に足してもらう。
     window.set_as_windows_menu_for_nsapp();
     help.set_as_help_menu_for_nsapp();
@@ -642,6 +728,7 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
             (reload, BrowserAction::Reload),
             (actual, BrowserAction::ActualSize),
             (zoom_in, BrowserAction::ZoomIn),
+            (zoom_in_equal, BrowserAction::ZoomIn),
             (zoom_out, BrowserAction::ZoomOut),
             (find, BrowserAction::Find(FindAction::Show)),
             (find_next, BrowserAction::Find(FindAction::Next)),
@@ -656,6 +743,24 @@ pub fn install_menu(locale: TrayLocale) -> AppMenu {
         .collect(),
     }
 }
+
+/// メインメニューから、⌘= を受けるだけの項目を隠す。割り当てたキーは、隠れていても効く。
+/// muda の `Submenu::ns_menu` は、メインメニューに出ているものとは別の NSMenu を返すので、NSApp からたどる。
+fn hide_zoom_in_equal() {
+    let mtm = MainThreadMarker::new().expect("the app menu must be built on the main thread");
+    let Some(main) = NSApplication::sharedApplication(mtm).mainMenu() else {
+        return;
+    };
+    let equal = (0..main.numberOfItems())
+        .filter_map(|index| main.itemAtIndex(index)?.submenu())
+        .flat_map(|menu| (0..menu.numberOfItems()).filter_map(move |index| menu.itemAtIndex(index)))
+        .find(|item| item.keyEquivalent().to_string() == "=");
+    if let Some(item) = equal {
+        item.setAllowsKeyEquivalentWhenHidden(true);
+        item.setHidden(true);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::FindBarContainer;

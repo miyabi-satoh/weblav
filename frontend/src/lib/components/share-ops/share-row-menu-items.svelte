@@ -3,7 +3,6 @@
 	 * 共有の中の行の ⋮ に並べる操作 (→ docs/ui.md「共有の中の画面」)。押してから断られるものは出さない (`shareRowActions`)。
 	 * `RowActionsMenu` の中に置く。フォルダーのコンテンツの画面でも同じものを出す。
 	 */
-	import { shareDownloadHref } from '#lib/api/urls.ts';
 	import { SHARE_ACTION_LOOKS } from '#lib/share-action-looks.ts';
 	import type { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 	import { shareRowActions, type ShareAction, type ShareTarget } from '#lib/share-ops.ts';
@@ -50,23 +49,10 @@
 		>
 			{@render look(action)}
 		</DropdownMenu.Item>
-	{:else if action === 'download' && target.isDir}
+	{:else if action === 'download'}
+		<!-- 行を押すとビューアーで開くものも、ファイルとして手元に置けるようにする。 -->
 		<DropdownMenu.Item onSelect={() => ops.download([target])}>
 			{@render look(action)}
-		</DropdownMenu.Item>
-	{:else if action === 'download'}
-		<!-- 行を押すとビューアーで開くものも、ファイルとして手元に置けるようにする。API への直リンク (→ #lib/api/urls.ts)。 -->
-		<DropdownMenu.Item>
-			{#snippet child({ props })}
-				<a
-					href={shareDownloadHref(dir.shareId, target.path)}
-					download={target.name}
-					rel="external"
-					{...props}
-				>
-					{@render look(action)}
-				</a>
-			{/snippet}
 		</DropdownMenu.Item>
 	{:else if action === 'listOnHome'}
 		<DropdownMenu.Item onSelect={() => ops.open({ kind: 'listOnHome', target })}>

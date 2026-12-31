@@ -74,14 +74,21 @@ async fn site_patterns_start_from_the_default_and_can_be_emptied(pool: SqlitePoo
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(parse_json(&body)["isDefault"], true);
 
-    let (status, body) = put(r#"{"patterns":"docs/private"}"#).await;
-    assert_error(
-        status,
-        &body,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "invalid_request_body",
-    );
-    assert_eq!(detail_kind(&body), "hiddenPatternNotName");
+    let mut not_names = vec!["docs/private"];
+    // Windows では `\` も区切り。
+    if cfg!(windows) {
+        not_names.push(r"docs\private");
+    }
+    for pattern in not_names {
+        let (status, body) = put(&serde_json::json!({ "patterns": pattern }).to_string()).await;
+        assert_error(
+            status,
+            &body,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_request_body",
+        );
+        assert_eq!(detail_kind(&body), "hiddenPatternNotName", "{pattern}");
+    }
 }
 
 /// 共有の除外に当たるものは一覧に出ず、開けず、その名前では作れず、それを含むフォルダーは消せない。

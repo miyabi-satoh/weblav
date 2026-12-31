@@ -17,7 +17,6 @@ use super::search::{FieldKind, RESULT_LIMIT, Score, Terms, container_places, nor
 use super::sort::title_cmp;
 use crate::auth::Viewer;
 use crate::error::{AppError, run_blocking};
-use crate::folder_reach::OTHERS_WAIT;
 use crate::state::AppState;
 
 /// ADR: 1つのフォルダーで、検索のたびに辿るエントリ数の上限。
@@ -50,6 +49,7 @@ pub(super) struct Container {
 pub(super) struct LinksFileContent {
     pub(super) id: i64,
     pub(super) title: String,
+    pub(super) path: String,
     /// このコンテンツより上のグループ。ルートに近い順。
     pub(super) ancestors: Vec<GroupAncestor>,
 }
@@ -159,6 +159,7 @@ pub(super) fn sort_and_cut<'a>(
 }
 
 /// フォルダーの中のファイル・ディレクトリを名前で、リンクの一覧のファイルの中のリンクを題と `note` で探す。
+/// つながらない NAS やディスクのものは、呼び出し側が外してから渡す (→ `search::drop_unreachable`)。
 pub(super) async fn search(
     state: &AppState,
     viewer: &Viewer,
@@ -167,14 +168,6 @@ pub(super) async fn search(
     links_files: Vec<LinksFileContent>,
     terms: &Terms,
 ) -> Result<FolderSearch, AppError> {
-    // つながらない NAS やディスクのフォルダーは、検索全体を待たせずに飛ばす。
-    let paths: Vec<&str> = folders.iter().map(|folder| folder.path.as_str()).collect();
-    let reachable = super::roots::reachable_all(state, &paths, OTHERS_WAIT).await?;
-    let folders: Vec<SearchableFolder> = folders
-        .into_iter()
-        .zip(reachable)
-        .filter_map(|(folder, reachable)| reachable.then_some(folder))
-        .collect();
     let roots = super::roots::load_roots(state).await?;
     let rules = super::hidden::HiddenRules::load(state).await?;
     let mut walk_terms = terms.clone();

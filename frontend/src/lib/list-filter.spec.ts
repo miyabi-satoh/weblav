@@ -31,6 +31,11 @@ describe('matchFilter', () => {
 		expect(match('ﾊﾞｲｵ', 'バイ')).toEqual([0, 1, 2]);
 	});
 
+	it('highlights every part of a decomposed character', () => {
+		expect(match('Cafe\u0301 menu', 'f\u00E9')).toEqual([2, 3, 4]);
+		expect(match('\u1112\u1161\u11AB\u1100\u116E\u11A8', '한')).toEqual([0, 1, 2]);
+	});
+
 	it('keeps everything when there are no terms', () => {
 		expect(parseFilterTerms('  　')).toEqual([]);
 		expect(match('なんでも', '')).toEqual([]);

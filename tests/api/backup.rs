@@ -1,5 +1,7 @@
 //! バックアップとリストア (→ docs/access.md「バックアップとリストア」)
 
+use weblav::config::TrayLanguage;
+
 use super::*;
 
 const BACKUP_URI: &str = "/api/v1/admin/backup";
@@ -114,6 +116,169 @@ async fn backup_contains_the_database_but_not_shared_files(pool: SqlitePool) {
     assert_eq!(names, ["manifest.json", "weblav.db"]);
 }
 
+/// 設定とデータの置き場を `dir` にして `config` を書いた、実際に待ち受けられるアプリと、管理者の Cookie。
+async fn app_with_config(
+    pool: &SqlitePool,
+    dir: &std::path::Path,
+    config: &str,
+) -> (Router, String, ListenPort) {
+    std::fs::write(dir.join("config.toml"), config).expect("config.toml を作れなかった");
+    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
+    let app = AppParts {
+        listen: listen.clone(),
+        ..AppParts::in_dir(dir)
+    }
+    .build(pool.clone())
+    .await;
+    let cookie = admin_cookie(app.clone(), pool).await;
+    (app, cookie, listen)
+}
+
+fn read_config(dir: &std::path::Path) -> (String, Config) {
+    let text = std::fs::read_to_string(dir.join("config.toml")).expect("config.toml を読めるはず");
+    let config = toml::from_str(&text).expect("config.toml が正しい形のはず");
+    (text, config)
+}
+
+/// 画面で変えられる設定だけを入れる。手で書いたもの、特にセッションの署名の鍵は、どこにも入らない。
+#[sqlx::test]
+async fn backup_contains_only_the_settings_changeable_on_screen(pool: SqlitePool) {
+    use std::io::Read;
+
+    const SECRET: &str = "hand-written-secret-hand-written-secret-hand-written-secret-0123";
+    let dir = temp_test_dir("backup-settings");
+    let config = format!(
+        "[server]\nbind = \"127.0.0.1\"\nport = 3100\n\n[session]\nsecret = \"{SECRET}\"\nexpiry_days = 30\n"
+    );
+    let (app, cookie, _) = app_with_config(&pool, &dir, &config).await;
+
+    let bytes = download_backup(app, &cookie).await;
+    let mut archive =
+        zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip を開けなかった");
+    for index in 0..archive.len() {
+        let mut content = Vec::new();
+        archive
+            .by_index(index)
+            .expect("zip の項目を読めなかった")
+            .read_to_end(&mut content)
+            .expect("zip の項目を展開できなかった");
+        assert!(
+            !content
+                .windows(SECRET.len())
+                .any(|part| part == SECRET.as_bytes()),
+            "署名の鍵が {index} 番目の項目に入っている"
+        );
+    }
+    let mut manifest = String::new();
+    archive
+        .by_name("manifest.json")
+        .expect("目録があるはず")
+        .read_to_string(&mut manifest)
+        .expect("目録を読めるはず");
+    assert_eq!(
+        parse_json(&manifest)["settings"],
+        serde_json::json!({
+            "port": 3100,
+            "uploadMaxSizeMb": null,
+            "sessionExpiryDays": 30,
+            "menuLanguage": "system"
+        })
+    );
+}
+
+/// 設定も戻し、手で書いたほかの項目は残す。ポートが変わることは、戻す前に返す。
+/// ポートを使えなければ今のポートのままにし、ほかの設定とデータは戻す。
+#[sqlx::test]
+async fn restoring_a_backup_brings_back_the_settings(pool: SqlitePool) {
+    let source = temp_test_dir("restore-settings-source");
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("ふさぐポートを取れるはず");
+    let port = taken.local_addr().expect("アドレスを読めるはず").port();
+    let config = format!(
+        "[server]\nport = {port}\n\n[upload]\nmax_size_mb = 500\n\n[session]\nexpiry_days = 30\n\n[tray]\nlanguage = \"en\"\n"
+    );
+    let (app, cookie, _) = app_with_config(&pool, &source, &config).await;
+    let link_id = insert_link_by(&pool, "資料", "public", None, None).await;
+    let zip = download_backup(app, &cookie).await;
+    sqlx::query("DELETE FROM contents WHERE id = ?")
+        .bind(link_id)
+        .execute(&pool)
+        .await
+        .expect("リンクを消せなかった");
+
+    let dir = temp_test_dir("restore-settings");
+    std::fs::write(
+        dir.join("config.toml"),
+        "# 手で書いた\n[log]\nfilter = \"debug\"\n",
+    )
+    .expect("config.toml を作れなかった");
+    // 待ち受けを受け取る側を残しておく。
+    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
+    let app = AppParts {
+        listen: listen.clone(),
+        ..AppParts::in_dir(&dir)
+    }
+    .build(pool.clone())
+    .await;
+
+    // バックアップのポートは、ほかのアプリが使っている。
+    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["newPort"], port);
+    let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        parse_json(&body),
+        serde_json::json!({ "unusablePort": port, "settingsFailed": false })
+    );
+    assert_eq!(content_titles(&pool).await, ["資料"]);
+    assert_eq!(listen.port(), 8370);
+    let (text, config) = read_config(&dir);
+    assert!(text.contains("# 手で書いた"), "{text}");
+    assert!(text.contains("filter = \"debug\""), "{text}");
+    assert_eq!(config.server.port, 8370);
+    assert_eq!(config.upload.max_size_mb, Some(500));
+    assert_eq!(config.session.expiry_days, 30);
+    assert_eq!(config.tray.language, TrayLanguage::En);
+
+    // ポートが空けば、そのポートに切り替わる。前のポートも、次に起動するまで使える。
+    drop(taken);
+    let cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    let (_, body) = stage_backup(app.clone(), &cookie, &zip).await;
+    let (status, body) = restore_backup(app, &cookie, &staged_id(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(parse_json(&body)["unusablePort"], serde_json::Value::Null);
+    assert_eq!(listen.port(), port);
+    assert_eq!(listen.previous(), [8370]);
+    assert_eq!(read_config(&dir).1.server.port, port);
+}
+
+/// 設定ファイルが壊れていても、データは戻し、設定を戻せなかったことを返す。設定の無いバックアップなら、設定に触れない。
+#[sqlx::test]
+async fn data_is_restored_even_if_the_config_file_is_broken(pool: SqlitePool) {
+    let dir = temp_test_dir("restore-broken-config");
+    let (app, cookie, _) = app_with_config(&pool, &dir, "").await;
+    let with_settings = download_backup(app.clone(), &cookie).await;
+    std::fs::write(dir.join("config.toml"), "[server\n").expect("config.toml を書けなかった");
+    // 読めない間に取ったものには、設定が入らない。
+    let without_settings = download_backup(app.clone(), &cookie).await;
+
+    let mut cookie = cookie;
+    for (zip, failed) in [(with_settings, true), (without_settings, false)] {
+        insert_link_by(&pool, "後で足したリンク", "public", None, None).await;
+        let (_, body) = stage_backup(app.clone(), &cookie, &zip).await;
+        let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(parse_json(&body)["settingsFailed"], failed);
+        assert!(content_titles(&pool).await.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("config.toml")).expect("config.toml を読めるはず"),
+            "[server\n"
+        );
+        cookie = login(app.clone(), "admin-alice", "correct-password").await;
+    }
+}
+
 #[sqlx::test]
 async fn restoring_a_backup_from_before_the_owner_makes_its_only_admin_the_owner(pool: SqlitePool) {
     let plain = test_app(pool.clone()).await;
@@ -125,7 +290,7 @@ async fn restoring_a_backup_from_before_the_owner_makes_its_only_admin_the_owner
     assert_eq!(status, StatusCode::OK, "{body}");
     let id = staged_id(&body);
     let (status, body) = restore_backup(app, &window, &id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
     let owner: (String, bool) =
         sqlx::query_as("SELECT username, password_hash <> '' FROM users WHERE is_owner = 1")
             .fetch_one(&pool)
@@ -167,7 +332,7 @@ async fn restoring_a_backup_brings_back_the_data(pool: SqlitePool) {
     assert_eq!(content_titles(&pool).await, ["後で足したリンク"]);
 
     let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
 
     assert_eq!(content_titles(&pool).await, ["資料"]);
     for cookie in [&cookie, &other_cookie] {
@@ -206,7 +371,7 @@ async fn restoring_a_backup_with_library_items_and_axes_succeeds(pool: SqlitePoo
     let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = restore_backup(app, &cookie, &staged_id(&body)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
 
     let items: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM archive_items WHERE archive_id = ?")
         .bind(archive_id)
@@ -237,7 +402,7 @@ async fn restoring_keeps_ids_of_deleted_users_retired(pool: SqlitePool) {
         .await
         .expect("続きの番号を消せなかった");
     let (status, _) = restore_backup(app, &cookie, &staged_id(&body)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
 
     let restored: i64 = sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'users'")
         .fetch_one(&pool)
@@ -258,7 +423,7 @@ async fn restoring_keeps_the_folder_bookmarks_of_this_pc(pool: SqlitePool) {
         .expect("ブックマークを入れられなかった");
 
     let (status, _) = restore_backup(app, &cookie, &staged_id(&body)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
 
     let paths: Vec<String> = sqlx::query_scalar("SELECT path FROM folder_bookmarks")
         .fetch_all(&pool)
@@ -348,6 +513,11 @@ async fn backup_download_needs_its_ticket_and_the_ticket_works_once(pool: Sqlite
     let uri = format!("{BACKUP_URI}?ticket={ticket}");
     let response = send_raw(app.clone(), build_request("GET", &uri, Some(&cookie), None)).await;
     assert_eq!(response.status(), StatusCode::OK);
+    // 付けないと、Mac の Safari が zip を自動で展開する。
+    assert_eq!(
+        response.headers()[axum::http::header::CONTENT_DISPOSITION],
+        "attachment"
+    );
     let (status, body) = send_empty(app, "GET", &uri, &cookie).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }
@@ -385,7 +555,7 @@ async fn copy_kept_before_an_update_can_be_restored_from_the_settings_page() {
     let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = restore_backup(app.clone(), &cookie, &staged_id(&body)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(content_titles(&pool).await, ["資料"]);
     login(app.clone(), "admin-alice", "correct-password").await;
 

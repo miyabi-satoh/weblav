@@ -1,12 +1,16 @@
 // ウィンドウのリンクと既定のブラウザーとの連携を確認する。
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { callWithLimit } from '../lib/macos-call.mjs';
 import {
 	click,
 	describeMenus,
 	pressMenu,
 	hasElement,
+	panelShown,
 	press,
+	pressKey,
 	waitElement
 } from '../lib/macos-web.mjs';
 import { logCount, logLines, platform, sleep, waitFor } from '../lib/macos.mjs';
@@ -176,3 +180,39 @@ scenario(
 		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });
 	}
 );
+
+scenario('HTML ページの alert・confirm・prompt はシートで出て、答えがページに返る', async (ctx) => {
+	const running = await ctx.launch({ openWindowOnLaunch: true });
+	const { folder } = await withShareWindow(ctx);
+	await addHtmlPages(running.api, folder, 'e2e-pages');
+	await fs.writeFile(
+		path.join(folder, 'index.html'),
+		`<!doctype html><meta charset="utf-8"><title>e2e クイズ</title><h1>e2e 窓</h1>
+<button onclick="alert('e2e 正解'); show('知らせた')">e2e alert</button>
+<button onclick="show(confirm('e2e 続けますか'))">e2e confirm</button>
+<button onclick="show(prompt('e2e 名前', 'e2e 初めの名前'))">e2e prompt</button>
+<script>const show = (text) => (document.querySelector('h1').textContent = 'e2e 答え ' + text);</script>`
+	);
+	await press(running.pid, { role: 'AXLink', name: 'WebLAV' });
+	await press(running.pid, { role: 'AXLink', name: 'e2e-pages', contains: true });
+	const sheetShown = () => panelShown(running.pid);
+	for (const { button, message, key, answer } of [
+		{ button: 'e2e alert', message: 'e2e 正解', key: 'return', answer: '知らせた' },
+		{ button: 'e2e confirm', message: 'e2e 続けますか', key: 'return', answer: 'true' },
+		{ button: 'e2e confirm', message: 'e2e 続けますか', key: 'escape', answer: 'false' },
+		{ button: 'e2e prompt', message: 'e2e 名前', key: 'return', answer: 'e2e 初めの名前' },
+		{ button: 'e2e prompt', message: 'e2e 名前', key: 'escape', answer: 'null' }
+	]) {
+		await press(running.pid, { role: 'AXButton', name: button });
+		await waitFor(sheetShown, Boolean, { label: `${button} の窓が出る` });
+		await waitElement(running.pid, { role: 'AXStaticText', name: message, contains: true });
+		await waitElement(running.pid, {
+			role: 'AXStaticText',
+			name: 'e2e クイズ',
+			contains: true
+		});
+		await pressKey(running.pid, key);
+		await waitFor(sheetShown, (shown) => !shown, { label: `${button} の窓が閉じる` });
+		await waitElement(running.pid, { role: 'AXHeading', name: `e2e 答え ${answer}` });
+	}
+});

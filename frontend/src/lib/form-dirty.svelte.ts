@@ -12,7 +12,10 @@ export class FormDirtyState<T> {
 	#read: () => T;
 	#pristine = $state.raw<T | null>(null);
 
-	/** @param read フォームの今の値を、比較できるプリミティブの集まりとして返す。 */
+	/**
+	 * @param read フォームの今の値を、比較できるプリミティブの集まりとして返す。
+	 * `$state` の配列やオブジェクトは写して返す。そのままだと、基準の値が後の変更と一緒に変わる。
+	 */
 	constructor(read: () => T) {
 		this.#read = read;
 	}

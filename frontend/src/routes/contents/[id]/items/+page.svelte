@@ -15,6 +15,7 @@
 	import { linksFileHref } from '#lib/links-file.ts';
 	import { ArchivePagedList } from '#lib/archive-paged-list.svelte.ts';
 	import {
+		archiveEmptyMessage,
 		archiveListInit,
 		manageChunks,
 		manageRenew,
@@ -157,7 +158,7 @@
 	<div class={adminListBandClass}>
 		{#if view.totalAll === 0}
 			<p class={pageEmptyTextClass}>
-				{view.folderMissing ? m.error_detail_archive_folder_missing() : m.archive_items_empty()}
+				{archiveEmptyMessage(view, data.filters, m.archive_items_empty())}
 			</p>
 		{:else if view.total === 0}
 			{#if nameActive}

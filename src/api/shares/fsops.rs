@@ -86,6 +86,7 @@ pub(super) fn map_io_error(err: io::Error) -> AppError {
             AppError::ShareReadOnly
         }
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => AppError::InsufficientStorage,
+        io::ErrorKind::FileTooLarge => AppError::FileTooLargeForDisk,
         io::ErrorKind::ResourceBusy => AppError::EntryInUse,
         _ if is_sharing_violation(&err) => AppError::EntryInUse,
         _ => AppError::Io(err),
@@ -560,7 +561,7 @@ fn replace_target(
     outcome: &mut OverwriteOutcome,
 ) -> Result<(), AppError> {
     if trash.available(target) {
-        delete(&[target.to_path_buf()], false, trash).map_err(|err| match err {
+        send_to_trash(&[target.to_path_buf()], trash).map_err(|err| match err {
             AppError::TrashUnavailable => AppError::OverwriteNotTrashed,
             err => err,
         })?;
@@ -685,7 +686,7 @@ fn copy_entry(src: &Path, dest: &Path, progress: &TransferProgress) -> io::Resul
         #[cfg(target_os = "macos")]
         copy_xattrs(src, dest);
         // 読み取り専用のフォルダーでも中に写せるよう、属性は中身の後に写す。
-        fs::set_permissions(dest, metadata.permissions())?;
+        ignore_uncopied_permissions(dest, fs::set_permissions(dest, metadata.permissions()));
         progress.add_item();
     } else if file_type.is_file() {
         copy_file(src, dest, &metadata, progress)?;
@@ -719,11 +720,45 @@ fn copy_file(
     #[cfg(target_os = "macos")]
     copy_xattrs(src, dest);
     // 更新日時を残す。一覧の「新しい順」が、写した時刻で並び替わらないように。
-    if let Ok(modified) = metadata.modified() {
-        writer.set_modified(modified)?;
+    if let Ok(modified) = metadata.modified()
+        && let Err(err) = writer.set_modified(modified)
+    {
+        if !times_cannot_be_set(&err) {
+            return Err(err);
+        }
+        tracing::debug!(path = %dest.display(), error = %err, "the modification time was not copied");
     }
-    writer.set_permissions(metadata.permissions())?;
+    ignore_uncopied_permissions(dest, writer.set_permissions(metadata.permissions()));
     Ok(())
+}
+
+/// 権限を写せなくても、コピーは続ける。権限を変えられない置き先 (GNOME のファイルで開いた NAS など) があり、
+/// 中身は写し終えているため。
+fn ignore_uncopied_permissions(dest: &Path, result: io::Result<()>) {
+    if let Err(err) = result {
+        tracing::debug!(path = %dest.display(), error = %err, "the permissions were not copied");
+    }
+}
+
+/// 更新日時を付けられなかった理由が、置き先が対応していないか許していないことか。そのときだけ、日時を写さずに続ける。
+///
+/// ほかの失敗は見逃さない。書いた中身を後から送る NAS は、空きが足りないことを日時を付けるときに初めて返すことがあり、
+/// 見逃すと、別のディスクへの移動で、置けていないのに元を消すため。
+fn times_cannot_be_set(err: &io::Error) -> bool {
+    if matches!(
+        err.kind(),
+        io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied
+    ) {
+        return true;
+    }
+    // std が `Unsupported` に割り当てていない番号。macOS では ENOTSUP と EOPNOTSUPP の番号が違う。
+    #[cfg(unix)]
+    let unsupported = [libc::ENOTSUP, libc::ENOTTY];
+    // ERROR_INVALID_FUNCTION・ERROR_NOT_SUPPORTED (winerror.h)。
+    #[cfg(windows)]
+    let unsupported = [1, 50];
+    err.raw_os_error()
+        .is_some_and(|code| unsupported.contains(&code))
 }
 
 /// Finder のタグやコメントなどの付加情報 (拡張属性) を写す。別のディスクへの移動は写してから元を消すので、
@@ -883,6 +918,8 @@ fn ensure_movable_across(src: &Path, dest_dir: &Path) -> Result<(), AppError> {
 /// 別のディスクへ写し終えた後に、元を消す。消し切れなければ `MoveSourceLeft` にする。
 /// 置き先は完全なので、ふつうの失敗と分けて伝え、やり直しの上書きで完全な写しを壊させないため。
 /// 呼び出し側は、置き先の `dest_dir.join(name)` (上書きなら `target`) へ動いたものとして扱う。
+///
+/// 中止を見ない。置き先はもう完全なので、途中でやめても、元に半端なものが残って2か所に分かれるだけのため。
 fn remove_source(src: &Path) -> Result<(), AppError> {
     remove_tree(src).map_err(|err| {
         tracing::warn!(error = %err, source = %src.display(), "moved to another disk, but the source could not be removed completely");
@@ -892,13 +929,70 @@ fn remove_source(src: &Path) -> Result<(), AppError> {
 
 /// リンクを辿らずに消す。フォルダーなら中身ごと (`fs::remove_dir_all` は中のリンクを辿らない)。
 fn remove_tree(path: &Path) -> io::Result<()> {
+    let file_type = fs::symlink_metadata(path)?.file_type();
+    if !file_type.is_dir() {
+        return remove_non_dir(path, file_type);
+    }
     #[cfg(windows)]
     clear_read_only(path)?;
-    if fs::symlink_metadata(path)?.is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
+    fs::remove_dir_all(path)
+}
+
+/// ファイルかリンクを消す。リンクは、先でなくそのものを消す。
+fn remove_non_dir(path: &Path, file_type: fs::FileType) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        // フォルダーを指すリンクとジャンクションは、フォルダーとして消す (中は辿らない)。
+        if file_type.is_symlink_dir() {
+            return fs::remove_dir(path);
+        }
+        clear_read_only(path)?;
     }
+    #[cfg(not(windows))]
+    let _ = file_type;
+    fs::remove_file(path)
+}
+
+/// `remove_tree` と同じものを、1つ消すごとに `cancelled` を見ながら消す。消し終えたら真、中止で残したら偽を返す。
+///
+/// `fs::remove_dir_all` は途中で止められないので、中を自分で辿る。代わりに、辿っている間にフォルダーをリンクに
+/// 差し替えられたときの守りは、入る直前に種類を見直す所までになる (→ docs/shares.md「確認してから操作するまでの間 (残る隙間)」)。
+fn remove_tree_until(path: &Path, cancelled: &mut dyn FnMut() -> bool) -> io::Result<bool> {
+    if cancelled() {
+        return Ok(false);
+    }
+    let file_type = fs::symlink_metadata(path)?.file_type();
+    if !file_type.is_dir() {
+        return remove_non_dir(path, file_type).map(|()| true);
+    }
+    // 消しながら続きを読むと、読み飛ばすファイルシステムがあるので、先に読み切る。
+    for entry in fs::read_dir(path)?.collect::<io::Result<Vec<_>>>()? {
+        match remove_child_until(&entry, cancelled) {
+            Ok(true) => {}
+            Ok(false) => return Ok(false),
+            // ほかの人が先に消した。
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err),
+        }
+    }
+    // 空になったフォルダー。Windows では、消したばかりのものを開いているアプリがあると `remove_dir` が失敗するので、
+    // やり直しを持つ `remove_dir_all` で消す。
+    remove_tree(path).map(|()| true)
+}
+
+fn remove_child_until(
+    entry: &fs::DirEntry,
+    cancelled: &mut dyn FnMut() -> bool,
+) -> io::Result<bool> {
+    let file_type = entry.file_type()?;
+    if file_type.is_dir() {
+        return remove_tree_until(&entry.path(), cancelled);
+    }
+    if cancelled() {
+        return Ok(false);
+    }
+    remove_non_dir(&entry.path(), file_type).map(|()| true)
 }
 
 /// `path` とその中の、読み取り専用の属性を外す (リンクは辿らず、触らない)。
@@ -964,19 +1058,16 @@ impl TrashPolicy {
     }
 }
 
-/// 消す。`permanent` でなければ、ごみ箱へ送る。ごみ箱を使えない場所でごみ箱へ送ろうとしたら
-/// 409 (`trash_unavailable`)。黙って完全に消さない。
-pub(super) fn delete(
-    paths: &[PathBuf],
-    permanent: bool,
-    trash: &TrashPolicy,
-) -> Result<(), AppError> {
-    if permanent {
-        for path in paths {
-            remove_tree(path).map_err(map_io_error)?;
-        }
-        return Ok(());
-    }
+/// 完全に消す。消し終えたら真、中止されて残したものがあれば偽を返す。
+pub(super) fn delete_permanently(
+    path: &Path,
+    progress: &TransferProgress,
+) -> Result<bool, AppError> {
+    remove_tree_until(path, &mut || progress.is_cancelled()).map_err(map_io_error)
+}
+
+/// ごみ箱へ送る。ごみ箱を使えない場所なら 409 (`trash_unavailable`)。黙って完全に消さない。
+pub(super) fn send_to_trash(paths: &[PathBuf], trash: &TrashPolicy) -> Result<(), AppError> {
     if !paths.iter().all(|path| trash.available(path)) {
         return Err(AppError::TrashUnavailable);
     }
@@ -1786,15 +1877,43 @@ mod tests {
         std::os::unix::fs::symlink(&target, doomed.join("link")).expect("リンクを作れなかった");
         fs::write(dir.join("a.txt"), b"a").expect("書けなかった");
 
-        delete(
-            &[doomed.clone(), dir.join("a.txt")],
-            true,
-            &TrashPolicy::Unavailable,
-        )
-        .expect("消せるはず");
-        assert!(!doomed.exists());
-        assert!(!dir.join("a.txt").exists());
+        for path in [&doomed, &dir.join("a.txt")] {
+            let removed =
+                delete_permanently(path, &TransferProgress::default()).expect("消せるはず");
+            assert!(removed);
+            assert!(!exists(path));
+        }
         assert!(target.join("keep.txt").exists());
+    }
+
+    /// 中止は、フォルダーの中の1つごとに効く。残りは消さない。
+    #[test]
+    fn a_permanent_delete_stops_inside_a_folder_when_cancelled() {
+        let dir = temp_dir("delete-cancel");
+        let doomed = dir.join("doomed");
+        fs::create_dir_all(doomed.join("sub")).expect("作れなかった");
+        let files: Vec<PathBuf> = (0..4)
+            .map(|n| doomed.join(format!("{n}.txt")))
+            .chain((0..4).map(|n| doomed.join("sub").join(format!("{n}.txt"))))
+            .collect();
+        for file in &files {
+            fs::write(file, b"x").expect("書けなかった");
+        }
+        let left = || files.iter().filter(|file| file.exists()).count();
+
+        let mut checks = 0;
+        let removed = remove_tree_until(&doomed, &mut || {
+            checks += 1;
+            checks > 4
+        })
+        .expect("失敗はしない");
+
+        assert!(!removed);
+        assert!(left() > 0 && left() < files.len(), "{} 個残った", left());
+
+        let removed = remove_tree_until(&doomed, &mut || false).expect("失敗はしない");
+        assert!(removed);
+        assert!(!doomed.exists());
     }
 
     /// ごみ箱を使えない場所では、ごみ箱へ送ろうとしても消さない。
@@ -1803,7 +1922,7 @@ mod tests {
         let dir = temp_dir("no-trash");
         fs::write(dir.join("a.txt"), b"a").expect("書けなかった");
         assert!(matches!(
-            delete(&[dir.join("a.txt")], false, &TrashPolicy::Unavailable),
+            send_to_trash(&[dir.join("a.txt")], &TrashPolicy::Unavailable),
             Err(AppError::TrashUnavailable)
         ));
         assert!(dir.join("a.txt").exists());
@@ -1815,12 +1934,8 @@ mod tests {
         let dir = temp_dir("test-trash");
         fs::create_dir_all(dir.join("doomed")).expect("作れなかった");
         let trash = dir.join("trash");
-        delete(
-            &[dir.join("doomed")],
-            false,
-            &TrashPolicy::Folder(trash.clone()),
-        )
-        .expect("送れるはず");
+        send_to_trash(&[dir.join("doomed")], &TrashPolicy::Folder(trash.clone()))
+            .expect("送れるはず");
         assert!(!dir.join("doomed").exists());
         assert_eq!(fs::read_dir(&trash).expect("読めなかった").count(), 1);
     }
@@ -1901,10 +2016,51 @@ mod tests {
             AppError::InsufficientStorage
         ));
         assert!(matches!(
+            kind(io::ErrorKind::FileTooLarge),
+            AppError::FileTooLargeForDisk
+        ));
+        assert!(matches!(
             kind(io::ErrorKind::ResourceBusy),
             AppError::EntryInUse
         ));
         assert!(matches!(kind(io::ErrorKind::NotFound), AppError::NotFound));
+    }
+
+    /// 日時を写せないことを見逃すのは、対応していないか許していないときだけ。空きの不足などは失敗のままにする。
+    #[test]
+    fn only_unsupported_or_denied_times_are_ignored() {
+        for kind in [io::ErrorKind::Unsupported, io::ErrorKind::PermissionDenied] {
+            assert!(times_cannot_be_set(&io::Error::from(kind)), "{kind:?}");
+        }
+        for kind in [
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::QuotaExceeded,
+            io::ErrorKind::StaleNetworkFileHandle,
+            io::ErrorKind::TimedOut,
+            io::ErrorKind::InvalidInput,
+        ] {
+            assert!(!times_cannot_be_set(&io::Error::from(kind)), "{kind:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_codes_for_unsupported_times_are_ignored() {
+        for code in [
+            libc::EPERM,
+            libc::EACCES,
+            libc::ENOSYS,
+            libc::ENOTSUP,
+            libc::EOPNOTSUPP,
+            libc::ENOTTY,
+        ] {
+            let err = io::Error::from_raw_os_error(code);
+            assert!(times_cannot_be_set(&err), "{err}");
+        }
+        for code in [libc::ENOSPC, libc::EDQUOT, libc::EIO] {
+            let err = io::Error::from_raw_os_error(code);
+            assert!(!times_cannot_be_set(&err), "{err}");
+        }
     }
 
     #[test]

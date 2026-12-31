@@ -507,6 +507,67 @@ async fn search_skips_unreachable_shares_in_the_scope(pool: SqlitePool) {
     );
 }
 
+/// つながらないコンテンツも、共有と同じに飛ばして伝える。範囲がどれもつながらなければ 503。
+/// Windows では `/Volumes/...` が外れたボリュームの形にならないので外す。
+#[cfg(not(windows))]
+#[sqlx::test]
+async fn search_skips_unreachable_folders_and_shortcuts(pool: SqlitePool) {
+    let dir = temp_test_dir("search-folder-reachable");
+    std::fs::write(dir.join("夜の高速.mp3"), b"").expect("ファイルを作れなかった");
+    let near = insert_folder_by(&pool, "手元", &dir, "public", None, None).await;
+    let mut far = Vec::new();
+    for (content_type, title, file) in [
+        ("folder", "NAS のフォルダー", "movies"),
+        ("shortcut", "NAS のリンク", "bookmarks.links.toml"),
+    ] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO contents (type, title, path, visibility) VALUES (?, ?, ?, 'public') RETURNING id",
+        )
+        .bind(content_type)
+        .bind(title)
+        .bind(format!("/Volumes/weblav-test-disconnected/{file}"))
+        .fetch_one(&pool)
+        .await
+        .expect("コンテンツを挿入できなかった");
+        far.push(id);
+    }
+    let app = test_app(pool).await;
+
+    let everywhere = search(app.clone(), "高速").await;
+    assert_eq!(everywhere["files"][0]["path"], "夜の高速.mp3");
+    assert_eq!(everywhere["foldersUnreachable"], true, "{everywhere}");
+
+    for id in &far {
+        let scopes = format!("scope=c{id}&scope=c{near}");
+        let (status, body) = send_anon(app.clone(), "GET", &search_uri("高速", &scopes)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let found = parse_json(&body);
+        assert_eq!(found["files"][0]["path"], "夜の高速.mp3", "{found}");
+        assert_eq!(found["foldersUnreachable"], true, "{found}");
+        assert_eq!(found["scopeTitles"][1], "手元", "{found}");
+    }
+
+    // 語が空なら、チップに出す名前を返す。
+    let scopes = format!("scope=c{}&scope=c{}", far[0], far[1]);
+    let (status, body) = send_anon(app.clone(), "GET", &search_uri("", &scopes)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let named = parse_json(&body);
+    assert_eq!(
+        named["scopeTitles"],
+        serde_json::json!(["NAS のフォルダー", "NAS のリンク"]),
+        "{named}"
+    );
+    assert_eq!(named["foldersUnreachable"], true, "{named}");
+
+    let (status, body) = send_anon(app, "GET", &search_uri("高速", &scopes)).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "folder_unreachable",
+    );
+}
+
 /// 共有を登録し、id と名前を返す。
 async fn register_search_share(pool: &SqlitePool, dir: &std::path::Path) -> (i64, String) {
     let canonical = std::fs::canonicalize(dir).expect("canonicalize できなかった");

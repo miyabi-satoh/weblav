@@ -31,6 +31,13 @@ describe('wordCandidates', () => {
 		expect(wordCandidates(words, ['ANSWER'], 'ans')).toHaveLength(0);
 	});
 
+	it('treats decomposed and composed spellings as the same word', () => {
+		const composed = { word: '\u30AC\u30A4\u30C9', count: 2, hiddenByDefault: false };
+		const decomposed = '\u30AB\u3099\u30A4\u30C8\u3099';
+		expect(wordCandidates([composed], [decomposed], '')).toEqual([]);
+		expect(wordCandidates([composed], [], decomposed)).toEqual([composed]);
+	});
+
 	it('ignores empty rows in the table', () => {
 		expect(wordCandidates(words, ['', '  '], '')).toHaveLength(2);
 	});

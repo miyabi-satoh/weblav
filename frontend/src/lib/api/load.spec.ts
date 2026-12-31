@@ -38,6 +38,22 @@ describe('fetchOrError', () => {
 		expect((e as { body: { message: string } }).body.message).toBe('failed');
 	});
 
+	it('names the folder that cannot be read', async () => {
+		const body = {
+			error: { code: 'invalid_request_body', detail: { kind: 'folderUnreadable', name: '鍵' } }
+		};
+		const e = await thrown(
+			fetchOrError(
+				Promise.resolve({ error: body, response: new Response(null, { status: 422 }) }),
+				'failed'
+			)
+		);
+		expect(isHttpError(e, 422)).toBe(true);
+		expect((e as { body: { message: string } }).body.message).toBe(
+			m.error_detail_archive_folder_unreadable({ path: '鍵' })
+		);
+	});
+
 	it('asks to check the connection when there was no response', async () => {
 		vi.stubGlobal('location', { hostname: 'my-pc.local' });
 		const e = await thrown(fetchOrError(Promise.reject(new NoResponseError()), 'failed'));

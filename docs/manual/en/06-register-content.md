@@ -62,11 +62,7 @@ Shortcuts to a file have no pattern fields and cannot become libraries or HTML P
 
 ### Limit what you show
 
-By default, everything in a folder that a shortcut points to is visible. To limit what you show, use “Include patterns” and “Exclude patterns” under “Location and display”. Select “Edit...”, write one pattern per line, select “Use these patterns”, then select “Save” in that section.
-
-- `*.pdf`: files with a matching name at any level
-- `backup/`: folders with that name at any level
-- `docs/*.pdf`: files directly inside “docs” at the top (a pattern containing `/` starts at the top of the folder)
+By default, everything in a folder that a shortcut points to is visible. To limit what you show, use “Include patterns” and “Exclude patterns” under “Location and display”. Select “Edit...”, write one pattern per line, select “Use these patterns”, then select “Save” in that section. For example, `*.pdf` matches PDFs, and `backup/` matches folders named “backup” (→ [Write patterns](15-patterns.md)).
 
 If “Include patterns” is empty, everything is included. “Exclude patterns” takes priority. Filtered-out items don't appear in the folder view, downloads, or search, for viewers or for people who can change the folder. They still appear on the share screen and under “In shares” in search. To hide them there too, use the share's “Hidden items” (→ [Add shares](04-shares.md)). When only “Include patterns” is set, subfolders appear even if no file inside them matches.
 
@@ -84,7 +80,9 @@ Selecting it on Home or in a group opens `index.html` at the top of the folder i
 - Scripts in the HTML run in the browser of whoever opens it. Choose only HTML that you made or whose author you know. The scripts cannot operate WebLAV or read other files in it.
 - Features that store data in the browser (`localStorage` and cookies) and programs that run on a server (such as PHP) do not work.
 - PDFs embedded in a page are not shown. Link to the PDF instead.
+- In older pages split into frames (`<frameset>`), selecting a menu item in one frame does not change the other frame.
 - Open pages that embed other sites, such as maps, in a browser. In the WebLAV window, the embedded site may open in the browser instead.
+- Print buttons in a page do not work in the WebLAV window on a Mac. Open the page in a browser to print it.
 - If you change “Display as” back to “Folder”, HTML files are shown as text like other text files.
 
 ## Link
@@ -190,4 +188,4 @@ To see how it looks to viewers, select “View on site” next to the heading of
 After deleting, administrators return to the list in the admin pages. Others return to the group the item was in (Home if it wasn't in a group).
 
 - Deleting a shortcut or library does not delete files on your computer.
-- Deleting a group moves its contents out of the group, to the top level.
+- Deleting a group moves its contents out of the group, to Home.

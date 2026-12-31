@@ -175,7 +175,9 @@
 	/** PDF・動画・テキストなど、ビューアーで開く行なら、ビューアーに渡す形 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
 	function toViewerFile(row: FolderEntryRow): ViewerFile | undefined {
 		if (pageHref(row) !== undefined) return undefined;
-		const kind = row.entry.isDir ? undefined : viewerFileKind(row.entry.name, row.entry.isText);
+		const kind = row.entry.isDir
+			? undefined
+			: viewerFileKind(row.entry.name, row.entry.isText, linksHref(row) !== undefined);
 		if (!kind) return undefined;
 		return {
 			src: downloadHref(row),

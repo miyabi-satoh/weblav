@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickShareUrl, shareableUrls } from './share-url';
+import { addressWithPort, pickShareUrl, shareableUrls } from './share-url';
 
 const connection = {
 	mdnsHostname: 'teacher-pc.local',
@@ -90,5 +90,27 @@ describe('pickShareUrl', () => {
 		expect(pickShareUrl(urls, '192.168.1.99:8080')).toBe('http://teacher-pc.local:8080/');
 		expect(pickShareUrl(urls, null)).toBe('http://teacher-pc.local:8080/');
 		expect(pickShareUrl([], null)).toBeUndefined();
+	});
+});
+
+describe('addressWithPort', () => {
+	it('ポートを変えた後に、ほかの端末から開くアドレスを返す', () => {
+		const address = (href: string, over = {}) =>
+			addressWithPort(new URL(href), { ...connection, ...over }, 3100);
+
+		expect(address('http://192.168.1.13:8080/admin/settings')).toBe('http://192.168.1.13:3100/');
+		expect(address('http://localhost:8080/admin/settings')).toBe('http://teacher-pc.local:3100/');
+		// ほかの端末に渡せるアドレスが無い。
+		expect(
+			address('http://localhost:8080/', { mdnsHostname: null, lanAddresses: [] })
+		).toBeUndefined();
+		// 前段のアドレスは、WebLAV のポートでは決まらない。
+		expect(address('https://weblav.example.com/')).toBeUndefined();
+		expect(address('http://weblav.example.com/')).toBeUndefined();
+		expect(address('http://weblav.example.com:8000/')).toBeUndefined();
+		// 切り替える前のポートで開いているときは、前段ではない。
+		expect(address('http://192.168.1.13/', { previousPorts: [80] })).toBe(
+			'http://192.168.1.13:3100/'
+		);
 	});
 });

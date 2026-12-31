@@ -54,7 +54,7 @@ Change these on the “Site settings” tab in the admin pages.
 
   ![The Server section in Site settings](images/settings-server.webp)
 
-- Hidden items: What never appears on any page in any share. By default, names that start with a dot and files and folders that the OS or a NAS creates (`Thumbs.db`, `@eaDir`, and so on) are hidden. For “Name patterns”, select “Edit...”, write one pattern per line, then select “Save”. Patterns match names. If they differ from the default, “Reset to default” appears there. Select it, then save, to go back to the original value. To hide items in a single share, use that share's “Hidden items” (→ [Add shares](04-shares.md)).
+- Hidden items: What never appears on any page in any share. By default, names that start with a dot and files and folders that the OS or a NAS creates (`Thumbs.db`, `@eaDir`, and so on) are hidden. For “Name patterns”, select “Edit...”, write one pattern per line, then select “Save”. Patterns match names (→ [Write patterns](15-patterns.md)). If they differ from the default, “Reset to default” appears there. Select it, then save, to go back to the original value. To hide items in a single share, use that share's “Hidden items” (→ [Add shares](04-shares.md)).
   You can change these only in the WebLAV window, on the computer running WebLAV.
 
 - Logs: Use “Detailed logs” when looking into a problem. It turns off when WebLAV restarts. Use “Download logs” to save up to 14 days of logs in one file.
@@ -77,7 +77,18 @@ The records are listed newest first on the “Activity” tab in the admin pages
 
    ![The Backup section in Site settings](images/maintenance-backup.webp)
 
-Files inside shares are not included.
+A backup contains content, users, the activity records, and Site settings. Files inside shares are not included.
+
+<!-- os: windows -->
+Of the Site settings, “Start at sign-in” and “Detailed logs” are not included.
+<!-- /os -->
+<!-- os: macos linux -->
+Of the Site settings, “Start at login” and “Detailed logs” are not included.
+<!-- /os -->
+
+The port is restored too. If it differs from the current one, the confirmation before restoring shows the new address. If another app is using that port, the current port is kept.
+
+Settings you wrote by hand in `config.toml` (→ [Advanced settings](14-advanced.md)) are not included, except `port`, `expiry_days`, `max_size_mb`, and `language`. If you have written any, keep a separate copy of `config.toml`.
 
 <!-- os: macos -->
 If you restore on a different Mac, permission to read the shared folders is not restored, so choose the same folder again for each share (→ “Choose the location again after moving the folder” in [Add shares](04-shares.md)).
@@ -125,7 +136,7 @@ The version appears under “About WebLAV” at the bottom of the “Site settin
 Files inside shares are not deleted.
 
 <!-- os: windows -->
-**On Windows, settings and data are also deleted, including users and registered content.** If you will reinstall and continue using WebLAV, first make a backup as described in “Back up and restore” above.
+**On Windows, settings and data are also deleted, including users and registered content.** If you will reinstall and continue using WebLAV, first make a backup as described in “Back up and restore” above. If you wrote settings by hand in `config.toml`, copy that file too.
 <!-- /os -->
 
 ## Where settings and data are stored

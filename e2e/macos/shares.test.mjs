@@ -103,7 +103,7 @@ scenario(
 		const staged = await api.json('POST', '/admin/backup/restore/stage', { form });
 		assert.equal(
 			await api.status('POST', '/admin/backup/restore', { json: { id: staged.id } }),
-			204
+			200
 		);
 		// 戻すと全員のセッションが消える。動いている間は選んだときの読む許しがプロセスに残っているので、
 		// 戻したブックマークから読めるかは、起動し直して見る

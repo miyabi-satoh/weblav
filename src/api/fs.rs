@@ -315,6 +315,14 @@ pub(super) fn unreadable_dir(dir: &FsPath) -> AppError {
     }
 }
 
+/// 一覧を出すために `dir` を開けなかった失敗。権限で読めないときは、アプリの不具合に見えないよう `unreadable_dir` にする。
+pub(super) fn read_dir_error(dir: &FsPath, err: std::io::Error) -> AppError {
+    match err.kind() {
+        std::io::ErrorKind::PermissionDenied => unreadable_dir(dir),
+        _ => AppError::Io(err),
+    }
+}
+
 /// Windowsの `canonicalize` が返す verbatim パス (`\\?\C:\...`) を、人が読める形に戻す。
 ///
 /// この形のまま画面に出すと、パンくず・登録確認・管理一覧のどこでも接頭辞が邪魔になり、

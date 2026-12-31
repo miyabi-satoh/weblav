@@ -42,7 +42,7 @@ it('保存できなければ、理由をダイアログの中に出し、書い�
 	await expect
 		.element(dialog.getByRole('alert'))
 		.toHaveTextContent(
-			'「docs/private」は使えません。名前のパターンには、/ を末尾にだけ書けます。'
+			'「docs/private」は使えません。名前のパターンには、フォルダーの区切り (/ など) を末尾にだけ書けます。'
 		);
 	await expect.element(textarea).toHaveValue('docs/private');
 	await expect.element(textarea).toHaveFocus();
@@ -96,4 +96,13 @@ it('保存を渡さなければ、確定しても値に入れるだけにする'
 	await dialog.getByRole('button', { name: 'このパターンにする' }).click();
 	await expect.element(dialog).not.toBeInTheDocument();
 	await expect.element(page.getByText('*.bak')).toBeVisible();
+});
+
+it('開くと欄にフォーカスがあり、書き方のページへは新しいタブで移る', async () => {
+	await render(PatternField, { ...props, value: '*.tmp' });
+	await edit.click();
+	await expect.element(textarea).toHaveFocus();
+	const link = dialog.getByRole('link', { name: 'パターンの書き方' });
+	await expect.element(link).toHaveAttribute('href', '/help/patterns');
+	await expect.element(link).toHaveAttribute('target', '_blank');
 });

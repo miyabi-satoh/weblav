@@ -315,6 +315,53 @@ async fn archive_rescan_indexes_files_recursively(pool: SqlitePool) {
     );
 }
 
+/// 応答を受け取れなかった画面のために、終わった結果を、要求の番号で進み具合の口からも返す。失敗は応答と同じ形にする。
+/// ほかの端末が後から再スキャンしても、前の要求の結果を取り違えない。
+#[sqlx::test]
+async fn rescan_progress_returns_the_finished_result_of_the_request(pool: SqlitePool) {
+    let base = temp_test_dir("archive-rescan-finished");
+    let dir = base.join("録音");
+    std::fs::create_dir_all(&dir).expect("ディレクトリを作れなかった");
+    std::fs::write(dir.join("a.mp3"), b"").expect("ファイルを作れなかった");
+    let (app, cookie) = admin_app(&pool).await;
+    let id = create_archive(app.clone(), &cookie, &dir, None).await;
+    let rescan_uri = format!("/api/v1/contents/{id}/rescan");
+    let rescan_with = |request_id: i64| {
+        let uri = format!("{rescan_uri}?requestId={request_id}");
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move { send_empty(app, "POST", &uri, &cookie).await }
+    };
+    let finished = |request_id: i64| {
+        let uri = format!("{rescan_uri}?requestId={request_id}");
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let (status, body) = send_empty(app, "GET", &uri, &cookie).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            parse_json(&body)["finished"].clone()
+        }
+    };
+    assert_eq!(finished(7).await, serde_json::Value::Null);
+
+    let (status, body) = rescan_with(7).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let first = serde_json::json!({ "result": parse_json(&body), "error": null });
+    assert_eq!(finished(7).await, first);
+
+    std::fs::remove_dir_all(&dir).expect("フォルダーを消せなかった");
+    let (status, body) = rescan_with(8).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+    assert_eq!(
+        finished(8).await,
+        serde_json::json!({ "result": null, "error": parse_json(&body) })
+    );
+    assert_eq!(finished(7).await, first);
+}
+
 /// 別々のアーカイブの再スキャンが同時に重なっても、データベースのロックで失敗しない。
 /// 同期は読んでから書くので、書き込みのロックを後から取りに行くと
 /// `database is locked` (503) になる (→ `db::begin_write`)。
