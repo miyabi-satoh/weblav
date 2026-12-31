@@ -128,6 +128,24 @@ it('復元に失敗したら、設定が変わった知らせで取り直す状�
 	expect(navigateAway(vi.mocked(beforeNavigate))).not.toHaveBeenCalled();
 });
 
+it('復元のときにログインが切れていたら、ログインへの移動を続ける', async () => {
+	const login = new URL('http://localhost/login');
+	post.mockImplementation(async (path: string) => {
+		if (path.endsWith('/stage')) {
+			return ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: null });
+		}
+		// client が、応答を返す前にログインへ送る。
+		navigateAway(vi.mocked(beforeNavigate), login);
+		return failure(401, 'unauthorized');
+	});
+	const { container } = await render(SettingsPage, { params: {}, data: data as never });
+	const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+	await userEvent.upload(page.elementLocator(input), new File(['zip'], 'backup.zip'));
+	await page.getByRole('button', { name: '復元', exact: true }).click();
+	await expect.poll(() => vi.mocked(goto).mock.calls.length).toBe(1);
+	expect(goto).toHaveBeenCalledWith(login);
+});
+
 it('保存ボタンは、その区画の値を変えるまで押せない', async () => {
 	const withPolicy = {
 		...data,

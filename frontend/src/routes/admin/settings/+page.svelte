@@ -267,17 +267,19 @@
 		backupRestoring.begin();
 		restoring = true;
 		let restored = false;
+		let loggedOut = false;
 		try {
 			const result = await client.POST('/api/v1/admin/backup/restore', { body: { id } });
 			restored = result.data !== undefined;
+			loggedOut = result.response.status === 401;
 			return result;
 		} finally {
 			// 復元できたら、案内を閉じてログインへ移るまで続ける。
 			if (!restored) {
 				backupRestoring.end();
 				restoring = false;
-				// 失敗の理由を読ませるため、止めた移動は続けない。
-				await leaveGuard.resumeAfterSave(() => true);
+				// 失敗の理由を読ませるため、止めた移動は続けない。ログインが切れていたときの、ログインへの移動だけは続ける。
+				await leaveGuard.resumeAfterSave(() => !loggedOut);
 			}
 		}
 	}
