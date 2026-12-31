@@ -2373,15 +2373,16 @@ pub(super) async fn resolve_path(
 /// `dir_rel` は `dir` の登録先からの相対パス。`filter` で外れるものを並べない。
 /// サブフォルダーは、中に当てはまるファイルが無くても並べる (→ docs/folders.md「見せるものの絞り込み」)。
 /// 共有の中を見るとき (→ `api::shares`) は絞り込みが無いので `None` を渡す。
+/// `dir` を読む権限が無ければ、その名前を添えた 422 (→ `api::fs::read_dir_error`)。
 pub(super) fn read_entries(
     dir: &FsPath,
     dir_rel: &str,
     hidden: &super::hidden::Hidden,
     filter: Option<&FileFilter>,
     order: SortOrder,
-) -> std::io::Result<Vec<FolderEntry>> {
+) -> Result<Vec<FolderEntry>, AppError> {
     let mut entries = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
+    for entry in std::fs::read_dir(dir).map_err(|err| super::fs::read_dir_error(dir, err))? {
         let entry = entry?;
         // `dir` は実体パスで、リンクは外すので、エントリのパスも実体パスのまま比べられる。
         let Some((name, _)) = hidden.visible_entry(&entry) else {
@@ -2454,6 +2455,7 @@ pub(super) fn folder_entry(name: String, path: &FsPath) -> Option<FolderEntry> {
         (status = OK, body = FolderBrowseResponse, description = "フォルダーの中身"),
         (status = 401, body = crate::error::ErrorResponse, description = "閲覧にログインが必要"),
         (status = 404, body = crate::error::ErrorResponse, description = "見えない・存在しない、またはフォルダーでない"),
+        (status = 422, body = crate::error::ErrorResponse, description = "OS の権限で読めない (`folderUnreadable`)"),
         (status = 503, body = crate::error::ErrorResponse, description = "フォルダーのある NAS やディスクにつながらない"),
     )
 )]
@@ -2479,13 +2481,7 @@ async fn browse_folder(
         // 登録先は `resolve_path` で読めることを確かめてある。
         let root = std::fs::canonicalize(&root).map_err(|_| AppError::NotFound)?;
         let dir_rel = super::fs::rel_of(&root, &target)?;
-        Ok(read_entries(
-            &target,
-            &dir_rel,
-            hidden,
-            Some(&filter),
-            order,
-        )?)
+        read_entries(&target, &dir_rel, hidden, Some(&filter), order)
     })
     .await?;
 

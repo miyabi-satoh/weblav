@@ -4126,6 +4126,16 @@
               }
             }
           },
+          "422": {
+            "description": "OS の権限で読めない (`folderUnreadable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
             "description": "フォルダーのある NAS やディスクにつながらない",
             "content": {
@@ -6594,6 +6604,16 @@
               }
             }
           },
+          "422": {
+            "description": "OS の権限で読めない (`folderUnreadable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
             "description": "共有のある NAS やディスクにつながらない",
             "content": {
@@ -6842,6 +6862,16 @@
           },
           "404": {
             "description": "共有・場所が無い、見られない、フォルダーでない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OS の権限で読めない (`folderUnreadable`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7431,7 +7461,7 @@
             }
           },
           "413": {
-            "description": "1つのファイルが上限を超えた",
+            "description": "1つのファイルが上限を超えた・置き先のディスクの形式が持てる大きさを超えた (`file_too_large_for_disk`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9023,6 +9053,7 @@
           "too_many_requests",
           "invalid_request_body",
           "file_too_large",
+          "file_too_large_for_disk",
           "internal_error",
           "conflict",
           "scan_running",
@@ -12490,7 +12521,7 @@
           },
           {
             "type": "object",
-            "description": "フォルダーを選ぶ窓で開いたフォルダーか、コピー・移動しようとしたフォルダーの中を読めない (権限が無いなど)。どれが読めないかを、\n汎用の「入力内容を確認してください」では利用者が知りようがないため、名前を渡す。",
+            "description": "開いたフォルダーか、コピー・移動しようとしたフォルダーの中を読めない (権限が無いなど)。どれが読めないかを、\n汎用の「入力内容を確認してください」では利用者が知りようがないため、名前を渡す。",
             "required": [
               "name",
               "kind"

@@ -27,7 +27,7 @@ use crate::state::AppState;
 
 use super::browse::{ListedAs, load_registered};
 use super::fsops::{self, TrashPolicy};
-use super::jobs::{Job, JobOp, ShareJobResponse};
+use super::jobs::{Completion, Job, JobOp, ShareJobResponse};
 use super::paths::{
     Resolved, canonical_paths, ensure_not_protected, ensure_nothing_hidden_inside,
     ensure_placed_shown, resolve_chosen, resolve_existing,
@@ -434,7 +434,8 @@ async fn transfer_all(
     on_conflict: OnConflict,
     user: &AuthUser,
     applied: &mut Applied,
-) -> Result<(), AppError> {
+) -> Result<Completion, AppError> {
+    let mut completion = Completion::Done;
     let mut progress_items = 0;
     let mut progress_bytes = 0;
     // 元が残ったもの。後で止まったときに、ログから辿れるようにする。
@@ -443,6 +444,7 @@ async fn transfer_all(
     let mut placed_here: HashMap<String, Vec<PathBuf>> = HashMap::new();
     for source in &prepared.sources {
         if job.progress.is_cancelled() {
+            completion = Completion::Stopped;
             break;
         }
         let step = Step {
@@ -486,7 +488,11 @@ async fn transfer_all(
             .extend(repoint::apply_to_db(state, &outcome.changes).await);
         // 置き先は完全なので、済んだものとして数え、残りも続けて移す。元に残ったことは最後に伝える。
         match result {
-            Ok(()) => {}
+            Ok(Completion::Done) => {}
+            Ok(Completion::Stopped) => {
+                completion = Completion::Stopped;
+                break;
+            }
             Err(AppError::MoveSourceLeft) => source_left.push(&source.name),
             Err(err) => {
                 // 先に元が残ったものがあっても、ここで止まった理由を伝える。止まったものは元が残っている (写し終えるまで消さない)。
@@ -508,20 +514,18 @@ async fn transfer_all(
         // 移動 (名前の付け替え) と飛ばしたものは中を数えないので、済んだ分を選んだものごとにそろえる。
         progress_items += source.items;
         progress_bytes += source.bytes;
-        if !job.progress.is_cancelled() {
-            job.progress
-                .items
-                .fetch_max(progress_items, Ordering::Relaxed);
-            job.progress
-                .bytes
-                .fetch_max(progress_bytes, Ordering::Relaxed);
-        }
+        job.progress
+            .items
+            .fetch_max(progress_items, Ordering::Relaxed);
+        job.progress
+            .bytes
+            .fetch_max(progress_bytes, Ordering::Relaxed);
     }
     // 中止しても、元が残ったことのほうを伝える。元を消してもらわないと、同じものが2か所に残るため。
     if !source_left.is_empty() {
         return Err(AppError::MoveSourceLeft);
     }
-    Ok(())
+    Ok(completion)
 }
 
 /// 上書きで消したものを、削除の1行として残す。誰が何を消したかを記録から辿れるようにするため。
@@ -580,21 +584,21 @@ impl Step {
         job: &Job,
         trash: &TrashPolicy,
         outcome: &mut StepOutcome,
-    ) -> Result<(), AppError> {
+    ) -> Result<Completion, AppError> {
         let mut taken = fsops::TakenName::Refuse;
         let target = self.dest_dir.join(&self.name);
         if fsops::exists(&target) {
             if fsops::same_entry(&self.src, &target) {
                 match self.op {
                     // 同じフォルダーの中への移動は、何もしない。
-                    TransferOp::Move => return Ok(()),
+                    TransferOp::Move => return Ok(Completion::Done),
                     TransferOp::Copy => taken = fsops::TakenName::Number,
                 }
             } else {
                 match self.on_conflict {
                     OnConflict::Skip => {
                         job.skip();
-                        return Ok(());
+                        return Ok(Completion::Done);
                     }
                     OnConflict::Rename => taken = fsops::TakenName::Number,
                     // 上書きしてよいと選んだのは、前からあるもの。一緒に選んだものどうしがぶつかったら
@@ -617,13 +621,17 @@ impl Step {
             TransferOp::Copy => {
                 outcome.placed =
                     fsops::copy_tree(&self.src, &self.dest_dir, &self.name, taken, &job.progress)?;
-                Ok(())
+                Ok(if outcome.placed.is_some() {
+                    Completion::Done
+                } else {
+                    Completion::Stopped
+                })
             }
             TransferOp::Move => {
                 let Some(moved) =
                     fsops::move_entry(&self.src, &self.dest_dir, &self.name, taken, &job.progress)?
                 else {
-                    return Ok(());
+                    return Ok(Completion::Stopped);
                 };
                 outcome.placed = Some(moved.to.clone());
                 // 元が残っても置き先は完全なので、コンテンツは置き先へ付け替える。
@@ -634,7 +642,7 @@ impl Step {
                 if moved.source_left {
                     Err(AppError::MoveSourceLeft)
                 } else {
-                    Ok(())
+                    Ok(Completion::Done)
                 }
             }
         }
@@ -648,7 +656,7 @@ impl Step {
         job: &Job,
         trash: &TrashPolicy,
         outcome: &mut StepOutcome,
-    ) -> Result<(), AppError> {
+    ) -> Result<Completion, AppError> {
         outcome.removed_bytes = size_to_record(&target);
         let mut replaced = fsops::OverwriteOutcome::default();
         let result = match self.op {
@@ -674,7 +682,13 @@ impl Step {
                 to: target,
             });
         }
-        result.map(drop)
+        result.map(|placed| {
+            if placed {
+                Completion::Done
+            } else {
+                Completion::Stopped
+            }
+        })
     }
 }
 
@@ -689,7 +703,7 @@ async fn finish(
     state: &AppState,
     job: &Job,
     log_id: Option<i64>,
-    result: &Result<(), AppError>,
+    result: &Result<Completion, AppError>,
     done: (u64, Option<u64>),
 ) {
     if let Err(err) = result {
@@ -698,21 +712,20 @@ async fn finish(
     // 記録を閉じてから処理を終わったことにする。終わったのを見た画面やテストが記録を読んだとき、
     // まだ途中のままになっていないように。
     if let Some(log_id) = log_id {
-        close_log(state, job, log_id, result, done).await;
+        close_log(state, log_id, result, done).await;
     }
     job.finish(result);
 }
 
 async fn close_log(
     state: &AppState,
-    job: &Job,
     log_id: i64,
-    result: &Result<(), AppError>,
+    result: &Result<Completion, AppError>,
     (items, bytes): (u64, Option<u64>),
 ) {
     let (state_code, error) = match result {
-        Ok(()) if job.progress.is_cancelled() => (OpResult::Cancelled, None),
-        Ok(()) => (OpResult::Succeeded, None),
+        Ok(Completion::Stopped) => (OpResult::Cancelled, None),
+        Ok(Completion::Done) => (OpResult::Succeeded, None),
         Err(err) => (OpResult::Failed, Some(err.code().to_string())),
     };
     operations::finish(
@@ -885,10 +898,13 @@ async fn run_delete(
     permanent: bool,
 ) {
     let mut changes = Vec::new();
-    let mut result = Ok(());
+    let mut result = Ok(Completion::Done);
     let mut bytes = Some(0_u64);
+    // 中で止まって、一部だけ消えたかもしれないもの。
+    let mut partly_deleted = None;
     for path in paths {
         if job.progress.is_cancelled() {
+            result = Ok(Completion::Stopped);
             break;
         }
         let trash = state.share_trash.clone();
@@ -900,11 +916,19 @@ async fn run_delete(
             if measuring.progress.is_cancelled() {
                 return Ok(None);
             }
-            fsops::delete(&[target], permanent, &trash).map(|()| Some(size))
+            if permanent {
+                let removed = fsops::delete_permanently(&target, &measuring.progress)?;
+                return Ok(removed.then_some(size));
+            }
+            fsops::send_to_trash(&[target], &trash).map(|()| Some(size))
         })
         .await;
         match deleted {
-            Ok(Ok(None)) => break,
+            Ok(Ok(None)) => {
+                result = Ok(Completion::Stopped);
+                partly_deleted = Some(path);
+                break;
+            }
             Ok(Ok(Some(size))) => {
                 bytes = bytes.zip(size).map(|(sum, size)| sum + size);
                 changes.push(Change::Deleted(path));
@@ -912,11 +936,15 @@ async fn run_delete(
             }
             Ok(Err(err)) | Err(err) => {
                 result = Err(err);
+                partly_deleted = Some(path);
                 break;
             }
         }
     }
     repoint::apply(&state, &changes).await;
+    if let Some(path) = partly_deleted {
+        repoint::refresh_list_views(&state, &path, "a partial deletion").await;
+    }
     let deleted = job.progress.items.load(Ordering::Relaxed);
     finish(&state, &job, log_id, &result, (deleted, bytes)).await;
 }

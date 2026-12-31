@@ -63,6 +63,7 @@
 	"error_too_many_requests": "Too many login attempts. Please try again later.",
 	"error_invalid_request_body": "Please check your input.",
 	"error_file_too_large": "The file is too large.",
+	"error_file_too_large_for_disk": "This file is too large for the destination disk. Disks in the FAT32 format, such as some USB drives, can't store files of 4 GB or larger.",
 	"error_database_unavailable": "Unable to connect to the database. Please try again later.",
 	"error_internal_error": "A problem occurred on the server.",
 	"error_conflict": "The operation conflicted with the current state.",

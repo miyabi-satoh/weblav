@@ -39,6 +39,15 @@ pub enum JobState {
     Cancelled,
 }
 
+/// 失敗せずに終わった処理が、最後まで済んだか。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Completion {
+    /// 残したものは無い。中止を頼まれたのが、もう全部済んだ後だったときも含む。
+    Done,
+    /// 中止で、しなかったものがある。
+    Stopped,
+}
+
 /// 終わった処理の結果。
 struct Outcome {
     state: JobState,
@@ -66,10 +75,10 @@ impl Job {
     }
 
     /// 終わったことを書く。
-    pub(super) fn finish(&self, result: &Result<(), AppError>) {
+    pub(super) fn finish(&self, result: &Result<Completion, AppError>) {
         let (state, error) = match result {
-            Ok(()) if self.progress.is_cancelled() => (JobState::Cancelled, None),
-            Ok(()) => (JobState::Succeeded, None),
+            Ok(Completion::Stopped) => (JobState::Cancelled, None),
+            Ok(Completion::Done) => (JobState::Succeeded, None),
             Err(err) => (JobState::Failed, Some(err.code())),
         };
         *self.outcome.lock().expect("share job lock poisoned") = Some(Outcome {
@@ -211,7 +220,13 @@ mod tests {
 
         let cancelled = jobs.start(1, JobOp::Copy, 1, 0).expect("始められるはず");
         cancelled.progress.cancel();
-        cancelled.finish(&Ok(()));
+        cancelled.finish(&Ok(Completion::Stopped));
         assert_eq!(cancelled.snapshot().state, JobState::Cancelled);
+
+        // 中止を押したのが済んだ後なら、残したものは無いので中止としない。
+        let too_late = jobs.start(1, JobOp::Delete, 1, 0).expect("始められるはず");
+        too_late.progress.cancel();
+        too_late.finish(&Ok(Completion::Done));
+        assert_eq!(too_late.snapshot().state, JobState::Succeeded);
     }
 }

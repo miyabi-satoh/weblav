@@ -2489,7 +2489,7 @@ export interface components {
          * @description API エラーの機械可読なコード。frontend はこの値で表示文言を選ぶ。
          * @enum {string}
          */
-        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "internal_error" | "conflict" | "scan_running" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "overwrite_not_trashed" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
+        ErrorCode: "not_found" | "database_unavailable" | "unauthorized" | "forbidden" | "owner_account_locked" | "invalid_credentials" | "incorrect_current_password" | "password_confirmation_required" | "invalid_recovery_code" | "too_many_requests" | "invalid_request_body" | "file_too_large" | "file_too_large_for_disk" | "internal_error" | "conflict" | "scan_running" | "config_unreadable" | "folder_unreachable" | "insufficient_storage" | "trash_unavailable" | "overwrite_not_trashed" | "entry_in_use" | "share_read_only" | "move_source_left" | "move_contains_links";
         /**
          * @description レスポンスボディの共通envelope。`code` が機械可読な契約(frontendはこちらでi18nする)、
          *     `message` は英語のデバッグ用の説明文で、画面には出さない。
@@ -7247,6 +7247,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description OS の権限で読めない (`folderUnreadable`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description フォルダーのある NAS やディスクにつながらない */
             503: {
                 headers: {
@@ -9209,6 +9218,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description OS の権限で読めない (`folderUnreadable`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 共有のある NAS やディスクにつながらない */
             503: {
                 headers: {
@@ -9405,6 +9423,15 @@ export interface operations {
             };
             /** @description 共有・場所が無い、見られない、フォルダーでない */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OS の権限で読めない (`folderUnreadable`) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9877,7 +9904,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 1つのファイルが上限を超えた */
+            /** @description 1つのファイルが上限を超えた・置き先のディスクの形式が持てる大きさを超えた (`file_too_large_for_disk`) */
             413: {
                 headers: {
                     [name: string]: unknown;

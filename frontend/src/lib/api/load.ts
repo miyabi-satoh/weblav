@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { errorCode, thrownMessage } from '#lib/api/errors.ts';
+import { errorCode, errorDetail, errorMessage, thrownMessage } from '#lib/api/errors.ts';
 import { loginPathWithRedirect } from '#lib/auth.ts';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -48,6 +48,10 @@ export async function fetchOrError<T>(
 	// 画面ごとの「読み込めませんでした」では、待てば開ける見込みがあると分からないため。
 	if (errorCode(body) === 'folder_unreachable') {
 		error(response.status, m.error_folder_unreachable());
+	}
+	// 権限で読めないフォルダーは、待っても開けない。
+	if (errorDetail(body)?.kind === 'folderUnreadable') {
+		error(response.status, errorMessage(body));
 	}
 	if (!response.ok || data == null) {
 		// error() は 400〜599 しか受け付けないため、200番台なのに data が無い想定外のケースは 500 とする。
