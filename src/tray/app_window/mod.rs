@@ -190,7 +190,7 @@ pub struct WindowCallbacks {
     pub(super) download_elsewhere: UrlCallback,
     /// ダウンロードが成功した。少したってから、WebView2 の一覧を閉じる。
     #[cfg(windows)]
-    pub(super) close_download_list: Box<dyn Fn(WindowId)>,
+    pub(super) close_download_list: Box<dyn Fn(WindowId, u64)>,
     /// ウィンドウのキー操作。
     #[cfg(target_os = "linux")]
     pub(super) action: Box<dyn Fn(WindowId, BrowserAction)>,
@@ -227,6 +227,9 @@ struct Hooks {
     /// ウィンドウを出したか。追加のウィンドウは、ページを読み始めてから出す。
     shown: Rc<Cell<bool>>,
     downloading: Rc<Cell<usize>>,
+    /// ダウンロードが始まるか終わるたびに増やす番号。一覧を閉じるまでの間に、別のダウンロードが動いたかを見る。
+    #[cfg(windows)]
+    download_change: Rc<Cell<u64>>,
     /// ページを動かすプロセスが落ちて、まだ読み直していないか。
     #[cfg(target_os = "macos")]
     page_gone: Rc<Cell<bool>>,
@@ -242,6 +245,8 @@ impl Hooks {
 
     fn download_started(&self) {
         self.downloading.set(self.downloading.get() + 1);
+        #[cfg(windows)]
+        self.download_change.set(self.download_change.get() + 1);
     }
 
     /// `path` への保存を始めた。
@@ -258,6 +263,8 @@ impl Hooks {
     fn download_finished(&self, outcome: DownloadOutcome) {
         self.downloading
             .set(self.downloading.get().saturating_sub(1));
+        #[cfg(windows)]
+        self.download_change.set(self.download_change.get() + 1);
         (self.callbacks.download_finished)(self.id, outcome);
     }
 
@@ -282,6 +289,8 @@ pub struct AppWindow {
     #[cfg(not(windows))]
     crash_reloads: CrashReloads,
     downloading: Rc<Cell<usize>>,
+    #[cfg(windows)]
+    download_change: Rc<Cell<u64>>,
     shown: Rc<Cell<bool>>,
 }
 
@@ -423,6 +432,8 @@ impl AppWindow {
             window: Rc::downgrade(&window),
             shown: Rc::new(Cell::new(!extra)),
             downloading: Rc::default(),
+            #[cfg(windows)]
+            download_change: Rc::default(),
             #[cfg(target_os = "macos")]
             page_gone: Rc::default(),
             callbacks: Rc::new(callbacks),
@@ -525,6 +536,8 @@ impl AppWindow {
             #[cfg(not(windows))]
             crash_reloads: CrashReloads::default(),
             downloading: hooks.downloading,
+            #[cfg(windows)]
+            download_change: hooks.download_change,
             shown: hooks.shown,
         })
     }
