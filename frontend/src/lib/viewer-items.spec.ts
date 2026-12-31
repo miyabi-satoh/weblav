@@ -8,6 +8,8 @@ const { openImageViewer } = vi.hoisted(() => ({
 	openImageViewer: vi.fn<(...args: unknown[]) => Promise<void>>(() => new Promise(() => {}))
 }));
 vi.mock('#lib/image-viewer.ts', () => ({ openImageViewer, closeImageViewer: vi.fn() }));
+// URL への写しは、ブラウザーの中でだけ動く (→ preview-url.svelte.spec.ts)。
+vi.mock('#lib/preview-url.svelte.ts', () => ({ previewShown: vi.fn(), previewClosed: vi.fn() }));
 
 type Entry = { name: string; image?: boolean; viewable?: boolean };
 
