@@ -4,7 +4,7 @@
 	 * `content` に対象を入れると開き、閉じると `null` に戻す。
 	 */
 	import { client } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+	import { thrownMessage } from '#lib/api/errors.ts';
 	import { visibilityLabel } from '#lib/content-labels.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
@@ -70,9 +70,9 @@
 			} finally {
 				content = null;
 			}
-		} catch {
+		} catch (e) {
 			content = null;
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			deleting = false;
 		}

@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { GENERIC_ERROR_MESSAGE, MESSAGES, errorCode, errorMessage } from './errors';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as m from '#lib/paraglide/messages.js';
+import {
+	GENERIC_ERROR_MESSAGE,
+	MESSAGES,
+	NoResponseError,
+	errorCode,
+	errorMessage,
+	thrownMessage
+} from './errors';
 
 describe('errorCode', () => {
 	it('extracts a known code from the envelope', () => {
@@ -45,5 +53,23 @@ describe('errorMessage', () => {
 
 	it('falls back to the generic message for malformed bodies', () => {
 		expect(errorMessage(undefined)).toBe(GENERIC_ERROR_MESSAGE());
+	});
+});
+
+describe('thrownMessage', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('asks to check the computer and the Wi-Fi when there was no response', () => {
+		vi.stubGlobal('location', { hostname: 'my-pc.local' });
+		expect(thrownMessage(new NoResponseError())).toBe(m.error_no_response());
+	});
+
+	it('does not mention the Wi-Fi on the computer running WebLAV', () => {
+		vi.stubGlobal('location', { hostname: 'localhost' });
+		expect(thrownMessage(new NoResponseError())).toBe(m.error_no_response_local());
+	});
+
+	it('keeps the generic message for any other exception', () => {
+		expect(thrownMessage(new SyntaxError('Unexpected token'))).toBe(GENERIC_ERROR_MESSAGE());
 	});
 });

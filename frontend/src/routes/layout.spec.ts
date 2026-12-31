@@ -6,7 +6,7 @@ vi.mock('$app/paths', () => ({ resolve: (path: string) => `/${path}` }));
 // 文言の表は数百のモジュールに分かれていて、ほかのテストと並んで走ると、`vi.resetModules()` の後に
 // 読み直すだけでテストの時間切れを越えることがある。ここで確かめるのは文言でなく戻り方なので、置き換える。
 vi.mock('#lib/paraglide/messages.js', () => ({ layout_me_fetch_failed: () => 'me fetch failed' }));
-vi.mock('#lib/api/errors.ts', () => ({ GENERIC_ERROR_MESSAGE: () => 'generic error' }));
+vi.mock('#lib/api/errors.ts', () => ({ thrownMessage: () => 'thrown' }));
 
 // ほかのテストと並んで走ると、最初の変換 (SvelteKit も含む) だけでテストの時間切れに届くことがあるので、
 // 時間を数えない所で一度読んでおく。

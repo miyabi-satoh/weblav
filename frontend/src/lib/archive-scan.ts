@@ -1,5 +1,5 @@
 import { client } from '#lib/api/client.ts';
-import { GENERIC_ERROR_MESSAGE, errorDetail, errorMessage } from '#lib/api/errors.ts';
+import { errorDetail, errorMessage, thrownMessage } from '#lib/api/errors.ts';
 import { fetchOrNull } from '#lib/api/load.ts';
 import type { components } from '#lib/api/schema.js';
 import { formatDuration, formatNumber } from '#lib/format.ts';
@@ -121,8 +121,8 @@ export async function rescanArchive(
 			};
 		}
 		return { ok: true, result: data };
-	} catch {
-		return { ok: false, message: GENERIC_ERROR_MESSAGE(), retryable: true };
+	} catch (e) {
+		return { ok: false, message: thrownMessage(e), retryable: true };
 	} finally {
 		progress.abort();
 		onProgress(undefined);

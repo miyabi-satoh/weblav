@@ -5,7 +5,7 @@
  * 「まだ開いている」と返ったら、同じ窓の結果を待ち直す。
  */
 import { client } from '#lib/api/client.ts';
-import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+import { thrownMessage } from '#lib/api/errors.ts';
 import type { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -29,8 +29,8 @@ export async function pickRootFolder(errorDialog: ErrorDialogState): Promise<str
 			pick = next;
 		}
 		return pick.path ?? null;
-	} catch {
-		errorDialog.show(GENERIC_ERROR_MESSAGE());
+	} catch (e) {
+		errorDialog.show(thrownMessage(e));
 	}
 	return null;
 }

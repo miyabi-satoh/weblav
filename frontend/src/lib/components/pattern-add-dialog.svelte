@@ -5,7 +5,7 @@
 	 */
 	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
+	import { errorMessage, thrownMessage } from '#lib/api/errors.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { updateContent } from '#lib/content-form.svelte.ts';
 	import { dialogFormClass } from '#lib/dialog-form.ts';
@@ -144,8 +144,8 @@
 			}
 			await onsaved();
 			open = false;
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+		} catch (e) {
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			saving = false;
 		}

@@ -31,7 +31,7 @@
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
 	import { client } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
+	import { errorMessage, thrownMessage } from '#lib/api/errors.ts';
 	import { pathCrumbs } from '#lib/breadcrumb.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -85,8 +85,8 @@
 				path: data.path,
 				access: data.access
 			});
-		} catch {
-			if (isCurrent()) loadError = GENERIC_ERROR_MESSAGE();
+		} catch (e) {
+			if (isCurrent()) loadError = thrownMessage(e);
 		} finally {
 			if (isCurrent()) loading = false;
 		}

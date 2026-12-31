@@ -1,5 +1,5 @@
 import type { ApiResult } from '#lib/api/client.ts';
-import { GENERIC_ERROR_MESSAGE, errorMessage, isConfirmationCancelled } from '#lib/api/errors.ts';
+import { errorMessage, isConfirmationCancelled, thrownMessage } from '#lib/api/errors.ts';
 
 /**
  * `ErrorDialog` の開閉と文言。
@@ -60,8 +60,8 @@ export class ErrorDialogState {
 			}
 			await onSuccess?.(result);
 			return result;
-		} catch {
-			this.show(GENERIC_ERROR_MESSAGE(), title);
+		} catch (e) {
+			this.show(thrownMessage(e), title);
 			return null;
 		}
 	}

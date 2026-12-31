@@ -14,7 +14,7 @@
 		pickerUpLabelClass
 	} from '#lib/dir-picker.ts';
 	import { client } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
+	import { errorMessage, thrownMessage } from '#lib/api/errors.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { LatestRequest } from '#lib/latest-request.ts';
@@ -116,8 +116,8 @@
 			}
 			listing = data;
 			selectedFile = null;
-		} catch {
-			if (isCurrent()) loadError = GENERIC_ERROR_MESSAGE();
+		} catch (e) {
+			if (isCurrent()) loadError = thrownMessage(e);
 		} finally {
 			if (isCurrent()) loading = false;
 		}

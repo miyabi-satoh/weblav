@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { GENERIC_ERROR_MESSAGE, errorCode } from '#lib/api/errors.ts';
+import { errorCode, thrownMessage } from '#lib/api/errors.ts';
 import { loginPathWithRedirect } from '#lib/auth.ts';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -33,8 +33,8 @@ export async function fetchOrError<T>(
 	let body: unknown;
 	try {
 		({ data, error: body, response } = await request);
-	} catch {
-		error(503, GENERIC_ERROR_MESSAGE());
+	} catch (e) {
+		error(503, thrownMessage(e));
 	}
 	if (loginRedirectFrom && response.status === 401) {
 		redirect(

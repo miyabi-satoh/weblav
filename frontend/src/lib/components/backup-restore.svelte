@@ -6,7 +6,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import type { ApiResult } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+	import { thrownMessage } from '#lib/api/errors.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatDateTime } from '#lib/format.ts';
@@ -61,8 +61,8 @@
 			}
 			staged = result.data;
 			confirmOpen = true;
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+		} catch (e) {
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			staging = false;
 		}
@@ -81,9 +81,9 @@
 			}
 			confirmOpen = false;
 			await onrestored();
-		} catch {
+		} catch (e) {
 			confirmOpen = false;
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			restoring = false;
 		}
