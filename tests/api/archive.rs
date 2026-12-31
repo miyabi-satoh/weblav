@@ -315,6 +315,49 @@ async fn archive_rescan_indexes_files_recursively(pool: SqlitePool) {
     );
 }
 
+/// 応答を受け取れなかった画面のために、最後の結果を、要求の番号と一緒に進み具合の口からも返す。失敗は応答と同じ形にする。
+#[sqlx::test]
+async fn rescan_progress_returns_the_last_result(pool: SqlitePool) {
+    let base = temp_test_dir("archive-rescan-last");
+    let dir = base.join("録音");
+    std::fs::create_dir_all(&dir).expect("ディレクトリを作れなかった");
+    std::fs::write(dir.join("a.mp3"), b"").expect("ファイルを作れなかった");
+    let (app, cookie) = admin_app(&pool).await;
+    let id = create_archive(app.clone(), &cookie, &dir, None).await;
+    let rescan_uri = format!("/api/v1/contents/{id}/rescan");
+    let rescan_with = |request_id: i64| {
+        let uri = format!("{rescan_uri}?requestId={request_id}");
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move { send_empty(app, "POST", &uri, &cookie).await }
+    };
+    let last = || async {
+        let (status, body) = send_empty(app.clone(), "GET", &rescan_uri, &cookie).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        parse_json(&body)["last"].clone()
+    };
+    assert_eq!(last().await, serde_json::Value::Null);
+
+    let (status, body) = rescan_with(7).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        last().await,
+        serde_json::json!({ "requestId": 7, "result": parse_json(&body), "error": null })
+    );
+
+    std::fs::remove_dir_all(&dir).expect("フォルダーを消せなかった");
+    let (status, body) = rescan_with(8).await;
+    assert_error(
+        status,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_request_body",
+    );
+    assert_eq!(
+        last().await,
+        serde_json::json!({ "requestId": 8, "result": null, "error": parse_json(&body) })
+    );
+}
+
 /// 別々のアーカイブの再スキャンが同時に重なっても、データベースのロックで失敗しない。
 /// 同期は読んでから書くので、書き込みのロックを後から取りに行くと
 /// `database is locked` (503) になる (→ `db::begin_write`)。

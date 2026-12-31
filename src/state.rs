@@ -130,6 +130,9 @@ pub struct ArchiveScans {
     /// 走査の中止を頼んだ時刻 (UNIX 秒)。自動の再スキャンの見回りが、試したものとして数える
     /// (→ `crate::api::archive::spawn_auto_rescan`)。
     cancelled_at: StdMutex<HashMap<i64, i64>>,
+    /// 最後に終わった再スキャンの結果。応答を受け取れなかった画面が、進み具合の口から受け取る
+    /// (→ docs/archive.md「スキャン」)。
+    finished: StdMutex<HashMap<i64, crate::api::LastRescanResponse>>,
 }
 
 impl ArchiveScans {
@@ -180,13 +183,35 @@ impl ArchiveScans {
         }
     }
 
-    /// 中止を頼んだ時刻のうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、消したアーカイブの分を捨てて、
-    /// 記録が増え続けないようにするのに使う。
-    pub fn retain_cancelled(&self, keep: impl Fn(i64) -> bool) {
+    /// 中止を頼んだ時刻と終わった再スキャンの結果のうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、
+    /// 消したアーカイブの分を捨てて、記録が増え続けないようにするのに使う。
+    pub fn retain_records(&self, keep: impl Fn(i64) -> bool) {
         self.cancelled_at
             .lock()
             .expect("archive_scans lock poisoned")
             .retain(|id, _| keep(*id));
+        self.finished
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .retain(|id, _| keep(*id));
+    }
+
+    /// `id` の再スキャンの結果を覚える。排他を外す前に呼ぶ。後にすると、走っていないのに結果も無い間ができ、
+    /// 応答を待っていた画面が失敗と読むため。
+    pub fn finish(&self, id: i64, result: crate::api::LastRescanResponse) {
+        self.finished
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .insert(id, result);
+    }
+
+    /// `id` の、最後に終わった再スキャンの結果。
+    pub fn finished(&self, id: i64) -> Option<crate::api::LastRescanResponse> {
+        self.finished
+            .lock()
+            .expect("archive_scans lock poisoned")
+            .get(&id)
+            .cloned()
     }
 
     /// `id` の走査の中止を最後に頼んだ時刻 (UNIX 秒)。
@@ -412,7 +437,7 @@ mod tests {
             scans.cancelled_at(1).is_some(),
             "中止を頼んだ時刻を覚えるはず"
         );
-        scans.retain_cancelled(|id| id != 1);
+        scans.retain_records(|id| id != 1);
         assert_eq!(
             scans.cancelled_at(1),
             None,

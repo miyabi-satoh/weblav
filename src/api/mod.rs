@@ -48,6 +48,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::error::{AppError, ErrorCode, ErrorResponse};
 use crate::state::AppState;
 
+pub use archive::LastRescanResponse;
 pub(crate) use archive::spawn_auto_rescan;
 pub(crate) use operations::{
     on_startup as operations_on_startup, spawn_purge as spawn_operations_purge,

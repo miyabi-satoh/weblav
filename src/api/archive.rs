@@ -8,16 +8,16 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path as FsPath, PathBuf};
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::auth::AuthUser;
-use crate::error::{AppError, run_blocking};
+use crate::error::{AppError, ErrorResponse, run_blocking};
 use crate::state::AppState;
 
 use super::archive_axes::{AxisMatchPosition, AxisSource};
@@ -378,7 +378,7 @@ pub(super) async fn ensure_manageable_archive(
     Ok(())
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RescanResponse {
     /// 新しく索引に加えたアイテム数。
@@ -391,14 +391,32 @@ pub struct RescanResponse {
     cancelled: bool,
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+struct RescanQuery {
+    /// 画面が要求ごとに付ける番号。応答を受け取れなかったとき、終わった結果 (`GET` の `last`) が自分の要求のものかを見分ける。
+    request_id: Option<i64>,
+}
+
+/// 終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LastRescanResponse {
+    /// 再スキャンの要求に付いていた番号。
+    request_id: i64,
+    result: Option<RescanResponse>,
+    error: Option<ErrorResponse>,
+}
+
 /// アーカイブの再スキャン。
 ///
 /// 権限は `AuthUser`。`user` は自分が作ったものだけ (→ docs/access.md「ロールと操作」)。
-/// 終わるまで応答しない。進み具合は `GET` の同じパスで見る。
+/// 終わるまで応答しない。進み具合と、応答を受け取れなかったときの結果は `GET` の同じパスで見る。
 #[utoipa::path(
     post,
     path = "/contents/{id}/rescan",
-    params(("id" = i64, Path)),
+    params(("id" = i64, Path), RescanQuery),
     responses(
         (status = OK, body = RescanResponse, description = "同期した件数"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
@@ -413,6 +431,7 @@ async fn rescan(
     user: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<i64>,
+    Query(query): Query<RescanQuery>,
 ) -> Result<Json<RescanResponse>, AppError> {
     // 他人の `private` かどうかは排他を取る前に確かめる。後にすると、走査中かどうか (409)
     // の差から存在を探れてしまう。
@@ -437,7 +456,15 @@ async fn rescan(
     tokio::spawn(async move {
         let _scan_guard = scan_guard;
         let result = scan_and_sync(&state, id, archive, progress, None).await;
-        // 画面を閉じた後に失敗すると、応答を受ける相手がいないので、ログにだけ残る。
+        if let Some(request_id) = query.request_id {
+            let last = LastRescanResponse {
+                request_id,
+                result: result.as_ref().ok().map(|Json(response)| response.clone()),
+                error: result.as_ref().err().map(ErrorResponse::from),
+            };
+            state.archive_scans.finish(id, last);
+        }
+        // 画面を閉じた後に失敗すると、応答を受ける相手がいないので、ログにも残す。
         if let Err(err) = &result {
             tracing::warn!(archive_id = id, error = %crate::error::error_chain(err), "archive rescan failed");
         }
@@ -643,6 +670,16 @@ fn read_items(
     progress: &crate::state::ScanProgress,
 ) -> (Vec<ScannedItem>, bool) {
     progress.start_reading(rel_paths.len() as u64);
+    read_batch(root, rel_paths, known, progress)
+}
+
+/// `read_items` の、進み具合の全件数を決めずに読む部分。全件を区切って読むときに使う。
+fn read_batch(
+    root: &FsPath,
+    rel_paths: Vec<String>,
+    known: &KnownFiles,
+    progress: &crate::state::ScanProgress,
+) -> (Vec<ScannedItem>, bool) {
     let mut items = Vec::with_capacity(rel_paths.len());
     for rel_path in rel_paths {
         if progress.is_cancelled() {
@@ -1001,7 +1038,7 @@ async fn run_due_rescans(
     )
     .fetch_all(&state.pool)
     .await?;
-    // 中止の時刻の記録は、消したフォルダーの分だけ捨てる。自動や一覧の表示をやめているフォルダーも、後で戻したときに使うので残す。
+    // 中止の時刻と終わった結果の記録は、消したフォルダーの分だけ捨てる。自動や一覧の表示をやめているフォルダーも、後で戻したときに使うので残す。
     let folder_ids: HashSet<i64> =
         sqlx::query_scalar!(r#"SELECT id as "id!" FROM contents WHERE type = 'folder'"#)
             .fetch_all(&state.pool)
@@ -1010,7 +1047,7 @@ async fn run_due_rescans(
             .collect();
     state
         .archive_scans
-        .retain_cancelled(|id| folder_ids.contains(&id));
+        .retain_records(|id| folder_ids.contains(&id));
     tried.retain(|id, _| folder_ids.contains(id));
     failed.retain(|id, _| folder_ids.contains(id));
     let now = crate::auth::unix_now();
@@ -1026,7 +1063,8 @@ async fn run_due_rescans(
             }
             _ => None,
         };
-        // 時間間隔の失敗は次の回まで、毎日の失敗は30分待つ。ログを埋めないため。
+        // 失敗したら次の回 (毎日の時刻なら次の日) まで待つ。読めないフォルダーのように、直すまで同じ失敗を繰り返すものを、
+        // 何度も読みに行かないため。毎日の時刻でつながらなかったときだけは、NAS やディスクが戻れば読めるので30分後に試し直す。
         // 手で中止したスキャンも試したものとして数える。中止したのは読み方 (パターンなど) を直すためなので、
         // すぐ裏で、中止したばかりの同じスキャンを始めないため。
         let last = row
@@ -1049,10 +1087,11 @@ async fn run_due_rescans(
         // (→ docs/archive.md「件数の上限」)。
         let limit = Some(super::fs::SCAN_LIMIT);
         if let Err(err) = scan_and_sync(state, row.id, archive, progress, limit).await {
-            if auto.mode == AutoMode::Daily {
+            if auto.mode == AutoMode::Daily && matches!(err, AppError::FolderUnreachable) {
                 failed.insert(row.id, now);
             } else {
                 tried.insert(row.id, now);
+                failed.remove(&row.id);
             }
             tracing::info!(archive_id = row.id, error = %crate::error::error_chain(&err), "automatic rescan skipped");
         } else {
@@ -1064,6 +1103,7 @@ async fn run_due_rescans(
     Ok(())
 }
 
+/// 毎日の時刻の再スキャンで、つながらなかったフォルダーを試し直すまでの間。
 const DAILY_FAILURE_RETRY_SECS: i64 = 30 * 60;
 
 fn rescan_due(
@@ -1085,7 +1125,7 @@ fn rescan_due(
 /// 置いたファイルが次の再スキャンを待たずに一覧に出る。ファイルの中身を書き換えただけではフォルダーの
 /// 更新日時は変わらないので、それは再スキャンで拾う。
 /// FAT・exFAT のディスクは更新日時が当てにならないので、索引したフォルダーをすべて読む (→ `volume::stamps_may_stay`)。
-/// 新しく見つけたファイルの大きさと撮影日は、一覧を待たせないよう裏で読む。
+/// 新しく見つけたファイルと、前に読み終えられなかったファイルの大きさと撮影日は、一覧を待たせないよう裏で読む。
 /// スキャンが走っている間・NAS につながらない間は何もしない (一覧は最後のスキャンの中身を出す)。
 pub(super) async fn refresh_changed_dirs(state: &AppState, id: i64, archive: &ArchiveMeta) {
     if let Err(err) = try_refresh_changed_dirs(state, id, archive).await {
@@ -1135,21 +1175,55 @@ async fn try_refresh_changed_dirs(
         Ok(changes)
     })
     .await?;
-    if changes.is_empty() {
-        return Ok(());
-    }
-    let added = apply_dir_changes(&state.pool, id, &archive.path, changes).await?;
-    if added.is_empty() {
+    let added = if changes.is_empty() {
+        Vec::new()
+    } else {
+        apply_dir_changes(&state.pool, id, &archive.path, changes).await?
+    };
+    // 中止を頼んだ後は、足したものだけを読む。頼んだ人が、止めたばかりの続きをすぐ始められないようにするため。
+    // 残りは、再スキャンか、WebLAV を起動し直した後に読む。
+    let unread = if cancelled_since_last_scan(state, id).await? {
+        added
+    } else {
+        load_unread_files(&state.pool, id).await?
+    };
+    if unread.is_empty() {
         return Ok(());
     }
     let state = state.clone();
     let path = archive.path.clone();
     tokio::spawn(async move {
-        if let Err(err) = fill_previews(&state, id, &path, added, scan_guard).await {
+        if let Err(err) = fill_previews(&state, id, &path, unread, scan_guard).await {
             tracing::warn!(archive_id = id, error = %crate::error::error_chain(&err), "reading new files failed");
         }
     });
     Ok(())
+}
+
+/// 最後のスキャンが終わった後に、読むのを中止したか。
+async fn cancelled_since_last_scan(state: &AppState, id: i64) -> Result<bool, AppError> {
+    let Some(cancelled_at) = state.archive_scans.cancelled_at(id) else {
+        return Ok(false);
+    };
+    let last_scanned_at =
+        sqlx::query_scalar!("SELECT last_scanned_at FROM contents WHERE id = ?", id)
+            .fetch_optional(&state.pool)
+            .await?
+            .flatten();
+    Ok(last_scanned_at.is_none_or(|at| at / 1000 <= cancelled_at))
+}
+
+/// 名前だけを索引に足して、まだ一度も読んでいないファイル。読む途中で WebLAV が終わると残る。
+/// 読んだ行は更新日時を持つ (中身が手元に無いファイルも) ので、どちらも無いことで見分ける。
+async fn load_unread_files(pool: &sqlx::SqlitePool, id: i64) -> Result<Vec<String>, AppError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT rel_path FROM archive_items
+         WHERE archive_id = ? AND file_size IS NULL AND modified_ns IS NULL
+         ORDER BY rel_path",
+        id
+    )
+    .fetch_all(pool)
+    .await?)
 }
 
 /// 前のスキャンからの、フォルダーの変わり方。
@@ -1407,7 +1481,8 @@ fn plan_dir_changes(
     (gone, added)
 }
 
-/// 足したファイルの大きさ・撮影日などを読んで書く。読む間は排他を持ち、進み具合を出す。
+/// 名前だけを足したファイルの大きさ・撮影日などを読んで書く。読む間は排他を持ち、進み具合を出す。
+/// `WRITE_BATCH` 件ごとに書き、途中で終わっても読んだ分を残す。
 async fn fill_previews(
     state: &AppState,
     id: i64,
@@ -1416,17 +1491,22 @@ async fn fill_previews(
     scan_guard: crate::state::ArchiveScanGuard,
 ) -> Result<(), AppError> {
     let progress = scan_guard.progress();
-    let root = PathBuf::from(scanned_path);
-    let items =
-        run_blocking(move || read_items(&root, rel_paths, &KnownFiles::new(), &progress).0).await?;
-    // 書く行が多いと書き込みの鍵を長く持つので、区切って書く (→ `WRITE_BATCH`)。
-    let read: Vec<&ScannedItem> = items.iter().filter(|item| item.file.is_some()).collect();
-    for batch in read.chunks(WRITE_BATCH) {
-        let mut tx = crate::db::begin_write(&state.pool).await?;
-        for item in batch {
+    progress.start_reading(rel_paths.len() as u64);
+    for batch in rel_paths.chunks(WRITE_BATCH) {
+        let root = PathBuf::from(scanned_path);
+        let batch = batch.to_vec();
+        let reader_progress = std::sync::Arc::clone(&progress);
+        let (items, complete) =
+            run_blocking(move || read_batch(&root, batch, &KnownFiles::new(), &reader_progress))
+                .await?;
+        let mut tx = begin_scan_write(&state.pool, id, scanned_path).await?;
+        for item in items.iter().filter(|item| item.file.is_some()) {
             write_item(&mut tx, id, item, true).await?;
         }
         tx.commit().await?;
+        if !complete {
+            break;
+        }
     }
     drop(scan_guard);
     Ok(())
@@ -1510,10 +1590,12 @@ pub struct RescanProgressResponse {
     total: u64,
     /// 走査を始めてからの秒数。走査していなければ 0。
     elapsed_seconds: u64,
+    /// 最後に終わった再スキャンの結果。WebLAV を起動し直すと無くなる。
+    last: Option<LastRescanResponse>,
 }
 
-/// 再スキャンの進み具合。画面は再スキャンの応答を待つ間、これを繰り返し見て出す
-/// (→ docs/archive.md「スキャン」)。
+/// 再スキャンの進み具合と、最後に終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
+/// 応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。
 #[utoipa::path(
     get,
     path = "/contents/{id}/rescan",
@@ -1531,7 +1613,10 @@ async fn rescan_progress(
     Path(id): Path<i64>,
 ) -> Result<Json<RescanProgressResponse>, AppError> {
     ensure_editable_archive(&state.pool, &user, id).await?;
-    let response = match state.archive_scans.progress(id) {
+    // 結果は排他を外す前に覚えるので、進み具合を先に見る。逆にすると、間に終わったとき、走っていないのに結果が無いと返す。
+    let progress = state.archive_scans.progress(id);
+    let last = state.archive_scans.finished(id);
+    let response = match progress {
         Some(progress) => RescanProgressResponse {
             phase: Some(match progress.phase {
                 crate::state::ScanPhase::Listing => RescanPhase::Listing,
@@ -1540,12 +1625,14 @@ async fn rescan_progress(
             done: progress.done,
             total: progress.total,
             elapsed_seconds: progress.elapsed.as_secs(),
+            last,
         },
         None => RescanProgressResponse {
             phase: None,
             done: 0,
             total: 0,
             elapsed_seconds: 0,
+            last,
         },
     };
     Ok(Json(response))
@@ -1657,7 +1744,7 @@ impl AxisDictRow {
     }
 
     /// この行の値の表示名。付けていなければ生の値。
-    fn display(&self) -> &str {
+    pub(super) fn display(&self) -> &str {
         self.own_display_name().unwrap_or(&self.raw_value)
     }
 }
@@ -2190,6 +2277,123 @@ mod tests {
                 .await
                 .expect("行を読めなかった");
         assert_eq!(rows, ["new.txt"]);
+    }
+
+    /// 毎日の時刻の再スキャンは、つながらなかったフォルダーだけを30分後に試し直し、ほかの失敗は次の日まで待つ。
+    /// Windows では `/Volumes/...` が外れたボリュームの形にならないので外す。
+    #[cfg(not(windows))]
+    #[sqlx::test]
+    async fn a_failed_daily_rescan_is_retried_soon_only_when_the_folder_is_unreachable(
+        pool: sqlx::SqlitePool,
+    ) {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "daily-rescan-failures");
+        let missing = std::fs::canonicalize(tmp.path())
+            .expect("パスを読めなかった")
+            .join("missing");
+        let mut ids = Vec::new();
+        for (name, path) in [
+            ("missing", missing.as_path()),
+            (
+                "nas",
+                FsPath::new("/Volumes/weblav-test-disconnected/daily"),
+            ),
+        ] {
+            sqlx::query("INSERT INTO roots (name, path) VALUES (?, ?)")
+                .bind(name)
+                .bind(path.display().to_string())
+                .execute(&pool)
+                .await
+                .expect("共有を作れなかった");
+            let id = insert_folder(&pool, path, true).await;
+            sqlx::query("UPDATE contents SET auto_rescan_mode = 'daily', auto_rescan_time = '00:00', last_scanned_at = 0 WHERE id = ?")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .expect("自動の再スキャンを設定できなかった");
+            ids.push(id);
+        }
+        let state = crate::state::test_state(pool.clone(), tmp.path());
+        let mut tried = HashMap::new();
+        let mut failed = HashMap::new();
+
+        run_due_rescans(&state, &mut tried, &mut failed)
+            .await
+            .expect("見回れなかった");
+
+        assert_eq!(tried.keys().collect::<Vec<_>>(), [&ids[0]]);
+        assert_eq!(failed.keys().collect::<Vec<_>>(), [&ids[1]]);
+    }
+
+    /// 裏の読み取りが終わるのを待つ。
+    async fn wait_until_scans_finish(state: &AppState) {
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            while !state.archive_scans.is_idle() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("裏の読み取りが終わらなかった");
+    }
+
+    /// 名前だけを足して読み終えられなかったファイルは、次に一覧を開いたときに読む。読むのを中止した後は読まない。
+    #[sqlx::test]
+    async fn files_left_unread_are_read_later_unless_the_user_cancelled(pool: sqlx::SqlitePool) {
+        let tmp = crate::test_support::project_temp_dir("archive-tests", "unread-files");
+        let root = tmp.path().join("root");
+        std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
+        let root = std::fs::canonicalize(root).expect("パスを読めなかった");
+        sqlx::query("INSERT INTO roots (name, path) VALUES ('root', ?)")
+            .bind(root.display().to_string())
+            .execute(&pool)
+            .await
+            .expect("共有を作れなかった");
+        let id = insert_folder(&pool, &root, true).await;
+        std::fs::write(root.join("a.txt"), b"abc").expect("書けなかった");
+        let state = crate::state::test_state(pool.clone(), tmp.path());
+        let archive = load_archive(&pool, id)
+            .await
+            .expect("フォルダーを読めなかった");
+        let guard = state
+            .archive_scans
+            .acquire(id)
+            .expect("走査を始められなかった");
+        let progress = guard.progress();
+        let _ = scan_and_sync(&state, id, archive, progress, None)
+            .await
+            .expect("走査に失敗した");
+        drop(guard);
+        let archive = load_archive(&pool, id)
+            .await
+            .expect("フォルダーを読めなかった");
+        let forget_size = || async {
+            sqlx::query("UPDATE archive_items SET file_size = NULL, modified_ns = NULL")
+                .execute(&pool)
+                .await
+                .expect("読んだ値を消せなかった");
+        };
+        let size_after_refresh = || async {
+            try_refresh_changed_dirs(&state, id, &archive)
+                .await
+                .expect("変わった所を見られなかった");
+            wait_until_scans_finish(&state).await;
+            sqlx::query_scalar::<_, Option<i64>>("SELECT file_size FROM archive_items")
+                .fetch_one(&pool)
+                .await
+                .expect("行を読めなかった")
+        };
+
+        forget_size().await;
+        assert_eq!(size_after_refresh().await, Some(3));
+
+        forget_size().await;
+        let guard = state
+            .archive_scans
+            .acquire(id)
+            .expect("走査を始められなかった");
+        guard.progress().start_listing();
+        state.archive_scans.cancel(id);
+        drop(guard);
+        assert_eq!(size_after_refresh().await, None);
     }
 
     /// Mac で付けた名前 (濁点を分けた NFD) にも、画面で打った照合語が当たる。

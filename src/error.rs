@@ -301,13 +301,13 @@ impl AppError {
 ///
 /// 汎用の文言では直しようがない422には `detail` を添える。こちらも機械可読な契約で、
 /// 画面が値を差し込んで文言を組み立てる (→ `api::error_detail`)。
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorResponse {
     error: ErrorBody,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ErrorBody {
     code: ErrorCode,
@@ -316,27 +316,32 @@ struct ErrorBody {
     detail: Option<crate::api::error_detail::ValidationDetail>,
 }
 
+/// 応答の後に、同じ形で失敗を伝え直すときにも使う (→ `api::archive` の `LastRescanResponse`)。
+impl From<&AppError> for ErrorResponse {
+    fn from(err: &AppError) -> Self {
+        let detail = match err {
+            AppError::ValidationDetailed { detail, .. } => Some(detail.clone()),
+            _ => None,
+        };
+        Self {
+            error: ErrorBody {
+                code: err.code(),
+                message: err.to_string(),
+                detail,
+            },
+        }
+    }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, code) = self.status_and_code();
+        let (status, _) = self.status_and_code();
         if status.is_server_error() {
             // Debugでログに出す: `Database`バリアントの元の sqlx::Error まで残すため。
             // レスポンスボディ側(Display)はDB内部の詳細を漏らさない定型文のまま。
             tracing::error!(error = ?self, "API error");
         }
-        let message = self.to_string();
-        let detail = match self {
-            Self::ValidationDetailed { detail, .. } => Some(detail),
-            _ => None,
-        };
-        let body = ErrorResponse {
-            error: ErrorBody {
-                code,
-                message,
-                detail,
-            },
-        };
-        (status, Json(body)).into_response()
+        (status, Json(ErrorResponse::from(&self))).into_response()
     }
 }
 
