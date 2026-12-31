@@ -485,7 +485,8 @@
 
 	let axisValueRows = $state<AxisValueRow[]>([]);
 	// 値の表の変更。軸を切り替える・ページを離れるときに、保存していない行を黙って捨てないため。
-	const valuesForm = new FormDirtyState(() => ({ rows: axisValueRows }));
+	// 行は写して渡す。`$state` の行のまま渡すと、基準の値も同じ行を指し、欄に打った変更が基準にも入って変更なしに見えるため。
+	const valuesForm = new FormDirtyState(() => ({ rows: axisValueRows.map((row) => ({ ...row })) }));
 	// 切り替えを確かめている先の軸。
 	let pendingAxisId = $state<number | null>(null);
 
