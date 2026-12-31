@@ -208,6 +208,7 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
 # ログイン項目からの起動の見分け (→ src/tray/embedded.rs の launched_as_login_item)。
 # 共有の security-scoped bookmark (→ src/folder_access.rs)。
 # 共有の中のものを消すとき、ごみ箱へ送る (→ src/api/shares/fsops.rs)。
+# ダウンロードを受ける一時フォルダー (→ src/tray/app_window/macos_save.rs)。
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
     "NSAppleEventDescriptor",
@@ -222,6 +223,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSFileManager",
     "NSLocale",
     "NSObjCRuntime",
+    "NSPathUtilities",
     "NSRunLoop",
     "NSString",
     "NSURL",

@@ -2,6 +2,8 @@
 
 #[path = "macos_dialogs.rs"]
 mod dialogs;
+#[path = "macos_save.rs"]
+mod save;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -54,35 +56,53 @@ pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
 
 /// ダウンロードの保存先を、保存の窓で選ばせる。
 pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebViewBuilder<'a> {
-    let saving: Rc<RefCell<HashMap<String, VecDeque<PathBuf>>>> = Rc::default();
+    let saving: Rc<RefCell<HashMap<String, VecDeque<save::Saving>>>> = Rc::default();
     let starting = Rc::clone(&saving);
     let start_hooks = hooks.clone();
     let end_hooks = hooks.clone();
     builder
         .with_download_started_handler(move |url, destination| {
-            let save = save_as(start_hooks.shown_window().as_deref(), destination);
-            if save {
+            let chosen = save_as(start_hooks.shown_window().as_deref(), destination);
+            let started = chosen.is_some_and(|chosen| {
                 start_hooks.download_started();
-                start_hooks.download_saving(destination);
-                starting
-                    .borrow_mut()
-                    .entry(url)
-                    .or_default()
-                    .push_back(destination.clone());
-            }
+                match save::Saving::new(chosen.clone()) {
+                    Ok(download) => {
+                        start_hooks.download_saving(download.chosen());
+                        *destination = download.received();
+                        starting
+                            .borrow_mut()
+                            .entry(url)
+                            .or_default()
+                            .push_back(download);
+                        true
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "could not prepare a folder for the download");
+                        start_hooks.download_finished(DownloadOutcome::failed(&chosen));
+                        false
+                    }
+                }
+            });
             start_hooks.close_if_unshown("a download");
-            save
+            started
         })
         .with_download_completed_handler(move |url, _, success| {
-            let path = saving
+            let download = saving
                 .borrow_mut()
                 .get_mut(&url)
-                .and_then(|paths| paths.pop_front());
-            if let Some(path) = path {
+                .and_then(|downloads| downloads.pop_front());
+            if let Some(download) = download {
+                let failed = DownloadOutcome::failed(download.chosen());
                 end_hooks.download_finished(if success {
-                    DownloadOutcome::Saved(path)
+                    download.finish().map_or_else(
+                        |error| {
+                            tracing::warn!(%error, "could not save the download");
+                            failed
+                        },
+                        DownloadOutcome::Saved,
+                    )
                 } else {
-                    DownloadOutcome::failed(&path)
+                    failed
                 });
             }
         })
@@ -527,14 +547,19 @@ pub fn bring_to_front(window: &Window) {
     ns_window(window).makeKeyAndOrderFront(None);
 }
 
-/// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`false`)。
-/// `destination` には wry が「ダウンロード」フォルダーと提案のファイル名を入れて渡すので、名前だけを使う。
+/// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`None`)。
+/// `suggested` は、wry が渡す「ダウンロード」フォルダーと提案のファイル名。
 /// ADR: サンドボックスの中では「ダウンロード」フォルダーに書けない (その権限を持たない)。保存の窓で選んだ所は、
 /// 今の権限 (利用者が選んだファイルの読み書き) で書ける。リカバリコードやバックアップは `blob:` のダウンロードなので、
 /// ブラウザーに渡しても開けない。
-fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
+/// ADR: 窓は、いつも「ダウンロード」フォルダーで開く。指定しないと macOS は最後に選んだフォルダーで開き、共有を足した
+/// 直後はその共有になる。そこにバックアップを保存すると、ユーザーの情報の入った DB が、ほかのデバイスから取れてしまう。
+fn save_as(owner: Option<&Window>, suggested: &Path) -> Option<PathBuf> {
     let mut dialog = rfd::FileDialog::new();
-    if let Some(name) = destination.file_name().and_then(|name| name.to_str()) {
+    if let Some(folder) = suggested.parent() {
+        dialog = dialog.set_directory(folder);
+    }
+    if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
         dialog = dialog.set_file_name(name);
     }
     if let Some(owner) = owner {
@@ -542,13 +567,7 @@ fn save_as(owner: Option<&Window>, destination: &mut PathBuf) -> bool {
         dialogs::cancel(ns_window(owner));
         dialog = dialog.set_parent(owner);
     }
-    match dialog.save_file() {
-        Some(path) => {
-            *destination = path;
-            true
-        }
-        None => false,
-    }
+    dialog.save_file()
 }
 
 /// 前面に出す。ウィンドウを開いている間は Dock と ⌘Tab に出す (`Regular`)。閉じたら `set_menu_bar_only` で戻す。

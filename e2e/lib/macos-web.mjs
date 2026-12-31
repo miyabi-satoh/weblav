@@ -197,9 +197,9 @@ export async function panelShown(pid) {
 }
 
 /** 保存・ファイル選択の窓が出るのを待ち、`location` を選ぶ。保存の窓では、始めの場所と名前の違うフォルダーを渡す */
-export async function choosePath(pid, location) {
+export async function choosePath(pid, location, options) {
 	await waitFor(() => panelShown(pid), Boolean, { label: '保存・ファイル選択の窓が出る' });
-	await chooseInDialog(pid, location);
+	await chooseInDialog(pid, location, options);
 }
 
 /**
