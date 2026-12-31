@@ -39,14 +39,16 @@ export function uploadShareFile(
 			const message = (await serverResponds()) ? GENERIC_ERROR_MESSAGE() : noResponseMessage();
 			resolve({ ok: false, message, aborted: false });
 		};
+		const aborted = () => resolve({ ok: false, message: '', aborted: true });
+		xhr.onabort = aborted;
 		const stop = () => {
 			xhr.abort();
-			// 失敗した後の問い合わせの間に止めたときは、xhr からは何も来ない。
-			resolve({ ok: false, message: '', aborted: true });
+			// 失敗した後の問い合わせの間に止めたときは、xhr の abort は起きない。
+			aborted();
 		};
 		signal?.addEventListener('abort', stop, { once: true });
 		if (signal?.aborted) {
-			resolve({ ok: false, message: '', aborted: true });
+			aborted();
 			return;
 		}
 		const body = new FormData();
