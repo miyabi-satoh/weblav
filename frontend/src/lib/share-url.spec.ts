@@ -106,5 +106,11 @@ describe('addressWithPort', () => {
 		).toBeUndefined();
 		// 前段のアドレスは、WebLAV のポートでは決まらない。
 		expect(address('https://weblav.example.com/')).toBeUndefined();
+		expect(address('http://weblav.example.com/')).toBeUndefined();
+		expect(address('http://weblav.example.com:8000/')).toBeUndefined();
+		// 切り替える前のポートで開いているときは、前段ではない。
+		expect(address('http://192.168.1.13/', { previousPorts: [80] })).toBe(
+			'http://192.168.1.13:3100/'
+		);
 	});
 });

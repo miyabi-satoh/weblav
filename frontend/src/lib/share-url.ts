@@ -53,7 +53,8 @@ export function shareableUrls(current: ReadonlyURL, connection: Connection | und
 
 /**
  * 待ち受けのポートを `port` に変えた後に、ほかの端末から開くアドレス。
- * 渡せるアドレスが無いか、HTTPS の前段越しに開いていて前段の側のアドレスしか分からないときは `undefined`。
+ * 渡せるアドレスが無いか、前段 (リバースプロキシ) 越しに開いていて前段の側のアドレスしか分からないときは `undefined`。
+ * HTTP の前段は、開いているページのポートが WebLAV のポートのどれでもないことで見分ける。
  */
 export function addressWithPort(
 	current: ReadonlyURL,
@@ -61,10 +62,13 @@ export function addressWithPort(
 	port: number
 ): string | undefined {
 	if (current.protocol !== 'http:') return undefined;
+	const ownPorts = [connection.port, ...connection.previousPorts];
+	const currentPort = Number(current.port || DEFAULT_HTTP_PORT);
+	if (!isThisPcOnlyHost(current.hostname) && !ownPorts.includes(currentPort)) return undefined;
 	const changed = {
 		...connection,
 		port,
-		previousPorts: [...connection.previousPorts, connection.port]
+		previousPorts: ownPorts
 	};
 	return shareableUrls(new URL('/', current.href), changed)[0];
 }
