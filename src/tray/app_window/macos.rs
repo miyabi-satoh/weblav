@@ -6,18 +6,20 @@ mod dialogs;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::ptr::{self, NonNull};
 use std::rc::Rc;
 use std::sync::{Once, OnceLock};
 
-use objc2::rc::Retained;
-use objc2::runtime::{Imp, ProtocolObject, Sel};
+use block2::RcBlock;
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::{AnyObject, Imp, ProtocolObject, Sel};
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSApplicationActivationPolicy,
-    NSAutoresizingMaskOptions, NSEvent, NSMenu, NSTextFinder, NSTextFinderAction,
-    NSTextFinderBarContainer, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSAutoresizingMaskOptions, NSEvent, NSEventMask, NSEventModifierFlags, NSMenu, NSTextFinder,
+    NSTextFinderAction, NSTextFinderBarContainer, NSView, NSWindow, NSWindowCollectionBehavior,
 };
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
@@ -90,7 +92,10 @@ pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebVi
 /// WebKit の既定の読み直しも働かない。自分で読み直す (→ `AppWindow::reload_after_crash`)。
 pub fn watch_crashes<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebViewBuilder<'a> {
     let hooks = hooks.clone();
-    builder.with_on_web_content_process_terminate_handler(move || hooks.page_crashed())
+    builder.with_on_web_content_process_terminate_handler(move || {
+        hooks.page_gone.set(true);
+        hooks.page_crashed();
+    })
 }
 
 pub fn build(builder: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
@@ -105,6 +110,7 @@ pub fn page_started(window: &Window) {
 /// ページの中の検索 (`NSTextFinder`) と、検索バーを載せる入れ物。
 pub struct Native {
     dialogs: dialogs::Dialogs,
+    _page_gone_keys: Option<PageGoneKeys>,
     finder: Retained<NSTextFinder>,
     _find_container: Retained<FindBarContainer>,
 }
@@ -114,7 +120,7 @@ impl Native {
         webview: &WebView,
         window: &Rc<Window>,
         _context: &WindowContext,
-        _hooks: &Hooks,
+        hooks: &Hooks,
         _locale: TrayLocale,
     ) -> wry::Result<Self> {
         // FIX: 全画面にできるかの指定が無いウィンドウでは、AppKit が読むたびに計算し、Dock に出す・戻す (`activate`・
@@ -171,6 +177,7 @@ impl Native {
         }
         Ok(Self {
             dialogs: dialogs::Dialogs::attach(&view, native.retain()),
+            _page_gone_keys: PageGoneKeys::watch(native.retain(), Rc::clone(&hooks.page_gone)),
             finder,
             _find_container: container,
         })
@@ -203,6 +210,47 @@ impl Drop for Native {
             self.finder.setClient(None);
             self.finder.setFindBarContainer(None);
         }
+    }
+}
+
+/// FIX: WKWebView は、フォーカスがある間の ⌘ のキーを先に受け取り、ページを動かすプロセスがなくても
+/// 処理済みと答えるので、メニューに届かない。読み直しのキーが効かなくなるので、その間だけ先にメニューへ渡す。
+/// ADR: WebView からフォーカスを外す形にはしない。空のウィンドウを押すと WebView に戻り、また効かなくなるため。
+struct PageGoneKeys(Retained<AnyObject>);
+
+impl PageGoneKeys {
+    fn watch(window: Retained<NSWindow>, page_gone: Rc<Cell<bool>>) -> Option<Self> {
+        let window = Weak::from_retained(&window);
+        let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
+            let pass = event.as_ptr();
+            let Some(mtm) = MainThreadMarker::new().filter(|_| page_gone.get()) else {
+                return pass;
+            };
+            // SAFETY: AppKit が、この呼び出しの間は有効なイベントを渡す。
+            let event = unsafe { event.as_ref() };
+            let handled = event
+                .modifierFlags()
+                .contains(NSEventModifierFlags::Command)
+                && event
+                    .window(mtm)
+                    .is_some_and(|target| window.load().is_some_and(|window| window == target))
+                && NSApplication::sharedApplication(mtm)
+                    .mainMenu()
+                    .is_some_and(|menu| menu.performKeyEquivalent(event));
+            if handled { ptr::null_mut() } else { pass }
+        });
+        // SAFETY: ハンドラは、受け取ったイベントか null だけを返す。
+        unsafe {
+            NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &handler)
+        }
+        .map(Self)
+    }
+}
+
+impl Drop for PageGoneKeys {
+    fn drop(&mut self) {
+        // SAFETY: 監視を始めたときに返された値を渡す。
+        unsafe { NSEvent::removeMonitor(&self.0) };
     }
 }
 
@@ -424,7 +472,7 @@ pub fn confirm(window: Option<&AppWindow>, confirm: &Confirm) -> bool {
         bring_to_front(&window.window);
         let parent = ns_window(&window.window);
         dialogs::cancel(parent);
-        let completion = block2::RcBlock::new(move |code| {
+        let completion = RcBlock::new(move |code| {
             NSApplication::sharedApplication(mtm).stopModalWithCode(code);
         });
         // FIX: rfd 0.18 は同じ NSAlert をシートと runModal の両方で出すため、アイコンの無い
