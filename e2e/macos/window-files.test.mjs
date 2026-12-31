@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -20,7 +21,7 @@ import {
 	waitElement,
 	waitFocusWithin
 } from '../lib/macos-web.mjs';
-import { platform, sleep, waitFor } from '../lib/macos.mjs';
+import { dialogPlace, pickAndAddRoot, platform, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
@@ -98,13 +99,79 @@ scenario(
 	}
 );
 
+/** `name` の行の「ダウンロード」を押す */
+async function downloadRow(running, name) {
+	await press(running.pid, { role: 'AXPopUpButton', name: `${name} の操作` });
+	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+}
+
+scenario('共有を追加した直後でも、保存の窓は「ダウンロード」フォルダーで開く', async (ctx) => {
+	const running = await ctx.launch({ openWindowOnLaunch: true });
+	const { folder, shareName } = await withShareWindow(ctx);
+	// 本物の「ダウンロード」フォルダーに保存するので、ほかのファイルと重ならない名前にする
+	const name = `weblav-e2e-${Date.now()}.txt`;
+	const saved = path.join(os.homedir(), 'Downloads', name);
+	ctx.deferAfterStop(() => fs.rm(saved, { force: true }));
+	await fs.writeFile(path.join(folder, name), 'saved to Downloads');
+	await windowActions(running, shareName).openShare();
+	// 窓で選ぶと、macOS がこのフォルダーを最後に使った場所として覚える
+	await pickAndAddRoot(running, await ctx.work('just-shared'));
+	await downloadRow(running, name);
+	await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+	await waitFor(
+		() => dialogPlace(running.pid),
+		(place) => place === 'ダウンロード',
+		{ label: '「ダウンロード」フォルダーで開く' }
+	);
+	// 場所を変えずに保存し、コンテナの中の同じ名前のフォルダーでないことも見る
+	await pressKey(running.pid, 'return');
+	await waitFor(
+		() => fs.readFile(saved, 'utf8').catch(() => null),
+		(text) => text === 'saved to Downloads',
+		{ label: '「ダウンロード」フォルダーに保存される' }
+	);
+});
+
+scenario(
+	'保存の窓で「置き換え」を選ぶと、既にあるファイルが新しい内容になり、共有の中の元のファイルを選んでも内容が残る',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { folder, saveDir } = await withShareWindow(ctx);
+		const contents = 'hello from weblav e2e';
+		const existing = path.join(saveDir, 'note.txt');
+		await fs.writeFile(existing, 'old contents, longer than the new ones');
+		// 書き写すと、途中で失敗したときに元のファイルを失う。名前の変更で置き換えたことを、ファイルの番号が変わることで見る
+		const inode = async (file) => (await fs.stat(file)).ino;
+		const old = await inode(existing);
+		await downloadRow(running, 'note.txt');
+		await choosePath(running.pid, saveDir, { replace: true });
+		await waitFor(
+			() => fs.readFile(existing, 'utf8'),
+			(text) => text === contents,
+			{ label: '新しい内容に置き換わる' }
+		);
+		assert.notEqual(await inode(existing), old, '名前の変更で置き換える');
+
+		const source = path.join(folder, 'note.txt');
+		const before = await inode(source);
+		await downloadRow(running, 'note.txt');
+		await choosePath(running.pid, folder, { replace: true });
+		await waitFor(
+			() => inode(source),
+			(ino) => ino !== before,
+			{ label: '元のファイルが置き換わる' }
+		);
+		assert.equal(await fs.readFile(source, 'utf8'), contents);
+	}
+);
+
 scenario(
 	'ビューアーと画像のビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する',
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { saveDir } = await withShareWindow(ctx, { photo: true });
 
-		// 保存の窓は前の場所で開く。移ったことを見分けられるよう、2回目は別の名前のフォルダーに保存する
+		// どちらの保存かを見分けられるよう、別のフォルダーに保存する
 		const dir = path.join(saveDir, 'from-viewer');
 		const photoDir = path.join(saveDir, 'from-photo-viewer');
 		await fs.mkdir(dir, { recursive: true });

@@ -19,6 +19,7 @@ import {
 import {
 	platform,
 	APP_NAME,
+	CONTAINER,
 	activateFinder,
 	frontState,
 	onScreenWindowCount,
@@ -43,8 +44,29 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * 受けている途中のファイル (src/tray/app_window/macos_save.rs)。終わるまで保存先には何もできず、
+ * コンテナの一時フォルダーの中に OS が作ったフォルダーで受ける
+ */
+async function receivingFiles() {
+	const tmp = path.join(CONTAINER, 'tmp');
+	const names = await fs.readdir(tmp, { recursive: true });
+	return names
+		.filter((name) => path.basename(name) === 'download')
+		.map((name) => path.join(tmp, name));
+}
+
+/** 合図で止めたアプリは受けかけのファイルを消さないので、次の確認に残さないよう、アプリを止めた後に消す */
+function removeReceivingOnCleanup(ctx) {
+	ctx.deferAfterStop(async () => {
+		for (const file of await receivingFiles())
+			await fs.rm(path.dirname(file), { recursive: true, force: true });
+	});
+}
+
 const visibleEntries = async (dir) =>
 	(await fs.readdir(dir)).filter((name) => !name.startsWith('.'));
+
 const { scenario } = defineScenarios(platform);
 
 /**
@@ -226,6 +248,7 @@ scenario(
 		const tray = await trayLabels();
 		const big = await makeBigFile(folder);
 		const downloadDir = await ctx.work('ops-big');
+		removeReceivingOnCleanup(ctx);
 		const quitButton = { role: 'AXButton', name: '終了' };
 		const alertShown = () => alertHas(quitButton);
 		ctx.defer(async () => {
@@ -243,11 +266,7 @@ scenario(
 		await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
 		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 		await choosePath(running.pid, downloadDir);
-		await waitFor(
-			() => fs.readdir(downloadDir),
-			(names) => names.length > 0,
-			{ label: 'ダウンロードが始まる' }
-		);
+		await waitFor(receivingFiles, (files) => files.length > 0, { label: 'ダウンロードが始まる' });
 		await closeFront();
 		await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
@@ -270,6 +289,8 @@ scenario(
 		await press(await notifierPid(), quitButton);
 		// 送っている途中のダウンロードは、サーバーが止まるときに SHUTDOWN_GRACE (10秒) 待ってから打ち切られる (src/server.rs)
 		await waitExit(running.pid, { label: '終了を選ぶと終わる', timeout: 30_000 });
+		assert.deepEqual(await receivingFiles(), [], '受けかけのファイルを残さない');
+		assert.deepEqual(await visibleEntries(downloadDir), [], '保存先にも途中のファイルを残さない');
 	}
 );
 
@@ -283,6 +304,7 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
 	const big = await makeBigFile(folder);
 	const downloadDir = await ctx.work('edges-big');
+	removeReceivingOnCleanup(ctx);
 	const failedText = { role: 'AXStaticText', name: failed };
 	const alertShown = () => alertHas(failedText);
 	let finished = false;
@@ -305,18 +327,14 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 	await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
 	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 	await choosePath(running.pid, downloadDir);
-	await waitFor(
-		() => visibleEntries(downloadDir),
-		(names) => names.length > 0,
-		{ label: 'ダウンロードが始まる' }
-	);
+	await waitFor(receivingFiles, (files) => files.length > 0, { label: 'ダウンロードが始まる' });
 	await closeFront();
 	await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
 
 	// 共有フォルダーの中のファイルが、送っている途中で縮む (NAS が切れたときなど)
-	const saved = await visibleEntries(downloadDir);
-	assert.equal(saved.length, 1, `保存先にはダウンロードの1つだけがある (${saved})`);
-	const { size: written } = await fs.stat(path.join(downloadDir, saved[0]));
+	const receiving = await receivingFiles();
+	assert.equal(receiving.length, 1, `受けている途中のファイルは1つだけ (${receiving})`);
+	const { size: written } = await fs.stat(receiving[0]);
 	assert.ok(written < BIG_SIZE, `縮める前はまだ送っている途中 (${written} バイト)`);
 	await fs.truncate(big, 1024 * 1024);
 	await waitFor(alertShown, Boolean, { label: '失敗の知らせが出る', timeout: 30_000 });
@@ -324,6 +342,8 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 		await hasElement(await notifierPid(), { role: 'AXStaticText', name: 'big.bin' }),
 		'ファイルの名前を添える'
 	);
+	assert.deepEqual(await receivingFiles(), [], '受けかけのファイルを残さない');
+	assert.deepEqual(await visibleEntries(downloadDir), [], '保存先にも途中のファイルを残さない');
 	// 窓が出た直後に押しても効かないことがあるので、閉じるまで押す
 	await waitFor(
 		async () => {
