@@ -467,7 +467,11 @@ async fn pages_in(
                     true => std::cmp::Ordering::Equal,
                     false => b.modified_ms.cmp(&a.modified_ms),
                 })
-                .then_with(|| a.title.cmp(&b.title))
+                .then_with(|| {
+                    // フォルダーの題の末尾の `/` は比べない。`trip` が `trip 2024` の後に来るため。
+                    let name = |page: &Page| page.title.trim_end_matches('/').to_owned();
+                    name(a).cmp(&name(b))
+                })
         });
         Ok((dir_rel, pages))
     })

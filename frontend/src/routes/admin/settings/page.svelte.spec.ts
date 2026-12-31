@@ -72,7 +72,7 @@ it('復元の前に新しいアドレスを示し、戻せなかった設定は�
 	post.mockImplementation(async (path: string) =>
 		path.endsWith('/stage')
 			? ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: 3100 })
-			: ok({ unusablePort: 3100, settingsFailed: false })
+			: ok({ unusablePort: null, settingsFailed: true })
 	);
 	const inWindow = {
 		...data,
@@ -92,7 +92,7 @@ it('復元の前に新しいアドレスを示し、戻せなかった設定は�
 
 	const notice = page.getByRole('alertdialog', { name: '一部の設定を復元できませんでした' });
 	await expect
-		.element(notice.getByText('ポート 3100 は使えないため', { exact: false }))
+		.element(notice.getByText('ポートなどの設定は、サイト設定で確認してください', { exact: false }))
 		.toBeVisible();
 	expect(goto).not.toHaveBeenCalled();
 	// 案内を読む前に離れさせない。
@@ -109,6 +109,22 @@ it('復元の前に新しいアドレスを示し、戻せなかった設定は�
 	expect(Object.values(sessionStorage)).toEqual(['バックアップから復元しました。']);
 	await unmount();
 	expect(backupRestoring.active).toBe(false);
+});
+
+it('サイト設定では保存できないポートは、復元しなかったことを知らせる', async () => {
+	post.mockImplementation(async (path: string) =>
+		path.endsWith('/stage')
+			? ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: null })
+			: ok({ unusablePort: 6000, settingsFailed: false })
+	);
+	const { container } = await render(SettingsPage, { params: {}, data: data as never });
+	const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+	await userEvent.upload(page.elementLocator(input), new File(['zip'], 'backup.zip'));
+	await page.getByRole('button', { name: '復元', exact: true }).click();
+	const notice = page.getByRole('alertdialog', { name: '一部の設定を復元できませんでした' });
+	await expect
+		.element(notice.getByText('ポート 6000 は使えないため', { exact: false }))
+		.toBeVisible();
 });
 
 it('復元に失敗したら、設定が変わった知らせで取り直す状態に戻る', async () => {

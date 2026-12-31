@@ -132,7 +132,7 @@ pub(super) struct StagedBackupResponse {
 #[derive(Debug, Default, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct RestoreBackupResponse {
-    /// バックアップにあったが使えず、今のポートのままにしたときの、そのポート。
+    /// バックアップにあったが、サイト設定では保存できない番号なので戻さなかったポート。
     unusable_port: Option<u16>,
     /// 設定ファイルを読み書きできないなどで、設定を戻せなかったか。
     settings_failed: bool,

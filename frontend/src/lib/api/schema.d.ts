@@ -3093,7 +3093,7 @@ export interface components {
             settingsFailed: boolean;
             /**
              * Format: int32
-             * @description バックアップにあったが使えず、今のポートのままにしたときの、そのポート。
+             * @description バックアップにあったが、サイト設定では保存できない番号なので戻さなかったポート。
              */
             unusablePort?: number | null;
         };
@@ -3279,7 +3279,7 @@ export interface components {
             defaults: components["schemas"]["ServerSettings"];
             /**
              * Format: int32
-             * @description 実際に待ち受けているポート。ずらして起動しているときは、保存した値と違う。
+             * @description 実際に待ち受けているポート。保存したポートを使えずにほかの番号で動いているときは、保存した値と違う。
              */
             runningPort: number;
             /** @description `config.toml` に書かれている値 (無ければ既定値)。 */

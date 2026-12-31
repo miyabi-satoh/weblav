@@ -242,12 +242,29 @@ export async function overwriteInShare(api, shareId, folder, name) {
 	assert.equal(await fs.readFile(path.join(folder, 'overwrite', name), 'utf8'), 'new');
 }
 
-/** 動いている間に、管理者を作ってポートを変え、新しいポートでも前のポートでも応答することを見る */
+/**
+ * 動いている間に、管理者を作ってポートを変え、新しいポートでも前のポートでも応答することを見る。
+ * 変える前に取ったバックアップを返す
+ */
 export async function changePortWhileRunning(api, port) {
 	await api.createAdmin();
+	const { ticket } = await api.json('POST', '/admin/backup/ticket');
+	const download = await api.request('GET', `/admin/backup?ticket=${encodeURIComponent(ticket)}`);
+	assert.equal(download.status, 200, 'バックアップを取れる');
+	const backup = await download.blob();
 	await api.changePort(port);
 	await waitApi(port);
 	assert.equal(await api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
+	return backup;
+}
+
+/** バックアップから戻す。戻すとログインは切れる */
+export async function restoreBackup(api, backup) {
+	const form = new FormData();
+	form.append('file', backup, 'backup.zip');
+	const { id } = await api.json('POST', '/admin/backup/restore/stage', { form });
+	const restored = await api.json('POST', '/admin/backup/restore', { json: { id } });
+	assert.deepEqual(restored, { unusablePort: null, settingsFailed: false });
 }
 
 /**

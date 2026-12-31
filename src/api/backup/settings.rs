@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::RestoreBackupResponse;
 use crate::api::app_window::computer_settings;
-use crate::api::server_settings::{self, ServerSettings};
+use crate::api::server_settings::{self, PortChange, ServerSettings};
 use crate::computer::ComputerSettingsChange;
 use crate::config::{self, Config, TrayLanguage};
 use crate::error::{AppError, error_chain, run_blocking};
@@ -133,21 +133,21 @@ pub(super) async fn restore(state: &AppState, settings: &Value) -> RestoreBackup
     response
 }
 
-/// メニューの表示言語のほかを戻す。バックアップのポートを使えなければ今のポートのままにし、使えなかったポートを返す。
+/// メニューの表示言語のほかを戻す。サイト設定で保存できないポートは戻さず、その番号を返す。
+///
+/// ADR: 今は開けないポートも書く。書かずに今のポートのままにすると、元の番号を後から知る方法がなくなるため。
+/// 知らせ方と次の起動での試し方は、設定のポートを使えずにずらして起動したときと同じ。
 async fn restore_server(state: &AppState, usable: Usable) -> Result<Option<u16>, AppError> {
     let saved = server_settings::save(state, move |before, listen| {
-        let mut unusable_port = usable.refused_port;
-        let mut opened = None;
-        let mut port = before.port;
-        if let Some(wanted) = usable.port.filter(|&wanted| wanted != before.port) {
-            match server_settings::open_port(listen, wanted) {
-                Ok(listener) => {
-                    port = wanted;
-                    opened = Some(listener);
-                }
-                Err(_) => unusable_port = Some(wanted),
+        let port = usable.port.unwrap_or(before.port);
+        let port_change = if port == before.port {
+            PortChange::Keep
+        } else {
+            match server_settings::open_port(listen, port) {
+                Ok(opened) => PortChange::Switch(opened),
+                Err(_) => PortChange::StayMovedFrom(port),
             }
-        }
+        };
         let settings = ServerSettings {
             port,
             upload_max_size_mb: usable
@@ -157,7 +157,7 @@ async fn restore_server(state: &AppState, usable: Usable) -> Result<Option<u16>,
                 .session_expiry_days
                 .unwrap_or(before.session_expiry_days),
         };
-        Ok((settings, opened, unusable_port))
+        Ok((settings, port_change, usable.refused_port))
     })
     .await?;
     Ok(saved.noted)

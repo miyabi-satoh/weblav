@@ -21,7 +21,7 @@ import {
 	weblavPids,
 	platform
 } from '../lib/linux.mjs';
-import { changePortWhileRunning } from '../lib/common.mjs';
+import { changePortWhileRunning, restoreBackup } from '../lib/common.mjs';
 import { waitWindowReady, waitWindows } from '../lib/linux-web.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
@@ -48,7 +48,7 @@ scenario('LANG=en_US.UTF-8 では、メニューが英語で出る', (ctx) =>
 );
 
 scenario(
-	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
+	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る。ポートを変えると消え、復元で使えないポートに戻すとまた出る',
 	async (ctx) => {
 		const configured = PORT + 10;
 		await occupyConfiguredPort(ctx, configured);
@@ -59,12 +59,20 @@ scenario(
 		assert.equal(items[0].enabled, false, 'ポートの知らせは押せない');
 		assert.equal(items[1].title, '', '知らせの下に区切りがある');
 		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
-		await changePortWhileRunning(running.api, configured + 2);
+		const backup = await changePortWhileRunning(running.api, configured + 2);
 		await waitFor(
 			() => readMenu(running.pid),
 			(menu) => menu[0].title === TRAY_LABELS.ja.appOpen,
 			{ label: 'ポートの知らせと区切りが消える' }
 		);
+		// バックアップのポートはまだ使われているので、今のポートで動き続けて、また知らせる
+		await restoreBackup(running.api, backup);
+		const restored = await waitFor(
+			() => readMenu(running.pid),
+			(menu) => menu[0].title === TRAY_LABELS.ja.portMoved(configured, configured + 2),
+			{ label: '戻したポートを使えない知らせが出る' }
+		);
+		assert.equal(restored[1].title, '', '知らせの下に区切りがある');
 	}
 );
 

@@ -12,7 +12,8 @@ pub struct ListenPort(Arc<Mutex<State>>);
 struct State {
     ip: IpAddr,
     port: u16,
-    /// 設定のポートを使えず、ほかの番号にずらして起動したときの、設定のポート。
+    /// 設定のポートを使えず、ほかの番号で動いているときの、設定のポート。ずらして起動したときと、
+    /// バックアップから戻したポートを開けなかったとき。
     moved_from: Option<u16>,
     /// 切り替える前のポート。続いている再生やアップロード、開いているページを止めないよう、終了まで待ち受けを続ける。
     previous: Vec<u16>,
@@ -116,6 +117,13 @@ impl ListenPort {
             state.port = opened.port;
         }
         state.moved_from.take().is_some()
+    }
+
+    /// 設定のポートを、今は開けない `configured` に変えた。今のポートで動き続ける。返すのは今のポート。
+    pub fn stay_moved_from(&self, configured: u16) -> u16 {
+        let mut state = self.state();
+        state.moved_from = Some(configured);
+        state.port
     }
 }
 

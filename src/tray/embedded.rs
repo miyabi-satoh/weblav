@@ -221,6 +221,10 @@ pub fn run(
                     controls.port_settled();
                     windows.settings_changed();
                 }
+                AppRequest::PortMoved { configured, actual } => {
+                    controls.port_moved(configured, actual);
+                    windows.settings_changed();
+                }
                 AppRequest::Settings(change, reply) => {
                     if controls.change(change, reply) {
                         windows.settings_changed();

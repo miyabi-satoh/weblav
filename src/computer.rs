@@ -17,8 +17,10 @@ pub enum AppRequest {
     Quit,
     /// 離れてよいかを確かめてから、終了して起動し直す。トレイの「再起動」と同じ。
     Restart,
-    /// ずらして起動していたのを、管理画面で保存したポートに切り替えた。メニューの知らせを消す。
+    /// 設定のポートと違うポートで動いていたのを、設定のポートに切り替えた。メニューの知らせを消す。
     PortSettled,
+    /// 設定のポートが、今は使えない番号に変わった。`actual` で動き続けていることを、メニューで知らせる。
+    PortMoved { configured: u16, actual: u16 },
     /// 設定を変え (何も渡さなければ読むだけ)、変えた後の実際の状態を返す。
     Settings(ComputerSettingsChange, SettingsReply),
 }

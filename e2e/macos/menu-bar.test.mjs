@@ -12,7 +12,7 @@ import {
 	readSubmenu,
 	waitFor
 } from '../lib/macos.mjs';
-import { changePortWhileRunning } from '../lib/common.mjs';
+import { changePortWhileRunning, restoreBackup } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import {
 	initialLanguageItems,
@@ -39,7 +39,7 @@ scenario('メニューは OS の表示言語で出る', async (ctx) => {
 });
 
 scenario(
-	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出て、ポートを変えると消える',
+	'設定のポートが使われていると次の番号で動き、メニューの先頭に押せない項目でそう出る。ポートを変えると消え、復元で使えないポートに戻すとまた出る',
 	async (ctx) => {
 		const labels = await trayLabels();
 		const configured = PORT + 10;
@@ -58,12 +58,20 @@ scenario(
 			{ label: 'ポートの知らせも選んだ言語で出る' }
 		);
 		// 動いている間にポートを変えると、新しいポートでも応答し、知らせは消える
-		await changePortWhileRunning(running.api, configured + 2);
+		const backup = await changePortWhileRunning(running.api, configured + 2);
 		await waitFor(
 			() => readMenu(running.pid),
 			(menu) => menu[0].title === TRAY_LABELS[other].appOpen,
 			{ label: 'ポートの知らせと区切りが消える' }
 		);
+		// バックアップのポートはまだ使われているので、今のポートで動き続けて、また知らせる
+		await restoreBackup(running.api, backup);
+		const restored = await waitFor(
+			() => readMenu(running.pid),
+			(menu) => menu[0].title === TRAY_LABELS[other].portMoved(configured, configured + 2),
+			{ label: '戻したポートを使えない知らせが出る' }
+		);
+		assert.equal(restored[1].title, '', '知らせの下に区切りがある');
 	}
 );
 
