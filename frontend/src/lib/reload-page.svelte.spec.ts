@@ -66,10 +66,10 @@ it.each([
 	],
 	['リバースプロキシだけが応答する', () => new Response('', { status: 502 })]
 ])('%s間は、読み込み直さない', async (_name, health) => {
-	mockFetch(health);
-	const reload = vi.fn();
+	addLink(chunk('failed'));
+	const calls = mockFetch(health);
 
-	await reloadPage(reload);
+	await reloadPage(() => calls.push('reload'));
 
-	expect(reload).not.toHaveBeenCalled();
+	expect(calls).toEqual([]);
 });
