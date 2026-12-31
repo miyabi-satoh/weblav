@@ -47,4 +47,10 @@ test('サーバーから応答がなければ、画面を移っても、操作�
 	// まだ開いていない画面は、画面のコードも取れない。
 	await page.getByRole('link', { name: 'WebLAV', exact: true }).click();
 	await expect(page.getByText(message)).toBeVisible();
+
+	// つながれば、開き直せる。
+	await context.setOffline(false);
+	await page.getByRole('link', { name: 'Back to home' }).click();
+	await expect(page.getByText(message)).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });

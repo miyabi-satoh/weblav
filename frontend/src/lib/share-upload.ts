@@ -37,14 +37,14 @@ export function uploadShareFile(
 		xhr.onerror = async () => {
 			// 送る間にファイルが変わったときや、サーバーが途中で断って接続を切ったときも、ここに来る。
 			const message = (await serverResponds()) ? GENERIC_ERROR_MESSAGE() : noResponseMessage();
-			resolve(
-				signal?.aborted
-					? { ok: false, message: '', aborted: true }
-					: { ok: false, message, aborted: false }
-			);
+			resolve({ ok: false, message, aborted: false });
 		};
-		xhr.onabort = () => resolve({ ok: false, message: '', aborted: true });
-		signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+		const stop = () => {
+			xhr.abort();
+			// 失敗した後の問い合わせの間に止めたときは、xhr からは何も来ない。
+			resolve({ ok: false, message: '', aborted: true });
+		};
+		signal?.addEventListener('abort', stop, { once: true });
 		if (signal?.aborted) {
 			resolve({ ok: false, message: '', aborted: true });
 			return;

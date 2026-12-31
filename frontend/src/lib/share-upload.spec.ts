@@ -70,9 +70,10 @@ describe('uploadShareFile', () => {
 
 	it('counts as aborted when stopped while checking the server', async () => {
 		const controller = new AbortController();
-		const outcome = failToSend(async () => {
+		const outcome = failToSend(() => {
 			controller.abort();
-			return new Response();
+			// 問い合わせの答えを待たずに終わる。
+			return new Promise(() => {});
 		}, controller.signal);
 		expect(await outcome).toEqual({ ok: false, message: '', aborted: true });
 	});

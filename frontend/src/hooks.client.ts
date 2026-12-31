@@ -13,7 +13,10 @@ const CODE_NOT_LOADED =
  * リンクを押すと、SvelteKit は画面を移らず、エラーも出さないため。
  */
 export const handleError: HandleClientError = ({ kind, error }) => {
-	if (kind !== 'unknown' || !(error instanceof Error) || !CODE_NOT_LOADED.test(error.message))
-		return;
-	return { status: 503, message: noResponseMessage() };
+	if (kind !== 'unknown') return;
+	// この関数を置くと、SvelteKit の既定のコンソールへの記録が無くなるため。
+	console.error(error);
+	if (error instanceof Error && CODE_NOT_LOADED.test(error.message)) {
+		return { status: 503, message: noResponseMessage() };
+	}
 };
