@@ -22,6 +22,10 @@ type Target = EventLoopWindowTarget<UserEvent>;
 /// ページの答えを待つ上限。応えないページのために、閉じる・終了を止めないため。
 const LEAVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// ダウンロードが終わった後、WebView2 の一覧を出しておく時間。「ファイルを開く」を押せる長さにする。
+#[cfg(windows)]
+const DOWNLOAD_LIST_SHOWN: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// ウィンドウ・サーバー・メニューから、イベントループに届く頼み。
 pub enum WindowMessage {
     /// ログインの画面へ移ろうとした。新しい鍵でログインし直して、続きを開く。
@@ -49,6 +53,9 @@ pub enum WindowMessage {
     Action(Option<WindowId>, BrowserAction),
     #[cfg(windows)]
     DownloadElsewhere(String),
+    /// ダウンロードが終わって少したった。WebView2 の一覧を閉じる。
+    #[cfg(windows)]
+    CloseDownloadList(WindowId),
 }
 
 /// 頼みを受けた後に、アプリを終えるか。
@@ -161,6 +168,12 @@ impl WindowSet {
             WindowMessage::Action(id, action) => self.act(id, action),
             #[cfg(windows)]
             WindowMessage::DownloadElsewhere(url) => self.download_elsewhere(&url),
+            #[cfg(windows)]
+            WindowMessage::CloseDownloadList(id) => {
+                if let Some(window) = self.find(id) {
+                    window.close_download_list();
+                }
+            }
         }
         Flow::Continue
     }
@@ -271,6 +284,8 @@ impl WindowSet {
         let close = self.proxy.clone();
         #[cfg(windows)]
         let elsewhere = self.proxy.clone();
+        #[cfg(windows)]
+        let close_list = self.proxy.clone();
         #[cfg(target_os = "linux")]
         let action = self.proxy.clone();
         WindowCallbacks {
@@ -289,6 +304,14 @@ impl WindowSet {
             #[cfg(windows)]
             download_elsewhere: Box::new(move |url| {
                 send(&elsewhere, WindowMessage::DownloadElsewhere(url));
+            }),
+            #[cfg(windows)]
+            close_download_list: Box::new(move |id| {
+                let proxy = close_list.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(DOWNLOAD_LIST_SHOWN);
+                    send(&proxy, WindowMessage::CloseDownloadList(id));
+                });
             }),
             #[cfg(target_os = "linux")]
             action: Box::new(move |id, chosen| {

@@ -12,7 +12,7 @@ use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,
     COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
-    COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2, ICoreWebView2_4,
+    COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2, ICoreWebView2_4, ICoreWebView2_9,
 };
 use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
@@ -99,6 +99,26 @@ fn read_string(
     Ok(take_pwstr(value))
 }
 
+impl AppWindow {
+    /// ダウンロードの一覧を閉じる。続いているダウンロードがあれば、進み具合が見えるように残す。
+    /// FIX: WebView2 の一覧は、Edge と違って自分では閉じず、ページを押しても Esc でも閉じない。
+    /// 右上のボタン (検索・共有・ユーザーメニューなど) を覆ったままになる。
+    pub fn close_download_list(&self) {
+        if self.downloading.get() > 0 {
+            return;
+        }
+        // SAFETY: メインスレッドで、開いているウィンドウの WebView に頼む。
+        let closed = self
+            .webview
+            .webview()
+            .cast::<ICoreWebView2_9>()
+            .and_then(|view| unsafe { view.CloseDefaultDownloadDialog() });
+        if let Err(error) = closed {
+            tracing::warn!(%error, "failed to close the download list");
+        }
+    }
+}
+
 /// 途中のダウンロードを数える (閉じたウィンドウのものも、終わるまで続けるため)。
 fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result<()> {
     let hooks = hooks.clone();
@@ -140,6 +160,9 @@ fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result
                     let path = read_string(|value| operation.ResultFilePath(value))
                         .map(PathBuf::from)
                         .unwrap_or_default();
+                    if completed {
+                        (finishing.callbacks.close_download_list)(finishing.id);
+                    }
                     finishing.download_finished(if completed {
                         DownloadOutcome::Saved(path)
                     } else if canceled {

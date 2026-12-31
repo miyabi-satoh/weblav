@@ -188,6 +188,9 @@ pub struct WindowCallbacks {
     /// 出していないウィンドウで始まったダウンロードを、出ているウィンドウでやり直す。
     #[cfg(windows)]
     pub(super) download_elsewhere: UrlCallback,
+    /// ダウンロードが成功した。少したってから、WebView2 の一覧を閉じる。
+    #[cfg(windows)]
+    pub(super) close_download_list: Box<dyn Fn(WindowId)>,
     /// ウィンドウのキー操作。
     #[cfg(target_os = "linux")]
     pub(super) action: Box<dyn Fn(WindowId, BrowserAction)>,

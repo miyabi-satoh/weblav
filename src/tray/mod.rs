@@ -250,28 +250,77 @@ const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
 /// tray-icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
 /// `NewEvents(Init)` を受けてから呼ぶこと。
 fn build_tray(menu: Menu, tooltip: &str) -> tray_icon::Result<TrayIcon> {
-    let tray = build_tray_icon(menu.clone(), tooltip, Some(TRAY_ICON_GUID))?;
-    // Windows 10 は、GUID と実行ファイルの置き場所を結びつけて覚え、MSIX の更新で置き場所が変わると登録を断る。
-    // tray-icon は断られても成功を返すので、アイコンの差し替えが通るかで見分け、断られていれば GUID なしで登録し直す。
-    // エクスプローラーより先に起動したときも差し替えは通らないが、タスクバーが出れば tray-icon が登録し直すので、GUID のまま待つ
-    // (→ docs/distribution.md「システムトレイ (`weblav`)」)。位置を取る方法は、隠れているだけのアイコンでも失敗する。
     #[cfg(windows)]
-    if let Err(error) = tray.set_icon(Some(make_tray_icon())) {
-        if !taskbar_exists() {
-            tracing::info!(
-                "the taskbar is not ready; the tray icon will be registered when it appears"
-            );
-            return Ok(tray);
-        }
-        tracing::warn!(%error, "the tray icon was refused; registering it without the GUID");
-        drop(tray);
-        let tray = build_tray_icon(menu, tooltip, None)?;
-        if let Err(error) = tray.set_icon(Some(make_tray_icon())) {
-            tracing::warn!(%error, "the tray icon was refused without the GUID too");
-        }
-        return Ok(tray);
+    let guid = tray_guid_accepted().then_some(TRAY_ICON_GUID);
+    #[cfg(not(windows))]
+    let guid = Some(TRAY_ICON_GUID);
+    build_tray_icon(menu, tooltip, guid)
+}
+
+/// トレイのアイコンを GUID で登録できるか。隠したアイコンを1つ足し、すぐ消して確認する。
+///
+/// Windows 10 は、GUID と実行ファイルの置き場所を結びつけて覚え、MSIX の更新で置き場所が変わると登録を断る。
+/// 前の版が消さずに終わったアイコンが残っている間も断る。
+/// FIX: tray-icon は、断られても成功を返す。作った後のアイコンの差し替えが通るかでは見分けられない。残っているアイコンが
+/// あると、GUID が同じなのでそちらが差し替わって成功し、押せないアイコンだけが出たままになる。
+/// エクスプローラーより先に起動したときも断られるが、タスクバーが出れば tray-icon が登録し直すので、GUID のまま待つ
+/// (→ docs/distribution.md「システムトレイ (`weblav`)」)。
+#[cfg(windows)]
+fn tray_guid_accepted() -> bool {
+    use windows::Win32::UI::Shell::{
+        NIF_GUID, NIF_STATE, NIM_ADD, NIM_DELETE, NIS_HIDDEN, NOTIFYICONDATAW, Shell_NotifyIconW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP,
+    };
+    use windows::core::{GUID, w};
+
+    if !taskbar_exists() {
+        tracing::info!(
+            "the taskbar is not ready; the tray icon will be registered when it appears"
+        );
+        return true;
     }
-    Ok(tray)
+    // SAFETY: 引数は定数だけで、作ったウィンドウはこの関数の中で消す。
+    let window = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            None,
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    let Ok(window) = window else {
+        return true;
+    };
+    let icon = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uFlags: NIF_GUID | NIF_STATE,
+        dwState: NIS_HIDDEN,
+        dwStateMask: NIS_HIDDEN,
+        guidItem: GUID::from_u128(TRAY_ICON_GUID),
+        ..Default::default()
+    };
+    // SAFETY: 大きさを入れた有効な構造体を渡す。
+    let accepted = unsafe { Shell_NotifyIconW(NIM_ADD, &icon) }.as_bool();
+    if accepted {
+        // SAFETY: 上と同じ。
+        let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
+    } else {
+        tracing::warn!("the tray icon was refused; registering it without the GUID");
+    }
+    // SAFETY: 上で作ったウィンドウ。
+    let _ = unsafe { DestroyWindow(window) };
+    accepted
 }
 
 #[cfg(windows)]

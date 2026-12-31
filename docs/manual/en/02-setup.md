@@ -7,7 +7,10 @@ Follow these steps on the computer that will run the server.
 <!-- os: windows -->
 ### Windows
 
-1. On a home or work network, in Settings > Network & internet > the network you use, set “Network profile type” to “Private network”.
+1. If a Windows Security window asks whether to allow networks to access this app, select “Cancel”.
+2. On a home or work network, in Settings > Network & internet > the network you use, set “Network profile type” to “Private network”.
+
+Even if you select “Cancel”, other devices can open WebLAV on a private network. If you allow access, people on the same public Wi-Fi can open it too.
 
 While the network is “Public network”, other devices can't open WebLAV. Don't change this on public Wi-Fi.
 

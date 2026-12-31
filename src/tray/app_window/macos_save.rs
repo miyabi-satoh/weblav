@@ -39,7 +39,7 @@ impl Saving {
     pub fn finish(self) -> io::Result<PathBuf> {
         let received = self.received();
         if let Err(error) = std::fs::rename(&received, &self.chosen) {
-            // 一時フォルダーを同じボリュームに作れない保存先 (ネットワークの共有など) では、名前の変更で移せない。
+            // 一時フォルダーを同じボリュームに作れない保存先 では、名前の変更で移せない。
             tracing::info!(%error, "could not move the download into place; copying it");
             std::fs::copy(&received, &self.chosen)?;
         }
