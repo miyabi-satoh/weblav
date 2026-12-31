@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { noResponseMessage } from '#lib/api/errors.ts';
 	import { pageTitle } from '#lib/page-title.ts';
+	import { reloadPage } from '#lib/reload-page.ts';
 	import { docPageClass, docPageHeadingClass, docPageLeadClass } from '#lib/page-layout.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -22,6 +23,13 @@
 	// つながらなかっただけなら、確認した後に開き直せる。アプリのウィンドウや、ホーム画面に追加した WebLAV には、
 	// ブラウザーの再読み込みのボタンが無い。
 	let retryable = $derived(page.error?.message === noResponseMessage());
+	let reloading = $state(false);
+
+	async function reload() {
+		reloading = true;
+		await reloadPage();
+		reloading = false;
+	}
 </script>
 
 <svelte:head>
@@ -35,7 +43,7 @@
 	{/if}
 	{#if retryable}
 		<div class="mt-4">
-			<Button onclick={() => location.reload()}>{m.app_error_reload_button()}</Button>
+			<Button disabled={reloading} onclick={reload}>{m.app_error_reload_button()}</Button>
 		</div>
 	{/if}
 	<a
