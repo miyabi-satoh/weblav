@@ -74,9 +74,8 @@ it.each([
 			if (rows.includes(name)) await row.toBeVisible();
 			else await row.not.toBeInTheDocument();
 		}
-		const empty = expect.element(page.getByText(EMPTY_TEXT));
-		if (rows.length > 0) await empty.not.toBeInTheDocument();
-		else await empty.toBeVisible();
+		// コンテンツと共有は別のものなので、共有が並んでも、コンテンツがないことを出す。
+		await expect.element(page.getByText(EMPTY_TEXT)).toBeVisible();
 		// 並べない共有があっても、一覧への入口は置かない。
 		expect(document.querySelector('a[href="/shares"]')).toBeNull();
 	}
@@ -89,6 +88,13 @@ it.each([
 		host: 'localhost',
 		shares: [],
 		offered: true
+	},
+	{
+		who: '共有がある管理者',
+		role: 'admin',
+		host: 'localhost',
+		shares: [{ id: 1, name: 'A', access: 'all', onHome: false }],
+		offered: false
 	},
 	{ who: 'ほかの端末の管理者', role: 'admin', host: '192.168.1.5', shares: [], offered: false },
 	{ who: '一般ユーザー', role: 'user', host: 'localhost', shares: [], offered: false },
@@ -115,13 +121,8 @@ it.each([
 		});
 		await expect.element(page.getByText('学習室')).toBeVisible();
 		const button = expect.element(page.getByRole('button', { name: '共有を追加...' }));
-		const empty = expect.element(page.getByText(EMPTY_TEXT));
-		if (offered) {
-			await button.toBeVisible();
-			await empty.not.toBeInTheDocument();
-		} else {
-			await button.not.toBeInTheDocument();
-			await empty.toBeVisible();
-		}
+		if (offered) await button.toBeVisible();
+		else await button.not.toBeInTheDocument();
+		await expect.element(page.getByText(EMPTY_TEXT)).toBeVisible();
 	}
 );

@@ -183,6 +183,54 @@ async fn the_list_of_pages_hides_excluded_files_and_reads_titles(pool: SqlitePoo
     }
 }
 
+/// index.html のないフォルダーの一覧は、中のフォルダーをページの後に並べ、奥のページへ辿れるようにする。
+#[sqlx::test]
+async fn the_list_of_pages_leads_into_folders_without_an_index(pool: SqlitePool) {
+    let dir = temp_test_dir("html-list-folders");
+    for folder in ["games/puzzle", "trip", "_parts", "secret"] {
+        std::fs::create_dir_all(dir.join(folder)).expect("フォルダーを作れなかった");
+    }
+    for (file, title) in [
+        ("top.html", "一番上"),
+        ("trip/index.html", "旅の記録"),
+        ("games/puzzle/quiz.html", "クイズ"),
+    ] {
+        std::fs::write(dir.join(file), format!("<title>{title}</title>"))
+            .expect("ファイルを作れなかった");
+        // フォルダーより古くし、更新日時の順では前に来ないようにする。
+        std::fs::File::options()
+            .write(true)
+            .open(dir.join(file))
+            .and_then(|f| f.set_modified(std::time::UNIX_EPOCH))
+            .expect("更新日時を変えられなかった");
+    }
+    let app = test_app(pool.clone()).await;
+    let id = insert_html_folder(&pool, &dir, "public").await;
+    std::fs::remove_file(dir.join("index.html")).expect("表紙を消せなかった");
+    sqlx::query("UPDATE contents SET exclude_patterns = 'secret/' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .expect("パターンを書けなかった");
+    let base = enter(&app, id, None).await;
+
+    let (status, body) = send_anon(app.clone(), "GET", &base).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let folder = body
+        .find("<a href=\"games/\">games/</a>")
+        .expect("index.html のないフォルダーが並んでいない");
+    for page in [">一番上</a>", "<a href=\"trip/\">旅の記録</a>"] {
+        let at = body.find(page).expect("ページが並んでいない");
+        assert!(at < folder, "{page} {body}");
+    }
+    assert!(!body.contains("_parts"), "{body}");
+    assert!(!body.contains("secret"), "{body}");
+
+    let (status, body) = send_anon(app, "GET", &format!("{base}games/puzzle/")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("<a href=\"quiz.html\">クイズ</a>"), "{body}");
+}
+
 /// 見せ方が HTML ページでないフォルダーは、中に HTML があっても開かない。
 #[sqlx::test]
 async fn a_folder_shown_another_way_is_not_opened_as_pages(pool: SqlitePool) {

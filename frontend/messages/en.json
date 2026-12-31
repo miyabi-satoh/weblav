@@ -541,7 +541,6 @@
 	"contents_delete_confirm_loosened_item": "“{title}” ({before} → {after})",
 	"contents_delete_confirm_loosened_more": "and {count} more",
 	"home_empty": "Nothing to show here.",
-	"home_first_share_note": "Add a folder as a share to view it on your other devices.",
 	"contents_fetch_failed": "Failed to load the content list. Please try again later.",
 	"folder_view_label": "View",
 	"folder_browse_fetch_failed": "Failed to load the folder contents. Please try again later.",

@@ -373,6 +373,8 @@ async fn serve_file(path: &FsPath, request: Request) -> Result<Response, AppErro
 struct Page {
     href: String,
     title: String,
+    /// index.html の無いフォルダー。開くと、その中の一覧が出る。
+    listing: bool,
     modified_ms: i64,
 }
 
@@ -388,7 +390,9 @@ fn page_title(file: &FsPath, metadata: &std::fs::Metadata) -> Option<String> {
     super::link_title::html_title(&html)
 }
 
-/// `dir` の直下の、開けるページ。HTML のファイルと、index.html を持つフォルダー。新しい順。
+/// `dir` の直下の、開けるもの。HTML のファイルと index.html を持つフォルダーを新しい順に、その後にほかのフォルダーを名前の順に並べる。
+/// ほかのフォルダーも並べるのは、Web サーバーの自動の一覧 (Apache・nginx など) と同じに、奥のページへ辿れるようにするため。
+/// 中に HTML があるかは見ない。奥まで数えると、一覧を開くたびに中のすべてを読むことになる。
 /// `_` で始まるものは、部品を置く場所として使われる名前なので並べない (開くことはできる)。
 /// `root` は登録したフォルダー。`root` からの `dir` の相対パスと一緒に返す。
 async fn pages_in(
@@ -412,7 +416,7 @@ async fn pages_in(
                     return None;
                 }
                 let encoded = utf8_percent_encode(&name, SEGMENT);
-                let (file, href) = if kind.is_dir() {
+                let (file, href, listing) = if kind.is_dir() {
                     // 開いたときと同じ条件で選ぶ。リンクで外を指す index.html の題を、一覧に出さないため。
                     let index = INDEX_FILES.into_iter().find_map(|index| {
                         let file = super::fs::resolve_within(
@@ -423,31 +427,46 @@ async fn pages_in(
                         .ok()?;
                         (filter.allows(&super::fs::join_rel(&rel, index), false) && file.is_file())
                             .then_some(file)
-                    })?;
-                    (index, format!("{encoded}/"))
+                    });
+                    let listing = index.is_none();
+                    (
+                        index.unwrap_or_else(|| entry.path()),
+                        format!("{encoded}/"),
+                        listing,
+                    )
                 } else if crate::file_ext::has_extension_in(&name, &["html", "htm"]) {
-                    (entry.path(), encoded.to_string())
+                    (entry.path(), encoded.to_string(), false)
                 } else {
                     return None;
                 };
                 let metadata = std::fs::metadata(&file).ok();
-                let title = metadata
-                    .as_ref()
-                    .and_then(|metadata| page_title(&file, metadata))
-                    .unwrap_or(name);
+                let title = if listing {
+                    format!("{name}/")
+                } else {
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| page_title(&file, metadata))
+                        .unwrap_or(name)
+                };
                 let modified_ms = metadata
                     .and_then(|metadata| modified_at_millis(&metadata))
                     .unwrap_or_default();
                 Some(Page {
                     href,
                     title,
+                    listing,
                     modified_ms,
                 })
             })
             .collect();
         pages.sort_by(|a, b| {
-            b.modified_ms
-                .cmp(&a.modified_ms)
+            // フォルダーどうしは更新日時を比べず、名前の順にする。
+            a.listing
+                .cmp(&b.listing)
+                .then_with(|| match a.listing {
+                    true => std::cmp::Ordering::Equal,
+                    false => b.modified_ms.cmp(&a.modified_ms),
+                })
                 .then_with(|| a.title.cmp(&b.title))
         });
         Ok((dir_rel, pages))

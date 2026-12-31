@@ -1,3 +1,4 @@
+import '../../routes/layout.css';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -21,6 +22,18 @@ describe('ListRowLink', () => {
 			mark: visibilityMark('authenticated', 'public')
 		});
 		await expect.element(page.getByText('ログインした人だけ')).toBeInTheDocument();
+	});
+
+	it('does not cut a short site name while the row has room', async () => {
+		await render(ListRowLink, {
+			href: 'https://example.com/a',
+			title: 'Example',
+			description: 'メモ'
+		});
+		const name = page.getByText('example.com', { exact: true }).element();
+
+		expect(name.clientWidth).toBeGreaterThan(0);
+		expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
 	});
 
 	it('opens the detail dialog instead of the page on a plain click', async () => {

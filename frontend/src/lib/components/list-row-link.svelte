@@ -105,8 +105,9 @@
 
 <!-- リストでは場所と説明もこの段の末尾に置く。リンクの行だけ3段になって背が高くならないようにするため。 -->
 {#snippet meta(withDetails: boolean)}
-	<!-- サイトのアイコンは、隣のサイト名が何かを伝えるので、読み上げでは飛ばす。 -->
-	<span class="flex min-w-0 items-center gap-1.5">
+	<!-- サイトのアイコンは、隣のサイト名が何かを伝えるので、読み上げでは飛ばす。
+	     リストで `grow` にするのは、サイト名の上限の半分 (`max-w-1/2`) を、中身の幅でなく行の幅で測るため。 -->
+	<span class={['flex min-w-0 items-center gap-1.5', withDetails && 'grow']}>
 		{#if iconUrl}
 			<img
 				src={iconUrl}
