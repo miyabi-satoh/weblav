@@ -688,6 +688,7 @@ export const platform = {
 	launch,
 	stop: quit,
 	stopLeftover,
+	logDirs: () => [path.join(HOME, 'logs')],
 	async captureEvidence(dir, ctx) {
 		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
 		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));

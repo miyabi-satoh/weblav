@@ -907,6 +907,7 @@ export const platform = {
 	},
 	stop: quit,
 	stopLeftover,
+	logDirs: () => [path.join(HOME, 'logs')],
 	async captureEvidence(dir, ctx) {
 		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
 		// 画面が止まっていると、画面を読む所で確認の全体が終わるので、落ちた理由を先に残す

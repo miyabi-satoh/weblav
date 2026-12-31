@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanUp } from './common.mjs';
-import { attemptName } from './run-files.mjs';
+import { attemptName, hasPanic } from './run-files.mjs';
 
 const defaultFailureDir = fileURLToPath(new URL('../failures/', import.meta.url));
 
@@ -92,6 +92,8 @@ export function defineScenarios(platform) {
 				async launch(launchOptions) {
 					// 止める合図を受けた後は、後片付けの後ろで新しくアプリを起動しない
 					if (interrupting) throw new Error('止める合図を受けたので起動しない');
+					// 新しいデータでの起動は、前のログを消す
+					if (apps.length > 0) await keepPanicLogs();
 					const running = await platform.launch(launchOptions);
 					apps.push(running);
 					ctx.running = running;
@@ -104,15 +106,29 @@ export function defineScenarios(platform) {
 			let failed = false;
 			let failure;
 			let captured = false;
+			const dir = path.join(
+				process.env.E2E_FAILURE_DIR || defaultFailureDir,
+				attemptName(file, Number(process.env.E2E_ATTEMPT || 1)),
+				safeTitle
+			);
+			let panicLogs = 0;
+			/** アプリのログに panic があれば、テストが通っていても記録に写す。run-files.mjs が見て、全体を失敗にする */
+			const keepPanicLogs = async () => {
+				for (const logs of (await platform.logDirs?.(ctx)) ?? []) {
+					const found = await hasPanic(logs).catch((error) => {
+						// 起動する前か、テストの中でデータごと消した
+						if (error.code === 'ENOENT') return false;
+						throw error;
+					});
+					if (!found) continue;
+					const to = path.join(dir, `panic-${++panicLogs}`, 'app-logs');
+					await fs.cp(logs, to, { recursive: true });
+				}
+			};
 			const capture = async (error) => {
 				if (captured) return;
 				captured = true;
 				ctx.error = error;
-				const dir = path.join(
-					process.env.E2E_FAILURE_DIR || defaultFailureDir,
-					attemptName(file, Number(process.env.E2E_ATTEMPT || 1)),
-					safeTitle
-				);
 				try {
 					await fs.mkdir(dir, { recursive: true });
 					await platform.captureEvidence(dir, ctx);
@@ -129,6 +145,8 @@ export function defineScenarios(platform) {
 					async () => {
 						await cleanUp([...apps].reverse().map((running) => () => platform.stop(running)));
 					},
+					// ログを書き終える、アプリを止めた後に見る
+					keepPanicLogs,
 					async () => {
 						await cleanUp([...afterStop].reverse());
 					},

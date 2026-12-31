@@ -1004,6 +1004,7 @@ export const platform = {
 	},
 	stop: quit,
 	stopLeftover: () => stopAll(),
+	logDirs: ({ apps }) => [...new Set(apps.map(({ pkg }) => path.join(appDirs(pkg).data, 'logs')))],
 	async captureEvidence(dir, ctx) {
 		// 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る。PowerShell の呼び出しは1つずつ順に流すので、
 		// 止まったスクリプトが後の呼び出し (後片付けも) を塞がないよう、切れたら立ち上げたままの PowerShell を止める
