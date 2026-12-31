@@ -14,8 +14,8 @@ use tao::monitor::MonitorHandle;
 use tao::platform::unix::WindowExtUnix;
 use tao::window::{Window, WindowBuilder};
 use webkit2gtk::{
-    DownloadError, DownloadExt, FindController, FindControllerExt, FindOptions, ScriptDialogType,
-    WebContextExt, WebProcessTerminationReason, WebViewExt,
+    DownloadError, DownloadExt, FindController, FindControllerExt, FindOptions, LoadEvent,
+    ScriptDialogType, WebContextExt, WebProcessTerminationReason, WebViewExt,
 };
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
@@ -240,9 +240,31 @@ impl Native {
 
         // WebKitGTK は、落ちたページを空のまま残し、自分では読み直さない。
         let crashed = hooks.clone();
+        let page_gone = Rc::new(Cell::new(false));
+        let gone = Rc::clone(&page_gone);
         view.connect_web_process_terminated(move |_, reason| {
+            gone.set(true);
             if reason != WebProcessTerminationReason::TerminatedByApi {
                 crashed.page_crashed();
+            }
+        });
+        let gone = Rc::clone(&page_gone);
+        view.connect_load_changed(move |_, event| {
+            if event == LoadEvent::Started {
+                gone.set(false);
+            }
+        });
+        // FIX: WebKitGTK は、ページを動かすプロセスがない間のキーを捨て、下の `content` まで上げない。
+        // 読み直しのキーが効かなくなるので、その間だけ WebView より先に受ける。
+        let callbacks = Rc::clone(&hooks.callbacks);
+        let id = hooks.id;
+        view.connect_key_press_event(move |_, event| {
+            match shortcut(event.keyval(), event.state()).filter(|_| page_gone.get()) {
+                Some(shortcut) => {
+                    (callbacks.action)(id, shortcut);
+                    glib::Propagation::Stop
+                }
+                None => glib::Propagation::Proceed,
             }
         });
 
