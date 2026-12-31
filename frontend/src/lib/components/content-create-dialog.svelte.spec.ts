@@ -77,6 +77,7 @@ it('追加している間は、キャンセルも Esc も効かない', async ()
 	post.mockReturnValue(promise);
 	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
 	component.start(null, 'group');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
 	await userEvent.fill(field('content-title'), '教材');
 	await page.getByRole('button', { name: '追加' }).click();
 	await expect.element(page.getByRole('button', { name: 'キャンセル' })).toBeDisabled();
@@ -92,6 +93,7 @@ it('追加している間にほかの画面へ移ると閉じ、終わっても�
 	post.mockReturnValue(promise);
 	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
 	component.start(null, 'group');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
 	await userEvent.fill(field('content-title'), '教材');
 	await page.getByRole('button', { name: '追加' }).click();
 	await expect.poll(() => post.mock.calls.length).toBe(1);

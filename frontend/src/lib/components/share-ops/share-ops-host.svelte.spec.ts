@@ -12,7 +12,9 @@ vi.mock('#lib/api/client.ts', () => ({ client: { GET: get } }));
 vi.mock('#lib/download.ts', () => ({ startDownload }));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
 
+let stopEffects: (() => void) | undefined;
 afterEach(() => {
+	stopEffects?.();
 	get.mockReset();
 	startDownload.mockReset();
 });
@@ -28,12 +30,16 @@ async function renderHost() {
 		uploadMaxBytes: null,
 		trash: true
 	});
-	const ops = new ShareOpsState(
-		() => dir,
-		() => [],
-		async () => {},
-		new EntrySelection(() => '')
-	);
+	// 選択の状態は、部品の初期化の中で作る前提の `$effect.pre` を持つ。
+	let ops!: ShareOpsState;
+	stopEffects = $effect.root(() => {
+		ops = new ShareOpsState(
+			() => dir,
+			() => [],
+			async () => {},
+			new EntrySelection(() => '')
+		);
+	});
 	await render(ShareOpsHost, { props: { ops } });
 	return { ops, moveTo: (path: string) => (dir = { ...dir, path }) };
 }

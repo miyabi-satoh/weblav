@@ -106,6 +106,6 @@ describe('ShareDeleteDialog', () => {
 			params: { path: { id: 2 } },
 			body: { paths: ['教材/英検', '教材/memo.txt'], permanent: false }
 		});
-		expect(track.mock.calls[0][2]).toBe('2\u00a0件を削除しています');
+		expect(track.mock.calls[0][2]).toEqual({ name: '英検', count: 2 });
 	});
 });

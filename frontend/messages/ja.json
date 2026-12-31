@@ -54,7 +54,7 @@
 	"error_too_many_requests": "ログインの試行回数が多すぎます。しばらくしてからもう一度お試しください。",
 	"error_invalid_request_body": "入力内容を確認してください。",
 	"error_file_too_large": "ファイルが大きすぎます。",
-	"error_file_too_large_for_disk": "ファイルが大きすぎるため、置き先のディスクに保存できません。FAT32 形式のディスク (USB メモリーなど) には、4 GB 以上のファイルを置けません。",
+	"error_file_too_large_for_disk": "ファイルが大きすぎるため、置き先のディスクに保存できません。FAT32 形式のディスク (USB メモリーなど) には、4 GB 以上のファイルを置けません。",
 	"error_database_unavailable": "データベースに接続できません。しばらくしてからもう一度お試しください。",
 	"error_internal_error": "サーバーで問題が発生しました。",
 	"error_conflict": "操作が競合しました。",
