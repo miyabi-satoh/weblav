@@ -155,3 +155,23 @@ export async function withShareWindow(ctx, files) {
 	await openShare(running, state.shareName);
 	return { ...state, saveDir: await ctx.work('save') };
 }
+
+/**
+ * 受けている途中のファイル (src/tray/app_window/macos_save.rs)。終わるまで保存先には何もできず、
+ * コンテナの一時フォルダーの中に OS が作ったフォルダーで受ける
+ */
+export async function receivingFiles() {
+	const tmp = path.join(CONTAINER, 'tmp');
+	const names = await fs.readdir(tmp, { recursive: true });
+	return names
+		.filter((name) => path.basename(name) === 'download')
+		.map((name) => path.join(tmp, name));
+}
+
+/** 合図で止めたアプリは受けかけのファイルを消さないので、次の確認に残さないよう、アプリを止めた後に消す */
+export function removeReceivingOnCleanup(ctx) {
+	ctx.deferAfterStop(async () => {
+		for (const file of await receivingFiles())
+			await fs.rm(path.dirname(file), { recursive: true, force: true });
+	});
+}

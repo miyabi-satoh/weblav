@@ -2,11 +2,12 @@
 
 #[path = "macos_dialogs.rs"]
 mod dialogs;
+#[path = "macos_downloads.rs"]
+mod downloads;
 #[path = "macos_save.rs"]
 mod save;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
@@ -35,7 +36,7 @@ use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem,
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
-use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
+use super::{AppWindow, BrowserAction, Confirm, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
 pub const NEW_WINDOW_MODIFIER: &str = "metaKey";
@@ -54,58 +55,12 @@ pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
     builder
 }
 
-/// ダウンロードの保存先を、保存の窓で選ばせる。
-pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, hooks: &Hooks) -> WebViewBuilder<'a> {
-    let saving: Rc<RefCell<HashMap<String, VecDeque<save::Saving>>>> = Rc::default();
-    let starting = Rc::clone(&saving);
-    let start_hooks = hooks.clone();
-    let end_hooks = hooks.clone();
-    builder
-        .with_download_started_handler(move |url, destination| {
-            let chosen = save_as(start_hooks.shown_window().as_deref(), destination);
-            let started = chosen.is_some_and(|chosen| {
-                start_hooks.download_started();
-                match save::Saving::new(chosen.clone()) {
-                    Ok(download) => {
-                        start_hooks.download_saving(download.chosen());
-                        *destination = download.received();
-                        starting
-                            .borrow_mut()
-                            .entry(url)
-                            .or_default()
-                            .push_back(download);
-                        true
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "could not prepare a folder for the download");
-                        start_hooks.download_finished(DownloadOutcome::failed(&chosen));
-                        false
-                    }
-                }
-            });
-            start_hooks.close_if_unshown("a download");
-            started
-        })
-        .with_download_completed_handler(move |url, _, success| {
-            let download = saving
-                .borrow_mut()
-                .get_mut(&url)
-                .and_then(|downloads| downloads.pop_front());
-            if let Some(download) = download {
-                let failed = DownloadOutcome::failed(download.chosen());
-                end_hooks.download_finished(if success {
-                    download.finish().map_or_else(
-                        |error| {
-                            tracing::warn!(%error, "could not save the download");
-                            failed
-                        },
-                        DownloadOutcome::Saved,
-                    )
-                } else {
-                    failed
-                });
-            }
-        })
+/// ダウンロードを始めさせる。wry は、受け手がなければ始める前に断る。始まったものは `downloads` が受け持つ。
+pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, _hooks: &Hooks) -> WebViewBuilder<'a> {
+    builder.with_download_started_handler(|_, _| {
+        tracing::error!("a download was not taken over from wry; refusing it");
+        false
+    })
 }
 
 /// FIX: wry (0.58.2) は、ページを動かすプロセスが落ちた知らせを受けるだけで何もせず、受け手がいるので
@@ -130,6 +85,7 @@ pub fn page_started(window: &Window) {
 /// ページの中の検索 (`NSTextFinder`) と、検索バーを載せる入れ物。
 pub struct Native {
     dialogs: dialogs::Dialogs,
+    _downloads: downloads::Downloads,
     _page_gone_keys: Option<PageGoneKeys>,
     finder: Retained<NSTextFinder>,
     _find_container: Retained<FindBarContainer>,
@@ -197,6 +153,7 @@ impl Native {
         }
         Ok(Self {
             dialogs: dialogs::Dialogs::attach(&view, native.retain()),
+            _downloads: downloads::Downloads::attach(&view, hooks, mtm),
             _page_gone_keys: PageGoneKeys::watch(native.retain(), Rc::clone(&hooks.page_gone)),
             finder,
             _find_container: container,
@@ -548,7 +505,7 @@ pub fn bring_to_front(window: &Window) {
 }
 
 /// ダウンロードの保存先を、保存の窓で選ばせる。選ばなければ取りやめる (`None`)。
-/// `suggested` は、wry が渡す「ダウンロード」フォルダーと提案のファイル名。
+/// `suggested` は、「ダウンロード」フォルダーと提案のファイル名。
 /// ADR: サンドボックスの中では「ダウンロード」フォルダーに書けない (その権限を持たない)。保存の窓で選んだ所は、
 /// 今の権限 (利用者が選んだファイルの読み書き) で書ける。リカバリコードやバックアップは `blob:` のダウンロードなので、
 /// ブラウザーに渡しても開けない。
