@@ -64,26 +64,32 @@ pub fn reconnect(bookmark: &[u8]) -> Result<(), String> {
 /// このプロセスで許可を戻したフォルダー。戻すたびに start を重ねないため (対になる stop は呼ばない)。
 static STARTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 pub fn is_started(path: &str) -> bool {
     crate::sync::locked(&STARTED).contains(path)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 pub fn mark_started(path: &str) {
     crate::sync::locked(&STARTED).insert(path.to_string());
 }
 
 #[cfg(target_os = "macos")]
 pub fn start_if_needed(path: &str, bookmark: &[u8]) {
-    let mut started = crate::sync::locked(&STARTED);
-    if !started.contains(path) {
-        match platform::restore(bookmark) {
-            Ok(_) => {
-                started.insert(path.to_string());
-            }
-            Err(err) => tracing::info!(%path, %err, "failed to restore folder access"),
-        }
+    start_with(path, || platform::restore(bookmark).map(|_| ()));
+}
+
+/// `path` の許可をまだ戻していなければ、`resolve` で戻す。
+/// 返事の遅い NAS の解決を待つ間に、ほかのフォルダーの確認まで待たせないよう、`STARTED` の鍵は解決の前に放す。
+/// 同じパスの確かめは `folder_reach` が1本にまとめるので、同じフォルダーの解決は重ならない。
+#[cfg(any(target_os = "macos", test))]
+fn start_with(path: &str, resolve: impl FnOnce() -> Result<(), String>) {
+    if is_started(path) {
+        return;
+    }
+    match resolve() {
+        Ok(()) => mark_started(path),
+        Err(err) => tracing::info!(%path, %err, "failed to restore folder access"),
     }
 }
 
@@ -239,11 +245,16 @@ mod platform {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    fn forget(path: &str) {
+        crate::sync::locked(&STARTED).remove(path);
+    }
+
     /// サンドボックスの外 (テスト・`weblav-service`) でも、作ったブックマークから戻せる。
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_bookmark_restores_outside_the_sandbox() {
         let dir = crate::test_support::project_temp_dir("folder-access-tests", "restore");
@@ -259,9 +270,37 @@ mod tests {
         assert!(!is_started(path));
         mark_started(path);
         assert!(is_started(path));
-        STARTED
-            .lock()
-            .expect("許可の一覧をロックできるはず")
-            .remove(path);
+        forget(path);
+    }
+
+    #[test]
+    fn a_slow_folder_does_not_hold_up_another() {
+        let (slow, other) = ("folder-access-tests/slow", "folder-access-tests/other");
+        start_with(slow, || {
+            // 待たされると終わらないので、別のスレッドで進め、時間で打ち切る。
+            let (done, finished) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                start_with(other, || Ok(()));
+                let _ = done.send(());
+            });
+            finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .expect("解決を待つ間も、ほかのフォルダーの許可を戻せるはず");
+            Ok(())
+        });
+        assert!(is_started(slow) && is_started(other));
+        forget(slow);
+        forget(other);
+    }
+
+    #[test]
+    fn a_folder_is_resolved_again_only_after_a_failure() {
+        let path = "folder-access-tests/failed";
+        start_with(path, || Err("つながらない".to_string()));
+        assert!(!is_started(path));
+        start_with(path, || Ok(()));
+        start_with(path, || panic!("戻した後は解決しないはず"));
+        assert!(is_started(path));
+        forget(path);
     }
 }
