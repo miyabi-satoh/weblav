@@ -1,4 +1,4 @@
-//! このコンピューターのユーザーと、アプリウィンドウ専用の使い切り鍵。
+//! WebLAV を実行しているユーザーと、アプリウィンドウ専用の使い切り鍵。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 
 use crate::computer::AppRequests;
 
-/// アプリのウィンドウでの認証に必要な情報（docs/access.md「このコンピューターのユーザー」）。
+/// アプリのウィンドウでの認証に必要な情報（docs/access.md「WebLAV を実行しているユーザー」）。
 #[derive(Clone)]
 pub struct OwnerMode {
     /// 初回作成時に使う OS のログイン名。
@@ -19,7 +19,7 @@ pub struct OwnerMode {
     pub app: AppRequests,
 }
 
-/// ウィンドウからのログインを認める短命の鍵（docs/access.md「このコンピューターのユーザー」）。
+/// ウィンドウからのログインを認める短命の鍵（docs/access.md「WebLAV を実行しているユーザー」）。
 #[derive(Default)]
 pub struct WindowKeys(Mutex<HashMap<String, Instant>>);
 
@@ -59,7 +59,7 @@ async fn owner_exists(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
     )
 }
 
-/// 管理者がちょうど1人なら、その人をこのコンピューターのユーザーにする。したときは true を返す。
+/// 管理者がちょうど1人なら、その人を、WebLAV を実行しているユーザーにする。したときは true を返す。
 ///
 /// セットアップで管理者を作っていた版から更新したときと、その版のバックアップから戻したときのため。名前・パスワード・
 /// 作成したコンテンツをそのまま使い続けられる。2人以上いるときは、どの人かを決められないので選ばない。
@@ -72,8 +72,8 @@ async fn adopt_only_admin(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
     Ok(result.rows_affected() > 0)
 }
 
-/// このコンピューターのユーザーがいなければ決め、決めたときは true を返す
-/// (→ docs/access.md「このコンピューターのユーザー」)。呼び出し側は `users_write_lock` を持つこと。
+/// WebLAV を実行しているユーザーがいなければ決め、決めたときは true を返す
+/// (→ docs/access.md「WebLAV を実行しているユーザー」)。呼び出し側は `users_write_lock` を持つこと。
 pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bool, sqlx::Error> {
     if owner_exists(pool).await? {
         return Ok(false);
@@ -103,7 +103,7 @@ pub async fn ensure_owner_account(pool: &SqlitePool, os_name: &str) -> Result<bo
         .await
         {
             Ok(_) => return Ok(true),
-            // 一意の制約は、名前の重なりのほかに「このコンピューターのユーザーは1つ」にも当たる。
+            // 一意の制約は、名前の重なりのほかに「WebLAV を実行しているユーザーは1つ」にも当たる。
             // 後者なら、ほかが先に作ったので作らずに終える (名前を変えて試し続けない)。
             Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
                 if owner_exists(pool).await? {

@@ -161,7 +161,7 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, Error> {
     }
 }
 
-/// 空のハッシュはパスワード未設定を表す（docs/access.md「このコンピューターのユーザー」）。
+/// 空のハッシュはパスワード未設定を表す（docs/access.md「WebLAV を実行しているユーザー」）。
 pub fn has_password(hash: &str) -> bool {
     !hash.is_empty()
 }
@@ -257,7 +257,7 @@ static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
 });
 
 pub const SESSION_USER_ID_KEY: &str = "user_id";
-/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「このコンピューターのユーザー」）。
+/// ウィンドウ専用のログインを示すセッションのキー（docs/access.md「WebLAV を実行しているユーザー」）。
 pub const SESSION_WINDOW_KEY: &str = "window";
 
 /// 最後にパスワードを確かめた記録 (→ docs/access.md「操作の前のパスワードの確認」)。ログインでも入る。
@@ -586,7 +586,7 @@ pub struct AuthUser {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。
     pub has_recovery_code: bool,
-    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。
+    /// WebLAV を実行しているユーザーか（docs/access.md「WebLAV を実行しているユーザー」）。
     pub is_owner: bool,
     /// ブラウザー用のパスワードがあるか。
     pub has_password: bool,
@@ -609,7 +609,7 @@ impl AuthUser {
         self.role == Role::Admin
     }
 
-    /// このコンピューターのユーザーが、アプリのウィンドウから使っているか。
+    /// WebLAV を実行しているユーザーが、アプリのウィンドウから使っているか。
     pub fn is_owner_window(&self) -> bool {
         self.is_owner && self.window_session
     }

@@ -31,7 +31,7 @@ pub struct UserResponse {
     pub role: Role,
     /// リカバリコードを作ってあるか (→ docs/access.md「リカバリコード」)。管理画面で作るよう促すのに使う。
     pub has_recovery_code: bool,
-    /// このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。
+    /// WebLAV を実行しているユーザーか（docs/access.md「WebLAV を実行しているユーザー」）。
     pub is_owner: bool,
 }
 
@@ -62,7 +62,7 @@ pub struct MeResponse {
     pub window_session: bool,
     /// ブラウザー用のパスワードを設定しているか。
     pub has_password: bool,
-    /// 設定のポートを使えず、ずらして起動しているとき。このコンピューターのユーザーのウィンドウにだけ返す。
+    /// 設定のポートを使えず、ずらして起動しているとき。WebLAV を実行しているユーザーのウィンドウにだけ返す。
     pub moved_port: Option<MovedPort>,
 }
 
@@ -258,7 +258,7 @@ async fn me(user: AuthUser, State(state): State<AppState>) -> Result<Json<MeResp
         (status = 204, description = "アカウントを削除した"),
         (status = 401, description = "未ログイン", body = crate::error::ErrorResponse),
         (status = 403, description = "パスワードの確かめ直しが要る", body = crate::error::ErrorResponse),
-        (status = 409, description = "このコンピューターのユーザーは削除できない", body = crate::error::ErrorResponse),
+        (status = 409, description = "WebLAV を実行しているユーザーは削除できない", body = crate::error::ErrorResponse),
         (status = 422, description = "最後の管理者は削除できない", body = crate::error::ErrorResponse),
     )
 )]
@@ -464,7 +464,7 @@ async fn verify_current_password(
         (status = OK, description = "作り直したリカバリコード", body = RecoveryCodeResponse),
         (status = 401, description = "未ログイン", body = crate::error::ErrorResponse),
         (status = 403, description = "パスワードの確かめ直しが要る", body = crate::error::ErrorResponse),
-        (status = 409, description = "このコンピューターのユーザーにはリカバリコードを発行できない", body = crate::error::ErrorResponse),
+        (status = 409, description = "WebLAV を実行しているユーザーにはリカバリコードを発行できない", body = crate::error::ErrorResponse),
     )
 )]
 async fn create_recovery_code(
@@ -585,7 +585,7 @@ struct WindowQuery {
     next: Option<String>,
 }
 
-/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー」）。
+/// アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「WebLAV を実行しているユーザー」）。
 #[utoipa::path(
     get,
     path = "/auth/window",
@@ -673,8 +673,8 @@ async fn set_owner_hash(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// このコンピューターのユーザーが、アプリのウィンドウから送った要求だけを通す
-/// (→ docs/access.md「このコンピューターのユーザー」)。
+/// WebLAV を実行しているユーザーが、アプリのウィンドウから送った要求だけを通す
+/// (→ docs/access.md「WebLAV を実行しているユーザー」)。
 pub(super) struct OwnerWindow(AuthUser);
 
 impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
@@ -693,7 +693,7 @@ impl axum::extract::FromRequestParts<AppState> for OwnerWindow {
     }
 }
 
-/// ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー」）。
+/// ブラウザーから使うパスワードを設定する（docs/access.md「WebLAV を実行しているユーザー」）。
 #[utoipa::path(
     put,
     path = "/auth/owner-password",
@@ -715,7 +715,7 @@ async fn set_owner_password(
     set_owner_hash(&window, &state, &hash).await
 }
 
-/// ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー」）。
+/// ブラウザー用パスワードを消す（docs/access.md「WebLAV を実行しているユーザー」）。
 #[utoipa::path(
     delete,
     path = "/auth/owner-password",

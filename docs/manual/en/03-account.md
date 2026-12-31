@@ -17,23 +17,10 @@ The WebLAV window has no “Log out” item.
 
 ## Manage your account
 
-The WebLAV window is used as “This computer’s user”, without logging in. This user is an administrator. To log in as this user from a browser on another device, select the username at the top right of the window, choose “Access from other devices”, and set a password. Removing the password logs out other devices, and they can no longer log in as this user. This user has no recovery code and cannot be deleted. In the window, the account page below is the “Access from other devices” page.
+If you log in from a browser, change your username, password, and recovery code on the account page.
 
-<!-- os: windows -->
-If you had exactly one administrator in version 1.0, that administrator becomes “This computer’s user”. The username and password stay the same, and you can log in from other devices as before. A recovery code you kept no longer works. If you forget the password, set a new one in “Access from other devices” in the WebLAV window.
-
-If you had two or more administrators, a new user named after your Windows username is created and becomes “This computer’s user”. The existing administrators can still be used.
-<!-- /os -->
-
-Change your username, password, and recovery code on the account page.
-
-1. Select your username at the top right, then choose “Access from other devices” in the WebLAV window or “Account” in a browser.
-
-   ![The username menu](images/header-user-menu.webp)
-
-2. Change the values in the section you want, then select “Save”. For the password in the WebLAV window, select “Set password” the first time, and “Change password...” after that.
-
-   ![The account page](images/account-page.webp)
+1. Select your username at the top right, then choose “Account”.
+2. Change the values in the section you want, then select “Save”.
 
 If 10 minutes pass after you log in or confirm your password without saving such a change, you are asked for your current password when you save. Enter it and select “Confirm” to save.
 The same applies to actions on the admin pages and to administrators changing content created by other people. The WebLAV window does not ask for it.
@@ -60,7 +47,8 @@ On the account page, select “Delete...”, then select “Delete” in the con
 
 ## Forgot your password
 
-If you forget the password of “This computer’s user”, set a new one under “Access from other devices” in the WebLAV window. Everyone else can reset their password as follows.
+Reset your password with your recovery code as follows.
+If WebLAV runs on your own computer, you can set a new password in the WebLAV window without a recovery code (→ “Manage WebLAV from other devices” below).
 
 1. On the login screen, select “Forgot your password?”.
 2. Enter your username, recovery code, and new password, then select “Reset password”.
@@ -68,6 +56,34 @@ If you forget the password of “This computer’s user”, set a new one under 
 
 The code you used stops working and is replaced with the new one.
 If you don't have a recovery code, ask an administrator to reset your password. If you are an administrator and have also lost the recovery code, see “Forgot the administrator password” in [Troubleshooting](11-troubleshooting.md).
+
+## Manage WebLAV from other devices
+
+You can use the WebLAV window without logging in.
+To manage WebLAV from a smartphone or another device too, set a password to log in with.
+
+1. In the WebLAV window, select the username at the top right, then choose “Access from other devices”.
+
+   ![The username menu](images/header-user-menu.webp)
+
+2. Under “Password for other devices”, enter a new password, then select “Set password”.
+
+   ![The Access from other devices page](images/account-page.webp)
+
+3. Open WebLAV in a browser on the other device, and log in with the name shown under “Your username” and the password you set.
+
+To change the username, edit “Your username” on the same page, then select “Save”.
+
+If you forget the password, set a new one with “Change password...” on the same page. You are not asked for the old password, so you don't need a recovery code.
+
+To stop using WebLAV from other devices, select “Remove password...”. Other devices are logged out and can no longer log in.
+
+<!-- os: windows -->
+### After updating from version 1.0
+
+- If you had one administrator: The WebLAV window opens as that administrator. The username and password stay the same, and you can log in from other devices as before. A recovery code you kept no longer works.
+- If you had two or more administrators: A new administrator named after your Windows username is created, and the WebLAV window opens as that administrator. The existing administrators can still be used.
+<!-- /os -->
 
 ## Change the display
 

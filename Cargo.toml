@@ -158,7 +158,7 @@ raw-window-handle = "0.6.2"
 webview2-com = "0.39.1"
 
 [target."cfg(unix)".dependencies]
-# このコンピューターのユーザーの名前にする OS のログイン名 (→ src/main.rs)。
+# WebLAV を実行しているユーザーの名前にする OS のログイン名 (→ src/main.rs)。
 # ディスクの種類 (→ src/api/volume.rs) を調べるのにも使う。既に引いている版。
 libc = "0.2.189"
 

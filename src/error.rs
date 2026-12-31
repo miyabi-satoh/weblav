@@ -37,7 +37,7 @@ pub enum AppError {
     /// 区別できるようにするため。
     #[error("forbidden")]
     Forbidden,
-    /// このコンピューターのユーザーで許されない操作（docs/access.md「このコンピューターのユーザー」）。
+    /// WebLAV を実行しているユーザーで許されない操作（docs/access.md「WebLAV を実行しているユーザー」）。
     #[error("this computer's user is protected")]
     OwnerAccountLocked,
     #[error("invalid credentials")]
@@ -161,7 +161,7 @@ pub enum ErrorCode {
     DatabaseUnavailable,
     Unauthorized,
     Forbidden,
-    /// このコンピューターのユーザーで許されない操作。
+    /// WebLAV を実行しているユーザーで許されない操作。
     OwnerAccountLocked,
     InvalidCredentials,
     IncorrectCurrentPassword,

@@ -461,7 +461,7 @@ export async function runSql(file, statement) {
 }
 
 /**
- * 確認用の管理者を DB に直に入れる SQL 文。このコンピューターのユーザーはアプリのウィンドウからしかログインできず、
+ * 確認用の管理者を DB に直に入れる SQL 文。WebLAV を実行しているユーザーはアプリのウィンドウからしかログインできず、
  * ほかの管理者はその画面から作るため。ハッシュはサーバーの `Argon2::default()` と同じ形にする。
  */
 function adminInsertSql(username) {

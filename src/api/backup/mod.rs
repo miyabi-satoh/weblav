@@ -412,7 +412,7 @@ async fn restore_staged(state: &AppState, id: &str) -> Result<Manifest, AppError
         // 戻した DB の公開フォルダーを読めるようにする (→ docs/distribution.md「ビルド・配布の方法」)。
         Ok(()) => {
             crate::folder_access::restore(&state.pool).await;
-            // 戻した DB に、このコンピューターのユーザーが無ければ作る (→ docs/access.md「このコンピューターのユーザー」)。
+            // 戻した DB に、WebLAV を実行しているユーザーが無ければ作る (→ docs/access.md「WebLAV を実行しているユーザー」)。
             // 戻すのはもう済んでいるので、作れなくても戻しは失敗にしない。次に起動したときに作り直す。
             if let Some(owner) = &state.owner
                 && let Err(error) =

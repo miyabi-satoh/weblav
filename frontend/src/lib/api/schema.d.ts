@@ -605,10 +605,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** ブラウザーから使うパスワードを設定する（docs/access.md「このコンピューターのユーザー」）。 */
+        /** ブラウザーから使うパスワードを設定する（docs/access.md「WebLAV を実行しているユーザー」）。 */
         put: operations["set_owner_password"];
         post?: never;
-        /** ブラウザー用パスワードを消す（docs/access.md「このコンピューターのユーザー」）。 */
+        /** ブラウザー用パスワードを消す（docs/access.md「WebLAV を実行しているユーザー」）。 */
         delete: operations["delete_owner_password"];
         options?: never;
         head?: never;
@@ -699,7 +699,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「このコンピューターのユーザー」）。 */
+        /** アプリ内で発行された鍵を使い、本人としてログインする（docs/access.md「WebLAV を実行しているユーザー」）。 */
         get: operations["window_login"];
         put?: never;
         post?: never;
@@ -3587,7 +3587,7 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             id: number;
-            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。 */
+            /** @description WebLAV を実行しているユーザーか（docs/access.md「WebLAV を実行しているユーザー」）。 */
             isOwner: boolean;
             /**
              * Format: int64
@@ -3603,7 +3603,7 @@ export interface components {
             hasRecoveryCode: boolean;
             /** Format: int64 */
             id: number;
-            /** @description このコンピューターのユーザーか（docs/access.md「このコンピューターのユーザー」）。 */
+            /** @description WebLAV を実行しているユーザーか（docs/access.md「WebLAV を実行しているユーザー」）。 */
             isOwner: boolean;
             role: components["schemas"]["Role"];
             username: string;
@@ -5144,7 +5144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description このコンピューターのユーザーは削除できない */
+            /** @description WebLAV を実行しているユーザーは削除できない */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5213,7 +5213,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description このコンピューターのユーザーのパスワードは再設定できない */
+            /** @description WebLAV を実行しているユーザーのパスワードは再設定できない */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5284,7 +5284,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description このコンピューターのユーザーのロールは変更できない */
+            /** @description WebLAV を実行しているユーザーのロールは変更できない */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5355,7 +5355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description このコンピューターのユーザーのユーザー名は変更できない */
+            /** @description WebLAV を実行しているユーザーのユーザー名は変更できない */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5637,7 +5637,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description このコンピューターのユーザーは削除できない */
+            /** @description WebLAV を実行しているユーザーは削除できない */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6043,7 +6043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description このコンピューターのユーザーにはリカバリコードを発行できない */
+            /** @description WebLAV を実行しているユーザーにはリカバリコードを発行できない */
             409: {
                 headers: {
                     [name: string]: unknown;

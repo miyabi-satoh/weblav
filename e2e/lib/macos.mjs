@@ -67,7 +67,7 @@ export const CONTAINER = path.join(
 );
 export const HOME = path.join(CONTAINER, 'weblav-e2e');
 const DATABASE = path.join(HOME, 'weblav.db');
-// このコンピューターのユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
+// WebLAV を実行しているユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
 const ADMIN_USERNAME = 'e2e-admin';
 
 /**

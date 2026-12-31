@@ -12,8 +12,8 @@ export const VIEWPORTS: Record<ViewportName, { width: number; height: number }> 
 };
 
 /**
- * 共有の QR コードを出させる。使い捨ての backend は 127.0.0.1 で待ち受けるので、
- * 他の端末から開ける設置と同じ答えを返させる。`mdnsHostname` は画面に出る、この PC の名前。
+ * 共有のアイコンと QR コードを出させる。使い捨ての backend は 127.0.0.1 で待ち受け、そのままではアイコンごと出ない
+ * (→ docs/ui.md「ページの共有」) ので、他の端末から開ける設置と同じ答えを返させる。`mdnsHostname` は画面に出る、この PC の名前。
  */
 export async function mockConnectionInfo(
 	target: Page | BrowserContext,

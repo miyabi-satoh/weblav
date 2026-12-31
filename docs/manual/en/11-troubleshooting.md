@@ -108,5 +108,11 @@ Send the logs in the `logs` folder at the data location (→ [Maintain WebLAV](1
 
 ## Forgot the administrator password
 
-For “This computer’s user”, set a new password under “Access from other devices” in the WebLAV window.
-Other administrators can reset their password with their recovery code (→ “Forgot your password” in [Log in and display](03-account.md)), or you can reset it on the admin pages in the WebLAV window (→ [Manage users](09-users.md)).
+On the computer running WebLAV, you can still manage WebLAV in the WebLAV window even if you forget the password. Set the new password in the window too.
+
+1. On the computer running WebLAV, open the WebLAV window.
+2. Look at the username at the top right.
+   - If you forgot that user's password, select the username, choose “Access from other devices”, and set a new one with “Change password...”.
+   - If you forgot another administrator's password, reset it under “Users” in the admin pages (→ [Manage users](09-users.md)).
+
+Other administrators can also reset their own password if they have their recovery code (→ “Forgot your password” in [Log in and display](03-account.md)).

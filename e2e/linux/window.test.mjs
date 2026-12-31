@@ -69,7 +69,7 @@ async function openShare(ctx, running, files) {
 }
 
 scenario(
-	'パスワードを聞かずにこのコンピューターのユーザーで入り、閉じても動き続け、トレイから開き直せる',
+	'パスワードを聞かずに WebLAV を実行しているユーザーで入り、閉じても動き続け、トレイから開き直せる',
 	async (ctx) => {
 		const running = await launchWindow(ctx);
 		await pressKeys(KEY.ctrl, KEY.w);

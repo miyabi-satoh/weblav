@@ -120,7 +120,7 @@
 		else createRecoveryCode();
 	}
 
-	// このコンピューターのユーザーのパスワードを変える窓。設定済みのときは区画に欄を出さず、
+	// WebLAV を実行しているユーザーのパスワードを変える窓。設定済みのときは区画に欄を出さず、
 	// 状態と操作だけにする (未設定のときの設定と見分けやすくするため)。
 	let changeOpen = $state(false);
 	let changePassword = $state('');

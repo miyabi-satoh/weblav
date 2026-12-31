@@ -29,14 +29,14 @@
 		/** 管理画面の入口を出すか。管理画面は admin 専用 (→ docs/access.md「ロールと操作」)。 */
 		isAdmin: boolean;
 		windowSession: boolean;
-		/** このコンピューターのユーザーか。ウィンドウでは名乗る場面が無いので、アカウントの語を使わない (→ docs/ui.md「アカウントのページ」)。 */
+		/** WebLAV を実行しているユーザーか。ウィンドウでは名乗る場面が無いので、アカウントの語を使わない (→ docs/ui.md「アカウントのページ」)。 */
 		isOwner: boolean;
 		/** 非表示のコンテンツの一覧に並ぶ件数。0 なら項目を出さない。 */
 		hiddenCount: number;
 		onlogout: () => void;
 		/** WebLAV を再起動する。出す相手は `onquit` と同じ。 */
 		onrestart: () => void;
-		/** WebLAV を終了する。出すのはこのコンピューターのウィンドウだけ (→ docs/access.md「このコンピューターのユーザー」)。 */
+		/** WebLAV を終了する。出すのはこのコンピューターのウィンドウだけ (→ docs/access.md「WebLAV を実行しているユーザー」)。 */
 		onquit: () => void;
 	} = $props();
 </script>

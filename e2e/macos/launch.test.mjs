@@ -23,7 +23,7 @@ import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 import { CLOSE_WINDOW, trayLabels, waitTitles, waitWindow, windowTitles } from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
-// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「このコンピューターのユーザー」)。
+// 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「WebLAV を実行しているユーザー」)。
 // ふだんの開き直しは、macOS が動いているほうに Reopen で知らせ、ウィンドウを開く (下の「動いている間に Finder などから開き直すと、ウィンドウが開く」)
 
 const ALREADY_RUNNING = 'another instance is already running';

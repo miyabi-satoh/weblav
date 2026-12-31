@@ -13,7 +13,7 @@ const { scenario } = defineScenarios(platform);
 const LOGIN_BUTTON = { role: 'AXButton', name: 'ログイン' };
 const shareHeading = (shareName) => ({ role: 'AXHeading', name: shareName });
 const reload = (running) => pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
-/** このコンピューターのユーザーのログインを切る */
+/** WebLAV を実行しているユーザーのログインを切る */
 const expireOwnerSessions = () =>
 	runSql('UPDATE users SET session_generation = session_generation + 1 WHERE is_owner = 1');
 

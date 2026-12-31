@@ -44,7 +44,7 @@
 
 	let { data }: PageProps = $props();
 	let users = $derived(data.users);
-	// 自分とこのコンピューターのユーザーの行は押せなくする。自分はユーザーメニューの「アカウント」から直す
+	// 自分と WebLAV を実行しているユーザーの行は押せなくする。自分はユーザーメニューの「アカウント」から直す
 	// (→ docs/ui.md「管理画面のユーザーの一覧」)。
 	let selfId = $derived(page.data.user?.id);
 
@@ -129,7 +129,7 @@
 					     ::after で行いっぱいに広げ、⋮は DOM で後ろに置いてその上に重ねる (→ docs/ui.md「UI 全般」)。 -->
 					{const isSelf = $derived(target.id === selfId)}
 					{const locked = $derived(isSelf || target.isOwner)}
-					<!-- 自分とこのコンピューターのユーザーの行は押しても何も起きないので、指を重ねても塗らない (押せそうに見せない)。 -->
+					<!-- 自分と WebLAV を実行しているユーザーの行は押しても何も起きないので、指を重ねても塗らない (押せそうに見せない)。 -->
 					<Table.Row class={[rowLinkRowClass, locked && 'hover:bg-transparent']}>
 						<Table.Cell class={truncatingColumnClass}>
 							{#if locked}
@@ -149,7 +149,7 @@
 							{/if}
 							{#if target.isOwner}
 								<span class="text-sm text-muted-foreground">
-									{m.account_owner_username_label()}
+									{m.admin_users_owner_label()}
 								</span>
 							{/if}
 						</Table.Cell>

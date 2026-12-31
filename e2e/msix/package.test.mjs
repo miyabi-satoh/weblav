@@ -65,11 +65,11 @@ scenario(
 );
 
 scenario(
-	'初めからオンだった前の版から更新しても、サインイン時に起動はオンのままで、ただ1人の管理者がこのコンピューターのユーザーになる',
+	'初めからオンだった前の版から更新しても、サインイン時に起動はオンのままで、ただ1人の管理者が WebLAV を実行しているユーザーになる',
 	async (ctx) => {
 		const { running, signInState } = await update(ctx, async ({ pkg, api }) => {
 			assert.equal(await readStartupTaskState(pkg), STARTUP_TASK_STATE.enabled);
-			// 前の版は、このコンピューターのユーザーを作らなかった
+			// 前の版は、WebLAV を実行しているユーザーを作らなかった
 			await quit(ctx.running);
 			await runSql(api.database, 'DELETE FROM users WHERE is_owner = 1');
 		});

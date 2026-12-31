@@ -17,11 +17,13 @@ After you add the user, their edit page opens. To make them an administrator, ch
 - **Standard user**: Can register content. They can change or delete only content they registered. They cannot change content registered by other people. They cannot open the admin pages.
 - **Admin**: Can change or delete all content. They can also manage users, shares, and site settings.
 
-With any account other than “This computer’s user”, change your own username and password, or delete your own account, under “Account” in a browser (→ [Log in and display](03-account.md)).
+Change your own username and password from the menu under your username at the top right. You can also delete your own account there (→ [Log in and display](03-account.md)).
 
-“This computer’s user” changes its name and its password for other devices under “Access from other devices” in the WebLAV window. It has no recovery code, and it cannot be deleted or made a standard user. Other administrators cannot change this user’s name, role, or password, or delete the user.
+Some rows in the “Users” list do not open.
 
-In the “Users” list, your own row is marked “(you)” and does not open. To make yourself a standard user, ask another administrator.
+- **The row marked “(you)”**: This is you. To make yourself a standard user, ask another administrator.
+- **The row marked “User running WebLAV”**: This is the person who uses the WebLAV window on the computer running WebLAV.
+  This user is always an administrator, so that the window can be used without logging in. Other administrators cannot change this user's name, role, or password, or delete the user. This user cannot become a standard user or delete their own account either.
 
 What standard users can do in a share (view, add, move, delete) is set for each share. To give a person different permissions, in “Shares” in the admin pages, select the share row to open its edit page, then add that person under “Per-user exceptions” and choose their permission in the “Permissions” section (→ [Add shares](04-shares.md)). Administrators can do everything in every share.
 

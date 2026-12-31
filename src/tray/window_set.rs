@@ -213,8 +213,8 @@ impl WindowSet {
         }
     }
 
-    /// 新しい鍵でこのコンピューターのユーザーにログインして、ウィンドウで `next` を開く
-    /// (→ docs/access.md「このコンピューターのユーザー」)。
+    /// 新しい鍵で WebLAV を実行しているユーザーにログインして、ウィンドウで `next` を開く
+    /// (→ docs/access.md「WebLAV を実行しているユーザー」)。
     fn open(&mut self, target: &Target, next: &str, locale: TrayLocale) {
         if let Some(url) = self.login_url(next) {
             self.open_at(target, Some(url.as_str()), locale);
