@@ -12,7 +12,12 @@
 		{ "text": "なんでも", "query": "", "hit": true },
 		{ "text": "なんでも", "query": "  　", "hit": true },
 		{ "text": "Lesson 12", "query": "LESSON", "hit": true },
-		{ "text": "第1回", "query": "1第", "hit": false }
+		{ "text": "第1回", "query": "1第", "hit": false },
+		{ "text": "Cafe\u0301 menu", "query": "caf\u00e9", "hit": true },
+		{ "text": "Caf\u00e9 menu", "query": "cafe\u0301", "hit": true },
+		{ "text": "Cafe\u0301 menu", "query": "cafe", "hit": false },
+		{ "text": "\u1112\u1161\u11ab\u1100\u116e\u11a8", "query": "한국", "hit": true },
+		{ "text": "ΟΔΟΣ", "query": "οδος", "hit": true }
 	],
 	"contains": [
 		{ "text": "docs/generated/spec/01-login.md", "query": "SPEC ０１", "hit": true },

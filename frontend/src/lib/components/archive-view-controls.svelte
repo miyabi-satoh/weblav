@@ -4,6 +4,7 @@
 	import BrowseControls from '#lib/components/browse-controls.svelte';
 	import { goto } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
+	import { hasAxisFilters, selectedAxisOption } from '#lib/archive-list-request.ts';
 	import { ARCHIVE_SORT_OPTIONS, archiveSortHref, type ArchiveSort } from '#lib/archive-sort.ts';
 	import { listFilter } from '#lib/list-filter.svelte.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -48,16 +49,9 @@
 
 	const list = listFilter();
 
-	/**
-	 * クエリで選ばれている選択肢。どの選択肢にも一致しない値はサーバーが無視するので
-	 * (→ docs/archive.md「エンドポイント一覧」)、画面も絞り込み中として扱わない。
-	 */
-	function selectedOption(axis: ArchiveAxis) {
-		const current = filters[axis.name];
-		return axis.options.find((option) => option.value === current);
-	}
+	const selectedOption = (axis: ArchiveAxis) => selectedAxisOption(axis, filters);
 
-	let hasFilters = $derived(axes.some((axis) => selectedOption(axis) !== undefined));
+	let hasFilters = $derived(hasAxisFilters(axes, filters));
 
 	// 「すべて」用のセンチネル値。軸の値(管理者が付けた任意の表示名)と
 	// 衝突しないよう、その軸の実際のoptionsに存在しない文字列になるまで接頭辞を足す。
