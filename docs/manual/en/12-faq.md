@@ -29,7 +29,9 @@ Thumbnails of videos and documents are made by the computer running WebLAV. File
 On Windows, PDF files get thumbnails only when a PDF app that makes thumbnails (such as Adobe Acrobat Reader) is installed, and Word and Excel files only when they were saved with a thumbnail. In Word and Excel, check “Save Thumbnail” in the Save As dialog to include one.
 <!-- /os -->
 
+<!-- os: windows macos -->
 If a thumbnail could not be made, WebLAV tries again after a day. If you install an app later, open the list again the next day.
+<!-- /os -->
 <!-- os: linux -->
 On Linux, WebLAV does not make thumbnails of videos, documents, or HEIC files. Only images such as JPEG and PNG get thumbnails.
 <!-- /os -->

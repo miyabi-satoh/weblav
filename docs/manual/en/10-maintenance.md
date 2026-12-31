@@ -79,6 +79,13 @@ The records are listed newest first on the “Activity” tab in the admin pages
 
 A backup contains content, users, the activity records, and Site settings. Files inside shares are not included.
 
+<!-- os: windows -->
+Of the Site settings, “Start at sign-in” and “Detailed logs” are not included.
+<!-- /os -->
+<!-- os: macos linux -->
+Of the Site settings, “Start at login” and “Detailed logs” are not included.
+<!-- /os -->
+
 The port is restored too. If it differs from the current one, the confirmation before restoring shows the new address. If another app is using that port, the current port is kept.
 
 Settings you wrote by hand in `config.toml` (→ [Advanced settings](14-advanced.md)) are not included, except `port`, `expiry_days`, `max_size_mb`, and `language`. If you have written any, keep a separate copy of `config.toml`.
