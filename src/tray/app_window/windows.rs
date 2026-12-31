@@ -102,8 +102,8 @@ fn read_string(
 }
 
 impl AppWindow {
-    /// ダウンロードの一覧を閉じる。続いているダウンロードがあれば、進み具合が見えるように残す。`change` (成功したときの
-    /// 番号) の後に別のダウンロードが動いていれば、その結果が見えるように残す。
+    /// ダウンロードの一覧を閉じる。続いているダウンロードがあれば、進み具合が見えるように残す。`change` (成功したか
+    /// 取り消したときの番号) の後に別のダウンロードが動いていれば、その結果が見えるように残す。
     /// FIX: WebView2 の一覧は、Edge と違って自分では閉じず、ページを押しても Esc でも閉じない。
     /// 右上のボタン (検索・共有・ユーザーメニューなど) を覆ったままになる。
     pub fn close_download_list(&self, change: u64) {
@@ -195,7 +195,7 @@ fn watch_downloads(view: &ICoreWebView2, hooks: &Hooks) -> windows::core::Result
                     } else {
                         DownloadOutcome::failed(&path)
                     });
-                    if completed {
+                    if completed || canceled {
                         (finishing.callbacks.close_download_list)(
                             finishing.id,
                             finishing.download_change.get(),
