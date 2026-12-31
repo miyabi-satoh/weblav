@@ -257,7 +257,7 @@
 	"admin_settings_hidden_fixed_links": "シンボリックリンク (共有の画面を除く)",
 	"admin_settings_hidden_fixed_own": "WebLAV のデータと、作業中のファイル",
 	"admin_settings_hidden_patterns_label": "名前のパターン",
-	"admin_settings_hidden_patterns_help": "1行に1つ書きます (例: .* や @eaDir/)。名前に当てるので、/ は末尾にだけ書けます。",
+	"admin_settings_hidden_patterns_help": "1行に1つ書きます (例: .* や @eaDir/)。名前に当てるので、フォルダーの区切り (/ など) は末尾にだけ書けます。",
 	"admin_settings_hidden_macos_label": "Finder で隠しているファイル",
 	"admin_settings_hidden_windows_label": "Windows の隠しファイル",
 	"not_shown_local_only": "変えるには、WebLAV を実行しているコンピューターで、WebLAV のウィンドウを開いてください。",

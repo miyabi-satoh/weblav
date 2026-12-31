@@ -347,7 +347,7 @@
 	"admin_settings_hidden_fixed_links": "Symbolic links (except on the share screen)",
 	"admin_settings_hidden_fixed_own": "WebLAV's data and files in progress",
 	"admin_settings_hidden_patterns_label": "Name patterns",
-	"admin_settings_hidden_patterns_help": "One per line (for example, .* or @eaDir/). Patterns match names, so / can only go at the end.",
+	"admin_settings_hidden_patterns_help": "One per line (for example, .* or @eaDir/). Patterns match names, so folder separators such as / can only go at the end.",
 	"admin_settings_hidden_macos_label": "Files hidden in Finder",
 	"admin_settings_hidden_windows_label": "Windows hidden files",
 	"not_shown_local_only": "To change these, open the WebLAV window on the computer running WebLAV.",
