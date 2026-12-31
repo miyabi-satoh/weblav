@@ -408,6 +408,32 @@ async function inVm(deb, tests) {
 		if ((await fs.readdir(failureDir)).length) log('失敗の記録: e2e/failures/linux/');
 	}
 
+	/**
+	 * 落ちたときの VM のセッションの記録を、流し手の記録と同じ場所に残す。手元の e2e/failures/linux は次の回が消すため。
+	 * まとめて落ちたときに、GNOME が起動の失敗でトレイの拡張を切ったのか、ほかの部品が落ちたのかを、起動からの
+	 * ジャーナルと拡張の状態で見分ける (各テストの材料のジャーナルは、終わりの300行だけで起動の頃を含まない)
+	 */
+	async function saveSessionRecord() {
+		const command = [
+			'echo "== extensions"; gnome-extensions list --details',
+			'echo "== shell settings"; gsettings list-recursively org.gnome.shell',
+			'echo "== failed units"; systemctl --user --failed --no-pager; systemctl --failed --no-pager',
+			'echo "== crashes"; ls -l /var/crash; coredumpctl list --no-pager',
+			'echo "== journal"; sudo journalctl -b --no-pager -o short-precise'
+		].join('; ');
+		try {
+			// 入っていないコマンド (Hyprland の VM の gnome-extensions など) は、その旨がファイルに残る。応えない VM で止まらないよう区切る
+			const { stdout } = await execFileAsync(
+				VM_SH,
+				['ssh', VM_NAME, `{ ${command}; } 2>&1; true`],
+				{ timeout: 60_000, maxBuffer: 256 * 1024 * 1024 }
+			);
+			await fs.writeFile(path.join(process.env.VM_OUT_DIR, 'session.txt'), stdout);
+		} catch (error) {
+			console.error(`[linux-check-vm] セッションの記録を残せません: ${error.message}`);
+		}
+	}
+
 	let copied = false;
 	// Ctrl+C は、手元の linux-vm-run.mjs が流し手の子からこちらを探して送る (onHost の inVmPid)。テストを回すより前は、そのまま終わる (流し手が VM を止める)。
 	// テストを回している間は、VM の中のテストに止める合図を送る (2度目は VM の中のテストの入口 run-files.mjs が強制的に止める)。
@@ -480,6 +506,7 @@ async function inVm(deb, tests) {
 		console.error(`[linux-check-vm] ${error.message}`);
 	}
 	if (copied) {
+		if (code !== 0) await saveSessionRecord();
 		// 写す間の Ctrl+C は、テストの間に押した分と別に数える
 		interrupts = 0;
 		try {
