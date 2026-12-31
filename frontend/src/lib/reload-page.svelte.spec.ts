@@ -1,13 +1,9 @@
 // ADR: ブラウザーで流す (名前を .svelte.spec.ts にする)。ページの link と読み込みの記録を見るため。
 import { afterEach, expect, it, vi } from 'vitest';
-import { serverReady } from '#lib/api/server-responds.ts';
 import { reloadPage } from './reload-page';
 
-vi.mock('#lib/api/server-responds.ts', () => ({ serverReady: vi.fn() }));
-
-const FAILED = `${location.origin}/_app/immutable/chunks/failed.js`;
-const EMPTY = `${location.origin}/_app/immutable/chunks/empty.js`;
-const LOADED = `${location.origin}/_app/immutable/chunks/loaded.js`;
+const HEALTH = '/api/v1/health';
+const chunk = (name: string) => `${location.origin}/_app/immutable/chunks/${name}.js`;
 
 /** 取れなかったファイルの link を置く。`rel` は、ブラウザーが実際に取りに行かない値にする。 */
 function addLink(href: string) {
@@ -17,48 +13,60 @@ function addLink(href: string) {
 	document.head.append(link);
 }
 
+/** 応答を確かめる要求には `health` を、画面のファイルには `file` を返す。取り直したファイルを `calls` に並べる。 */
+function mockFetch(health: () => Response, file = () => new Response('')) {
+	const calls: string[] = [];
+	vi.spyOn(window, 'fetch').mockImplementation(async (url, init) => {
+		if (url === HEALTH) return health();
+		calls.push(`${init?.cache} ${String(url)}`);
+		return file();
+	});
+	return calls;
+}
+
 afterEach(() => {
 	document.querySelectorAll('link[rel="x-test"]').forEach((link) => link.remove());
 	vi.restoreAllMocks();
 });
 
-it('取れなかった画面のファイルを、キャッシュを通さずに取り直してから読み込み直す', async () => {
-	vi.mocked(serverReady).mockResolvedValue(true);
-	addLink(FAILED);
-	addLink(EMPTY);
-	addLink(LOADED);
+it('取れなかった画面のファイルだけを、キャッシュを通さずに取り直してから読み込み直す', async () => {
+	for (const name of ['failed', 'empty', 'loaded']) addLink(chunk(name));
 	addLink(`${location.origin}/favicon-test.svg`);
 	vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
-		{ name: EMPTY, decodedBodySize: 0 },
-		{ name: LOADED, decodedBodySize: 10 }
+		{ name: chunk('empty'), decodedBodySize: 0 },
+		{ name: chunk('loaded'), decodedBodySize: 10 }
 	] as unknown as PerformanceEntryList);
-	const order: string[] = [];
-	const fetched = vi.spyOn(window, 'fetch').mockImplementation(async (url) => {
-		order.push(String(url));
-		return new Response('');
-	});
+	const calls = mockFetch(() => new Response(null, { status: 204 }));
 
-	await reloadPage(() => order.push('reload'));
+	await reloadPage(() => calls.push('reload'));
 
-	expect(order.toSorted()).toEqual([EMPTY, FAILED, 'reload'].toSorted());
-	expect(order.at(-1)).toBe('reload');
-	expect(fetched.mock.calls[0][1]).toMatchObject({ cache: 'reload' });
+	expect(calls).toEqual([`reload ${chunk('empty')}`, `reload ${chunk('failed')}`, 'reload']);
 });
 
 it('取り直しに失敗しても、読み込み直す', async () => {
-	vi.mocked(serverReady).mockResolvedValue(true);
-	addLink(FAILED);
-	const fetched = vi.spyOn(window, 'fetch').mockRejectedValue(new TypeError('Load failed'));
-	const reload = vi.fn();
+	addLink(chunk('failed'));
+	const calls = mockFetch(
+		() => new Response(null, { status: 204 }),
+		() => {
+			throw new TypeError('Load failed');
+		}
+	);
 
-	await reloadPage(reload);
+	await reloadPage(() => calls.push('reload'));
 
-	expect(fetched).toHaveBeenCalledOnce();
-	expect(reload).toHaveBeenCalledOnce();
+	expect(calls).toEqual([`reload ${chunk('failed')}`, 'reload']);
 });
 
-it('まだつながらなければ、読み込み直さない', async () => {
-	vi.mocked(serverReady).mockResolvedValue(false);
+it.each([
+	[
+		'応答がない',
+		() => {
+			throw new TypeError('Load failed');
+		}
+	],
+	['リバースプロキシだけが応答する', () => new Response('', { status: 502 })]
+])('%s間は、読み込み直さない', async (_name, health) => {
+	mockFetch(health);
 	const reload = vi.fn();
 
 	await reloadPage(reload);
