@@ -429,10 +429,11 @@ async function inVm(deb, tests) {
 				['ssh', VM_NAME, `{ ${command}; } 2>&1; true`],
 				{ timeout: 60_000, maxBuffer: 256 * 1024 * 1024 }
 			).catch((error) => {
+				if (!error.stdout) throw error;
 				console.error(`[linux-check-vm] セッションの記録が途中で切れました: ${error.message}`);
 				return error;
 			});
-			await fs.writeFile(path.join(process.env.VM_OUT_DIR, 'session.txt'), stdout ?? '');
+			await fs.writeFile(path.join(process.env.VM_OUT_DIR, 'session.txt'), stdout);
 		} catch (error) {
 			console.error(`[linux-check-vm] セッションの記録を残せません: ${error.message}`);
 		}
