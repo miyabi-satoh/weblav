@@ -311,6 +311,10 @@ const UNUSED_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// `UNUSED_RETENTION` よりずっと短いので、使っているものを消すことはない。
 const MARK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// 作れなかった印を信じる長さ。過ぎたら、次に見たときに作り直す。後から入れたアプリや OS の更新で、
+/// 同じファイルの縮小画像を作れるようになることがあるため。
+const UNAVAILABLE_RETRY: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// 使われていない縮小画像を消しに行く間隔。日単位で残す長さを決めているので、1日ごとで足りる。
 const SWEEP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -487,7 +491,7 @@ fn cache_path(dir: &Path, key: &str, extension: &str) -> PathBuf {
 /// 作れなかった印の拡張子。中身は空。
 const UNAVAILABLE_EXTENSION: &str = "none";
 
-/// 読めたものには使った印を付ける。
+/// 縮小画像を読めたら、使った印を付ける。作れなかった印には付けない。更新日時を、試した日時のまま残すため。
 fn read_cached(dir: &Path, key: &str) -> Option<Cached> {
     for format in ThumbnailFormat::ALL {
         let path = cache_path(dir, key, format.extension());
@@ -497,10 +501,14 @@ fn read_cached(dir: &Path, key: &str) -> Option<Cached> {
         }
     }
     let marker = cache_path(dir, key, UNAVAILABLE_EXTENSION);
-    marker.is_file().then(|| {
-        mark_used(&marker, SystemTime::now());
-        Cached::Unavailable
-    })
+    let tried = std::fs::metadata(&marker).ok()?.modified().ok()?;
+    is_retry_waiting(tried, SystemTime::now()).then_some(Cached::Unavailable)
+}
+
+/// 作れなかった印を、まだ信じるか。更新日時が未来 (時計が戻った) のものは、いつ試したか分からないので信じない。
+fn is_retry_waiting(tried: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(tried)
+        .is_ok_and(|age| age < UNAVAILABLE_RETRY)
 }
 
 /// 304 を返すときに、置いてある縮小画像に使った印を付ける。
@@ -543,7 +551,7 @@ fn is_unused(modified: SystemTime, now: SystemTime) -> bool {
 }
 
 /// `dir` の下の、`UNUSED_RETENTION` より使われていないファイルを消し、消した数を返す。
-/// 作れなかった印 (`.none`) と書きかけの一時ファイル (`.tmp`) も同じに扱う。
+/// 書きかけの一時ファイル (`.tmp`) と作れなかった印 (`.none`) も、更新日時から同じ日数で消す。
 fn sweep_unused(dir: &Path, now: SystemTime) -> std::io::Result<u64> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -1068,6 +1076,37 @@ mod tests {
 
         let created = create_and_store(&cache, &key, &source, "broken.png").expect("store marker");
         assert!(created.is_none());
+        assert!(matches!(
+            read_cached(&cache, &key),
+            Some(Cached::Unavailable)
+        ));
+    }
+
+    /// 作れなかったことは、見ても延びず、1日で忘れる。作り直してまた作れなければ、また1日覚える。
+    #[test]
+    fn unavailable_mark_expires_a_day_after_the_attempt() {
+        let dir = temp_dir("thumbnails-unavailable-retry");
+        let source = dir.join("broken.png");
+        std::fs::write(&source, b"not a png").expect("failed to write file");
+        let cache = dir.join("thumbnails");
+        let key = cache_key(&source, "broken.png").expect("cache key");
+        let marker = cache_path(&cache, &key, UNAVAILABLE_EXTENSION);
+        create_and_store(&cache, &key, &source, "broken.png").expect("store marker");
+
+        let tried = SystemTime::now() - DAY / 2;
+        set_modified(&marker, tried);
+        assert!(matches!(
+            read_cached(&cache, &key),
+            Some(Cached::Unavailable)
+        ));
+        assert_eq!(modified(&marker), tried);
+
+        // 時計が戻って未来になった印も、残り続けない。
+        for tried in [SystemTime::now() - DAY, SystemTime::now() + DAY] {
+            set_modified(&marker, tried);
+            assert!(read_cached(&cache, &key).is_none());
+        }
+        create_and_store(&cache, &key, &source, "broken.png").expect("store marker again");
         assert!(matches!(
             read_cached(&cache, &key),
             Some(Cached::Unavailable)
