@@ -20,7 +20,7 @@ async function openPreview() {
 	await expect.element(page.getByRole('button', { name: 'プロンプトをコピー' })).toBeVisible();
 	await userEvent.fill(field('axes-ai-answer'), '{"axes": []}');
 	await page.getByRole('button', { name: '確認', exact: true }).click();
-	await expect.element(page.getByRole('button', { name: 'インポート', exact: true })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: '適用', exact: true })).toBeVisible();
 }
 
 afterEach(() => {
@@ -29,7 +29,7 @@ afterEach(() => {
 	post.mockReset();
 });
 
-it('インポートの途中で閉じて開き直しても、もう一度インポートできる', async () => {
+it('適用の途中で閉じて開き直しても、もう一度適用できる', async () => {
 	get.mockImplementation(promptSource);
 	post.mockResolvedValue(
 		ok({ itemCount: 12345, axes: [{ name: '年度', matched: 1234 }], examples: [] })
@@ -38,7 +38,7 @@ it('インポートの途中で閉じて開き直しても、もう一度イン�
 	const dialog = await render(AxesAiDialog, { ...props, open: true });
 	await openPreview();
 	await expect.element(page.getByText(/12,345\s件のうち\s1,234\s件/)).toBeVisible();
-	await page.getByRole('button', { name: 'インポート', exact: true }).click();
+	await page.getByRole('button', { name: '適用', exact: true }).click();
 	await expect.element(page.getByRole('button', { name: '戻る' })).toBeDisabled();
 
 	await dialog.rerender({ open: false });
@@ -46,7 +46,7 @@ it('インポートの途中で閉じて開き直しても、もう一度イン�
 	await dialog.rerender({ open: true });
 	await openPreview();
 	await expect.element(page.getByRole('button', { name: '戻る' })).toBeEnabled();
-	await expect.element(page.getByRole('button', { name: 'インポート', exact: true })).toBeEnabled();
+	await expect.element(page.getByRole('button', { name: '適用', exact: true })).toBeEnabled();
 });
 
 it('閉じる前の読み込みの失敗を、開き直した画面に出さない', async () => {

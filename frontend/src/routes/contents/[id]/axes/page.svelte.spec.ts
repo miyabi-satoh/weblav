@@ -83,7 +83,7 @@ it('削除後のテンプレートに分類が残る間は削除を押せない'
 	await showPage();
 	await page.getByRole('button', { name: '種類 の操作' }).click();
 	await page.getByRole('menuitem', { name: '削除...' }).click();
-	await userEvent.fill(page.getByRole('textbox', { name: '削除した後のテンプレート' }), '{種類}');
+	await userEvent.fill(page.getByRole('textbox', { name: '削除した後の形式' }), '{種類}');
 	await expect
 		.element(page.getByRole('alertdialog').getByRole('button', { name: '削除' }))
 		.toBeDisabled();
@@ -159,10 +159,10 @@ it('表示タイトルの保存で、開いた後に別の所で変わった項�
 	get.mockResolvedValue(ok([latest]));
 	put.mockResolvedValue(ok({ ...latest, titleTemplate: '{種類} {fileName}' }));
 	await showPage();
-	const template = page.getByRole('textbox', { name: '表示タイトルのテンプレート' });
+	const template = page.getByRole('textbox', { name: '表示タイトルの形式' });
 	await userEvent.fill(template, '{種類} {fileName}');
 	await page
-		.getByRole('form', { name: '表示タイトルのテンプレート' })
+		.getByRole('form', { name: '表示タイトルの形式' })
 		.getByRole('button', { name: '保存' })
 		.click();
 	await expect.poll(() => put.mock.calls.length).toBe(1);
@@ -181,7 +181,7 @@ it('分類の新しい名前に $ の記法が入っていても、書きかけ�
 	get.mockResolvedValue(ok([]));
 	put.mockResolvedValue(ok({ ...axis, name: 'A$$B$&' }));
 	await showPage();
-	const template = page.getByRole('textbox', { name: '表示タイトルのテンプレート' });
+	const template = page.getByRole('textbox', { name: '表示タイトルの形式' });
 	await userEvent.fill(template, '{種類} 書きかけ');
 	await page.getByRole('button', { name: '種類 の操作' }).click();
 	await page.getByRole('menuitem', { name: '編集...' }).click();

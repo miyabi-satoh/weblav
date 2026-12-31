@@ -48,9 +48,9 @@ Recordings
    ![The Add category screen for folder level](images/axis-add-dir.webp)
 
 7. Select “Add category...” again. Save it with “Session” as the category name and “Level 2” as the level.
-8. Set “Title template” to `{Year} {Session} {fileName}`, then select “Save”.
+8. Set “Title format” to `{Year} {Session} {fileName}`, then select “Save”.
 
-   ![Title template on the Categories tab](images/archive-axes-template.webp)
+   ![Title format on the Categories tab](images/archive-axes-template.webp)
 
 9. Select the “Files” tab and check the listed files.
 
@@ -115,9 +115,9 @@ If you are not sure how to set up the categories, you can have the AI service yo
 1. On the "Categories" tab, press "Ask an AI..."
 2. Copy the prompt, then paste it into the AI service and send it. The prompt contains file paths, so check that it contains no names of people
 3. Paste the AI's answer into "Paste the AI's answer" and press "Check"
-4. Look at how many files get a value for each category and at the examples of display titles. If they look right, press "Import". To change the answer, press "Back" to return to the answer field
+4. Look at how many files get a value for each category and at the examples of display titles. If they look right, press "Apply". To change the answer, press "Back" to return to the answer field
 
-Importing replaces the current categories and the display title. After importing, you can edit them like any other categories.
+Applying replaces the current categories and the title format. After applying, you can edit them like any other categories.
 
 ## Edit or delete categories
 
