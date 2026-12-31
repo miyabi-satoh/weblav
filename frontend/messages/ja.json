@@ -665,7 +665,7 @@
 	"error_invalid_recovery_code": "ユーザー名またはリカバリコードが正しくありません。",
 	"login_forgot_password_link": "パスワードをお忘れですか？",
 	"recover_title": "パスワードを再設定",
-	"recover_description": "リカバリコードでパスワードを再設定します。お持ちでない場合は、管理者に再設定を依頼してください。WebLAV を実行しているコンピューターのユーザーは、WebLAV のウィンドウの「ほかのデバイスからの接続」で設定し直せます。",
+	"recover_description": "リカバリコードでパスワードを再設定します。お持ちでない場合は、管理者に再設定を依頼してください。",
 	"recover_submit": "パスワードを再設定",
 	"recover_error_title": "パスワードを再設定できませんでした",
 	"recover_done_description": "パスワードを再設定しました。使用したリカバリコードは使えなくなりました。下の新しいコードを保管してください。",

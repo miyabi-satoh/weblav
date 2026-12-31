@@ -827,7 +827,7 @@
 	"error_invalid_recovery_code": "The username or recovery code is incorrect.",
 	"login_forgot_password_link": "Forgot your password?",
 	"recover_title": "Reset password",
-	"recover_description": "Reset your password with your recovery code. If you don't have one, ask an administrator to reset it. The user of the computer running WebLAV can set a new password in “Access from other devices” in the WebLAV window.",
+	"recover_description": "Reset your password with your recovery code. If you don't have one, ask an administrator to reset it.",
 	"recover_submit": "Reset password",
 	"recover_error_title": "Couldn't reset the password",
 	"recover_done_description": "Your password has been reset. The recovery code you used no longer works. Keep the new code below.",
