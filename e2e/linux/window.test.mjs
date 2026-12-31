@@ -123,7 +123,7 @@ scenario('Ctrl+F で検索バーが出て、Esc で閉じる', async (ctx) => {
 	await waitFor(elements, (now) => now.length === before.length, { label: '検索バーが閉じる' });
 });
 
-scenario('ビューアーの「ダウンロード」は、保存の窓で選んだ所に保存する', async (ctx) => {
+scenario('保存の窓は「ダウンロード」フォルダーで開き、付けた名前で保存する', async (ctx) => {
 	const running = await launchWindow(ctx);
 	await openShare(ctx, running, { 'note.txt': 'hello from weblav e2e' });
 	const name = `weblav-e2e-${Date.now()}.txt`;
@@ -134,12 +134,15 @@ scenario('ビューアーの「ダウンロード」は、保存の窓で選ん�
 	await waitDialog(before);
 	// 前面に出た直後は、中身ができる前でキーが落ちることがある
 	await sleep(1000);
-	// 名前の欄に打つ。初めに開くフォルダーはデスクトップで違うので、保存した所は名前で探す
+	// 名前の欄に打つ。違うフォルダーで開いたときも消せるよう、保存した所は名前で探す
 	await pressKeys(KEY.ctrl, KEY.a);
 	await typeText(name);
 	await pressKeys(KEY.enter);
 	const saved = await waitFor(() => findInHome(name), Boolean, { label: '選んだ名前で保存される' });
 	ctx.defer(() => fs.rm(saved, { force: true }));
+	// 決めていないデスクトップでは xdg-user-dir がホームを返し、アプリもフォルダーを指定しない
+	const downloads = spawnSync('xdg-user-dir', ['DOWNLOAD'], { encoding: 'utf8' }).stdout?.trim();
+	if (downloads && downloads !== os.homedir()) assert.equal(path.dirname(saved), downloads);
 	assert.equal(await fs.readFile(saved, 'utf8'), 'hello from weblav e2e');
 });
 

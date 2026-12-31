@@ -142,6 +142,9 @@ windows = { version = "0.62.2", features = [
     "Win32_System_WindowsProgramming",
     "Win32_Globalization",
     "Win32_UI_WindowsAndMessaging",
+    # フォルダー選択の窓の間、アプリのウィンドウの操作を止める (→ src/folder_picker.rs)。
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
     # OS が作る縮小画像 (→ src/os_thumbnail/windows.rs) と、ごみ箱 (→ src/api/shares/recycle_bin.rs)。
     "Win32_Graphics_Gdi",
     "Win32_System_Com",

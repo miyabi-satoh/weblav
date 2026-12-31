@@ -141,6 +141,11 @@ fn save_download(download: &webkit2gtk::Download, hooks: Hooks) {
     download.connect_decide_destination(move |download, suggested| {
         *named.borrow_mut() = suggested.to_owned();
         let mut dialog = rfd::AsyncFileDialog::new().set_file_name(suggested);
+        // ADR: 「ダウンロード」フォルダーで開く。指定しないと最後に使ったフォルダーで開き、共有を追加した直後は共有の中になる。
+        // そのままバックアップを保存すると、データベースの入ったファイルが、共有を見られる人の全員に渡る。
+        if let Some(downloads) = glib::user_special_dir(glib::UserDirectory::Downloads) {
+            dialog = dialog.set_directory(downloads);
+        }
         if let Some(window) = saving.shown_window() {
             dialog = dialog.set_parent(window.as_ref());
         }
