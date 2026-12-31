@@ -35,7 +35,7 @@ Patterns choose what to show or hide by the form of their names. You write them 
 | “Hidden items” of a share | Keeps matching items off every page | The share's folder |
 | “Name patterns” under “Hidden items” in Site settings | Keeps matching items off every page, in every share | None (only names are checked) |
 
-- In “Name patterns” in Site settings, `/` can only be at the end. You can't write patterns such as `docs/*.pdf`.
+- In “Name patterns” in Site settings, `/` can only be at the end (the same goes for `\` on Windows). You can't write patterns such as `docs/*.pdf`.
 - `docs/` in “Include patterns” includes every file in “docs”.
 
 For where to set them and where hidden items stop appearing, see [Register content](06-register-content.md), [Add shares](04-shares.md), and [Maintain WebLAV](10-maintenance.md).

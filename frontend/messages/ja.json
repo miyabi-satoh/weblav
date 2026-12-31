@@ -332,7 +332,7 @@
 	"contents_form_visibility_private_group_error": "「作成者のみ」のグループに入れられるのは、グループを作った人の「作成者のみ」のコンテンツだけです。",
 	"contents_form_visibility_group_children_error": "中に「作成者のみ」でないものか、ほかの人のものがあるので、「作成者のみ」にできません。",
 	"error_detail_invalid_file_pattern": "「{pattern}」はパターンとして正しくありません。",
-	"error_detail_hidden_pattern_not_name": "「{pattern}」は使えません。名前のパターンには、/ を末尾にだけ書けます。",
+	"error_detail_hidden_pattern_not_name": "「{pattern}」は使えません。名前のパターンには、フォルダーの区切り (/ など) を末尾にだけ書けます。",
 	"error_detail_entry_name_hidden": "この名前は、表示しないものに当たるため使えません。",
 	"error_detail_entry_contains_hidden": "共有の「表示しないもの」に当たるものが中にあるため、この操作はできません。",
 	"error_detail_axis_name_braces": "分類の名前に \\{ や \\} は使用できません。",
