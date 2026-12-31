@@ -513,6 +513,11 @@ async fn backup_download_needs_its_ticket_and_the_ticket_works_once(pool: Sqlite
     let uri = format!("{BACKUP_URI}?ticket={ticket}");
     let response = send_raw(app.clone(), build_request("GET", &uri, Some(&cookie), None)).await;
     assert_eq!(response.status(), StatusCode::OK);
+    // 付けないと、Mac の Safari が zip を自動で展開する。
+    assert_eq!(
+        response.headers()[axum::http::header::CONTENT_DISPOSITION],
+        "attachment"
+    );
     let (status, body) = send_empty(app, "GET", &uri, &cookie).await;
     assert_error(status, &body, StatusCode::NOT_FOUND, "not_found");
 }

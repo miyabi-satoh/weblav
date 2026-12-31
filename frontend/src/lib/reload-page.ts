@@ -1,4 +1,4 @@
-import { serverResponds } from '#lib/api/server-responds.ts';
+import { serverReady } from '#lib/api/server-responds.ts';
 
 const TIMEOUT_MS = 10_000;
 
@@ -24,7 +24,7 @@ function failedFiles(): string[] {
  * 先にキャッシュを通さずに取り直すと、1回で開ける。
  */
 export async function reloadPage(reload = () => location.reload()): Promise<void> {
-	if (!(await serverResponds())) return;
+	if (!(await serverReady())) return;
 	await Promise.allSettled(
 		failedFiles().map(async (url) => {
 			const response = await fetch(url, {
