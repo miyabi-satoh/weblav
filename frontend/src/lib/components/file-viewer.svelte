@@ -12,6 +12,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
 	import ZoomOutIcon from '@lucide/svelte/icons/zoom-out';
+	import { loadFailureMessage } from '#lib/api/server-responds.ts';
 	import { fileViewer } from '#lib/file-viewer.svelte.ts';
 	import { isMarkdownFileName } from '#lib/markdown-preview.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
@@ -62,7 +63,9 @@
 	 * (画像のビューアーの PhotoSwipe と同じ。→ docs/ui.md「ビューアーの操作」)。
 	 */
 	let showArrows = $state(hasMouse());
-	let failed = $state(false);
+	/** 読めなかったときの文言。 */
+	let failure = $state<string | null>(null);
+	let failed = $derived(failure !== null);
 	/** Markdown をソースのまま見せる。開いたときはプレビュー (GitHub のファイルの表示と同じ)。 */
 	let markdownSource = $state(false);
 	/** 大きすぎるなどで組めず、ソースで見せている (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
@@ -99,13 +102,21 @@
 		zoom = null;
 		scale = 1;
 		fitScale = 1;
-		failed = false;
+		failure = null;
 		markdownSource = false;
 		previewUnavailable = false;
 		// バーをタップで隠せるのは PDF だけ。ほかの種類ではバーを出し、その後の PDF・画像でも隠したままにしない。
 		// 隠したまま移ると、バーを見た後に開いた PDF で、なぜ隠れているのか分からないため。
 		if (current && current.kind !== 'pdf') viewerBars.hidden = false;
 	});
+
+	/** 読めなかった。サーバーの応答がないためと分かったら、文言を替える (→ docs/architecture.md「応答がないとき」)。 */
+	async function fail() {
+		const src = current?.src;
+		failure = m.file_viewer_error();
+		const message = await loadFailureMessage(failure);
+		if (failed && current?.src === src) failure = message;
+	}
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (!fileViewer.open || event.defaultPrevented) return;
@@ -340,7 +351,7 @@
 								<div
 									class="flex size-full flex-col items-center justify-center gap-4 p-4 text-center"
 								>
-									<p>{m.file_viewer_error()}</p>
+									<p>{failure}</p>
 									<a
 										href={openHref}
 										class="text-white underline underline-offset-4"
@@ -362,7 +373,7 @@
 									onzoom={(value) => (zoom = value)}
 									ontap={() => (viewerBars.hidden = !viewerBars.hidden)}
 									onclose={() => setOpen(false)}
-									onerror={() => (failed = true)}
+									onerror={fail}
 								/>
 							{:else if current.kind === 'text'}
 								<TextView
@@ -375,14 +386,10 @@
 									onopenpath={(path) => {
 										if (current?.location) openLinkedPath(current.location, path);
 									}}
-									onerror={() => (failed = true)}
+									onerror={fail}
 								/>
 							{:else if current.kind === 'office'}
-								<OfficeView
-									src={current.src}
-									fileName={current.fileName}
-									onerror={() => (failed = true)}
-								/>
+								<OfficeView src={current.src} fileName={current.fileName} onerror={fail} />
 							{:else if current.kind === 'embed'}
 								<!-- 動画サイトのプレイヤー (→ docs/ui.md「動画サイトの埋め込み」)。音声のプレイヤーは開いた時点で止める。
 							     YouTube はリファラーの届かない埋め込みを断るので、オリジンだけは渡す。 -->
@@ -400,10 +407,10 @@
 									src={current.src}
 									alt={current.title}
 									class="size-full object-contain"
-									onerror={() => (failed = true)}
+									onerror={fail}
 								/>
 							{:else}
-								<VideoPlayer src={current.src} onerror={() => (failed = true)} />
+								<VideoPlayer src={current.src} onerror={fail} />
 							{/if}
 						{/key}
 					</div>

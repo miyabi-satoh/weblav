@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 今の DB を zip にして返す。作りながら送る。
+         * 今の DB と、画面で変えられる設定を zip にして返す。作りながら送る。
          *     引換券は、合っていてもいなくても使い済みにする。
          */
         get: operations["download_backup"];
@@ -33,7 +33,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 受け取ったバックアップで、今のデータを置き換える。全員のセッションを消すので、この要求の送り手もログインし直す。 */
+        /** 受け取ったバックアップで、今のデータを置き換え、入っていれば設定も戻す。全員のセッションを消すので、この要求の送り手もログインし直す。 */
         post: operations["restore"];
         delete?: never;
         options?: never;
@@ -3087,6 +3087,16 @@ export interface components {
             /** @description 受け取ったときに返した id。 */
             id: string;
         };
+        /** @description 戻した結果。データは戻っている。 */
+        RestoreBackupResponse: {
+            /** @description 設定ファイルを読み書きできないなどで、設定を戻せなかったか。 */
+            settingsFailed: boolean;
+            /**
+             * Format: int32
+             * @description バックアップにあったが使えず、今のポートのままにしたときの、そのポート。
+             */
+            unusablePort?: number | null;
+        };
         /**
          * @description ホームに載せると、新しく作る代わりに戻すコンテンツ (→ docs/shares.md「ホームに載せる」)。
          *     本人が決めた「非表示」を変えることになるので、画面は載せる前に伝える。
@@ -3428,6 +3438,11 @@ export interface components {
             createdAt: number;
             /** @description 戻すときに指す id。 */
             id: string;
+            /**
+             * Format: int32
+             * @description 戻すとポートが変わるときの、新しいポート。
+             */
+            newPort?: number | null;
         };
         TransferCheckRequest: {
             from: components["schemas"]["TransferFrom"];
@@ -3799,12 +3814,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 戻した */
-            204: {
+            /** @description データを戻した。設定に戻せないものがあれば、それも返す */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RestoreBackupResponse"];
+                };
             };
             /** @description 未ログイン */
             401: {

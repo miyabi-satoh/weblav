@@ -8,6 +8,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { client } from '#lib/api/client.ts';
 	import { fetchOrNull } from '#lib/api/load.ts';
+	import { backupRestoring } from '#lib/backup-restoring.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { LatestRequest } from '#lib/latest-request.ts';
@@ -66,7 +67,8 @@
 
 	// トレイや OS の設定で変えられたときに合わせる。変えている途中なら、その応答が今の状態を持ってくる。
 	async function refresh() {
-		if (changing) return;
+		// 復元でセッションが消えた後は取れない。復元でメニューの表示言語が変わると、その間にこの知らせが届く。
+		if (changing || backupRestoring.active) return;
 		const isCurrent = refreshRequests.begin();
 		const latest = await fetchOrNull(client.GET('/api/v1/app/settings'));
 		// 届かなければ、前の状態のまま出しておく。

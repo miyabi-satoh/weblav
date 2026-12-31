@@ -109,7 +109,9 @@ async fn get_computer_settings(
     _: OwnerWindow,
     State(state): State<AppState>,
 ) -> Result<Json<ComputerSettings>, AppError> {
-    computer_settings(&state, ComputerSettingsChange::default()).await
+    computer_settings(&state, ComputerSettingsChange::default())
+        .await
+        .map(Json)
 }
 
 /// このコンピューターの設定を変える。渡した項目だけを変え、変えた後の実際の状態を返す。
@@ -130,17 +132,18 @@ async fn update_computer_settings(
     State(state): State<AppState>,
     AppJson(change): AppJson<ComputerSettingsChange>,
 ) -> Result<Json<ComputerSettings>, AppError> {
-    computer_settings(&state, change).await
+    computer_settings(&state, change).await.map(Json)
 }
 
-async fn computer_settings(
+/// このコンピューターの設定を変え、変えた後の実際の状態を返す。
+pub(super) async fn computer_settings(
     state: &AppState,
     change: ComputerSettingsChange,
-) -> Result<Json<ComputerSettings>, AppError> {
+) -> Result<ComputerSettings, AppError> {
     let (reply, answer) = tokio::sync::oneshot::channel();
     ask(state, AppRequest::Settings(change, reply))?;
     match tokio::time::timeout(SETTINGS_TIMEOUT, answer).await {
-        Ok(Ok(settings)) => Ok(Json(settings)),
+        Ok(Ok(settings)) => Ok(settings),
         // 答えずに終わった。
         Ok(Err(_)) => Err(AppError::NotFound),
         Err(_) => Err(AppError::Io(std::io::Error::new(

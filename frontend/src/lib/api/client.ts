@@ -3,6 +3,7 @@ import { goto } from '$app/navigation';
 import { navigating } from '$app/state';
 import { resolve } from '$app/paths';
 import { loginPathWithRedirect } from '#lib/auth.ts';
+import { backupRestoring } from '#lib/backup-restoring.ts';
 import { NoResponseError, errorCode, isPasswordConfirmationRequired } from '#lib/api/errors.ts';
 import { serverResponds } from '#lib/api/server-responds.ts';
 import { passwordConfirmation } from '#lib/password-confirmation.svelte.ts';
@@ -78,9 +79,10 @@ client.use({
  * 誤りも 401 で返るが、それは呼び出し側がエラーとして見せる。
  * 画面の読み込み中 (`navigating`) は何もしない。その 401 は load 側
  * (`fetchOrError` の `loginRedirectFrom`) が戻り先付きで処理する。
+ * バックアップを復元している間の、読むだけの要求の 401 でも送らない (→ `#lib/backup-restoring.ts`)。
  */
 client.use({
-	async onResponse({ response, schemaPath }) {
+	async onResponse({ request, response, schemaPath }) {
 		if (response.status !== 401 || ANONYMOUS_PATHS.includes(schemaPath)) return;
 		const body: unknown = await response
 			.clone()
@@ -88,6 +90,7 @@ client.use({
 			.catch(() => undefined);
 		if (errorCode(body) !== 'unauthorized') return;
 		if (navigating.to !== null) return;
+		if (backupRestoring.active && request.method === 'GET') return;
 		const target = window.location.pathname + window.location.search;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- withQuery() の戻り値で静的に追えない (→ AGENTS.md「コードの規約」)
 		goto(loginPathWithRedirect(resolve('login'), target));

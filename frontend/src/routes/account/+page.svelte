@@ -54,7 +54,7 @@
 
 	let newPassword = $state('');
 	let newPasswordConfirm = $state('');
-	let mismatch = $state(false);
+	const mismatch = $derived(newPasswordConfirm !== '' && newPassword !== newPasswordConfirm);
 	const passwordForm = new FormDirtyState(() => ({ newPassword, newPasswordConfirm }));
 	passwordForm.markPristine();
 
@@ -86,11 +86,7 @@
 
 	async function handlePasswordSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (newPassword !== newPasswordConfirm) {
-			mismatch = true;
-			return;
-		}
-		mismatch = false;
+		if (mismatch) return;
 		await sections.save(
 			'password',
 			ownerWindow ? m.account_owner_password_heading() : m.account_password_heading(),
@@ -130,14 +126,15 @@
 	let changePassword = $state('');
 	let changePasswordConfirm = $state('');
 	let changing = $state(false);
-	let changeMismatch = $state(false);
+	const changeMismatch = $derived(
+		changePasswordConfirm !== '' && changePassword !== changePasswordConfirm
+	);
 	const changeForm = new FormDirtyState(() => ({
 		password: changePassword,
 		passwordConfirm: changePasswordConfirm
 	}));
 
 	function openChangeDialog() {
-		changeMismatch = false;
 		changePassword = '';
 		changePasswordConfirm = '';
 		changeForm.markPristine();
@@ -146,12 +143,7 @@
 
 	async function handleChangeSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (changing) return;
-		if (changePassword !== changePasswordConfirm) {
-			changeMismatch = true;
-			return;
-		}
-		changeMismatch = false;
+		if (changing || changeMismatch) return;
 		changing = true;
 		const done = await errorDialog.attempt(() => updateOwnerPassword(changePassword));
 		changing = false;
@@ -297,7 +289,7 @@
 				<SectionSaveButton
 					{sections}
 					part="password"
-					disabled={newPassword === '' || newPasswordConfirm === ''}
+					disabled={newPassword === '' || newPasswordConfirm === '' || mismatch}
 					label={ownerWindow ? m.account_owner_password_set_button() : m.action_save()}
 				/>
 			</form>
@@ -369,7 +361,7 @@
 				<LoadingButton
 					type="submit"
 					loading={changing}
-					disabled={changePassword === '' || changePasswordConfirm === ''}
+					disabled={changePassword === '' || changePasswordConfirm === '' || changeMismatch}
 				>
 					{m.account_owner_password_change_confirm()}
 				</LoadingButton>

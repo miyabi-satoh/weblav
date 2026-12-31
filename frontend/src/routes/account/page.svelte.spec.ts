@@ -60,6 +60,16 @@ it('パスワードを保存して成功を知らせる', async () => {
 	});
 });
 
+it('確認欄が違うと理由を示して保存を押せなくする', async () => {
+	await render(AccountPage, { params: {}, data: { me } as never });
+	await userEvent.fill(field('account-new-password'), 'new-password');
+	await userEvent.fill(field('account-new-password-confirm'), 'different');
+	await expect.element(page.getByText('パスワードが一致しません。')).toBeVisible();
+	await expect
+		.element(page.getByRole('form', { name: 'パスワード' }).getByRole('button', { name: '保存' }))
+		.toBeDisabled();
+});
+
 it('リカバリコードの作成日と作り直す操作を表示する', async () => {
 	await render(AccountPage, { params: {}, data: { me } as never });
 	await expect.element(page.getByText(/に作成しました。/)).toBeVisible();

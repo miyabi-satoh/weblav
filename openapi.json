@@ -7,7 +7,7 @@
   "paths": {
     "/api/v1/admin/backup": {
       "get": {
-        "summary": "今の DB を zip にして返す。作りながら送る。\n引換券は、合っていてもいなくても使い済みにする。",
+        "summary": "今の DB と、画面で変えられる設定を zip にして返す。作りながら送る。\n引換券は、合っていてもいなくても使い済みにする。",
         "operationId": "download_backup",
         "parameters": [
           {
@@ -62,7 +62,7 @@
     },
     "/api/v1/admin/backup/restore": {
       "post": {
-        "summary": "受け取ったバックアップで、今のデータを置き換える。全員のセッションを消すので、この要求の送り手もログインし直す。",
+        "summary": "受け取ったバックアップで、今のデータを置き換え、入っていれば設定も戻す。全員のセッションを消すので、この要求の送り手もログインし直す。",
         "operationId": "restore",
         "requestBody": {
           "content": {
@@ -75,8 +75,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "戻した"
+          "200": {
+            "description": "データを戻した。設定に戻せないものがあれば、それも返す",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreBackupResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "未ログイン",
@@ -10823,6 +10830,28 @@
           }
         }
       },
+      "RestoreBackupResponse": {
+        "type": "object",
+        "description": "戻した結果。データは戻っている。",
+        "required": [
+          "settingsFailed"
+        ],
+        "properties": {
+          "settingsFailed": {
+            "type": "boolean",
+            "description": "設定ファイルを読み書きできないなどで、設定を戻せなかったか。"
+          },
+          "unusablePort": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "バックアップにあったが使えず、今のポートのままにしたときの、そのポート。",
+            "minimum": 0
+          }
+        }
+      },
       "RestoredContent": {
         "type": "object",
         "description": "ホームに載せると、新しく作る代わりに戻すコンテンツ (→ docs/shares.md「ホームに載せる」)。\n本人が決めた「非表示」を変えることになるので、画面は載せる前に伝える。",
@@ -11747,6 +11776,15 @@
           "id": {
             "type": "string",
             "description": "戻すときに指す id。"
+          },
+          "newPort": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "戻すとポートが変わるときの、新しいポート。",
+            "minimum": 0
           }
         }
       },

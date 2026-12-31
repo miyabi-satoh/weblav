@@ -1,26 +1,38 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { beforeNavigate, goto } from '$app/navigation';
 import SettingsPage from './+page.svelte';
-import { failure, field, ok } from '#lib/spec-support.ts';
+import { backupRestoring } from '#lib/backup-restoring.ts';
+import { failure, field, navigateAway, ok } from '#lib/spec-support.ts';
 
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
-const { get, put, user } = vi.hoisted(() => ({
+const { get, post, put, user } = vi.hoisted(() => ({
 	get: vi.fn(),
+	post: vi.fn(),
 	put: vi.fn(),
-	user: { role: 'admin' } as { role: string; movedPort?: { configured: number; actual: number } }
+	user: { role: 'admin' } as {
+		role: string;
+		windowSession?: boolean;
+		movedPort?: { configured: number; actual: number };
+	}
 }));
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/admin/settings'), data: { user } }
 }));
 const success = vi.hoisted(() => vi.fn());
 vi.mock('svelte-sonner', () => ({ toast: { success } }));
-vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put } }));
+vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post, PUT: put } }));
 afterEach(() => {
 	get.mockReset();
+	post.mockReset();
 	put.mockReset();
+	sessionStorage.clear();
+	vi.mocked(goto).mockReset();
+	vi.mocked(beforeNavigate).mockReset();
 	success.mockReset();
 	delete user.movedPort;
+	delete user.windowSession;
 });
 const serverValue = { port: 8370, uploadMaxSizeMb: null, sessionExpiryDays: 30 };
 const data = {
@@ -44,6 +56,76 @@ it('サーバー設定を既定から変えると戻す操作が現れ値とフ�
 	await reset.click();
 	await expect.element(input).toHaveValue('8370');
 	await expect.element(input).toHaveFocus();
+});
+
+it('復元の前に新しいアドレスを示し、戻せなかった設定は、ログインへ移る前に知らせる', async () => {
+	user.windowSession = true;
+	get.mockResolvedValue(
+		ok({
+			mdnsHostname: 'teacher-pc.local',
+			onAllInterfaces: true,
+			port: 8370,
+			previousPorts: [],
+			lanAddresses: []
+		})
+	);
+	post.mockImplementation(async (path: string) =>
+		path.endsWith('/stage')
+			? ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: 3100 })
+			: ok({ unusablePort: 3100, settingsFailed: false })
+	);
+	const inWindow = {
+		...data,
+		isComputer: true,
+		computerSettings: { os: 'macos', loginItem: 'off', menuLanguage: 'ja' }
+	};
+	const { container, unmount } = await render(SettingsPage, {
+		params: {},
+		data: inWindow as never
+	});
+	const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+	await userEvent.upload(page.elementLocator(input), new File(['zip'], 'backup.zip'));
+	await expect
+		.element(page.getByText('http://teacher-pc.local:3100/', { exact: false }))
+		.toBeVisible();
+	await page.getByRole('button', { name: '復元', exact: true }).click();
+
+	const notice = page.getByRole('alertdialog', { name: '一部の設定を復元できませんでした' });
+	await expect
+		.element(notice.getByText('ポート 3100 は使えないため', { exact: false }))
+		.toBeVisible();
+	expect(goto).not.toHaveBeenCalled();
+	// 案内を読む前に離れさせない。
+	expect(navigateAway(vi.mocked(beforeNavigate))).toHaveBeenCalledOnce();
+	// 復元で設定が変わった知らせやフォーカスが届いても、消えたセッションで取り直さない。
+	get.mockClear();
+	window.dispatchEvent(new Event('weblav:settings-changed'));
+	window.dispatchEvent(new Event('focus'));
+	expect(get).not.toHaveBeenCalled();
+	await notice.getByRole('button', { name: '閉じる' }).click();
+	await expect.poll(() => vi.mocked(goto).mock.calls.length).toBe(1);
+	// ウィンドウはページごと読み込み直すので、知らせは読み込み直した後に出す。
+	expect(success).not.toHaveBeenCalled();
+	expect(Object.values(sessionStorage)).toEqual(['バックアップから復元しました。']);
+	await unmount();
+	expect(backupRestoring.active).toBe(false);
+});
+
+it('復元に失敗したら、設定が変わった知らせで取り直す状態に戻る', async () => {
+	post.mockImplementation(async (path: string) =>
+		path.endsWith('/stage')
+			? ok({ id: 'a', createdAt: 1_798_000_000, appVersion: '1.1.0', newPort: null })
+			: failure(409, 'conflict')
+	);
+	const { container } = await render(SettingsPage, { params: {}, data: data as never });
+	const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+	await userEvent.upload(page.elementLocator(input), new File(['zip'], 'backup.zip'));
+	await page.getByRole('button', { name: '復元', exact: true }).click();
+	await expect
+		.element(page.getByText('ライブラリをスキャンしているため', { exact: false }))
+		.toBeVisible();
+	expect(backupRestoring.active).toBe(false);
+	expect(navigateAway(vi.mocked(beforeNavigate))).not.toHaveBeenCalled();
 });
 
 it('保存ボタンは、その区画の値を変えるまで押せない', async () => {

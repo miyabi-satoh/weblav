@@ -108,14 +108,15 @@
 	let resetPassword = $state('');
 	let resetPasswordConfirm = $state('');
 	let resetting = $state(false);
-	let resetPasswordMismatch = $state(false);
+	const resetPasswordMismatch = $derived(
+		resetPasswordConfirm !== '' && resetPassword !== resetPasswordConfirm
+	);
 	const resetForm = new FormDirtyState(() => ({
 		password: resetPassword,
 		passwordConfirm: resetPasswordConfirm
 	}));
 
 	function openResetDialog() {
-		resetPasswordMismatch = false;
 		resetPassword = '';
 		resetPasswordConfirm = '';
 		resetForm.markPristine();
@@ -124,12 +125,7 @@
 
 	async function handleResetSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		if (resetting) return;
-		if (resetPassword !== resetPasswordConfirm) {
-			resetPasswordMismatch = true;
-			return;
-		}
-		resetPasswordMismatch = false;
+		if (resetting || resetPasswordMismatch) return;
 		resetting = true;
 		const { id, username: name } = target;
 		const done = await errorDialog.attempt(() =>
@@ -263,7 +259,7 @@
 				<LoadingButton
 					type="submit"
 					loading={resetting}
-					disabled={resetPassword === '' || resetPasswordConfirm === ''}
+					disabled={resetPassword === '' || resetPasswordConfirm === '' || resetPasswordMismatch}
 				>
 					{m.action_save()}
 				</LoadingButton>

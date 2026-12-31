@@ -1,4 +1,4 @@
-import { beforeNavigate, goto } from '$app/navigation';
+import { beforeNavigate, goto, type BeforeNavigate } from '$app/navigation';
 import { onDestroy } from 'svelte';
 import { leaveConfirmBypassed } from '#lib/leave-confirm.ts';
 
@@ -20,6 +20,25 @@ export function runWithLeaveConfirm(action: () => void): void {
 	action();
 }
 
+type Resume = () => void | Promise<void>;
+
+/**
+ * 止めた移動をやり直す操作。画面の中で移る移動でなければ `null`。
+ * 戻る・進むは履歴を動かしてやり直す。行き先を開き直すと、戻ったはずの画面が履歴の先頭に積まれ、
+ * 次に「戻る」を押すと、離れたはずの画面に戻るため。
+ */
+function resumption(navigation: BeforeNavigate): Resume | null {
+	if (navigation.type === 'popstate') {
+		const { delta } = navigation;
+		return () => history.go(delta);
+	}
+	if (!navigation.to) return null;
+	const { url } = navigation.to;
+	// 行き先は SvelteKit のナビゲーションが解決済みの URL。
+	// eslint-disable-next-line svelte/no-navigation-without-resolve
+	return () => goto(url);
+}
+
 /**
  * 保存していない変更を、別の画面へ移って失わないようにする (→ docs/ui.md「UI 全般」の離れるときの確認)。
  * 編集ページとサイト設定で同じ動きにするため、確かめ方をここに1つ持つ。画面は `leave-confirm-dialog.svelte` を置く。
@@ -27,10 +46,10 @@ export function runWithLeaveConfirm(action: () => void): void {
  * コンポーネントの初期化の中で作ること (`beforeNavigate` を登録するため)。
  */
 export class LeaveGuard {
-	/** 確認を出している移動の行き先。`null` なら確認を出していない。 */
-	pending = $state<URL | (() => void) | null>(null);
-	/** 保存中に移ろうとした行き先。保存が終わってから、結果に応じて移るか確認を出す。 */
-	#afterSave: URL | null = null;
+	/** 確認を出している移動か操作を続けるもの。`null` なら確認を出していない。 */
+	pending = $state.raw<Resume | null>(null);
+	/** 保存中に止めた移動を続けるもの。保存が終わってから、結果に応じて移るか確認を出す。 */
+	#afterSave: Resume | null = null;
 	#dirty: () => boolean;
 	#saving: () => boolean;
 
@@ -51,13 +70,17 @@ export class LeaveGuard {
 				navigation.cancel();
 				return;
 			}
-			if (!navigation.to) return;
+			const resume = resumption(navigation);
+			if (!resume) return;
 			navigation.cancel();
 			if (this.#saving()) {
-				this.#afterSave = navigation.to.url;
+				this.#afterSave = resume;
 				return;
 			}
-			this.pending = navigation.to.url;
+			// 画面に守るものが2つある (書きかけと、見せているリカバリコードなど) ときは、確認を重ねずに1つずつ出す。
+			// 初めの確認で離れるのを選ぶと、移動をやり直すので、そこで次の確認が出る。
+			if (Array.from(guards).some((guard) => guard !== this && guard.pending !== null)) return;
+			this.pending = resume;
 		});
 	}
 
@@ -70,12 +93,10 @@ export class LeaveGuard {
 	 * @param stay 移らずに留まるか (保存に失敗して変更が残った・エラーを読ませたいなど)。
 	 */
 	async resumeAfterSave(stay: () => boolean = () => this.#dirty()): Promise<void> {
-		const target = this.#afterSave;
+		const resume = this.#afterSave;
 		this.#afterSave = null;
-		if (target === null || stay()) return;
-		// 行き先は SvelteKit のナビゲーションが解決済みの URL。
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(target);
+		if (resume === null || stay()) return;
+		await resume();
 	}
 
 	/**
@@ -91,15 +112,10 @@ export class LeaveGuard {
 	 * 止めるのに時間がかかるもの (送っている途中のファイル) は、止め終えるまで待ってから移る。
 	 */
 	async discardAndLeave(discard: () => void | Promise<void>): Promise<void> {
-		const target = this.pending;
+		const resume = this.pending;
 		this.pending = null;
-		if (target === null) return;
+		if (resume === null) return;
 		await discard();
-		if (typeof target === 'function') {
-			target();
-			return;
-		}
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(target);
+		await resume();
 	}
 }

@@ -11,6 +11,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { client } from '#lib/api/client.ts';
 	import { isAdmin } from '#lib/auth.ts';
+	import { backupRestoring } from '#lib/backup-restoring.ts';
 	import { messageForCode } from '#lib/api/errors.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { headerIconActionClass, headerTextActionClass } from '#lib/header-action.ts';
@@ -31,6 +32,7 @@
 	import PasswordConfirmationDialog from '#lib/components/password-confirmation-dialog.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { showKeptToast } from '#lib/toast-after-reload.ts';
 	import { refuseFileDrop } from '#lib/file-drag.ts';
 	import { mdUp } from '#lib/breakpoints.ts';
 	import { bottomBars } from '#lib/bottom-bars.svelte.ts';
@@ -56,6 +58,8 @@
 		document.documentElement.dir = getTextDirection();
 	});
 
+	onMount(showKeptToast);
+
 	// デスクトップの Linux だけに当てるスタイルの目印 (→ layout.css の text-rendering)。Android も platform は Linux になる。
 	// 非推奨の platform を使うのは、代わりの userAgentData が、LAN から開く HTTP の画面では使えないため。
 	onMount(() => {
@@ -69,7 +73,8 @@
 	// ほかの端末からポートを変えたときも、ポートをずらした知らせを消す (→ docs/architecture.md「アプリのウィンドウ」)。
 	$effect(() =>
 		on(window, 'weblav:settings-changed', () => {
-			if (page.data.user?.movedPort) void refreshAll();
+			// 復元でセッションが消えた後に取り直すと、ログインへ送られる。
+			if (page.data.user?.movedPort && !backupRestoring.active) void refreshAll();
 		})
 	);
 

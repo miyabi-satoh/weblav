@@ -80,6 +80,7 @@ Selecting it on Home or in a group opens `index.html` at the top of the folder i
 - Scripts in the HTML run in the browser of whoever opens it. Choose only HTML that you made or whose author you know. The scripts cannot operate WebLAV or read other files in it.
 - Features that store data in the browser (`localStorage` and cookies) and programs that run on a server (such as PHP) do not work.
 - PDFs embedded in a page are not shown. Link to the PDF instead.
+- In older pages split into frames (`<frameset>`), selecting a menu item in one frame does not change the other frame.
 - Open pages that embed other sites, such as maps, in a browser. In the WebLAV window, the embedded site may open in the browser instead.
 - Print buttons in a page do not work in the WebLAV window on a Mac. Open the page in a browser to print it.
 - If you change “Display as” back to “Folder”, HTML files are shown as text like other text files.

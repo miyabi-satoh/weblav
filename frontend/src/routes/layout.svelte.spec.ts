@@ -2,6 +2,9 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { toast } from 'svelte-sonner';
+import { backupRestoring } from '#lib/backup-restoring.ts';
+import { keepToastForReload } from '#lib/toast-after-reload.ts';
 import RootLayout from './+layout.svelte';
 
 const { goto, refreshAll, state } = vi.hoisted(() => ({
@@ -65,6 +68,26 @@ it('設定のポートを使えずに起動していると、ヘッダーの下�
 	// アプリから、設定が変わったと知らされたとき (src/tray/window_set.rs)
 	window.dispatchEvent(new Event('weblav:settings-changed'));
 	expect(refreshAll).toHaveBeenCalledOnce();
+
+	// 復元している間は、セッションが消えているので取り直さない。
+	backupRestoring.begin();
+	try {
+		window.dispatchEvent(new Event('weblav:settings-changed'));
+		expect(refreshAll).toHaveBeenCalledOnce();
+	} finally {
+		backupRestoring.end();
+	}
+});
+
+it('ページを読み込み直す前に預けた知らせを、1回だけ出す', async () => {
+	keepToastForReload('バックアップから復元しました。');
+	const first = await render(RootLayout, { children });
+	await expect.element(page.getByText('バックアップから復元しました。')).toBeVisible();
+	await first.unmount();
+	toast.dismiss();
+	await render(RootLayout, { children });
+	await expect.element(page.getByText('本文')).toBeVisible();
+	await expect.element(page.getByText('バックアップから復元しました。')).not.toBeInTheDocument();
 });
 
 it('アプリからダウンロードの始まりと終わりが届くと、1つの知らせで伝える', async () => {

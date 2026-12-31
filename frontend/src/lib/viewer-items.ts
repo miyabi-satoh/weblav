@@ -11,7 +11,12 @@ import { isCodeFileName } from '#lib/code-highlight.ts';
 import type { ContentLocation } from '#lib/content-location.ts';
 import { viewerFileKind } from '#lib/file-kind.ts';
 import { fileViewer, type ViewerFile } from '#lib/file-viewer.svelte.ts';
-import { closeImageViewer, openImageViewer, type ViewerImage } from '#lib/image-viewer.ts';
+import {
+	closeImageViewer,
+	openImageViewer,
+	type OpenImageViewerOptions,
+	type ViewerImage
+} from '#lib/image-viewer.ts';
 import { previewClosed, previewShown } from '#lib/preview-url.svelte.ts';
 import { viewerBars } from '#lib/viewer-bars.svelte.ts';
 
@@ -143,10 +148,42 @@ const imagePreviewOptions = (items: ViewerItem[]) => ({
 	onClose: previewClosed
 });
 
+/**
+ * 画像のビューアーで開く。ビューアーのコードを読み込めなければ、ファイルのビューアーで開く。
+ * コードは開くときに取るので、接続が切れていると読み込めない。ファイルのビューアーは画面と一緒に読み込んであり、
+ * 画像も読めなければ理由を出せる。
+ */
+async function openImage(
+	items: ViewerItem[],
+	index: number,
+	signal: AbortSignal,
+	options: Pick<OpenImageViewerOptions, 'animate' | 'beforeOpen' | 'onLeave'>
+): Promise<void> {
+	try {
+		await openImageViewer(items, index, signal, { ...imagePreviewOptions(items), ...options });
+	} catch (error) {
+		const item = items[index];
+		if (signal.aborted || item.type !== 'image') return;
+		console.error(error);
+		const { src, title, thumbnailSrc, location } = item.image;
+		const file: ViewerFile = {
+			src,
+			title,
+			fileName: title,
+			kind: 'image',
+			thumbnail: { src: thumbnailSrc, original: src },
+			location
+		};
+		showFile(
+			items.map((other, at) => (at === index ? { type: 'file', file, key: item.key } : other)),
+			index
+		);
+	}
+}
+
 function openAt(items: ViewerItem[], index: number, signal: AbortSignal): Promise<void> {
 	if (items[index].type === 'image') {
-		return openImageViewer(items, index, signal, {
-			...imagePreviewOptions(items),
+		return openImage(items, index, signal, {
 			// 画像の並びの端から、隣のファイルへ。ファイルのビューアーを先に開いてから画像のビューアーを閉じる。
 			onLeave: (target) => showFile(items, target)
 		});
@@ -159,8 +196,7 @@ function showFile(items: ViewerItem[], index: number) {
 	fileViewer.show(items, index, (target, signal) =>
 		// ファイルから隣の画像へ。画像を読み終えるまでファイルを出したままにし、間にページを見せない。
 		// 2つのビューアーがどちらもフォーカスを中に閉じ込めるので、画像のビューアーを開く直前に閉じ切る。
-		openImageViewer(items, target, signal, {
-			...imagePreviewOptions(items),
+		openImage(items, target, signal, {
 			animate: false,
 			beforeOpen: () => flushSync(() => (fileViewer.open = false)),
 			onLeave: (next) => showFile(items, next)
