@@ -250,7 +250,29 @@ const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
 /// tray-icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
 /// `NewEvents(Init)` を受けてから呼ぶこと。
 fn build_tray(menu: Menu, tooltip: &str) -> tray_icon::Result<TrayIcon> {
-    let builder = TrayIconBuilder::new();
+    let tray = build_tray_icon(menu.clone(), tooltip, Some(TRAY_ICON_GUID))?;
+    // Windows 10 は、GUID と実行ファイルの置き場所を結びつけて覚え、MSIX の更新で置き場所が変わると登録を断る。
+    // tray-icon は断られても成功を返すので、アイコンの差し替えが通るかで見分け、断られていれば GUID なしで登録し直す
+    // (→ docs/distribution.md「システムトレイ (`weblav`)」)。位置を取る方法は、隠れているだけのアイコンでも失敗する。
+    #[cfg(windows)]
+    if let Err(error) = tray.set_icon(Some(make_tray_icon())) {
+        tracing::warn!(%error, "the tray icon was refused; registering it without the GUID");
+        drop(tray);
+        let tray = build_tray_icon(menu, tooltip, None)?;
+        if let Err(error) = tray.set_icon(Some(make_tray_icon())) {
+            // エクスプローラーがまだ無ければここに来る。出てくれば、tray-icon が登録し直す。
+            tracing::warn!(%error, "the tray icon is not shown yet");
+        }
+        return Ok(tray);
+    }
+    Ok(tray)
+}
+
+fn build_tray_icon(menu: Menu, tooltip: &str, guid: Option<u128>) -> tray_icon::Result<TrayIcon> {
+    let mut builder = TrayIconBuilder::new();
+    if let Some(guid) = guid {
+        builder = builder.with_guid(guid);
+    }
     // macOS のメニューバーでは、明暗に合わせて OS が塗り直すテンプレートの絵として渡す。
     #[cfg(target_os = "macos")]
     let builder = builder.with_icon_templated(make_tray_icon());
@@ -259,7 +281,6 @@ fn build_tray(menu: Menu, tooltip: &str) -> tray_icon::Result<TrayIcon> {
     builder
         .with_menu(Box::new(menu))
         .with_tooltip(tooltip)
-        .with_guid(TRAY_ICON_GUID)
         .build()
 }
 
