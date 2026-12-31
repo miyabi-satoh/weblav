@@ -107,13 +107,15 @@
 	let savingSite = $state(false);
 	let savingPassword = $state(false);
 	let savingServer = $state(false);
+	/** 復元の要求中か、戻せなかった設定の案内を出している。離れると、案内を読めないままログインへ送られる。 */
+	let restoring = $state(false);
 
 	const errorDialog = new ErrorDialogState();
 
 	// 保存していない変更を、別の画面へ移って失わないようにする (コンテンツの編集ページと同じ)。
 	// 保存中に押した移動は、保存が済んでから続ける。
 	const dirty = () => siteDirty.dirty || passwordDirty.dirty || serverDirty.dirty;
-	const anySaving = () => savingSite || savingPassword || savingServer;
+	const anySaving = () => savingSite || savingPassword || savingServer || restoring;
 	const leaveGuard = new LeaveGuard(dirty, anySaving);
 	const resumeIfIdle = () => leaveGuard.resumeIfIdle(() => dirty() || errorDialog.open);
 
@@ -263,6 +265,7 @@
 
 	async function restoreBackup(id: string) {
 		backupRestoring.begin();
+		restoring = true;
 		let restored = false;
 		try {
 			const result = await client.POST('/api/v1/admin/backup/restore', { body: { id } });
@@ -270,7 +273,12 @@
 			return result;
 		} finally {
 			// 復元できたら、案内を閉じてログインへ移るまで続ける。
-			if (!restored) backupRestoring.end();
+			if (!restored) {
+				backupRestoring.end();
+				restoring = false;
+				// 失敗の理由を読ませるため、止めた移動は続けない。
+				await leaveGuard.resumeAfterSave(() => true);
+			}
 		}
 	}
 	onDestroy(() => backupRestoring.end());

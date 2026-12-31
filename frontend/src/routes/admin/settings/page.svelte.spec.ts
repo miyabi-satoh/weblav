@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
-import { goto } from '$app/navigation';
+import { beforeNavigate, goto } from '$app/navigation';
 import SettingsPage from './+page.svelte';
 import { backupRestoring } from '#lib/backup-restoring.ts';
-import { failure, field, ok } from '#lib/spec-support.ts';
+import { failure, field, navigateAway, ok } from '#lib/spec-support.ts';
 
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
 const { get, post, put, user } = vi.hoisted(() => ({
@@ -29,6 +29,7 @@ afterEach(() => {
 	put.mockReset();
 	sessionStorage.clear();
 	vi.mocked(goto).mockReset();
+	vi.mocked(beforeNavigate).mockReset();
 	success.mockReset();
 	delete user.movedPort;
 	delete user.windowSession;
@@ -94,6 +95,8 @@ it('復元の前に新しいアドレスを示し、戻せなかった設定は�
 		.element(notice.getByText('ポート 3100 は使えないため', { exact: false }))
 		.toBeVisible();
 	expect(goto).not.toHaveBeenCalled();
+	// 案内を読む前に離れさせない。
+	expect(navigateAway(vi.mocked(beforeNavigate))).toHaveBeenCalledOnce();
 	// 復元で設定が変わった知らせやフォーカスが届いても、消えたセッションで取り直さない。
 	get.mockClear();
 	window.dispatchEvent(new Event('weblav:settings-changed'));
@@ -122,6 +125,7 @@ it('復元に失敗したら、設定が変わった知らせで取り直す状�
 		.element(page.getByText('ライブラリをスキャンしているため', { exact: false }))
 		.toBeVisible();
 	expect(backupRestoring.active).toBe(false);
+	expect(navigateAway(vi.mocked(beforeNavigate))).not.toHaveBeenCalled();
 });
 
 it('保存ボタンは、その区画の値を変えるまで押せない', async () => {
