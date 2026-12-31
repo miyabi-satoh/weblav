@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ViewerFile } from './file-viewer.svelte';
+import { fileViewer, type ViewerFile } from './file-viewer.svelte';
 import type { ViewerImage } from './image-viewer';
 import { viewerBars } from './viewer-bars.svelte';
 import { findViewerItem, openViewerItem, viewerItems } from './viewer-items';
@@ -83,6 +83,27 @@ describe('openViewerItem', () => {
 		const signals = openImageViewer.mock.calls.map((call) => call[2] as AbortSignal);
 		expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
 	});
+});
+
+it('shows the image in the file viewer when the image viewer cannot be loaded', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	openImageViewer.mockRejectedValueOnce(
+		new TypeError('Failed to fetch dynamically imported module')
+	);
+	const items = viewerItems<Entry>(
+		[
+			{ name: 'a.jpg', image: true },
+			{ name: 'b.pdf', viewable: true }
+		],
+		toImage,
+		toFile,
+		(entry) => entry.name
+	);
+	await openViewerItem(items[0], items);
+	expect(fileViewer.open).toBe(true);
+	expect(fileViewer.current).toMatchObject({ src: 'a.jpg', kind: 'image' });
+	expect(fileViewer.count).toBe(2);
+	fileViewer.open = false;
 });
 
 it('shows the viewer bars when opening an item', () => {

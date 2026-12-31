@@ -1,3 +1,5 @@
+import { noResponseMessage } from '#lib/api/errors.ts';
+
 /** 応えを待つ上限。スリープしたコンピューターは、つながらないと分かるまで長くかかることがあるため。 */
 const TIMEOUT_MS = 5000;
 
@@ -9,4 +11,9 @@ export async function serverResponds(): Promise<boolean> {
 	} catch {
 		return false;
 	}
+}
+
+/** 読み込みに失敗したものの文言。サーバーの応答がなければ `message` でなく、接続を確認してもらう文言にする。 */
+export async function loadFailureMessage(message: string): Promise<string> {
+	return (await serverResponds()) ? message : noResponseMessage();
 }
