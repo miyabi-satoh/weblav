@@ -9,6 +9,7 @@ Patterns choose what to show or hide by the form of their names. You write them 
 | `*` | Any number of characters (including none) | `*.pdf` | Names that end with `.pdf` |
 | `?` | Any one character | `week?.pdf` | `week1.pdf` and `week2.pdf` (not `week12.pdf`) |
 | `[ ]` | Any one of the characters inside | `class[ABC]*` | `classA.pdf` and `classB photos` |
+| `{ }` | Any one of the items separated by `,` | `*.{jpg,png}` | Names that end with `.jpg` or `.png` |
 | `/` at the end | Folders only | `backup/` | Folders named “backup” and everything in them |
 | `/` in the middle | A folder separator | `docs/*.pdf` | Files ending with `.pdf` directly inside “docs” at the top |
 
@@ -18,7 +19,7 @@ Patterns choose what to show or hide by the form of their names. You write them 
 
 ## When a name contains a symbol
 
-`[ ]` means “any one character”, so a name that contains `[` doesn't match if you write it as it is. Write `[[]` instead of `[`.
+`[ ]` means “any one character”, so a name that contains `[` doesn't match if you write it as it is. The same goes for `{` and `}`. Write `[[]` instead of `[`.
 
 - The folder “[old]docs”: `[[]old]docs/`
 - Names that start with “[draft]”: `[[]draft]*`

@@ -55,7 +55,7 @@ impl FileFilter {
         let mut include_set = PatternSetBuilder::new();
         let mut has_include = false;
         for pattern in lines(include) {
-            let parsed = Parsed::new(pattern);
+            let parsed = Parsed::new(pattern, cfg!(windows));
             // フォルダーを対象にしたときは、その中のファイルを対象にする。対象はファイルにしか当てないため。
             let glob = if parsed.dir_only {
                 format!("{}/**", parsed.glob)
@@ -68,7 +68,7 @@ impl FileFilter {
         let mut exclude_set = PatternSetBuilder::new();
         let mut exclude_dirs = PatternSetBuilder::new();
         for pattern in lines(exclude) {
-            let parsed = Parsed::new(pattern);
+            let parsed = Parsed::new(pattern, cfg!(windows));
             let set = if parsed.dir_only {
                 &mut exclude_dirs
             } else {
@@ -149,17 +149,6 @@ pub(super) fn lines(raw: Option<&str>) -> impl Iterator<Item = &str> {
         .filter(|line| !line.is_empty())
 }
 
-/// フォルダーにだけ当てるパターンなら、末尾の印を除いた残り。
-///
-/// Windows では、末尾の `\` も `/` と同じ印として読む。globset は途中の `\` を区切りに直すが、末尾に残ると
-/// どの名前にも当たらず、隠したつもりのものが見えたままになるため (Syncthing・FreeFileSync も、Windows では `\` を区切りとして読む)。
-/// ほかの OS では `\` は次の記号をただの文字にする記法なので、末尾にあれば正しくないパターンとして断る。
-fn dir_body(pattern: &str, windows: bool) -> Option<&str> {
-    pattern
-        .strip_suffix('/')
-        .or_else(|| pattern.strip_suffix('\\').filter(|_| windows))
-}
-
 struct Parsed {
     glob: String,
     dir_only: bool,
@@ -167,13 +156,18 @@ struct Parsed {
 
 impl Parsed {
     /// `/` を含まないパターンはどの階層の名前にも当て、含むものは登録先の一番上から見る (.gitignore と同じ)。
-    fn new(pattern: &str) -> Self {
+    ///
+    /// Windows では、先頭と末尾の `\` も `/` と同じに読む。globset は途中の `\` を区切りに直すが、端に残ると
+    /// どの名前にも当たらず、隠したつもりのものが見えたままになるため (Syncthing・FreeFileSync も、Windows では `\` を区切りとして読む)。
+    /// ほかの OS では、`\` は次の記号をただの文字にする記法のまま読む。
+    fn new(pattern: &str, windows: bool) -> Self {
         let pattern = nfc(pattern);
-        let (body, dir_only) = match dir_body(&pattern, cfg!(windows)) {
+        let separator = |c: char| c == '/' || (windows && c == '\\');
+        let (body, dir_only) = match pattern.strip_suffix(separator) {
             Some(body) => (body, true),
             None => (pattern.as_ref(), false),
         };
-        let glob = match body.strip_prefix('/') {
+        let glob = match body.strip_prefix(separator) {
             Some(anchored) => anchored.to_string(),
             None if body.contains('/') => body.to_string(),
             None => format!("**/{body}"),
@@ -545,11 +539,18 @@ mod tests {
     }
 
     #[test]
-    fn trailing_backslash_marks_a_folder_only_on_windows() {
-        assert_eq!(dir_body("private/", false), Some("private"));
-        assert_eq!(dir_body(r"private\", true), Some("private"));
-        assert_eq!(dir_body(r"private\", false), None);
-        assert_eq!(dir_body("private", true), None);
+    fn backslash_at_either_end_is_a_separator_only_on_windows() {
+        let parsed = |pattern: &str, windows: bool| {
+            let Parsed { glob, dir_only } = Parsed::new(pattern, windows);
+            (glob, dir_only)
+        };
+        for pattern in [r"private\", "private/"] {
+            assert_eq!(parsed(pattern, true), ("**/private".into(), true));
+        }
+        for pattern in [r"\private\", "/private/"] {
+            assert_eq!(parsed(pattern, true), ("private".into(), true));
+        }
+        assert_eq!(parsed(r"\[a", false), (r"**/\[a".into(), false));
     }
 
     #[test]
