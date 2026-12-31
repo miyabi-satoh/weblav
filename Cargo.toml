@@ -168,13 +168,14 @@ webkit2gtk = { version = "3.1.0", features = ["v2_38"] }
 objc2 = "0.6.4"
 # フォルダー選択の窓を前面に出す (→ src/folder_picker.rs)。
 # VoiceOver などから押したメニューバーのアイコンでメニューを開く (→ src/tray/press.rs)。
-# 離れる確認をシートで出す (→ src/tray/app_window/macos.rs の confirm)。
+# 離れる確認と、ページの alert・confirm・prompt をシートで出す (→ src/tray/app_window/macos.rs の confirm・macos_dialogs.rs)。
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",
     "block2",
     "NSAlert",
     "NSApplication",
     "NSButton",
+    "NSCell",
     "NSControl",
     "NSEvent",
     "NSMenu",
@@ -183,15 +184,21 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSRunningApplication",
     "NSStatusBarButton",
     "NSStatusItem",
+    "NSTextField",
     "NSTextFinder",
     "NSWindow",
     "NSView",
 ] }
-# アプリのウィンドウの WebView の設定 (→ src/tray/app_window/macos.rs)。wry が引いている版。
+# アプリのウィンドウの WebView の設定と、ページの alert・confirm・prompt (→ src/tray/app_window/macos.rs・macos_dialogs.rs)。
+# wry が引いている版。
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
     "std",
+    "block2",
     "objc2-app-kit",
+    "WKFrameInfo",
     "WKPreferences",
+    "WKSecurityOrigin",
+    "WKUIDelegate",
     "WKWebView",
     "WKWebViewConfiguration",
 ] }

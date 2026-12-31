@@ -1,5 +1,6 @@
 // アプリのウィンドウ (src/tray/app_window/)。中のページはアクセシビリティで読み、キーは本物の入力で押す
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -178,5 +179,35 @@ scenario(
 		await waitElement({ role: 'heading', name: 'e2e 次のページ' });
 		assert.equal((await appWindows()).length, 2, '同じウィンドウの中で移る');
 		assert.deepEqual(await openedUrls(), [], 'ブラウザーでは開かない');
+	}
+);
+
+scenario(
+	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちた後も Ctrl+R で戻る',
+	async (ctx) => {
+		await launchWindow(ctx);
+		// VM の中なので、WebKit を使うほかのアプリのものまで止めてよい
+		const pids = () =>
+			spawnSync('pgrep', ['-f', 'WebKitWebProcess'], { encoding: 'utf8' })
+				.stdout.split('\n')
+				.filter(Boolean);
+		const crash = () => {
+			const before = pids();
+			assert.ok(before.length > 0, 'ページを動かすプロセスがある');
+			spawnSync('kill', ['-9', ...before]);
+			return () => pids().some((pid) => !before.includes(pid));
+		};
+		for (const count of [1, 2]) {
+			const restarted = crash();
+			await waitFor(restarted, Boolean, { label: `${count} 回目は自動で読み直す` });
+			await waitWindowReady();
+		}
+		const restarted = crash();
+		// 遅れて読み直さないことを一定時間見る
+		await sleep(3000);
+		assert.ok(!restarted(), '続けて落ちるときは、読み直し続けない');
+		await pressKeys(KEY.ctrl, KEY.r);
+		await waitFor(restarted, Boolean, { label: '再読み込みで動き出す' });
+		await waitWindowReady();
 	}
 );

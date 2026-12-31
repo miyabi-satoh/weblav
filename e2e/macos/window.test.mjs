@@ -1,11 +1,13 @@
 // アプリのウィンドウと macOS のメニューを確認する。
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
 	countElements,
 	elementFrame,
 	hasElement,
 	press,
 	pressAppMenuItem,
+	pressCommandKey,
 	pressKey,
 	typeInto,
 	waitElement
@@ -18,6 +20,7 @@ import {
 	pressMenuItem,
 	readMenu,
 	quit,
+	logCount,
 	readLog,
 	weblavPids,
 	sleep,
@@ -249,7 +252,7 @@ scenario('しまったウィンドウをトレイから開くと入力が残る'
 	);
 });
 
-scenario('表示メニューでページを拡大し、実際のサイズに戻す', async (ctx) => {
+scenario('表示メニューと ⌘+・⌘= でページを拡大し、実際のサイズに戻す', async (ctx) => {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { shareName } = await withShareWindow(ctx);
 
@@ -267,19 +270,49 @@ scenario('表示メニューでページを拡大し、実際のサイズに戻�
 		(size) => size.height === original.height,
 		{ label: '縮小で元の大きさに戻る' }
 	);
-	await pressAppMenuItem(running.pid, '表示', '拡大');
-	await waitFor(
-		() => elementFrame(running.pid, heading),
-		(size) => size.height > original.height,
-		{ label: '再び拡大する' }
-	);
-	await pressAppMenuItem(running.pid, '表示', '実際のサイズ');
-	await waitFor(
-		() => elementFrame(running.pid, heading),
-		(size) => size.height === original.height,
-		{ label: '実際のサイズに戻る' }
-	);
+	for (const key of ['+', '=']) {
+		await pressCommandKey(running.pid, key);
+		await waitFor(
+			() => elementFrame(running.pid, heading),
+			(size) => size.height > original.height,
+			{ label: `⌘${key} で拡大する` }
+		);
+		await pressAppMenuItem(running.pid, '表示', '実際のサイズ');
+		await waitFor(
+			() => elementFrame(running.pid, heading),
+			(size) => size.height === original.height,
+			{ label: '実際のサイズに戻る' }
+		);
+	}
 });
+
+scenario(
+	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちた後も再読み込みで戻る',
+	async (ctx) => {
+		const running = await ctx.launch({ openWindowOnLaunch: true });
+		const { shareName } = await withShareWindow(ctx);
+		const heading = { role: 'AXHeading', name: shareName };
+		const crash = async (count) => {
+			// VM の中なので、WebKit を使うほかのアプリのものまで止めてよい
+			spawnSync('pkill', ['-9', '-f', 'com.apple.WebKit.WebContent']);
+			await waitFor(
+				() => logCount('the page process of an app window ended unexpectedly'),
+				(n) => n === count,
+				{ label: `${count} 回目に落ちた知らせが届く` }
+			);
+		};
+		for (const count of [1, 2]) {
+			await crash(count);
+			await waitElement(running.pid, heading, { label: `${count} 回目は自動で読み直す` });
+		}
+		await crash(3);
+		// 遅れて読み直さないことを一定時間見る
+		await sleep(3000);
+		assert.ok(!(await hasElement(running.pid, heading)), '続けて落ちるときは、読み直し続けない');
+		await pressAppMenuItem(running.pid, '表示', 'ページを再読み込み');
+		await waitElement(running.pid, heading, { label: '再読み込みで戻る' });
+	}
+);
 
 scenario('表示メニューの「戻る」「進む」で、ページの履歴を移る', async (ctx) => {
 	const running = await ctx.launch({ openWindowOnLaunch: true });

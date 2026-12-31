@@ -67,6 +67,22 @@ it('設定のポートを使えずに起動していると、ヘッダーの下�
 	expect(refreshAll).toHaveBeenCalledOnce();
 });
 
+it('アプリからダウンロードの始まりと終わりが届くと、1つの知らせで伝える', async () => {
+	await render(RootLayout, { children });
+	// src/tray/window_set.rs の announce_download が送る形
+	const announce = (state: string) =>
+		window.dispatchEvent(
+			new CustomEvent('weblav:download', { detail: { state, name: 'archive.zip' } })
+		);
+	announce('started');
+	await expect.element(page.getByText('「archive.zip」のダウンロードを始めました。')).toBeVisible();
+	announce('finished');
+	await expect.element(page.getByText('「archive.zip」をダウンロードしました。')).toBeVisible();
+	await expect
+		.element(page.getByText('「archive.zip」のダウンロードを始めました。'))
+		.not.toBeInTheDocument();
+});
+
 it('表示言語の cookie がなければ日本語のブラウザー言語を html に反映する', async () => {
 	document.cookie = 'WEBLAV_LOCALE=; Max-Age=0; path=/';
 	await render(RootLayout, { children });

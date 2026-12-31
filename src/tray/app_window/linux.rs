@@ -15,7 +15,7 @@ use tao::platform::unix::WindowExtUnix;
 use tao::window::{Window, WindowBuilder};
 use webkit2gtk::{
     DownloadError, DownloadExt, FindController, FindControllerExt, FindOptions, ScriptDialogType,
-    WebContextExt, WebViewExt,
+    WebContextExt, WebProcessTerminationReason, WebViewExt,
 };
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
@@ -62,6 +62,11 @@ pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
 
 /// wry のダウンロードのハンドラは使わない (→ `Downloads`)。
 pub fn handle_downloads<'a>(builder: WebViewBuilder<'a>, _hooks: &Hooks) -> WebViewBuilder<'a> {
+    builder
+}
+
+/// ページを動かすプロセスが落ちた知らせは、`Native::attach` で受ける。
+pub fn watch_crashes<'a>(builder: WebViewBuilder<'a>, _hooks: &Hooks) -> WebViewBuilder<'a> {
     builder
 }
 
@@ -142,6 +147,7 @@ fn save_download(download: &webkit2gtk::Download, hooks: Hooks) {
         let download = download.clone();
         let chosen = Rc::clone(&chosen);
         let refused = Rc::clone(&refused);
+        let started = saving.clone();
         let name = suggested.to_owned();
         // ADR: 窓が閉じるのを待つ間も、イベントループを止めない。止めると、デスクトップが
         // 「応答していません」と出す。WebKitGTK は、保存先を後から決めるのを待つ (2.40 以降)。
@@ -157,6 +163,7 @@ fn save_download(download: &webkit2gtk::Download, hooks: Hooks) {
                 download.cancel();
                 return;
             };
+            started.download_saving(&path);
             *chosen.borrow_mut() = Some(path);
             // 上書きしてよいかは、保存の窓が確認している。
             download.set_allow_overwrite(true);
@@ -229,6 +236,14 @@ impl Native {
             }
             dialog.confirm_set_confirmed(true);
             true
+        });
+
+        // WebKitGTK は、落ちたページを空のまま残し、自分では読み直さない。
+        let crashed = hooks.clone();
+        view.connect_web_process_terminated(move |_, reason| {
+            if reason != WebProcessTerminationReason::TerminatedByApi {
+                crashed.page_crashed();
+            }
         });
 
         let content = content_box(window);

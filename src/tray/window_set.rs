@@ -28,7 +28,13 @@ pub enum WindowMessage {
     Login(WindowId, String),
     /// 離れてよいかへのページの答え。止めたら `true`。
     LeaveResult(u64, bool),
+    /// ダウンロードの保存を始めた。ファイルの名前を持つ。
+    #[cfg(not(windows))]
+    DownloadSaving(WindowId, String),
     DownloadFinished(WindowId, DownloadOutcome),
+    /// ページを動かすプロセスが落ちた。
+    #[cfg(not(windows))]
+    PageCrashed(WindowId),
     OpenExtra(String),
     /// ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
     CloseUnshown(WindowId),
@@ -118,6 +124,16 @@ impl WindowSet {
             }
             WindowMessage::LeaveResult(token, blocked) => {
                 return self.leave_answered(token, blocked, locale);
+            }
+            #[cfg(not(windows))]
+            WindowMessage::DownloadSaving(id, name) => {
+                self.announce_download(id, "started", &name);
+            }
+            #[cfg(not(windows))]
+            WindowMessage::PageCrashed(id) => {
+                if let Some(window) = self.find_mut(id) {
+                    window.reload_after_crash();
+                }
             }
             WindowMessage::DownloadFinished(id, outcome) => {
                 self.download_finished(id, outcome, locale);
@@ -248,6 +264,10 @@ impl WindowSet {
         let login = self.proxy.clone();
         let open = self.proxy.clone();
         let download = self.proxy.clone();
+        #[cfg(not(windows))]
+        let saving = self.proxy.clone();
+        #[cfg(not(windows))]
+        let crashed = self.proxy.clone();
         let close = self.proxy.clone();
         #[cfg(windows)]
         let elsewhere = self.proxy.clone();
@@ -259,6 +279,12 @@ impl WindowSet {
             download_finished: Box::new(move |id, outcome| {
                 send(&download, WindowMessage::DownloadFinished(id, outcome));
             }),
+            #[cfg(not(windows))]
+            download_saving: Box::new(move |id, name| {
+                send(&saving, WindowMessage::DownloadSaving(id, name));
+            }),
+            #[cfg(not(windows))]
+            page_crashed: Box::new(move |id| send(&crashed, WindowMessage::PageCrashed(id))),
             close_unshown: Box::new(move |id| send(&close, WindowMessage::CloseUnshown(id))),
             #[cfg(windows)]
             download_elsewhere: Box::new(move |url| {
@@ -284,6 +310,37 @@ impl WindowSet {
 
     fn find(&self, id: WindowId) -> Option<&AppWindow> {
         self.windows().find(|window| window.id() == id)
+    }
+
+    #[cfg(not(windows))]
+    fn find_mut(&mut self, id: WindowId) -> Option<&mut AppWindow> {
+        self.main
+            .iter_mut()
+            .chain(&mut self.extras)
+            .find(|window| window.id() == id)
+    }
+
+    /// 出ているウィンドウ。`id` のもの、前にあるもの、ほかのものの順に選ぶ。
+    fn shown_window(&self, id: Option<WindowId>) -> Option<&AppWindow> {
+        [id, self.focused]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.find(id))
+            .chain(self.windows())
+            .find(|window| window.shown())
+    }
+
+    /// ダウンロードの始まりと終わりを、ページに知らせる (→ frontend の `+layout.svelte`)。始めたウィンドウを
+    /// 閉じた後なら、ほかのウィンドウに出す。
+    #[cfg(not(windows))]
+    fn announce_download(&self, id: WindowId, state: &str, name: &str) {
+        if let Some(window) = self.shown_window(Some(id)) {
+            // JSON は、そのまま JavaScript の式になる。
+            let detail = serde_json::json!({ "state": state, "name": name });
+            window.script(&format!(
+                "window.dispatchEvent(new CustomEvent('weblav:download', {{ detail: {detail} }}))"
+            ));
+        }
     }
 
     fn retire(&mut self, id: WindowId) {
@@ -318,12 +375,7 @@ impl WindowSet {
             }
             return;
         }
-        let Some(window) = self
-            .main
-            .iter_mut()
-            .chain(&mut self.extras)
-            .find(|window| window.id() == id)
-        else {
+        let Some(window) = self.find_mut(id) else {
             return;
         };
         match action {
@@ -344,6 +396,8 @@ impl WindowSet {
         match outcome {
             DownloadOutcome::Saved(path) => {
                 tracing::info!(path = %path.display(), "download saved");
+                #[cfg(not(windows))]
+                self.announce_download(id, "finished", &app_window::file_name(&path));
                 #[cfg(target_os = "macos")]
                 app_window::announce_download(&path);
             }
@@ -366,13 +420,7 @@ impl WindowSet {
     /// 出ているウィンドウで、ダウンロードをやり直す (→ `app_window::windows`)。
     #[cfg(windows)]
     fn download_elsewhere(&self, url: &str) {
-        let shown = |window: &&AppWindow| window.shown();
-        let window = self
-            .focused
-            .and_then(|id| self.find(id))
-            .filter(shown)
-            .or_else(|| self.windows().find(shown));
-        let Some(window) = window else {
+        let Some(window) = self.shown_window(None) else {
             tracing::warn!("no window is left to show the download");
             return;
         };
@@ -438,7 +486,7 @@ impl WindowSet {
                     #[cfg(not(windows))]
                     LeaveAction::Reload => {
                         if let Some(window) = window {
-                            window.script("location.reload()");
+                            window.reload();
                         }
                     }
                     _ => self.retire(id),
