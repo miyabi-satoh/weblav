@@ -60,6 +60,12 @@ test('サイト設定でダウンロードしたバックアップから戻す�
 		await logInAsAdmin(other.page);
 		await other.page.goto('/admin/settings');
 		await restoreFrom(other.page, backupPath);
+		// 元のサーバーのポートは、そのサーバーが使っているので戻せない。案内を閉じてからログインへ移る。
+		const notice = other.page.getByRole('alertdialog', {
+			name: "Some settings couldn't be restored"
+		});
+		await expect(notice).toContainText(`Port ${new URL(page.url()).port} can't be used`);
+		await notice.getByRole('button', { name: 'Close' }).click();
 		// 戻したデータの管理者でログインする。
 		await logInAgain(other.page);
 		await expect(other.page.getByRole('link', { name: /^Kept in the backup/ })).toBeVisible();
