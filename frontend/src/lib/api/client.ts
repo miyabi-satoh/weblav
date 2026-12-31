@@ -3,7 +3,8 @@ import { goto } from '$app/navigation';
 import { navigating } from '$app/state';
 import { resolve } from '$app/paths';
 import { loginPathWithRedirect } from '#lib/auth.ts';
-import { errorCode, isPasswordConfirmationRequired } from '#lib/api/errors.ts';
+import { NoResponseError, errorCode, isPasswordConfirmationRequired } from '#lib/api/errors.ts';
+import { serverResponds } from '#lib/api/server-responds.ts';
 import { passwordConfirmation } from '#lib/password-confirmation.svelte.ts';
 import type { paths } from '#lib/api/schema.js';
 
@@ -27,6 +28,18 @@ const CONFIRMATION_PATH = '/api/v1/auth/confirm-password';
 const pendingRequests = new Map<string, Request>();
 
 /**
+ * `fetch` の例外を、応答がなかったと分かるものだけ `NoResponseError` に替える。
+ * 自分で中断したものは替えない。ファイルを送る要求は、サーバーが動いていても失敗しうる
+ * (送る間にファイルが変わった・サーバーが途中で断って接続を切った) ので、サーバーが応答するかを確かめる。
+ */
+async function fetchFailure(error: unknown, request: Request): Promise<Error | undefined> {
+	if (request.signal.aborted) return;
+	const sendsFile = request.headers.get('Content-Type')?.startsWith('multipart/form-data');
+	if (sendsFile && (await serverResponds())) return;
+	return new NoResponseError('no response from the server', { cause: error });
+}
+
+/**
  * パスワードの確かめ直しが要ると返されたら、ダイアログで聞き、確かめられたら同じ要求を
  * 送り直す (→ docs/access.md「操作の前のパスワードの確認」)。やめたら断られた応答をそのまま返す。
  * 読むだけの要求は断られないので、写しを取らない (大きなファイルを送る要求だけ写しが重い)。
@@ -46,10 +59,15 @@ client.use({
 			.catch(() => undefined);
 		if (!isPasswordConfirmationRequired(body)) return;
 		if (!(await passwordConfirmation.request())) return;
-		return fetch(original);
+		try {
+			return await fetch(original);
+		} catch (e) {
+			throw (await fetchFailure(e, original)) ?? e;
+		}
 	},
-	onError({ id }) {
+	onError({ error, id, request }) {
 		pendingRequests.delete(id);
+		return fetchFailure(error, request);
 	}
 });
 

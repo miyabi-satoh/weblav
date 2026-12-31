@@ -9,7 +9,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+	import { thrownMessage } from '#lib/api/errors.ts';
 	import { archiveItemsSummary, contentTypeLabel, visibilityLabel } from '#lib/content-labels.ts';
 	import { updateContent } from '#lib/content-form.svelte.ts';
 	import { keepLast } from '#lib/keep-last.svelte.ts';
@@ -158,8 +158,8 @@
 				return;
 			}
 			await refreshAll();
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+		} catch (e) {
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			reparenting = false;
 			pendingReparent = null;

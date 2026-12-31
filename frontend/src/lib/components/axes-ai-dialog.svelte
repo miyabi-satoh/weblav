@@ -7,8 +7,8 @@
 		errorCode,
 		errorDetail,
 		errorMessage,
-		GENERIC_ERROR_MESSAGE,
-		isConfirmationCancelled
+		isConfirmationCancelled,
+		thrownMessage
 	} from '#lib/api/errors.ts';
 	import type { components } from '#lib/api/schema.js';
 	import {
@@ -145,8 +145,8 @@
 			} else {
 				checkError = answerErrorMessage(error);
 			}
-		} catch {
-			if (currentSession === session) checkError = GENERIC_ERROR_MESSAGE();
+		} catch (e) {
+			if (currentSession === session) checkError = thrownMessage(e);
 		} finally {
 			if (currentSession === session) checking = false;
 		}
@@ -186,8 +186,8 @@
 				failImport(answerErrorMessage(error), current);
 				return;
 			}
-		} catch {
-			failImport(GENERIC_ERROR_MESSAGE(), current);
+		} catch (e) {
+			failImport(thrownMessage(e), current);
 			return;
 		} finally {
 			if (current === session) importing = false;
@@ -195,7 +195,7 @@
 		// 保存はできているので、読み直しに失敗しても取り込みは失敗と見せない。
 		// 待つ間に閉じて開き直していたら、開き直した方は閉じない。
 		if (current === session) open = false;
-		await onimported().catch(() => errorDialog.show(GENERIC_ERROR_MESSAGE()));
+		await onimported().catch((e) => errorDialog.show(thrownMessage(e)));
 	}
 </script>
 

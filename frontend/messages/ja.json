@@ -61,6 +61,8 @@
 	"error_owner_account_locked": "このコンピューターのユーザーには、この操作を行えません。",
 	"error_config_unreadable": "設定ファイル (config.toml) を読み取れません。",
 	"error_generic": "操作を完了できませんでした。",
+	"error_no_response": "WebLAV に接続できませんでした。WebLAV を実行しているコンピューターの電源と、同じ Wi-Fi に接続しているかを確認してください。",
+	"error_no_response_local": "WebLAV に接続できませんでした。WebLAV が実行中か確認してください。",
 	"layout_me_fetch_failed": "ユーザー情報を読み込めませんでした。しばらくしてからもう一度お試しください。",
 	"login_nav_label": "ログイン",
 	"login_title": "WebLAV",

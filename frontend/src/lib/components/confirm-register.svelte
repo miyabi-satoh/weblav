@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { client } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE, errorMessage, unreadableFolderMessage } from '#lib/api/errors.ts';
+	import { errorMessage, unreadableFolderMessage, thrownMessage } from '#lib/api/errors.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/schema.js';
 	import { contentTypeLabel } from '#lib/content-labels.ts';
@@ -114,8 +114,8 @@
 			truncated = data.truncated;
 			unreadable = data.unreadable ?? null;
 			hasHtmlPages = data.hasHtmlPages;
-		} catch {
-			if (isCurrent()) loadError = GENERIC_ERROR_MESSAGE();
+		} catch (e) {
+			if (isCurrent()) loadError = thrownMessage(e);
 		} finally {
 			if (isCurrent()) loading = false;
 		}

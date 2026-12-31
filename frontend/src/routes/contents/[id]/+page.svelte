@@ -15,7 +15,7 @@
 	import { isAdmin } from '#lib/auth.ts';
 	import { client } from '#lib/api/client.ts';
 	import { FormDirtyState } from '#lib/form-dirty.svelte.ts';
-	import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+	import { thrownMessage } from '#lib/api/errors.ts';
 	import {
 		type ContentFormPart,
 		ContentFormState,
@@ -232,8 +232,8 @@
 				creatorDirty.markPristine();
 			}
 			return true;
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+		} catch (e) {
+			errorDialog.show(thrownMessage(e));
 			return false;
 		} finally {
 			savingPart = null;
@@ -411,9 +411,9 @@
 			}
 			// 見出しのタイトルと、公開範囲の判定に使う一覧を取り直す。
 			await refreshAll();
-		} catch {
+		} catch (e) {
 			closeConfirms();
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			savingPart = null;
 			closeConfirms();

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ApiResult } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE, errorMessage, isConfirmationCancelled } from '#lib/api/errors.ts';
+	import { errorMessage, isConfirmationCancelled, thrownMessage } from '#lib/api/errors.ts';
 	import { pickedValueClass, sectionHeadingClass } from '#lib/page-layout.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -98,8 +98,8 @@
 				return;
 			}
 			if (!isConfirmationCancelled(result.error)) error = errorMessage(result.error);
-		} catch {
-			error = GENERIC_ERROR_MESSAGE();
+		} catch (e) {
+			error = thrownMessage(e);
 		} finally {
 			saving = false;
 		}

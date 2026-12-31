@@ -1,6 +1,7 @@
 import { isHttpError, isRedirect } from '@sveltejs/kit';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as m from '#lib/paraglide/messages.js';
+import { NoResponseError } from './errors';
 import { fetchOrError } from './load';
 
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
@@ -19,6 +20,8 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe('fetchOrError', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
 	it('returns the data on success', async () => {
 		await expect(fetchOrError(respond(200, { id: 1 }), 'failed')).resolves.toEqual({ id: 1 });
 	});
@@ -33,6 +36,13 @@ describe('fetchOrError', () => {
 		const e = await thrown(fetchOrError(respond(500), 'failed'));
 		expect(isHttpError(e, 500)).toBe(true);
 		expect((e as { body: { message: string } }).body.message).toBe('failed');
+	});
+
+	it('asks to check the connection when there was no response', async () => {
+		vi.stubGlobal('location', { hostname: 'my-pc.local' });
+		const e = await thrown(fetchOrError(Promise.reject(new NoResponseError()), 'failed'));
+		expect(isHttpError(e, 503)).toBe(true);
+		expect((e as { body: { message: string } }).body.message).toBe(m.error_no_response());
 	});
 
 	it('sends the user to the login page with the way back on 401', async () => {

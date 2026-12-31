@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { client } from '#lib/api/client.ts';
 	import { archiveItemManageDownloadHref } from '#lib/api/urls.ts';
-	import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
+	import { errorMessage, thrownMessage } from '#lib/api/errors.ts';
 	import { fetchOrNull } from '#lib/api/load.ts';
 	import {
 		WORD_CANDIDATES_PAGE_SIZE,
@@ -334,8 +334,9 @@
 					})
 				)
 			);
-			if (settled.some((outcome) => outcome.status === 'rejected')) {
-				errorDialog.show(GENERIC_ERROR_MESSAGE());
+			const rejected = settled.find((outcome) => outcome.status === 'rejected');
+			if (rejected) {
+				errorDialog.show(thrownMessage(rejected.reason));
 				await reloadAxesAfterFailedOrder(previous);
 				return;
 			}
@@ -353,8 +354,8 @@
 				results.flatMap((result) => (result.data ? [[result.data.id, result.data] as const] : []))
 			);
 			axes = axes.map((axis) => updated.get(axis.id) ?? axis);
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+		} catch (e) {
+			errorDialog.show(thrownMessage(e));
 			await reloadAxesAfterFailedOrder(previous);
 		} finally {
 			axisOrderSaving = false;
@@ -461,9 +462,9 @@
 			axes = axes.filter((axis) => axis.id !== target.id);
 			if (selectedAxisId === target.id) selectedAxisId = null;
 			deletingAxis = null;
-		} catch {
+		} catch (e) {
 			deletingAxis = null;
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			axisDeleting = false;
 		}
@@ -545,10 +546,10 @@
 			axisValueRows = toAxisValueRows(values);
 			valuesForm.markPristine();
 			axisValuesLoaded = true;
-		} catch {
+		} catch (e) {
 			if (isCurrent()) {
 				axisValueRows = [];
-				axisValuesLoadError = GENERIC_ERROR_MESSAGE();
+				axisValuesLoadError = thrownMessage(e);
 			}
 		}
 	}
@@ -893,8 +894,8 @@
 			if (await putTemplate(titleTemplateInput)) {
 				toast.success(m.archive_axes_template_saved_toast());
 			}
-		} catch {
-			errorDialog.show(GENERIC_ERROR_MESSAGE());
+		} catch (e) {
+			errorDialog.show(thrownMessage(e));
 		} finally {
 			templateSaving = false;
 			await resumeIfIdle();

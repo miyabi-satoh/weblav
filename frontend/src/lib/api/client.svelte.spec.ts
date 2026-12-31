@@ -1,6 +1,7 @@
 // ADR: ブラウザーで流す (名前を .svelte.spec.ts にする)。client は相対のパスで要求を作るので、Node では URL にならないため。
 import { afterEach, expect, it, vi } from 'vitest';
 import { client } from './client';
+import { NoResponseError } from './errors';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -62,4 +63,45 @@ it('送り直しもまた断られたら、もう一度は聞かずにその応�
 	expect(response).toBe(again);
 	expect(request).toHaveBeenCalledOnce();
 	expect(retry).toHaveBeenCalledOnce();
+});
+
+it('応答がなければ、応答がなかったと分かる例外を投げる', async () => {
+	const sent = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+	await expect(client.GET('/api/v1/health', { fetch: sent })).rejects.toThrow(NoResponseError);
+});
+
+it('確かめ直した後の送り直しに応答がないときも、同じ例外を投げる', async () => {
+	request.mockResolvedValue(true);
+	const { result, retry } = putUsername(required());
+	retry.mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
+	await expect(result).rejects.toThrow(NoResponseError);
+});
+
+it('自分で中断した要求は、応答がなかったことにしない', async () => {
+	const controller = new AbortController();
+	const aborted = new DOMException('aborted', 'AbortError');
+	const sent = vi.fn(async () => {
+		controller.abort();
+		throw aborted;
+	});
+	await expect(
+		client.GET('/api/v1/health', { fetch: sent, signal: controller.signal })
+	).rejects.toBe(aborted);
+});
+
+it('ファイルを送る要求の失敗は、サーバーが応答しないときだけ、応答がなかったことにする', async () => {
+	const failure = new TypeError('Failed to fetch');
+	const probe = vi.spyOn(globalThis, 'fetch');
+	const body = new FormData();
+	body.append('file', new File(['zip'], 'backup.zip'));
+	const send = () =>
+		client.POST('/api/v1/admin/backup/restore/stage', {
+			body: body as never,
+			fetch: vi.fn().mockRejectedValue(failure)
+		});
+
+	probe.mockResolvedValueOnce(new Response());
+	await expect(send()).rejects.toBe(failure);
+	probe.mockRejectedValueOnce(failure);
+	await expect(send()).rejects.toThrow(NoResponseError);
 });

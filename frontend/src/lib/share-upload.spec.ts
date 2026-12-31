@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { shareUploadUrl, uploadOutcome } from './share-upload';
-import { errorMessage } from './api/errors';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as m from '#lib/paraglide/messages.js';
+import { shareUploadUrl, uploadOutcome, uploadShareFile } from './share-upload';
+import { GENERIC_ERROR_MESSAGE, errorMessage } from './api/errors';
 
 describe('shareUploadUrl', () => {
 	it('escapes the folder path into the query', () => {
@@ -28,5 +29,51 @@ describe('uploadOutcome', () => {
 
 	it('treats a success without the placed file as a failure', () => {
 		expect(uploadOutcome(201, null)).toMatchObject({ ok: false, aborted: false });
+	});
+});
+
+describe('uploadShareFile', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** 送ると必ず失敗する XMLHttpRequest。 */
+	class FailingRequest {
+		upload = {};
+		onerror?: () => void;
+		open() {}
+		abort() {}
+		send() {
+			this.onerror?.();
+		}
+	}
+
+	/** 送るのに失敗した後の、サーバーが応答するかの問い合わせを `probe` で受ける。 */
+	function failToSend(probe: () => Promise<Response>, signal?: AbortSignal) {
+		vi.stubGlobal('XMLHttpRequest', FailingRequest);
+		vi.stubGlobal('location', { hostname: 'my-pc.local' });
+		vi.stubGlobal('fetch', probe);
+		return uploadShareFile('/upload', new File(['a'], 'a.txt'), () => {}, signal);
+	}
+
+	it('asks to check the connection only when the server does not respond', async () => {
+		const noResponse = () => Promise.reject(new TypeError('Failed to fetch'));
+		expect(await failToSend(noResponse)).toEqual({
+			ok: false,
+			message: m.error_no_response(),
+			aborted: false
+		});
+		expect(await failToSend(async () => new Response())).toEqual({
+			ok: false,
+			message: GENERIC_ERROR_MESSAGE(),
+			aborted: false
+		});
+	});
+
+	it('counts as aborted when stopped while checking the server', async () => {
+		const controller = new AbortController();
+		const outcome = failToSend(async () => {
+			controller.abort();
+			return new Response();
+		}, controller.signal);
+		expect(await outcome).toEqual({ ok: false, message: '', aborted: true });
 	});
 });

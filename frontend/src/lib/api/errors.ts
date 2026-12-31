@@ -9,6 +9,7 @@
  */
 import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema.js';
+import { isLoopbackHost } from '#lib/loopback.ts';
 
 export type ErrorCode = components['schemas']['ErrorCode'];
 
@@ -39,8 +40,26 @@ export const MESSAGES: Record<ErrorCode, () => string> = {
 	move_contains_links: m.error_move_contains_links
 };
 
-/** 想定外の形のレスポンスや通信エラーに使う汎用文言。 */
+/** 想定外の形のレスポンスなどに使う汎用文言。 */
 export const GENERIC_ERROR_MESSAGE = m.error_generic;
+
+/** サーバーから応答がなかった (コンピューターのスリープ・WebLAV の終了・Wi-Fi の切断など)。`client.ts` が投げる。 */
+export class NoResponseError extends Error {
+	override name = 'NoResponseError';
+}
+
+/**
+ * 応答がなかったときの文言。WebLAV を実行しているコンピューター自身で開いているときは、
+ * 電源も Wi-Fi も関係ないので、WebLAV が実行中かだけを確認してもらう。
+ */
+export function noResponseMessage(): string {
+	return isLoopbackHost(location.hostname) ? m.error_no_response_local() : m.error_no_response();
+}
+
+/** 要求が投げた例外の表示文言。応答の本文が壊れているなど、応答がなかったとは言えないものは汎用文言にする。 */
+export function thrownMessage(error: unknown): string {
+	return error instanceof NoResponseError ? noResponseMessage() : GENERIC_ERROR_MESSAGE();
+}
 
 /**
  * `code` の文字列から表示文言を引く。

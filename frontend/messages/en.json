@@ -70,6 +70,8 @@
 	"error_owner_account_locked": "This action is not available for this computer's user.",
 	"error_config_unreadable": "The settings file (config.toml) cannot be read.",
 	"error_generic": "The operation could not be completed.",
+	"error_no_response": "Couldn't connect to WebLAV. Check that the computer running WebLAV is on and that you're connected to the same Wi-Fi.",
+	"error_no_response_local": "Couldn't connect to WebLAV. Check that WebLAV is running.",
 	"layout_me_fetch_failed": "Failed to load user information. Please try again later.",
 	"login_nav_label": "Log in",
 	"login_title": "WebLAV",

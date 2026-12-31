@@ -2,7 +2,7 @@
 	import { dialogFormClass } from '#lib/dialog-form.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { client } from '#lib/api/client.ts';
-	import { GENERIC_ERROR_MESSAGE, errorCode, errorMessage } from '#lib/api/errors.ts';
+	import { errorCode, errorMessage, thrownMessage } from '#lib/api/errors.ts';
 	import { passwordConfirmation } from '#lib/password-confirmation.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -47,8 +47,8 @@
 				return;
 			}
 			passwordConfirmation.settle(true);
-		} catch {
-			error = GENERIC_ERROR_MESSAGE();
+		} catch (e) {
+			error = thrownMessage(e);
 		} finally {
 			confirming = false;
 		}

@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { client } from '#lib/api/client.ts';
-import { GENERIC_ERROR_MESSAGE } from '#lib/api/errors.ts';
+import { thrownMessage } from '#lib/api/errors.ts';
 import { isProtectedRoute, loginPathWithRedirect } from '#lib/auth.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema.js';
@@ -34,11 +34,11 @@ export const load: LayoutLoad = async ({ route, url }) => {
 	let data: components['schemas']['MeResponse'] | undefined;
 	try {
 		({ data, response } = await client.GET('/api/v1/auth/me'));
-	} catch {
+	} catch (e) {
 		// DB ダウン等でセッションは有効なままかもしれないため、
 		// 未ログイン扱いにして先へ進めるのは誤り。前に読めた状態があればそれを使う。
 		if (lastUser !== undefined) return { user: lastUser };
-		error(503, GENERIC_ERROR_MESSAGE());
+		error(503, thrownMessage(e));
 	}
 
 	// 401 のみ未ログインとみなす。5xx 等はセッションが有効な可能性があるため、
