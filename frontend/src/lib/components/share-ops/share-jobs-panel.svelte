@@ -7,6 +7,7 @@
 	import { formatNumber } from '#lib/format.ts';
 	import {
 		jobErrorMessage,
+		jobFailedTitle,
 		jobProgressRatio,
 		jobProgressText,
 		type DeleteRetry,
@@ -33,6 +34,19 @@
 	} = $props();
 
 	const errorDialog = new ErrorDialogState();
+	// 続けて失敗しても前のものを上書きしないよう、閉じるたびに次を出す。
+	type Failure = { message: string; title: string };
+	const failures: Failure[] = [];
+
+	function showFailure(failure: Failure) {
+		if (errorDialog.open) failures.push(failure);
+		else errorDialog.show(failure.message, failure.title);
+	}
+
+	function showNextFailure() {
+		const next = failures.shift();
+		if (next !== undefined) errorDialog.show(next.message, next.title);
+	}
 	// ごみ箱に入らなかった削除を、元に戻せない削除として確かめ直す順番待ち。
 	const retries: DeleteRetry[] = [];
 	// 確かめ直しの窓の部品は、一度出したら置いたままにする。窓を閉じたときに外すと、
@@ -48,7 +62,7 @@
 	}
 
 	onMount(() => {
-		shareJobs.onfinish = ({ job, deleteRetry }) => {
+		shareJobs.onfinish = ({ job, subject, deleteRetry }) => {
 			if (job.state === 'failed' && job.error === 'trash_unavailable' && deleteRetry) {
 				// 選んだ順に消し、失敗した所で止まるので、もう消えたものを除いた残りを確かめ直す。
 				retries.push({ ...deleteRetry, targets: deleteRetry.targets.slice(job.doneItems) });
@@ -57,7 +71,7 @@
 			}
 			const error = jobErrorMessage(job);
 			if (error !== undefined) {
-				errorDialog.show(error, m.shares_job_failed_title());
+				showFailure({ message: error, title: jobFailedTitle(job.op, subject) });
 				return;
 			}
 			// 飛ばしたものは置き先を見ても分からないので、件数を知らせる。
@@ -65,8 +79,13 @@
 				toast.success(m.shares_job_skipped({ count: formatNumber(job.skipped) }));
 			}
 		};
-		shareJobs.onlost = () =>
-			errorDialog.show(m.shares_job_lost_description(), m.shares_job_lost_title());
+		shareJobs.onlost = () => {
+			// どれが途中だったかは分からず同じ文になるので、いくつあっても1度だけ出す。
+			const title = m.shares_job_lost_title();
+			if (errorDialog.open && errorDialog.title === title) return;
+			if (failures.some((failure) => failure.title === title)) return;
+			showFailure({ message: m.shares_job_lost_description(), title });
+		};
 		return () => {
 			shareJobs.onfinish = undefined;
 			shareJobs.onlost = undefined;
@@ -114,7 +133,17 @@
 	</section>
 {/if}
 
-<ErrorDialog bind:open={errorDialog.open} message={errorDialog.message} title={errorDialog.title} />
+<ErrorDialog
+	bind:open={
+		() => errorDialog.open,
+		(open) => {
+			errorDialog.open = open;
+			if (!open) showNextFailure();
+		}
+	}
+	message={errorDialog.message}
+	title={errorDialog.title}
+/>
 
 {#if retry}
 	<ShareDeleteDialog

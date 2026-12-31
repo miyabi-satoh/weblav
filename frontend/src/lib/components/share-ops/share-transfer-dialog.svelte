@@ -35,7 +35,7 @@
 	import { pickerContentClass, pickerHeaderClass } from '#lib/dir-picker.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
+	import { jobSubject, shareJobs } from '#lib/share-jobs.svelte.ts';
 	import { accessAtLeast, lastSegment } from '#lib/share-ops.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -158,7 +158,7 @@
 				})
 			);
 			if (result?.data == null) return;
-			shareJobs.track(result.data.jobId, op, jobLabel(op, targets), ondone);
+			shareJobs.track(result.data.jobId, op, jobSubject(targets), ondone);
 			onstarted?.();
 			open = false;
 		} finally {

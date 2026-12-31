@@ -9,7 +9,7 @@
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { jobLabel, shareJobs } from '#lib/share-jobs.svelte.ts';
+	import { jobSubject, shareJobs } from '#lib/share-jobs.svelte.ts';
 	import type { ShareTarget } from '#lib/share-ops.ts';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
@@ -62,7 +62,7 @@
 			shareJobs.track(
 				started.data.jobId,
 				'delete',
-				jobLabel('delete', doomed),
+				jobSubject(doomed),
 				ondone,
 				result.trash ? { shareId, targets: doomed, ondone } : undefined
 			);

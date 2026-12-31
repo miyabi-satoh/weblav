@@ -79,7 +79,7 @@ it('パスワードの確かめ直しをやめると、失敗を知らせずに�
 it('アカウントを削除すると、共有の処理の進み具合を追うのをやめる', async () => {
 	del.mockResolvedValue({ response: new Response(null, { status: 204 }) });
 	await render(AccountPage, { params: {}, data: { me } as never });
-	shareJobs.track('job', 'copy', '「a」をコピーしています');
+	shareJobs.track('job', 'copy', { name: 'a', count: 1 });
 	await page.getByRole('button', { name: '削除...' }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: '削除' }).click();
 	await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();

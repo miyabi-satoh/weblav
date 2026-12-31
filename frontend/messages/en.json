@@ -1058,7 +1058,15 @@
 			}
 		}
 	],
-	"shares_job_failed_title": "The operation stopped partway",
+	"shares_job_copy_failed_title": "Copying “{name}” stopped partway",
+	"shares_job_move_failed_title": "Moving “{name}” stopped partway",
+	"shares_job_delete_failed_title": "Deleting “{name}” stopped partway",
+	"shares_job_copy_failed_title_many": "Copying {count} items stopped partway",
+	"shares_job_move_failed_title_many": "Moving {count} items stopped partway",
+	"shares_job_delete_failed_title_many": "Deleting {count} items stopped partway",
+	"shares_job_copy_failed_title_generic": "Copying stopped partway",
+	"shares_job_move_failed_title_generic": "Moving stopped partway",
+	"shares_job_delete_failed_title_generic": "Deleting stopped partway",
 	"shares_job_lost_title": "The result is unknown",
 	"shares_job_lost_description": "WebLAV stopped while copying, moving, or deleting, so it is not known whether everything was finished. Check the folder, and try again if something is left.",
 	"shares_job_skipped": [

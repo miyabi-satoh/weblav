@@ -21,8 +21,11 @@ export const POLL_MS = 500;
 /** 始めた処理を端末に覚えておく時間。サーバーが終わった処理を残す時間 (`src/api/shares/jobs.rs` の `FINISHED_KEEP`) に合わせる。 */
 const REMEMBER_MS = 24 * 60 * 60 * 1000;
 
-/** 端末に覚えた、結果をまだ知らせていない処理。 */
-type PendingJob = { id: string; startedAt: number };
+/** 処理の対象を文言で言うためのもの。選んだものの1つめの名前と、選んだ数。 */
+export type JobSubject = { name: string; count: number };
+
+/** 端末に覚えた、結果をまだ知らせていない処理。対象も覚え、画面を閉じている間に終わったものを名前で知らせる。 */
+type PendingJob = { id: string; startedAt: number; subject?: JobSubject };
 
 export type DeleteRetry = {
 	shareId: number;
@@ -34,6 +37,7 @@ type TrackedJob = {
 	job: ShareJob;
 	/** 欄に出す文言 (「「a」をコピーしています」)。 */
 	label: string;
+	subject?: JobSubject;
 	/** 欄に出すか。始めてから `SHOW_AFTER_MS` たってもまだ走っているもの。 */
 	shown: boolean;
 	cancelling: boolean;
@@ -41,25 +45,49 @@ type TrackedJob = {
 };
 
 /** 終わった処理の知らせ。欄を出す部品が、失敗はダイアログで、飛ばした件数はトーストで伝える。 */
-type FinishedJob = { job: ShareJob; deleteRetry?: DeleteRetry };
+type FinishedJob = { job: ShareJob; subject?: JobSubject; deleteRetry?: DeleteRetry };
 
-/** 処理の文言。1つなら名前、いくつもなら件数で言う。`targets` が無いのは、読み込み直して拾ったもの。 */
-export function jobLabel(op: JobOp, targets: Pick<ShareTarget, 'name'>[] = []): string {
-	if (targets.length > 1) {
-		const count = formatNumber(targets.length);
+/** 選んだもの (1つ以上) から、文言で言う対象を作る。 */
+export function jobSubject(targets: Pick<ShareTarget, 'name'>[]): JobSubject {
+	return { name: targets[0]?.name ?? '', count: targets.length };
+}
+
+/** 処理の文言。1つなら名前、いくつもなら件数で言う。`subject` が無いのは、ほかの端末で始めて、ここで拾ったもの。 */
+export function jobLabel(op: JobOp, subject?: JobSubject): string {
+	if (subject !== undefined && subject.count > 1) {
+		const count = formatNumber(subject.count);
 		if (op === 'copy') return m.shares_job_copy_many({ count });
 		if (op === 'move') return m.shares_job_move_many({ count });
 		return m.shares_job_delete_many({ count });
 	}
-	const name = targets[0]?.name;
-	if (name === undefined) {
+	if (subject === undefined) {
 		if (op === 'copy') return m.shares_job_copy_generic();
 		if (op === 'move') return m.shares_job_move_generic();
 		return m.shares_job_delete_generic();
 	}
+	const { name } = subject;
 	if (op === 'copy') return m.shares_job_copy({ name });
 	if (op === 'move') return m.shares_job_move({ name });
 	return m.shares_job_delete({ name });
+}
+
+/** 途中で止まった処理の、エラーのダイアログの題。いくつも続けて失敗しても、どれのことか分かるようにする。 */
+export function jobFailedTitle(op: JobOp, subject?: JobSubject): string {
+	if (subject !== undefined && subject.count > 1) {
+		const count = formatNumber(subject.count);
+		if (op === 'copy') return m.shares_job_copy_failed_title_many({ count });
+		if (op === 'move') return m.shares_job_move_failed_title_many({ count });
+		return m.shares_job_delete_failed_title_many({ count });
+	}
+	if (subject === undefined) {
+		if (op === 'copy') return m.shares_job_copy_failed_title_generic();
+		if (op === 'move') return m.shares_job_move_failed_title_generic();
+		return m.shares_job_delete_failed_title_generic();
+	}
+	const { name } = subject;
+	if (op === 'copy') return m.shares_job_copy_failed_title({ name });
+	if (op === 'move') return m.shares_job_move_failed_title({ name });
+	return m.shares_job_delete_failed_title({ name });
 }
 
 /** 進み具合の文言。数が分かる前 (0 件) は件数を出さない。 */
@@ -109,13 +137,13 @@ export class ShareJobsState {
 	track(
 		jobId: string,
 		op: JobOp,
-		label: string,
+		subject: JobSubject | undefined,
 		ondone?: () => void | Promise<void>,
 		deleteRetry?: DeleteRetry
 	) {
 		if (this.jobs.some((tracked) => tracked.job.id === jobId)) return;
 		if (ondone) this.#doneCallbacks.set(jobId, ondone);
-		this.#remember(jobId);
+		this.#remember(jobId, subject);
 		this.jobs.push({
 			job: {
 				id: jobId,
@@ -127,9 +155,10 @@ export class ShareJobsState {
 				totalBytes: 0,
 				skipped: 0
 			},
-			label,
+			label: jobLabel(op, subject),
 			shown: false,
 			cancelling: false,
+			...(subject && { subject }),
 			...(deleteRetry && { deleteRetry })
 		});
 		setTimeout(() => {
@@ -152,16 +181,17 @@ export class ShareJobsState {
 			if (!response.ok || !data) return;
 			for (const job of data) {
 				if (job.state !== 'running') continue;
-				this.track(job.id, job.op, jobLabel(job.op), ondone);
+				const subject = before.find(({ id }) => id === job.id)?.subject;
+				this.track(job.id, job.op, subject, ondone);
 			}
 			// 待つ間に、ほかのタブが知らせたものは除く。
 			const pending = this.#pending().map(({ id }) => id);
 			let lost = false;
-			for (const { id } of before) {
+			for (const { id, subject } of before) {
 				if (!pending.includes(id) || this.jobs.some((tracked) => tracked.job.id === id)) continue;
 				this.#forget(id);
 				const job = data.find((candidate) => candidate.id === id);
-				if (job) this.onfinish?.({ job });
+				if (job) this.onfinish?.({ job, ...(subject && { subject }) });
 				else lost = true;
 			}
 			if (lost) this.onlost?.();
@@ -248,6 +278,7 @@ export class ShareJobsState {
 		if (tracked && job)
 			this.onfinish?.({
 				job,
+				...(tracked.subject && { subject: tracked.subject }),
 				...(tracked.deleteRetry && { deleteRetry: tracked.deleteRetry })
 			});
 		else if (tracked) this.onlost?.();
@@ -274,10 +305,10 @@ export class ShareJobsState {
 		if (key !== undefined) writeStored(key, JSON.stringify(pending));
 	}
 
-	#remember(id: string) {
+	#remember(id: string, subject: JobSubject | undefined) {
 		const pending = this.#pending();
 		if (pending.some((job) => job.id === id)) return;
-		this.#writePending([...pending, { id, startedAt: Date.now() }]);
+		this.#writePending([...pending, { id, startedAt: Date.now(), ...(subject && { subject }) }]);
 	}
 
 	#forget(id: string) {
