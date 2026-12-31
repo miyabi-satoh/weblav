@@ -4,7 +4,7 @@
 	 * 種別を選ぶ段と必須の項目を入れる段の2段で、作ったら編集ページへ移り、任意の項目を続けて入れる
 	 * (→ docs/ui.md「UI 全般」)。開くのは `start()`。
 	 */
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { dialogFormClass } from '#lib/dialog-form.ts';
@@ -83,6 +83,13 @@
 	// (見える範囲は追加の窓の公開範囲の欄で分かる)。
 	let needsRegisterConfirm = $derived(isDirectoryContentType(form.type) && form.path !== '');
 
+	// 戻るなどで画面を移ったら閉じる。移った先の上に、前の画面のグループに足すダイアログを残さない。
+	beforeNavigate(() => {
+		open = false;
+		dirPickerOpen = false;
+		confirmRegisterOpen = false;
+	});
+
 	/**
 	 * 窓を開く。`type` を渡すと入力の段から始める。選べない種別 (共有が無いときのショートカット) なら、
 	 * 理由が見えるよう種別を選ぶ段から始める。
@@ -139,6 +146,11 @@
 				})
 			);
 			if (result?.data) {
+				// 保存を待つ間にほかの画面へ移っていたら、連れ戻さず、作ったものを今の画面の一覧に出すだけにする。
+				if (!open) {
+					await refreshAll();
+					return;
+				}
 				open = false;
 				// 任意の項目は、作った直後に編集ページで続けて入力する。
 				await goto(resolve('/contents/[id]', { id: String(result.data.id) }));
@@ -155,9 +167,11 @@
 {#snippet addShare()}<RootAddButton bind:adding={addingShare} />{/snippet}
 
 <Dialog.Root bind:open>
+	<!-- 保存している間は閉じない。閉じても取り消せず、やめたつもりのものが追加されるため。 -->
 	<Dialog.Content
-		interactOutsideBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
-		escapeKeydownBehavior={form.dirty || addingShare ? 'ignore' : 'close'}
+		showCloseButton={!saving}
+		interactOutsideBehavior={form.dirty || addingShare || saving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={form.dirty || addingShare || saving ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>
@@ -196,11 +210,16 @@
 				</Dialog.Body>
 				<Dialog.Footer>
 					{#if typeChosenBeforeOpen}
-						<Button type="button" variant="outline" onclick={() => (open = false)}>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={saving}
+							onclick={() => (open = false)}
+						>
 							{m.action_cancel()}
 						</Button>
 					{:else}
-						<Button type="button" variant="outline" onclick={backToTypes}>
+						<Button type="button" variant="outline" disabled={saving} onclick={backToTypes}>
 							{m.contents_create_back_button()}
 						</Button>
 					{/if}

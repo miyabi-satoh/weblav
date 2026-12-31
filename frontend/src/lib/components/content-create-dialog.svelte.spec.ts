@@ -2,17 +2,26 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ContentCreateDialog from './content-create-dialog.svelte';
-import { failure, field, ok } from '#lib/spec-support.ts';
+import { failure, field, navigateAway, ok } from '#lib/spec-support.ts';
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const { beforeNavigate, get, goto, post, refreshAll } = vi.hoisted(() => ({
+	beforeNavigate: vi.fn(),
+	get: vi.fn(),
+	goto: vi.fn(),
+	post: vi.fn(),
+	refreshAll: vi.fn()
+}));
+vi.mock('$app/navigation', () => ({ beforeNavigate, goto, refreshAll }));
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/'), data: { user: { id: 1, role: 'admin' } } }
 }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post } }));
 afterEach(() => {
+	beforeNavigate.mockReset();
 	get.mockReset();
+	goto.mockReset();
 	post.mockReset();
+	refreshAll.mockReset();
 });
 it('グループ内から追加すると親グループが設定される', async () => {
 	post.mockResolvedValue(ok({ id: 4 }, 201));
@@ -61,6 +70,36 @@ it('フォルダー選択の窓が出ている間は、Esc で閉じず、失敗
 	await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
 	answer({ error: undefined, response: new Response(null, { status: 409 }) });
 	await expect.element(page.getByRole('alertdialog')).toBeVisible();
+});
+
+it('追加している間は、キャンセルも Esc も効かない', async () => {
+	const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+	post.mockReturnValue(promise);
+	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
+	component.start(null, 'group');
+	await userEvent.fill(field('content-title'), '教材');
+	await page.getByRole('button', { name: '追加' }).click();
+	await expect.element(page.getByRole('button', { name: 'キャンセル' })).toBeDisabled();
+	await expect.element(page.getByRole('button', { name: '閉じる' })).not.toBeInTheDocument();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
+	answer(ok({ id: 4 }, 201));
+	await expect.poll(() => goto.mock.calls.length).toBe(1);
+});
+
+it('追加している間にほかの画面へ移ると閉じ、終わっても編集ページへ連れて行かない', async () => {
+	const { promise, resolve: answer } = Promise.withResolvers<unknown>();
+	post.mockReturnValue(promise);
+	const { component } = await render(ContentCreateDialog, { contents: [], hasSharedFolders: true });
+	component.start(null, 'group');
+	await userEvent.fill(field('content-title'), '教材');
+	await page.getByRole('button', { name: '追加' }).click();
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	navigateAway(beforeNavigate);
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+	answer(ok({ id: 4 }, 201));
+	await expect.poll(() => refreshAll.mock.calls.length).toBe(1);
+	expect(goto).not.toHaveBeenCalled();
 });
 
 it('空白のタイトルを断られても入力したダイアログを残す', async () => {

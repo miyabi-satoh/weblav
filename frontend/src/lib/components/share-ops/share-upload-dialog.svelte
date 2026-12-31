@@ -13,6 +13,8 @@
 		progress: number;
 		/** 置いた結果。名前を変えて置いたときに、その名前を出す。 */
 		result?: UploadedFile;
+		/** 置いたが、この画面の一覧には出ない。 */
+		unlisted?: boolean;
 		/** 失敗の理由。 */
 		message?: string;
 	};
@@ -63,6 +65,7 @@
 		folderName,
 		maxBytes,
 		initialFiles,
+		isListed,
 		ondone
 	}: {
 		open: boolean;
@@ -75,6 +78,11 @@
 		maxBytes: number | null;
 		/** 開いたときに選んでおくファイル。 */
 		initialFiles?: FileList;
+		/**
+		 * 名前が今の一覧に並んでいるか。フォルダーのコンテンツの画面では、パターンに合わないものが並ばないので、
+		 * 送り終えて取り直した後に見て、並ばないものにはそう添える。失敗したと思って送り直させないため。
+		 */
+		isListed?: (name: string) => boolean;
 		/** 1つでも置いたら、送り終えた後に画面を取り直す。 */
 		ondone: () => void | Promise<void>;
 	} = $props();
@@ -170,7 +178,12 @@
 		}
 		controller = null;
 		uploading = false;
-		if (placed) await ondone();
+		if (!placed) return;
+		await ondone();
+		if (isListed === undefined) return;
+		for (const item of items) {
+			if (item.state === 'done' && item.result) item.unlisted = !isListed(item.result.name);
+		}
 	}
 
 	function stop() {
@@ -240,6 +253,9 @@
 									>
 										{note}
 									</span>
+								{/if}
+								{#if item.unlisted}
+									<span class="text-xs text-muted-foreground">{m.shares_upload_unlisted()}</span>
 								{/if}
 							</div>
 							<span class="shrink-0 text-xs text-muted-foreground">

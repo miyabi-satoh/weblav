@@ -775,6 +775,7 @@
 	"shares_upload_too_large": "上限の {size} を超えるため、アップロードできません。",
 	"shares_upload_renamed": "同じ名前があったため、「{name}」として置きました。",
 	"shares_upload_extension_fixed": "中身に合わせて拡張子を直し、「{name}」として置きました。",
+	"shares_upload_unlisted": "このコンテンツのパターンに合わないため、一覧には出ません。",
 	"shares_upload_folder": "フォルダーはアップロードできません。",
 	"shares_upload_leave_title": "アップロードを中止しますか？",
 	"shares_upload_leave_description": "このページを離れると、残りのファイルはアップロードされません。",

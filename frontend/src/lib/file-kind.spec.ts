@@ -99,6 +99,11 @@ describe('isLanUrl', () => {
 });
 
 describe('viewerFileKind', () => {
+	it('リンクの一覧のファイルは、一覧の画面が無い所でだけテキストとして開く', () => {
+		expect(viewerFileKind('教材.links.toml', true)).toBeUndefined();
+		expect(viewerFileKind('教材.links.toml', true, false)).toBe('text');
+	});
+
 	it('Office の新形式をビューアーで開き旧形式は対象にしない', () => {
 		for (const [name, kind] of [
 			['docx', 'office'],

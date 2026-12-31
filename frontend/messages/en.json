@@ -960,6 +960,7 @@
 	"shares_upload_too_large": "Can't upload: larger than the {size} limit.",
 	"shares_upload_renamed": "A file with the same name exists, so it was saved as “{name}”.",
 	"shares_upload_extension_fixed": "The extension didn't match the contents, so it was saved as “{name}”.",
+	"shares_upload_unlisted": "It isn't listed here because it doesn't match this item's patterns.",
 	"shares_upload_folder": "Folders can't be uploaded.",
 	"shares_upload_leave_title": "Stop uploading?",
 	"shares_upload_leave_description": "If you leave this page, the remaining files won't be uploaded.",

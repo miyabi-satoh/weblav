@@ -6,7 +6,7 @@ import { ok, useViewport } from '#lib/spec-support.ts';
 import '../../layout.css';
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), refreshAll: vi.fn() }));
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn(), refreshAll: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { data: { user: { id: 1, role: 'admin' } } } }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put } }));
 const base = {

@@ -16,10 +16,24 @@
 	import ShareTransferDialog from './share-transfer-dialog.svelte';
 	import ShareUploadDialog from './share-upload-dialog.svelte';
 
-	let { ops }: { ops: ShareOpsState } = $props();
+	let {
+		ops,
+		isListed
+	}: {
+		ops: ShareOpsState;
+		/** 名前が今の一覧に並んでいるか (→ `ShareUploadDialog`)。置いたものがいつも並ぶ画面では渡さない。 */
+		isListed?: (name: string) => boolean;
+	} = $props();
 
 	let dir = $derived(ops.dir());
 	let dialog = $derived(ops.dialog);
+	let dirKey = $derived(`${dir.shareId}:${dir.path}`);
+
+	// 戻るなどでフォルダーを移ったら閉じる。開いたままだと、アップロードや新しいフォルダーの行き先が移った先に変わるため。
+	$effect.pre(() => {
+		void dirKey;
+		return () => ops.close();
+	});
 
 	const renameTarget = keepLast(() => (dialog?.kind === 'rename' ? dialog.target : null));
 	// 移動・コピーは開くたびに作り直し、置き先の一覧を今いる場所から始める。
@@ -53,6 +67,7 @@
 	folderName={lastSegment(dir.path, dir.shareName)}
 	maxBytes={dir.uploadMaxBytes}
 	initialFiles={dialog?.kind === 'upload' ? dialog.files : undefined}
+	{isListed}
 	ondone={ops.onchanged}
 />
 

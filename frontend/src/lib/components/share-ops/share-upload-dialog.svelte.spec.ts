@@ -15,7 +15,7 @@ vi.mock('#lib/share-upload.ts', () => ({
 	uploadShareFile
 }));
 
-async function renderDialog(initialFiles?: FileList) {
+async function renderDialog(initialFiles?: FileList, isListed?: (name: string) => boolean) {
 	await render(ShareUploadDialog, {
 		props: {
 			open: true,
@@ -24,6 +24,7 @@ async function renderDialog(initialFiles?: FileList) {
 			folderName: '教材',
 			maxBytes: null,
 			initialFiles,
+			isListed,
 			ondone: () => {}
 		}
 	});
@@ -83,6 +84,23 @@ describe('ShareUploadDialog', () => {
 		await expect.element(page.getByText('a.txt')).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'アップロード' })).toBeEnabled();
 		expect(uploadShareFile).not.toHaveBeenCalled();
+	});
+
+	it('says which uploaded files the list does not show', async () => {
+		uploadShareFile.mockImplementation(async (_url: string, file: File) => ({
+			ok: true,
+			file: { name: file.name, renamed: false, extensionFixed: false }
+		}));
+		await renderDialog(undefined, (name) => name === 'a.pdf');
+		drop(dropzone(), [
+			{ file: new File(['x'], 'a.pdf'), isDirectory: false },
+			{ file: new File(['y'], 'b.txt'), isDirectory: false }
+		]);
+		await page.getByRole('button', { name: 'アップロード' }).click();
+
+		const unlisted = page.getByRole('listitem').filter({ hasText: '一覧には出ません' });
+		await expect.element(unlisted).toBeVisible();
+		await expect.element(unlisted).toHaveTextContent('b.txt');
 	});
 
 	it('sends only the failed files again', async () => {
