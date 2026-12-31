@@ -27,9 +27,11 @@ const PROGRESS_INTERVAL_MS = 1000;
  */
 const LOST_RESPONSE_MAX_FAILURES = 10;
 
-/** スキャンの進み具合と最後の結果。見られなければ `null` (見られなくても、スキャンそのものは続く)。 */
-function fetchProgress(id: number): Promise<RescanProgress | null> {
-	return fetchOrNull(client.GET('/api/v1/contents/{id}/rescan', { params: { path: { id } } }));
+/** スキャンの進み具合と、`requestId` を渡せばその要求の終わった結果。見られなければ `null` (見られなくても、スキャンそのものは続く)。 */
+function fetchProgress(id: number, requestId?: number): Promise<RescanProgress | null> {
+	return fetchOrNull(
+		client.GET('/api/v1/contents/{id}/rescan', { params: { path: { id }, query: { requestId } } })
+	);
 }
 
 /** 走っているスキャンの進み具合の文言。走っていなければ `null`。 */
@@ -126,14 +128,14 @@ async function waitForLostResult(
 ): Promise<ArchiveScanResult | null> {
 	let failures = 0;
 	while (failures < LOST_RESPONSE_MAX_FAILURES) {
-		const progress = await fetchProgress(id);
+		const progress = await fetchProgress(id, requestId);
 		if (progress === null) {
 			failures++;
 		} else {
 			failures = 0;
-			const last = progress.last;
-			if (last?.requestId === requestId) {
-				return last.result ? { ok: true, result: last.result } : failedScan(last.error);
+			const finished = progress.finished;
+			if (finished) {
+				return finished.result ? { ok: true, result: finished.result } : failedScan(finished.error);
 			}
 			const message = progressMessage(progress);
 			if (message === null) return null;

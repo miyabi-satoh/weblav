@@ -547,7 +547,18 @@ async fn search_skips_unreachable_folders_and_shortcuts(pool: SqlitePool) {
         assert_eq!(found["scopeTitles"][1], "手元", "{found}");
     }
 
+    // 語が空なら、チップに出す名前を返す。
     let scopes = format!("scope=c{}&scope=c{}", far[0], far[1]);
+    let (status, body) = send_anon(app.clone(), "GET", &search_uri("", &scopes)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let named = parse_json(&body);
+    assert_eq!(
+        named["scopeTitles"],
+        serde_json::json!(["NAS のフォルダー", "NAS のリンク"]),
+        "{named}"
+    );
+    assert_eq!(named["foldersUnreachable"], true, "{named}");
+
     let (status, body) = send_anon(app, "GET", &search_uri("高速", &scopes)).await;
     assert_error(
         status,

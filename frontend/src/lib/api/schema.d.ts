@@ -1415,7 +1415,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 再スキャンの進み具合と、最後に終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
+         * 再スキャンの進み具合と、終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
          *     応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。
          */
         get: operations["rescan_progress"];
@@ -2551,6 +2551,11 @@ export interface components {
             /** @description 件数の多い順、同数なら語の昇順。 */
             words: components["schemas"]["FilenameWord"][];
         };
+        /** @description 終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。 */
+        FinishedRescanResponse: {
+            error?: components["schemas"]["ErrorResponse"] | null;
+            result?: components["schemas"]["RescanResponse"] | null;
+        };
         FolderBrowseResponse: {
             /**
              * @description ルートに近い順の祖先グループ。自分自身は含まない。
@@ -2740,16 +2745,6 @@ export interface components {
          * @enum {string}
          */
         JobState: "running" | "succeeded" | "failed" | "cancelled";
-        /** @description 終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。 */
-        LastRescanResponse: {
-            error?: components["schemas"]["ErrorResponse"] | null;
-            /**
-             * Format: int64
-             * @description 再スキャンの要求に付いていた番号。
-             */
-            requestId: number;
-            result?: components["schemas"]["RescanResponse"] | null;
-        };
         LinkMetadataRequest: {
             url: string;
         };
@@ -3070,7 +3065,7 @@ export interface components {
              * @description 走査を始めてからの秒数。走査していなければ 0。
              */
             elapsedSeconds: number;
-            last?: components["schemas"]["LastRescanResponse"] | null;
+            finished?: components["schemas"]["FinishedRescanResponse"] | null;
             phase?: components["schemas"]["RescanPhase"] | null;
             /** Format: int64 */
             total: number;
@@ -8217,7 +8212,10 @@ export interface operations {
     };
     rescan_progress: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。 */
+                requestId?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8267,7 +8265,7 @@ export interface operations {
     rescan: {
         parameters: {
             query?: {
-                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、終わった結果 (`GET` の `last`) が自分の要求のものかを見分ける。 */
+                /** @description 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。 */
                 requestId?: number;
             };
             header?: never;
@@ -8888,7 +8886,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 範囲がどれも、つながらない NAS やディスクの場所 */
+            /** @description 範囲がどれも、つながらない NAS やディスクの場所 (語が空なら 200) */
             503: {
                 headers: {
                     [name: string]: unknown;

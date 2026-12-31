@@ -316,7 +316,7 @@ struct ErrorBody {
     detail: Option<crate::api::error_detail::ValidationDetail>,
 }
 
-/// 応答の後に、同じ形で失敗を伝え直すときにも使う (→ `api::archive` の `LastRescanResponse`)。
+/// 応答の後に、同じ形で失敗を伝え直すときにも使う (→ `api::archive` の `FinishedRescanResponse`)。
 impl From<&AppError> for ErrorResponse {
     fn from(err: &AppError) -> Self {
         let detail = match err {

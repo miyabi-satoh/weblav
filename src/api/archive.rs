@@ -395,16 +395,14 @@ pub struct RescanResponse {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 struct RescanQuery {
-    /// 画面が要求ごとに付ける番号。応答を受け取れなかったとき、終わった結果 (`GET` の `last`) が自分の要求のものかを見分ける。
+    /// 画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。
     request_id: Option<i64>,
 }
 
 /// 終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct LastRescanResponse {
-    /// 再スキャンの要求に付いていた番号。
-    request_id: i64,
+pub struct FinishedRescanResponse {
     result: Option<RescanResponse>,
     error: Option<ErrorResponse>,
 }
@@ -457,12 +455,11 @@ async fn rescan(
         let _scan_guard = scan_guard;
         let result = scan_and_sync(&state, id, archive, progress, None).await;
         if let Some(request_id) = query.request_id {
-            let last = LastRescanResponse {
-                request_id,
+            let finished = FinishedRescanResponse {
                 result: result.as_ref().ok().map(|Json(response)| response.clone()),
                 error: result.as_ref().err().map(ErrorResponse::from),
             };
-            state.archive_scans.finish(id, last);
+            state.archive_scans.finish(id, request_id, finished);
         }
         // 画面を閉じた後に失敗すると、応答を受ける相手がいないので、ログにも残す。
         if let Err(err) = &result {
@@ -523,11 +520,13 @@ async fn scan_and_sync(
         if progress.is_cancelled() {
             return Ok(None);
         }
+        // 辿る途中で NAS やディスクが外れても、読めないフォルダーがあるのと同じに見えるので、先に見分ける。
+        if !root.is_dir() {
+            return Err(AppError::FolderUnreachable);
+        }
         // 途中までの結果で同期すると、残りが「消えた」と見なされるので同期しない。打ち切るのは自動の再スキャンだけ。
         if result.truncated {
-            return Err(AppError::Validation(
-                "too many entries to scan automatically".to_string(),
-            ));
+            return Err(AppError::Validation(TOO_MANY_ENTRIES.to_string()));
         }
         // 見せる場所が読めなければ同期しない (→ docs/archive.md「スキャン」)。除外した場所は読めなくても続け、行はそのまま残す。
         if let Some(path) = result
@@ -1063,8 +1062,7 @@ async fn run_due_rescans(
             }
             _ => None,
         };
-        // 失敗したら次の回 (毎日の時刻なら次の日) まで待つ。読めないフォルダーのように、直すまで同じ失敗を繰り返すものを、
-        // 何度も読みに行かないため。毎日の時刻でつながらなかったときだけは、NAS やディスクが戻れば読めるので30分後に試し直す。
+        // 時間間隔の失敗は次の回まで待つ。毎日の時刻の失敗は30分後に試し直すが、直すまで同じ失敗になるものは次の日まで待つ。
         // 手で中止したスキャンも試したものとして数える。中止したのは読み方 (パターンなど) を直すためなので、
         // すぐ裏で、中止したばかりの同じスキャンを始めないため。
         let last = row
@@ -1087,7 +1085,7 @@ async fn run_due_rescans(
         // (→ docs/archive.md「件数の上限」)。
         let limit = Some(super::fs::SCAN_LIMIT);
         if let Err(err) = scan_and_sync(state, row.id, archive, progress, limit).await {
-            if auto.mode == AutoMode::Daily && matches!(err, AppError::FolderUnreachable) {
+            if auto.mode == AutoMode::Daily && !fails_until_fixed(&err) {
                 failed.insert(row.id, now);
             } else {
                 tried.insert(row.id, now);
@@ -1103,7 +1101,23 @@ async fn run_due_rescans(
     Ok(())
 }
 
-/// 毎日の時刻の再スキャンで、つながらなかったフォルダーを試し直すまでの間。
+/// 自動の再スキャンで、走査するエントリの数を超えたときのメッセージ。
+const TOO_MANY_ENTRIES: &str = "too many entries to scan automatically";
+
+/// 利用者がフォルダーか設定を直すまで、同じ失敗になるか。その日のうちに試し直しても、全体を何度も読むだけになる。
+fn fails_until_fixed(err: &AppError) -> bool {
+    match err {
+        AppError::Validation(message) => message == TOO_MANY_ENTRIES,
+        AppError::ValidationDetailed { detail, .. } => matches!(
+            detail,
+            ValidationDetail::ArchiveFolderMissing
+                | ValidationDetail::ArchiveFolderUnreadable { .. }
+        ),
+        _ => false,
+    }
+}
+
+/// 毎日の時刻の再スキャンで、失敗したフォルダーを試し直すまでの間。
 const DAILY_FAILURE_RETRY_SECS: i64 = 30 * 60;
 
 fn rescan_due(
@@ -1185,7 +1199,12 @@ async fn try_refresh_changed_dirs(
     let unread = if cancelled_since_last_scan(state, id).await? {
         added
     } else {
-        load_unread_files(&state.pool, id).await?
+        // 読もうとして読めなかったものは、開くたびに読みに行かない。読む間は排他を持ち、手で押した再スキャンを断るため。
+        let failed = state.archive_scans.unreadable_files(id);
+        let added: HashSet<String> = added.into_iter().collect();
+        let mut unread = load_unread_files(&state.pool, id).await?;
+        unread.retain(|rel| added.contains(rel) || !failed.contains(rel));
+        unread
     };
     if unread.is_empty() {
         return Ok(());
@@ -1496,14 +1515,24 @@ async fn fill_previews(
         let root = PathBuf::from(scanned_path);
         let batch = batch.to_vec();
         let reader_progress = std::sync::Arc::clone(&progress);
-        let (items, complete) =
-            run_blocking(move || read_batch(&root, batch, &KnownFiles::new(), &reader_progress))
-                .await?;
+        let (items, complete) = run_blocking(move || {
+            let read = read_batch(&root, batch, &KnownFiles::new(), &reader_progress);
+            // 途中で NAS やディスクが外れたら、残りを読めなかったものとして覚えずに止める。つながったら続きを読むため。
+            if !root.is_dir() {
+                return Err(AppError::FolderUnreachable);
+            }
+            Ok(read)
+        })
+        .await??;
         let mut tx = begin_scan_write(&state.pool, id, scanned_path).await?;
         for item in items.iter().filter(|item| item.file.is_some()) {
             write_item(&mut tx, id, item, true).await?;
         }
         tx.commit().await?;
+        let failed = items.into_iter().filter(|item| item.file.is_none());
+        state
+            .archive_scans
+            .add_unreadable_files(id, failed.map(|item| item.rel_path));
         if !complete {
             break;
         }
@@ -1590,16 +1619,16 @@ pub struct RescanProgressResponse {
     total: u64,
     /// 走査を始めてからの秒数。走査していなければ 0。
     elapsed_seconds: u64,
-    /// 最後に終わった再スキャンの結果。WebLAV を起動し直すと無くなる。
-    last: Option<LastRescanResponse>,
+    /// `requestId` を付けた再スキャンの、終わった結果。終わっていない・もう持っていないときは `null`。
+    finished: Option<FinishedRescanResponse>,
 }
 
-/// 再スキャンの進み具合と、最後に終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
+/// 再スキャンの進み具合と、終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、
 /// 応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。
 #[utoipa::path(
     get,
     path = "/contents/{id}/rescan",
-    params(("id" = i64, Path)),
+    params(("id" = i64, Path), RescanQuery),
     responses(
         (status = OK, body = RescanProgressResponse, description = "進み具合"),
         (status = 401, body = crate::error::ErrorResponse, description = "未ログイン"),
@@ -1611,11 +1640,14 @@ async fn rescan_progress(
     user: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<i64>,
+    Query(query): Query<RescanQuery>,
 ) -> Result<Json<RescanProgressResponse>, AppError> {
     ensure_editable_archive(&state.pool, &user, id).await?;
     // 結果は排他を外す前に覚えるので、進み具合を先に見る。逆にすると、間に終わったとき、走っていないのに結果が無いと返す。
     let progress = state.archive_scans.progress(id);
-    let last = state.archive_scans.finished(id);
+    let finished = query
+        .request_id
+        .and_then(|request_id| state.archive_scans.finished(id, request_id));
     let response = match progress {
         Some(progress) => RescanProgressResponse {
             phase: Some(match progress.phase {
@@ -1625,14 +1657,14 @@ async fn rescan_progress(
             done: progress.done,
             total: progress.total,
             elapsed_seconds: progress.elapsed.as_secs(),
-            last,
+            finished,
         },
         None => RescanProgressResponse {
             phase: None,
             done: 0,
             total: 0,
             elapsed_seconds: 0,
-            last,
+            finished,
         },
     };
     Ok(Json(response))
@@ -2279,11 +2311,11 @@ mod tests {
         assert_eq!(rows, ["new.txt"]);
     }
 
-    /// 毎日の時刻の再スキャンは、つながらなかったフォルダーだけを30分後に試し直し、ほかの失敗は次の日まで待つ。
+    /// 毎日の時刻の再スキャンは、失敗を30分後に試し直す。フォルダーが無いような、直すまで同じ失敗は次の日まで待つ。
     /// Windows では `/Volumes/...` が外れたボリュームの形にならないので外す。
     #[cfg(not(windows))]
     #[sqlx::test]
-    async fn a_failed_daily_rescan_is_retried_soon_only_when_the_folder_is_unreachable(
+    async fn a_failed_daily_rescan_waits_until_the_next_day_only_when_the_folder_needs_fixing(
         pool: sqlx::SqlitePool,
     ) {
         let tmp = crate::test_support::project_temp_dir("archive-tests", "daily-rescan-failures");
@@ -2322,6 +2354,30 @@ mod tests {
 
         assert_eq!(tried.keys().collect::<Vec<_>>(), [&ids[0]]);
         assert_eq!(failed.keys().collect::<Vec<_>>(), [&ids[1]]);
+    }
+
+    #[test]
+    fn only_failures_the_user_must_fix_wait_until_the_next_day() {
+        let detailed = |detail| AppError::ValidationDetailed {
+            message: String::new(),
+            detail,
+        };
+        for err in [
+            detailed(ValidationDetail::ArchiveFolderMissing),
+            detailed(ValidationDetail::ArchiveFolderUnreadable {
+                path: "a".to_string(),
+            }),
+            AppError::Validation(TOO_MANY_ENTRIES.to_string()),
+        ] {
+            assert!(fails_until_fixed(&err), "{err}");
+        }
+        for err in [
+            AppError::FolderUnreachable,
+            AppError::Conflict("changed".to_string()),
+            AppError::from(sqlx::Error::PoolTimedOut),
+        ] {
+            assert!(!fails_until_fixed(&err), "{err}");
+        }
     }
 
     /// 裏の読み取りが終わるのを待つ。
@@ -2384,6 +2440,14 @@ mod tests {
 
         forget_size().await;
         assert_eq!(size_after_refresh().await, Some(3));
+
+        // 読もうとして読めなかったファイルは、開くたびに読みに行かない。
+        forget_size().await;
+        state
+            .archive_scans
+            .add_unreadable_files(id, ["a.txt".to_string()]);
+        assert_eq!(size_after_refresh().await, None);
+        state.archive_scans.retain_records(|_| false);
 
         forget_size().await;
         let guard = state

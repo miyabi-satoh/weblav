@@ -315,10 +315,11 @@ async fn archive_rescan_indexes_files_recursively(pool: SqlitePool) {
     );
 }
 
-/// 応答を受け取れなかった画面のために、最後の結果を、要求の番号と一緒に進み具合の口からも返す。失敗は応答と同じ形にする。
+/// 応答を受け取れなかった画面のために、終わった結果を、要求の番号で進み具合の口からも返す。失敗は応答と同じ形にする。
+/// ほかの端末が後から再スキャンしても、前の要求の結果を取り違えない。
 #[sqlx::test]
-async fn rescan_progress_returns_the_last_result(pool: SqlitePool) {
-    let base = temp_test_dir("archive-rescan-last");
+async fn rescan_progress_returns_the_finished_result_of_the_request(pool: SqlitePool) {
+    let base = temp_test_dir("archive-rescan-finished");
     let dir = base.join("録音");
     std::fs::create_dir_all(&dir).expect("ディレクトリを作れなかった");
     std::fs::write(dir.join("a.mp3"), b"").expect("ファイルを作れなかった");
@@ -330,19 +331,21 @@ async fn rescan_progress_returns_the_last_result(pool: SqlitePool) {
         let (app, cookie) = (app.clone(), cookie.clone());
         async move { send_empty(app, "POST", &uri, &cookie).await }
     };
-    let last = || async {
-        let (status, body) = send_empty(app.clone(), "GET", &rescan_uri, &cookie).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        parse_json(&body)["last"].clone()
+    let finished = |request_id: i64| {
+        let uri = format!("{rescan_uri}?requestId={request_id}");
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let (status, body) = send_empty(app, "GET", &uri, &cookie).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            parse_json(&body)["finished"].clone()
+        }
     };
-    assert_eq!(last().await, serde_json::Value::Null);
+    assert_eq!(finished(7).await, serde_json::Value::Null);
 
     let (status, body) = rescan_with(7).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        last().await,
-        serde_json::json!({ "requestId": 7, "result": parse_json(&body), "error": null })
-    );
+    let first = serde_json::json!({ "result": parse_json(&body), "error": null });
+    assert_eq!(finished(7).await, first);
 
     std::fs::remove_dir_all(&dir).expect("フォルダーを消せなかった");
     let (status, body) = rescan_with(8).await;
@@ -353,9 +356,10 @@ async fn rescan_progress_returns_the_last_result(pool: SqlitePool) {
         "invalid_request_body",
     );
     assert_eq!(
-        last().await,
-        serde_json::json!({ "requestId": 8, "result": null, "error": parse_json(&body) })
+        finished(8).await,
+        serde_json::json!({ "result": null, "error": parse_json(&body) })
     );
+    assert_eq!(finished(7).await, first);
 }
 
 /// 別々のアーカイブの再スキャンが同時に重なっても、データベースのロックで失敗しない。

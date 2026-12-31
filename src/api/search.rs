@@ -335,7 +335,7 @@ impl SearchResponse {
         (status = OK, body = SearchResponse, description = "区画ごとの検索結果"),
         (status = 401, body = crate::error::ErrorResponse, description = "範囲の場所を開くにはログインが要る"),
         (status = 404, body = crate::error::ErrorResponse, description = "範囲の場所が無いか、開けないか、グループ・フォルダー・アーカイブ・共有の中のフォルダーでない"),
-        (status = 503, body = crate::error::ErrorResponse, description = "範囲がどれも、つながらない NAS やディスクの場所"),
+        (status = 503, body = crate::error::ErrorResponse, description = "範囲がどれも、つながらない NAS やディスクの場所 (語が空なら 200)"),
     )
 )]
 async fn search(
@@ -398,9 +398,6 @@ async fn search(
     let folders_unreachable = scopes.iter().any(|scope| !scope.reachable);
     let everywhere = scopes.is_empty() && share_scopes.is_empty();
     scopes.retain(|scope| scope.reachable);
-    if !everywhere && scopes.is_empty() && !share_scopes.iter().any(ShareScope::reachable) {
-        return Err(AppError::FolderUnreachable);
-    }
     let Some(terms) = Terms::parse(limit_query(&q)) else {
         return Ok(Json(SearchResponse {
             folders_unreachable,
@@ -408,6 +405,10 @@ async fn search(
             ..SearchResponse::empty(scope_titles)
         }));
     };
+    // 語が空のときは断らない。画面はチップに出す名前だけを尋ねているため。
+    if !everywhere && scopes.is_empty() && !share_scopes.iter().any(ShareScope::reachable) {
+        return Err(AppError::FolderUnreachable);
+    }
     let search_contents = everywhere || !scopes.is_empty();
     let walk_shares = async {
         if !share_scopes.is_empty() {

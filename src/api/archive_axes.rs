@@ -752,13 +752,22 @@ fn keep_unsent_rows(before: &[AxisDictRow], sent: &[AxisDictRow]) -> Vec<AxisDic
                 merged.insert(last + 1, row.clone());
                 continue;
             }
-            let at = previous
+            let mut at = previous
                 .and_then(|previous| {
                     merged
                         .iter()
                         .position(|kept| nfc(&kept.raw_value) == nfc(previous))
                 })
                 .map_or(0, |index| index + 1);
+            // 同じ表示名でまとめて直前の行の後ろに移した行は、前の並びでこの行より上にあったので、その後ろに置く。
+            while at > 0
+                && merged.get(at).is_some_and(|kept| {
+                    !sent_values.contains(&nfc(&kept.raw_value))
+                        && label(kept) == label(&merged[at - 1])
+                })
+            {
+                at += 1;
+            }
             merged.insert(at, row.clone());
         }
         previous = Some(row.raw_value.as_str());

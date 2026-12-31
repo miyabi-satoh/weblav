@@ -8,16 +8,20 @@ vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, POST: post } }));
 
 const RESULT = { added: 2, removed: 1, total: 5, cancelled: false };
 
-function progressOf(phase: 'reading' | null, last: unknown = null) {
+function progressOf(phase: 'reading' | null, finished: unknown = null) {
 	return {
-		data: { phase, done: 1, total: 5, elapsedSeconds: 3, last },
+		data: { phase, done: 1, total: 5, elapsedSeconds: 3, finished },
 		response: new Response(null, { status: 200 })
 	};
 }
 
-/** 途切れた要求に付いていた番号。 */
-function sentRequestId(): number {
-	return post.mock.calls[0][1].params.query.requestId;
+/** 途切れた要求に付いていた番号の結果を尋ねられたら `finished` を返し、ほかは結果なしにする。 */
+function answerSentRequest(finished: unknown) {
+	return async (_url: string, options: { params: { query: { requestId?: number } } }) => {
+		const sent = post.mock.calls[0][1].params.query.requestId;
+		expect(sent).toEqual(expect.any(Number));
+		return progressOf(null, options.params.query.requestId === sent ? finished : null);
+	};
 }
 
 beforeEach(() => {
@@ -38,9 +42,7 @@ describe('rescanArchive without a response', () => {
 		get
 			.mockRejectedValueOnce(new NoResponseError())
 			.mockResolvedValueOnce(progressOf('reading'))
-			.mockImplementationOnce(async () =>
-				progressOf(null, { requestId: sentRequestId(), result: RESULT, error: null })
-			);
+			.mockImplementationOnce(answerSentRequest({ result: RESULT, error: null }));
 		const onProgress = vi.fn();
 
 		const scan = rescanArchive(5, onProgress);
@@ -52,9 +54,8 @@ describe('rescanArchive without a response', () => {
 	});
 
 	it('returns the failure of the scan', async () => {
-		get.mockImplementation(async () =>
-			progressOf(null, {
-				requestId: sentRequestId(),
+		get.mockImplementation(
+			answerSentRequest({
 				result: null,
 				error: {
 					error: {
@@ -77,9 +78,7 @@ describe('rescanArchive without a response', () => {
 	});
 
 	it('reports the lost connection when the scan never started', async () => {
-		get.mockImplementation(async () =>
-			progressOf(null, { requestId: sentRequestId() + 1, result: RESULT, error: null })
-		);
+		get.mockResolvedValue(progressOf(null));
 
 		const scan = rescanArchive(5, vi.fn());
 		await vi.runAllTimersAsync();

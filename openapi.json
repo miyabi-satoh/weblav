@@ -5383,13 +5383,23 @@
     },
     "/api/v1/contents/{id}/rescan": {
       "get": {
-        "summary": "再スキャンの進み具合と、最後に終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、\n応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。",
+        "summary": "再スキャンの進み具合と、終わった結果。画面は再スキャンの応答を待つ間、進み具合を繰り返し見て出し、\n応答を受け取れなかったら、終わるまで見て結果を受け取る (→ docs/archive.md「スキャン」)。",
         "operationId": "rescan_progress",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。",
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5456,7 +5466,7 @@
           {
             "name": "requestId",
             "in": "query",
-            "description": "画面が要求ごとに付ける番号。応答を受け取れなかったとき、終わった結果 (`GET` の `last`) が自分の要求のものかを見分ける。",
+            "description": "画面が要求ごとに付ける番号。応答を受け取れなかったとき、同じ番号を付けた `GET` で、その要求の結果を受け取る。",
             "required": false,
             "schema": {
               "type": "integer",
@@ -6208,7 +6218,7 @@
             }
           },
           "503": {
-            "description": "範囲がどれも、つながらない NAS やディスクの場所",
+            "description": "範囲がどれも、つながらない NAS やディスクの場所 (語が空なら 200)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9228,6 +9238,32 @@
           }
         }
       },
+      "FinishedRescanResponse": {
+        "type": "object",
+        "description": "終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。",
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RescanResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "FolderBrowseResponse": {
         "type": "object",
         "required": [
@@ -9748,40 +9784,6 @@
           "failed",
           "cancelled"
         ]
-      },
-      "LastRescanResponse": {
-        "type": "object",
-        "description": "終わった再スキャンの結果。応答の代わりに受け取れるよう、応答と同じ形の `result` か `error` の一方だけを持つ。",
-        "required": [
-          "requestId"
-        ],
-        "properties": {
-          "error": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ErrorResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "requestId": {
-            "type": "integer",
-            "format": "int64",
-            "description": "再スキャンの要求に付いていた番号。"
-          },
-          "result": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RescanResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
       },
       "LinkMetadataRequest": {
         "type": "object",
@@ -10739,11 +10741,11 @@
             "description": "走査を始めてからの秒数。走査していなければ 0。",
             "minimum": 0
           },
-          "last": {
+          "finished": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LastRescanResponse",
-                "description": "最後に終わった再スキャンの結果。WebLAV を起動し直すと無くなる。"
+                "$ref": "#/components/schemas/FinishedRescanResponse",
+                "description": "`requestId` を付けた再スキャンの、終わった結果。終わっていない・もう持っていないときは `null`。"
               },
               {
                 "type": "null"
