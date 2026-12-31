@@ -26,6 +26,14 @@ const VELOCITY_INTERVAL = 50;
 /** 戻るときの動き。PhotoSwipe の既定の `zoomAnimationDuration`・`easing` と同じ。 */
 const RETURN_TRANSITION = 'transform 333ms cubic-bezier(.4,0,.22,1)';
 
+/** 拡大しているとみなす倍率。等倍でも、端数で 1 をわずかに超えることがあるため。 */
+const BROWSER_ZOOM_THRESHOLD = 1.01;
+
+/** ブラウザーのピンチで画面ごと拡大しているか。 */
+function browserZoomed(): boolean {
+	return (window.visualViewport?.scale ?? 1) > BROWSER_ZOOM_THRESHOLD;
+}
+
 /**
  * 指を離したときに、`direction` の向きへ移るか。PhotoSwipe (5.4.4) の `_finishPanGestureForAxis` と同じく、
  * 同じ向きに速く払ったか、速さがほぼなく幅の半分を越えて動かしたら移る。
@@ -110,9 +118,11 @@ export function viewerSwipe({ canMove, move }: ViewerSwipeOptions): Attachment<H
 				const y = touch.clientY - start.y;
 				if (Math.hypot(x, y) < AXIS_THRESHOLD) return;
 				const direction: SwipeDirection = x < 0 ? 1 : -1;
+				// 画面ごと拡大しているときの1本の指は、拡大した画面を動かす操作なので、ブラウザーに任せる。
 				// 縦に動かした・横にスクロールできる所 (拡大した PDF・横に長い表) で動かした・文字を選んでいるときは、
 				// そちらに任せる。拡大した PDF は、端までスクロールしてから払うと移る (PhotoSwipe の `allowPanToNext` と同じ)。
 				if (
+					browserZoomed() ||
 					Math.abs(x) <= Math.abs(touch.clientY - start.y) ||
 					canScrollToward(start.target, node, direction) ||
 					window.getSelection()?.toString()
