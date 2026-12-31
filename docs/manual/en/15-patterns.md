@@ -19,12 +19,12 @@ Patterns choose what to show or hide by the form of their names. You write them 
 
 ## When a name contains a symbol
 
-`[ ]` means “any one character”, so a name that contains `[` doesn't match if you write it as it is. The same goes for `{` and `}`. Write `[[]` instead of `[`.
+`[ ]` means “any one character”, so a name that contains `[` doesn't match if you write it as it is. Write `[[]` instead of `[`. In the same way, write `[{]` for `{` and `[}]` for `}`.
 
 - The folder “[old]docs”: `[[]old]docs/`
 - Names that start with “[draft]”: `[[]draft]*`
 
-`[draft]*` as it is matches names that start with any of “d”, “r”, “a”, “f”, and “t”. `*`, `?`, `{`, and `}` also match as themselves when you put them in `[ ]`, as in `[*]`.
+`[draft]*` as it is matches names that start with any of “d”, “r”, “a”, “f”, and “t”. `*` and `?` also match as themselves when you put them in `[ ]`, as in `[*]`.
 
 ## Differences by place
 

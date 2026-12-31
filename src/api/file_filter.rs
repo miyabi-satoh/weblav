@@ -535,6 +535,8 @@ mod tests {
         assert!(hides("docs/**/*.pdf", "docs/a.pdf"));
         assert!(hides("docs/**/*.pdf", "docs/x/y/a.pdf"));
         assert!(hides("[[]old]docs/", "[old]docs/a.txt"));
+        assert!(hides("*.{jpg,png}", "x/a.jpg"));
+        assert!(!hides("*.{jpg,png}", "x/a.gif"));
         assert!(hides("[{]a[}]", "{a}"));
     }
 

@@ -50,8 +50,14 @@ pub(super) const WORK_FILE_PREFIX: &str = ".weblav-";
 /// サイトの設定のパターンを読む。名前に当てるので、`/` は末尾 (フォルダーにだけ当てる印) にしか書けない。
 fn site_filter(raw: Option<&str>) -> Result<FileFilter, AppError> {
     let raw = raw.unwrap_or(DEFAULT_SITE_PATTERNS);
+    ensure_names(raw, |c| c == '/')?;
+    FileFilter::parse(None, Some(raw))
+}
+
+/// どのパターンも、`separator` を末尾にしか含まない (名前のパターンである) ことを確認する。
+fn ensure_names(raw: &str, separator: impl Fn(char) -> bool) -> Result<(), AppError> {
     for pattern in lines(Some(raw)) {
-        if pattern.trim_end_matches('/').contains('/') {
+        if pattern.trim_end_matches(&separator).contains(&separator) {
             return Err(AppError::ValidationDetailed {
                 message: format!("a hidden pattern must be a name: {pattern}"),
                 detail: ValidationDetail::HiddenPatternNotName {
@@ -60,7 +66,7 @@ fn site_filter(raw: Option<&str>) -> Result<FileFilter, AppError> {
             });
         }
     }
-    FileFilter::parse(None, Some(raw))
+    Ok(())
 }
 
 /// 共有の除外のパターンを読む。
@@ -520,6 +526,10 @@ async fn update_hidden_settings(
 ) -> Result<Json<HiddenSettingsResponse>, AppError> {
     if let Some(patterns) = &payload.patterns {
         site_filter(Some(patterns))?;
+        // Windows では `\` も区切りなので、`/` と同じに断る。保存するときだけ見るのは、前の版で保存したものを
+        // 読むたびに断ると、一覧が何も開けなくなるため。
+        #[cfg(windows)]
+        ensure_names(patterns, |c| c == '/' || c == '\\')?;
     }
     let mut tx = crate::db::begin_write(&state.pool).await?;
     let current = load_site_row(&mut *tx).await?;
@@ -799,6 +809,16 @@ mod tests {
         let path = FsPath::new("/share/x");
         assert!(!hidden.hides_name(path, ".env", false));
         assert!(hidden.hides_name(path, ".weblav-upload-1.part", false));
+    }
+
+    /// 保存するときは、Windows の区切りの `\` も `/` と同じに見る。
+    #[test]
+    fn a_backslash_can_be_counted_as_a_separator() {
+        let separator = |c| c == '/' || c == '\\';
+        assert!(ensure_names("tmp\\\ntmp/", separator).is_ok());
+        for pattern in [r"docs\private", r"\tmp", "/tmp"] {
+            assert!(ensure_names(pattern, separator).is_err(), "{pattern}");
+        }
     }
 
     #[test]
