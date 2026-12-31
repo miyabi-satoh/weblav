@@ -148,7 +148,12 @@
 								</a>
 							{/if}
 							{#if target.isOwner}
-								<span class="text-sm text-muted-foreground">
+								<!-- 決まった文なので、スマートフォンの幅でも略さずに折り返す。`data-slot` は、文節の切れ目で
+								     折るため (→ layout.css)。 -->
+								<span
+									class="block text-sm whitespace-normal text-muted-foreground"
+									data-slot="user-owner-label"
+								>
 									{m.admin_users_owner_label()}
 								</span>
 							{/if}
