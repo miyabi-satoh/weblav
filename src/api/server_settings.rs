@@ -281,15 +281,16 @@ pub(super) fn open_port(listen: &ListenPort, port: u16) -> Result<Opened, AppErr
 
 /// `config.toml` が壊れている (起動した後に手で書き換えた等) ときは、書き換えずに知らせる。
 /// 読めない形のまま上書きすると、手で書いた内容を消してしまうため。
-fn broken_config(err: impl std::fmt::Display) -> AppError {
-    AppError::ConfigUnreadable(format!("config.toml cannot be read: {err}"))
+fn broken_config(reason: impl std::fmt::Display) -> AppError {
+    AppError::ConfigUnreadable(format!("config.toml cannot be read: {reason}"))
 }
 
 /// `config.toml` を読む。無ければ既定値。
 pub(super) fn read_config(path: &Path) -> Result<Config, AppError> {
     Config::load_from(path).map_err(|err| match err {
         config::Error::Read { source, .. } => AppError::Io(source),
-        err => broken_config(crate::error::error_chain(&err)),
+        config::Error::Parse { position, .. } => broken_config(position),
+        err => broken_config(err),
     })
 }
 
@@ -305,7 +306,7 @@ fn write_saved(path: &Path, settings: &ServerSettings) -> Result<(), AppError> {
 pub(super) fn edit_error(err: config::EditError) -> AppError {
     match err {
         config::EditError::Io(err) => AppError::Io(err),
-        config::EditError::Broken(err) => broken_config(err),
+        config::EditError::Broken(reason) => broken_config(reason),
     }
 }
 

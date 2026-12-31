@@ -41,12 +41,22 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    #[error("failed to parse config file: {path}")]
-    Parse {
-        path: PathBuf,
-        #[source]
-        source: toml::de::Error,
-    },
+    /// `position` は `parse_position` の値。
+    #[error("failed to parse config file at {position}: {path}")]
+    Parse { path: PathBuf, position: String },
+}
+
+/// `config.toml` の、読めない所の位置。
+///
+/// ADR: 理由は、`toml` のエラーの文を出さずに位置だけで伝える。その文は誤りのある行や値をそのまま引くので、
+/// `session.secret` の行を書き誤ると、画面からダウンロードできるログや API の応答に鍵が載るため。
+fn parse_position(text: &str, span: Option<std::ops::Range<usize>>) -> String {
+    let Some(before) = span.and_then(|span| text.get(..span.start)) else {
+        return "an unknown position".to_string();
+    };
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    format!("line {line}, column {column}")
 }
 
 /// 設定ファイル・DB・セッション鍵・ログの置き場所。
@@ -524,7 +534,7 @@ pub fn reset_value(
 pub enum EditError {
     #[error(transparent)]
     Io(#[from] std::io::Error),
-    /// 今の内容か、書き換えた後の内容を、設定として読めない。
+    /// 今の内容か、書き換えた後の内容を、設定として読めない。値は、読めない所の位置 (`parse_position`) か、書き換えられない表の名前。
     #[error("config.toml cannot be read: {0}")]
     Broken(String),
 }
@@ -546,12 +556,13 @@ pub fn edit_file(
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(err) => return Err(EditError::Io(err)),
     };
-    let mut doc: toml_edit::DocumentMut = text
-        .parse()
-        .map_err(|err| EditError::Broken(format!("{err}")))?;
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| {
+        EditError::Broken(parse_position(&text, err.span()))
+    })?;
     edit(&mut doc).map_err(EditError::Broken)?;
     let updated = doc.to_string();
-    toml::from_str::<Config>(&updated).map_err(|err| EditError::Broken(format!("{err}")))?;
+    toml::from_str::<Config>(&updated)
+        .map_err(|err| EditError::Broken(parse_position(&updated, err.span())))?;
     // 変わらなければ書かない。無いファイルは、空のままでも作らない。
     if updated == text {
         return Ok(());
@@ -613,9 +624,9 @@ impl Config {
             }
         };
 
-        toml::from_str(&text).map_err(|source| Error::Parse {
+        toml::from_str(&text).map_err(|err: toml::de::Error| Error::Parse {
             path: path.to_path_buf(),
-            source,
+            position: parse_position(&text, err.span()),
         })
     }
 }
@@ -753,17 +764,43 @@ mod tests {
     }
 
     #[test]
-    fn parse_error_keeps_line_number_detail() {
-        let tmp = TempDir::new("parse_error_keeps_line_number_detail");
+    fn parse_error_tells_the_position() {
+        let tmp = TempDir::new("parse_error_tells_the_position");
         let path = tmp.path().join("config.toml");
         std::fs::write(&path, "[server]\nport = \"abc\"\n").expect("ファイルを書けなかった");
 
         let err = Config::load_from(&path).expect_err("invalid port should fail to parse");
         match &err {
-            Error::Parse { source, .. } => {
-                assert!(source.to_string().contains("line 2"), "{source}");
-            }
+            Error::Parse { position, .. } => assert_eq!(position, "line 2, column 8"),
             other => panic!("expected Error::Parse, got {other:?}"),
+        }
+    }
+
+    /// 誤りのある行に署名の鍵があっても、ログや応答に載るエラーの文に鍵を出さない。
+    #[test]
+    fn errors_of_a_broken_file_do_not_quote_the_secret() {
+        let tmp = TempDir::new("errors_of_a_broken_file_do_not_quote_the_secret");
+        let path = tmp.path().join("config.toml");
+        for line in [
+            // 引用符の閉じ忘れ・引用符なし・型の違い・項目の名前の誤り
+            "secret = \"hidden-key",
+            "secret = hidden-key",
+            "secret = [\"hidden-key\"]",
+            "expiry_days = \"hidden-key\"",
+            "secrets = \"hidden-key\"",
+        ] {
+            std::fs::write(&path, format!("[session]\n{line}\n")).expect("ファイルを書けなかった");
+            let load = Config::load_from(&path).expect_err("読めてはいけない");
+            let edit = write_tray_language(&path, TrayLanguage::Ja).expect_err("書けてはいけない");
+            for message in [
+                crate::error::error_chain(&load),
+                format!("{load:?}"),
+                crate::error::error_chain(&edit),
+                format!("{edit:?}"),
+            ] {
+                assert!(message.contains("line 2"), "{line}: {message}");
+                assert!(!message.contains("hidden-key"), "{line}: {message}");
+            }
         }
     }
 

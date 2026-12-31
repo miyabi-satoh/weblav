@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 /// エラーとその原因(source)チェーンを1つの文字列に組み立てる。
 /// `thiserror` の `#[error(...)]` は最上位のメッセージしか出さないため、
-/// `toml::de::Error` が持つ行番号やDB接続の失敗理由等の詳細を落とさないように辿る。
+/// DB接続の失敗理由等の詳細を落とさないように辿る。
 /// 本体の起動失敗と `weblav-cli` の両方で使う。
 pub fn error_chain(err: &(dyn std::error::Error + 'static)) -> String {
     let mut chain = err.to_string();
