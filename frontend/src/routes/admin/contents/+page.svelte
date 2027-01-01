@@ -64,7 +64,7 @@
 
 	// `content`の「親」列表示。ルート直下なら専用ラベル、それ以外は祖先パス文字列。
 	function parentBreadcrumb(content: Content): string {
-		if (content.parentId == null) return m.contents_table_parent_root();
+		if (content.parentId == null) return m.breadcrumb_home();
 		return ancestorPath(content.parentId, contentById);
 	}
 
@@ -235,7 +235,7 @@
 						</Table.Head>
 						<!-- 見出しは読み上げにだけ残す。⋮ の列は幅を取らせず、残りをタイトルに渡す。 -->
 						<Table.Head class={actionColumnClass}>
-							<span class="sr-only">{m.common_table_actions()}</span>
+							<span class="sr-only">{m.common_actions_label()}</span>
 						</Table.Head>
 					</Table.Row>
 				</Table.Header>

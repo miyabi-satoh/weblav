@@ -9,10 +9,8 @@ use gtk::gdk;
 use gtk::glib;
 use gtk::glib::translate::IntoGlib;
 use gtk::prelude::*;
-use tao::dpi::{PhysicalPosition, PhysicalSize};
-use tao::monitor::MonitorHandle;
 use tao::platform::unix::WindowExtUnix;
-use tao::window::{Window, WindowBuilder};
+use tao::window::{Window, WindowBuilder, WindowId};
 use webkit2gtk::{
     DownloadError, DownloadExt, FindController, FindControllerExt, FindOptions, LoadEvent,
     ScriptDialogType, WebContextExt, WebProcessTerminationReason, WebViewExt,
@@ -21,7 +19,10 @@ use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
 use super::super::TrayLocale;
 use super::place::{Place, Shown};
-use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
+use super::{
+    AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowCallbacks,
+    WindowContext,
+};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
 pub const NEW_WINDOW_MODIFIER: &str = "ctrlKey";
@@ -50,11 +51,6 @@ thread_local! {
 
 pub fn webview_builder(context: &mut WindowContext) -> WebViewBuilder<'_> {
     WebViewBuilder::new_with_web_context(&mut context.web)
-}
-
-/// ウィンドウを置ける範囲。バーや Dock の分は OS が避けるので、画面の全体を返す。
-pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    (monitor.position(), monitor.size())
 }
 
 /// 今の状態。
@@ -291,12 +287,10 @@ impl Native {
         let callbacks = Rc::clone(&hooks.callbacks);
         let id = hooks.id;
         view.connect_key_press_event(move |_, event| {
-            match shortcut(event.keyval(), event.state()).filter(|_| page_gone.get()) {
-                Some(shortcut) => {
-                    (callbacks.action)(id, shortcut);
-                    glib::Propagation::Stop
-                }
-                None => glib::Propagation::Proceed,
+            if page_gone.get() {
+                run_shortcut(&callbacks, id, event)
+            } else {
+                glib::Propagation::Proceed
             }
         });
 
@@ -307,15 +301,7 @@ impl Native {
         // ページが使わなかったキーだけが、ここまで上がってくる。
         let callbacks = Rc::clone(&hooks.callbacks);
         let id = hooks.id;
-        content.connect_key_press_event(move |_, event| {
-            match shortcut(event.keyval(), event.state()) {
-                Some(shortcut) => {
-                    (callbacks.action)(id, shortcut);
-                    glib::Propagation::Stop
-                }
-                None => glib::Propagation::Proceed,
-            }
-        });
+        content.connect_key_press_event(move |_, event| run_shortcut(&callbacks, id, event));
         view.grab_focus();
         Ok(native)
     }
@@ -396,6 +382,21 @@ fn step(finder: Option<&FindController>, next: bool) {
         Some(finder) if next => finder.search_next(),
         Some(finder) => finder.search_previous(),
         None => {}
+    }
+}
+
+/// 押したキーの操作をし、ページへ渡さない。操作のないキーは、そのまま渡す。
+fn run_shortcut(
+    callbacks: &WindowCallbacks,
+    id: WindowId,
+    event: &gdk::EventKey,
+) -> glib::Propagation {
+    match shortcut(event.keyval(), event.state()) {
+        Some(action) => {
+            (callbacks.action)(id, action);
+            glib::Propagation::Stop
+        }
+        None => glib::Propagation::Proceed,
     }
 }
 

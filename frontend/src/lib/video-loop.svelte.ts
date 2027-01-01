@@ -1,6 +1,6 @@
 import { readStored, writeStored } from '#lib/stored.ts';
 
-/** 動画の「繰り返し再生」の状態を端末に覚えさせるキー。 */
+/** 動画の「ループ」の状態を端末に覚えさせるキー。 */
 const STORAGE_KEY = 'weblav:video-loop';
 
 // 動画を替えても同じ状態で開くよう、部品ではなくモジュールで持つ。

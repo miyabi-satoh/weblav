@@ -781,6 +781,7 @@ fn fill_square(image: &DynamicImage, side: u32, anchor: CropAnchor) -> DynamicIm
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::set_modified;
     use image::{Rgb, RgbImage, Rgba, RgbaImage};
 
     /// 画像全体が上限を超えるなら、確保する前に断ってアイコンのままにする。
@@ -1150,15 +1151,6 @@ mod tests {
     }
 
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-
-    fn set_modified(path: &Path, time: SystemTime) {
-        File::options()
-            .write(true)
-            .open(path)
-            .expect("failed to open file")
-            .set_modified(time)
-            .expect("failed to set modified time");
-    }
 
     fn modified(path: &Path) -> SystemTime {
         std::fs::metadata(path)

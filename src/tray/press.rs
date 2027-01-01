@@ -73,7 +73,7 @@ pub fn open_menu_on_press(tray: &TrayIcon, before_open: Box<dyn Fn()>) {
 
 fn show_menu(tray: &TrayIcon, mtm: MainThreadMarker) {
     // 前面にいないまま押されると、macOS がメニューを開きながらアプリを前面に出し、その知らせでメニューが閉じる。
-    // 先に前面にしておく (WebLAV は窓を持たず、起動しても前面にならない)。
+    // 先に前面にしておく (WebLAV は、ウィンドウを開いていない間は前面にならない)。
     let app = NSApplication::sharedApplication(mtm);
     if !app.isActive() {
         // 代わりの activate は macOS 14 からで、動作環境の下限 (Info.plist の 11) に無い。

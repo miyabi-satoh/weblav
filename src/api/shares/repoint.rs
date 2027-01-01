@@ -268,22 +268,38 @@ async fn apply_changes(state: &AppState, changes: &[Change]) -> Result<BTreeSet<
     Ok(changed)
 }
 
-/// `dir` (実体のパス) の中身を表示に含む、一覧の表示を使うコンテンツ。`dir` に足したものを索引に入れさせるのに使う。
-async fn list_views_containing(pool: &sqlx::SqlitePool, dir: &Path) -> Result<Vec<i64>, AppError> {
+/// 変わった `dir` に対して、読み直させるコンテンツの範囲。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Affected {
+    /// `dir` の中身を表示に含むもの。
+    Containing,
+    /// それに加えて、`dir` の中を登録先にするもの。
+    Overlapping,
+}
+
+/// `dir` (実体のパス) が変わったときに読み直させる、一覧の表示を使うコンテンツ。
+async fn affected_list_views(
+    pool: &sqlx::SqlitePool,
+    dir: &Path,
+    affected: Affected,
+) -> Result<Vec<i64>, AppError> {
     let dir = stored_path(dir)?;
     let mut conn = pool.acquire().await?;
     Ok(folder_rows(&mut conn)
         .await?
         .into_iter()
-        .filter(|row| row.list_view && dir.starts_with(&row.path))
+        .filter(|row| {
+            row.list_view
+                && (dir.starts_with(&row.path)
+                    || (affected == Affected::Overlapping && row.path.starts_with(&dir)))
+        })
         .map(|row| row.id)
         .collect())
 }
 
-/// `dir` (実体のパス) に足したものを、一覧の表示を使うフォルダーの索引に入れさせる。
-/// `after` はログに書く、足した操作。
-pub(super) async fn refresh_list_views(state: &AppState, dir: &Path, after: &str) {
-    match list_views_containing(&state.pool, dir).await {
+/// `after` はログに書く、`dir` を変えた操作。
+async fn refresh_affected(state: &AppState, dir: &Path, affected: Affected, after: &str) {
+    match affected_list_views(&state.pool, dir, affected).await {
         Ok(ids) => refresh_after_change(state, ids),
         Err(err) => {
             tracing::warn!(error = %crate::error::error_chain(&err), "finding folders to refresh after {after} failed");
@@ -291,27 +307,16 @@ pub(super) async fn refresh_list_views(state: &AppState, dir: &Path, after: &str
     }
 }
 
-/// 一部だけ消えた `dir` (実体のパス) を表示に含むか、その中を登録先にする、一覧の表示を使うコンテンツ。
-async fn list_views_overlapping(pool: &sqlx::SqlitePool, dir: &Path) -> Result<Vec<i64>, AppError> {
-    let dir = stored_path(dir)?;
-    let mut conn = pool.acquire().await?;
-    Ok(folder_rows(&mut conn)
-        .await?
-        .into_iter()
-        .filter(|row| row.list_view && (dir.starts_with(&row.path) || row.path.starts_with(&dir)))
-        .map(|row| row.id)
-        .collect())
+/// `dir` (実体のパス) に足したものを、一覧の表示を使うフォルダーの索引に入れさせる。
+/// `after` はログに書く、足した操作。
+pub(super) async fn refresh_list_views(state: &AppState, dir: &Path, after: &str) {
+    refresh_affected(state, dir, Affected::Containing, after).await;
 }
 
 /// `dir` (実体のパス) を完全に消す途中で止まり、一部だけ消えたことを、一覧の表示を使うフォルダーの索引に映させる。
 /// どこまで消えたかは分からないので、中を登録先にするコンテンツも読み直させる。
 pub(super) async fn refresh_after_partial_deletion(state: &AppState, dir: &Path) {
-    match list_views_overlapping(&state.pool, dir).await {
-        Ok(ids) => refresh_after_change(state, ids),
-        Err(err) => {
-            tracing::warn!(error = %crate::error::error_chain(&err), "finding folders to refresh after a partial deletion failed");
-        }
-    }
+    refresh_affected(state, dir, Affected::Overlapping, "a partial deletion").await;
 }
 
 /// 一覧の表示を使うコンテンツの中を、裏で読み直させる。共有の中に置いた・動かしたものが、
@@ -364,6 +369,38 @@ pub(in crate::api) mod tests {
         .expect("フォルダーを作れなかった")
     }
 
+    /// 共有を登録する。
+    pub(in crate::api) async fn insert_root(pool: &sqlx::SqlitePool, name: &str, path: &Path) {
+        sqlx::query("INSERT INTO roots (name, path) VALUES (?, ?)")
+            .bind(name)
+            .bind(path.display().to_string())
+            .execute(pool)
+            .await
+            .expect("共有を作れなかった");
+    }
+
+    /// 索引にファイルの行を入れる。
+    pub(in crate::api) async fn insert_item(pool: &sqlx::SqlitePool, id: i64, rel: &str) {
+        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
+            .bind(id)
+            .bind(rel)
+            .execute(pool)
+            .await
+            .expect("索引を入れられなかった");
+    }
+
+    /// 索引にフォルダーの行を入れる。
+    pub(in crate::api) async fn insert_dir(pool: &sqlx::SqlitePool, id: i64, rel: &str) {
+        sqlx::query(
+            "INSERT INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, 0)",
+        )
+        .bind(id)
+        .bind(rel)
+        .execute(pool)
+        .await
+        .expect("索引のフォルダーを入れられなかった");
+    }
+
     async fn insert_shortcut(pool: &sqlx::SqlitePool, path: &Path) -> i64 {
         sqlx::query_scalar(
             "INSERT INTO contents (type, title, path, visibility) VALUES ('shortcut', 's', ?, 'public') RETURNING id",
@@ -376,20 +413,8 @@ pub(in crate::api) mod tests {
 
     async fn insert_rows(pool: &sqlx::SqlitePool, id: i64, rels: &[&str]) {
         for rel in rels {
-            sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-                .bind(id)
-                .bind(rel)
-                .execute(pool)
-                .await
-                .expect("索引を入れられなかった");
-            sqlx::query(
-                "INSERT INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, 0)",
-            )
-            .bind(id)
-            .bind(rel)
-            .execute(pool)
-            .await
-            .expect("索引のフォルダーを入れられなかった");
+            insert_item(pool, id, rel).await;
+            insert_dir(pool, id, rel).await;
         }
     }
 
@@ -678,7 +703,7 @@ pub(in crate::api) mod tests {
         insert_folder(&pool, &doomed.join("数検"), false).await;
         insert_folder(&pool, &above.join("教材2"), true).await;
 
-        let mut ids = list_views_overlapping(&pool, &doomed)
+        let mut ids = affected_list_views(&pool, &doomed, Affected::Overlapping)
             .await
             .expect("引けなかった");
         ids.sort_unstable();

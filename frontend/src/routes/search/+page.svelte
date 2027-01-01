@@ -10,7 +10,7 @@
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import { contentTypeIcon, folderView } from '#lib/content-types.ts';
 	import { pathCrumbs } from '#lib/breadcrumb.ts';
-	import { withQuery } from '#lib/href.ts';
+	import { pathQuery, withQuery } from '#lib/href.ts';
 	import { parentPath, pathSegments } from '#lib/relative-path.ts';
 	import { linksFileHref, LinksFileIcon } from '#lib/links-file.ts';
 	import {
@@ -39,6 +39,7 @@
 	import {
 		encodeSearchScope,
 		hasSearchHits,
+		isSameScope,
 		searchHref,
 		searchScopeLevels,
 		type SearchScope
@@ -104,7 +105,7 @@
 	/** 検索を開く前にいた場所 (`from`) の題。その場所のチップを外したときだけ一覧に出す。 */
 	let fromTitle = $state<string | null>(null);
 	function hasScope(scope: SearchScope): boolean {
-		return selectedScopes.some((item) => encodeSearchScope(item) === encodeSearchScope(scope));
+		return selectedScopes.some((item) => isSameScope(item, scope));
 	}
 	/** 範囲の場所のチップ。名前は結果と一緒に届くので、結果にある場所のうち、まだ選んでいるものを出す。 */
 	let scopeChips = $derived(
@@ -306,8 +307,7 @@
 	}
 
 	function shareHref(shareId: number, path: string): string {
-		const href = resolve('/shares/[id]', { id: String(shareId) });
-		return path === '' ? href : withQuery(href, { path });
+		return withQuery(resolve('/shares/[id]', { id: String(shareId) }), pathQuery(path));
 	}
 
 	/** 共有の中の行。場所は共有と、その中の階層。共有の中を範囲にしているときは、範囲から下だけを出す。 */
@@ -471,11 +471,7 @@
 									title: titleWithPath(title, scope.path)
 								})}
 								onclick={() =>
-									switchScope(
-										selectedScopes.filter(
-											(item) => encodeSearchScope(item) !== encodeSearchScope(scope)
-										)
-									)
+									switchScope(selectedScopes.filter((item) => !isSameScope(item, scope)))
 								}
 							>
 								<XIcon class="size-4" />
@@ -505,8 +501,7 @@
 						{const opened = $derived(data.from && !hasScope(data.from) && fromTitle)}
 						<!-- 開いていた場所として出したものは、ホーム・共有の区画に重ねて出さない。 -->
 						{const listed = (scope: SearchScope) =>
-							hasScope(scope) ||
-							(opened && encodeSearchScope(scope) === encodeSearchScope(data.from!))}
+							hasScope(scope) || (opened && isSameScope(scope, data.from!))}
 						{const homes = $derived(
 							homePlaces.filter(
 								(item) => !listed({ kind: 'content', id: String(item.id), path: '' })

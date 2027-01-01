@@ -85,7 +85,7 @@
 						</Table.Head>
 						<!-- 見出しは読み上げにだけ残す (コンテンツ管理と同じ。→ docs/ui.md「UI 全般」)。 -->
 						<Table.Head class={actionColumnClass}>
-							<span class="sr-only">{m.common_table_actions()}</span>
+							<span class="sr-only">{m.common_actions_label()}</span>
 						</Table.Head>
 					</Table.Row>
 				</Table.Header>

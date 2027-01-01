@@ -431,14 +431,8 @@ async fn browse_group_can_add_only_when_signed_in_and_not_others_private_group(p
     insert_admin(&pool, "root", "correct-password").await;
     let public_group = insert_group_under(&pool, "公開グループ", "public", None).await;
     let alice_id = db_user_id(&pool, "alice").await;
-    let private_group: i64 = sqlx::query_scalar(
-        "INSERT INTO contents (type, title, visibility, created_by) \
-         VALUES ('group', 'alice のグループ', 'private', ?) RETURNING id",
-    )
-    .bind(alice_id)
-    .fetch_one(&pool)
-    .await
-    .expect("作成者のみのグループを入れられるはず");
+    let private_group = insert_group_under(&pool, "alice のグループ", "private", None).await;
+    set_creator(&pool, private_group, alice_id).await;
     let app = test_app(pool).await;
     let alice = login(app.clone(), "alice", "correct-password").await;
     let admin = login(app.clone(), "root", "correct-password").await;

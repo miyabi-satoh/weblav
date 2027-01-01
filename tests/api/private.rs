@@ -438,20 +438,8 @@ async fn management_endpoints_hide_others_private_from_regular_users(pool: Sqlit
     )
     .await;
     let axis_id = insert_word_axis(&pool, archive_id).await;
-    let item_id: i64 = sqlx::query_scalar(
-        "INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'a.pdf') RETURNING id",
-    )
-    .bind(archive_id)
-    .fetch_one(&pool)
-    .await
-    .expect("failed to insert item");
-    sqlx::query(
-        "INSERT INTO archive_axis_values (axis_id, raw_value, position) VALUES (?, '国語', 0)",
-    )
-    .bind(axis_id)
-    .execute(&pool)
-    .await
-    .expect("failed to insert axis value");
+    let item_id = insert_archive_item(&pool, archive_id, "a.pdf").await;
+    insert_word_value(&pool, axis_id).await;
     let db = pool.clone();
     let app = test_app(pool).await;
     let cookie = login(app.clone(), "bob", "correct-password").await;

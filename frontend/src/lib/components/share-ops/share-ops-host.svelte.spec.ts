@@ -6,7 +6,7 @@ import ShareOpsHost from './share-ops-host.svelte';
 import { EntrySelection } from '#lib/entry-selection.svelte.ts';
 import { ShareOpsState } from '#lib/share-ops-state.svelte.ts';
 import type { ShareDir, ShareTarget } from '#lib/share-ops.ts';
-import { failure, ok } from '#lib/spec-support.ts';
+import { failure, ok, settle } from '#lib/spec-support.ts';
 
 const { get, post, startDownload } = vi.hoisted(() => ({
 	get: vi.fn(),
@@ -76,7 +76,7 @@ it('keeps a delete dialog opened in another folder when the earlier delete reque
 		.toBeVisible();
 	answer(failure(500, 'internal_error'));
 	await expect.element(page.getByText('サーバーで問題が発生しました。')).toBeVisible();
-	await new Promise((resolve) => setTimeout(resolve));
+	await settle();
 	expect(ops.dialog).toMatchObject({ kind: 'delete', targets: [{ name: '別.pdf' }] });
 });
 
@@ -105,7 +105,7 @@ it('does not transfer what was chosen later when an abandoned check finishes', a
 	ops.open({ kind: 'transfer', op: 'copy', targets: [other] });
 	await expect.element(page.getByRole('button', { name: 'ここにコピー' })).toBeEnabled();
 	answer(ok({ conflicts: [], totalBytes: 1, availableBytes: 2, trash: false, listed: [] }));
-	await new Promise((resolve) => setTimeout(resolve));
+	await settle();
 	expect(post).toHaveBeenCalledTimes(1);
 	await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
 });

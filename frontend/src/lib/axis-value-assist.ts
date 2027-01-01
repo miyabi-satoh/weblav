@@ -4,7 +4,7 @@ import type { components } from '#lib/api/schema.js';
 type AxisSource = components['schemas']['AxisSource'];
 type FilenameWord = components['schemas']['FilenameWord'];
 
-/** 語の候補を一度に出す数。「さらに表示する」を押すたびに、この数ずつ増やす。 */
+/** 語の候補を一度に出す数。「さらに表示」を押すたびに、この数ずつ増やす。 */
 export const WORD_CANDIDATES_PAGE_SIZE = 10;
 
 /** 照合語の比べ方。サーバーの照合と同じく、前後の空白・英字の大文字小文字・濁点の分かれた形 (NFD) との違いを無視する。 */

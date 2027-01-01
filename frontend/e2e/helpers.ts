@@ -60,8 +60,8 @@ export const CLOSE_BUTTON_NAME = /^閉じる$|^Close$/;
 /** ダイアログの「キャンセル」。 */
 export const CANCEL_BUTTON_NAME = /^キャンセル$|^Cancel$/;
 
-/** ユーザー一覧の⋮メニューのパスワード再設定。 */
-export const RESET_PASSWORD_MENU_ITEM_NAME = /パスワードを再設定|Reset password/;
+/** ユーザーの編集ページの「パスワードを再設定...」。 */
+export const RESET_PASSWORD_BUTTON_NAME = /パスワードを再設定|Reset password/;
 
 /** コンテンツのフォームの公開範囲の欄。 */
 export const VISIBILITY_LABEL = /^公開範囲|^Visibility/;

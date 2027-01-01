@@ -153,12 +153,7 @@ async fn a_new_exclude_drops_matching_rows_from_the_index(pool: SqlitePool) {
     let folder = insert_folder_by(&pool, "写真", &*share.dir, "public", None, None).await;
     show_as_list(&pool, folder).await;
     for rel in ["album/a.jpg", "album/private/b.jpg"] {
-        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-            .bind(folder)
-            .bind(rel)
-            .execute(&pool)
-            .await
-            .expect("索引を入れられなかった");
+        insert_archive_item(&pool, folder, rel).await;
     }
     sqlx::query(
         "INSERT INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, 'album', 1), (?, 'album/private', 1)",

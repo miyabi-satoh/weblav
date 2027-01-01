@@ -198,7 +198,7 @@ impl PackageRedirect {
         })
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn current() -> Option<Self> {
         None
     }

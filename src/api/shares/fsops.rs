@@ -103,7 +103,7 @@ fn map_rename_error(err: io::Error, from: &Path) -> AppError {
     if err.kind() == io::ErrorKind::PermissionDenied && from.is_dir() {
         return AppError::EntryInUse;
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     let _ = from;
     map_io_error(err)
 }
@@ -949,7 +949,7 @@ fn remove_non_dir(path: &Path, file_type: fs::FileType) -> io::Result<()> {
         }
         clear_read_only(path)?;
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     let _ = file_type;
     fs::remove_file(path)
 }
@@ -1336,18 +1336,10 @@ mod tests {
         }
         let two_days_ago =
             std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
-        File::options()
-            .write(true)
-            .open(&old)
-            .and_then(|file| file.set_modified(two_days_ago))
-            .expect("更新日時を変えられなかった");
+        crate::test_support::set_modified(&old, two_days_ago);
         fs::write(&other, b"x").expect("書けなかった");
         for path in [&other, &placing] {
-            File::options()
-                .write(true)
-                .open(path)
-                .and_then(|file| file.set_modified(two_days_ago))
-                .expect("更新日時を変えられなかった");
+            crate::test_support::set_modified(path, two_days_ago);
         }
 
         remove_stale_temps(&dir);

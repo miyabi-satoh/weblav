@@ -173,13 +173,10 @@ pub(super) async fn search(
     let mut walk_terms = terms.clone();
 
     // 絞り込みで外れるものは、一覧と同じく検索にも出さない (→ `file_filter`)。
-    // 探す間に消されたフォルダーは、飛ばす。断ると検索ごと 404 になる。
     let mut filtered = Vec::with_capacity(folders.len());
     for folder in folders {
-        match FileFilter::load(&state.pool, folder.id).await {
-            Ok(filter) => filtered.push((folder, filter)),
-            Err(AppError::NotFound) => {}
-            Err(err) => return Err(err),
+        if let Some(filter) = FileFilter::load_if_exists(&state.pool, folder.id).await? {
+            filtered.push((folder, filter));
         }
     }
     // 候補は `filtered` の添え字でフォルダーを指すので、飛ばした後の並びで作る。
@@ -330,11 +327,8 @@ async fn archive_sources(
         ..
     } in archives
     {
-        // 探す間に消されたフォルダーは、飛ばす。断ると検索ごと 404 になる。
-        let filter = match FileFilter::load(&state.pool, archive_id).await {
-            Ok(filter) => filter,
-            Err(AppError::NotFound) => continue,
-            Err(err) => return Err(err),
+        let Some(filter) = FileFilter::load_if_exists(&state.pool, archive_id).await? else {
+            continue;
         };
         let items = sqlx::query!(
             r#"SELECT id as "id!", rel_path FROM archive_items WHERE archive_id = ?"#,

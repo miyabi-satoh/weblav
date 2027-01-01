@@ -116,13 +116,7 @@ async fn get_server_settings(
     _admin: AdminUser,
     State(state): State<AppState>,
 ) -> Result<Json<ServerSettingsResponse>, AppError> {
-    let guard = state.config_write_lock.clone().lock_owned().await;
-    let path = state.config_path.clone();
-    let saved = run_blocking(move || {
-        let _guard = guard;
-        read_saved(&path)
-    })
-    .await??;
+    let saved = ServerSettings::from_config(&load_config(&state).await?);
     Ok(Json(ServerSettingsResponse::new(saved, &state.listen)))
 }
 
@@ -300,12 +294,23 @@ fn broken_config(reason: impl std::fmt::Display) -> AppError {
 }
 
 /// `config.toml` を読む。無ければ既定値。
-pub(super) fn read_config(path: &Path) -> Result<Config, AppError> {
+fn read_config(path: &Path) -> Result<Config, AppError> {
     Config::load_from(path).map_err(|err| match err {
         config::Error::Read { source, .. } => AppError::Io(source),
         config::Error::Parse { position, .. } => broken_config(position),
         err => broken_config(err),
     })
+}
+
+/// 書き込みと重ならないよう `config_write_lock` を取って、`config.toml` を読む。
+pub(super) async fn load_config(state: &AppState) -> Result<Config, AppError> {
+    let guard = state.config_write_lock.clone().lock_owned().await;
+    let path = state.config_path.clone();
+    run_blocking(move || {
+        let _guard = guard;
+        read_config(&path)
+    })
+    .await?
 }
 
 fn read_saved(path: &Path) -> Result<ServerSettings, AppError> {

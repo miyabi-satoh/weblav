@@ -87,7 +87,7 @@
 	let showsEditOnlyCommon = $derived(showsCommon && editing);
 
 	function parentSelectLabel(value: string): string {
-		if (value === 'root') return m.contents_form_parent_none();
+		if (value === 'root') return m.breadcrumb_home();
 		return parentCandidates.find((candidate) => String(candidate.id) === value)?.label ?? '';
 	}
 </script>
@@ -172,7 +172,7 @@
 					{parentSelectLabel(form.parentId)}
 				</Select.Trigger>
 				<Select.Content>
-					<Select.Item value="root">{m.contents_form_parent_none()}</Select.Item>
+					<Select.Item value="root">{m.breadcrumb_home()}</Select.Item>
 					{#each parentCandidates as candidate (candidate.id)}
 						<Select.Item value={String(candidate.id)}>{candidate.label}</Select.Item>
 					{/each}

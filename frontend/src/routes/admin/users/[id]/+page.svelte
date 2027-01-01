@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { passwordMismatch } from '#lib/password-mismatch.ts';
 	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -108,9 +109,7 @@
 	let resetPassword = $state('');
 	let resetPasswordConfirm = $state('');
 	let resetting = $state(false);
-	const resetPasswordMismatch = $derived(
-		resetPasswordConfirm !== '' && resetPassword !== resetPasswordConfirm
-	);
+	const resetPasswordMismatch = $derived(passwordMismatch(resetPassword, resetPasswordConfirm));
 	const resetForm = new FormDirtyState(() => ({
 		password: resetPassword,
 		passwordConfirm: resetPasswordConfirm

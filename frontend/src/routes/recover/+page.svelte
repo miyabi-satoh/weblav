@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { passwordMismatch } from '#lib/password-mismatch.ts';
 	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -34,11 +35,11 @@
 	let accountName = $state('');
 	const errorDialog = new ErrorDialogState();
 	let codeKept = $state(false);
-	const passwordMismatch = $derived(passwordConfirm !== '' && password !== passwordConfirm);
+	const mismatch = $derived(passwordMismatch(password, passwordConfirm));
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		if (loading || passwordMismatch) return;
+		if (loading || mismatch) return;
 		loading = true;
 		try {
 			const result = await errorDialog.attempt(() =>
@@ -110,10 +111,10 @@
 								confirmLabel={m.common_new_password_confirm_label()}
 								bind:value={password}
 								bind:confirm={passwordConfirm}
-								mismatch={passwordMismatch}
+								{mismatch}
 							/>
 							<Field.Field>
-								<LoadingButton type="submit" class="w-full" {loading} disabled={passwordMismatch}>
+								<LoadingButton type="submit" class="w-full" {loading} disabled={mismatch}>
 									{m.recover_submit()}
 								</LoadingButton>
 							</Field.Field>

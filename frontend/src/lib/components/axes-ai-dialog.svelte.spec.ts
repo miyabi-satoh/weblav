@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import AxesAiDialog from './axes-ai-dialog.svelte';
-import { field, ok } from '#lib/spec-support.ts';
+import { field, ok, settle } from '#lib/spec-support.ts';
 
 const { get, put, post } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PUT: put, POST: post } }));
@@ -66,7 +66,7 @@ it('閉じる前の読み込みの失敗を、開き直した画面に出さな�
 
 	failStale();
 	// 失敗の扱いと画面の更新が終わるまで待つ
-	await new Promise((resolve) => setTimeout(resolve));
+	await settle();
 	expect(page.getByRole('alert').query()).toBeNull();
 	expect(copy.query()).not.toBeNull();
 });

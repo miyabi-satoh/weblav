@@ -52,42 +52,59 @@ export function jobSubject(targets: Pick<ShareTarget, 'name'>[]): JobSubject {
 	return { name: targets[0]?.name ?? '', count: targets.length };
 }
 
-/** 処理の文言。1つなら名前、いくつもなら件数で言う。`subject` が無いのは、ほかの端末で始めて、ここで拾ったもの。 */
-export function jobLabel(op: JobOp, subject?: JobSubject): string {
-	if (subject !== undefined && subject.count > 1) {
-		const count = formatNumber(subject.count);
-		if (op === 'copy') return m.shares_job_copy_many({ count });
-		if (op === 'move') return m.shares_job_move_many({ count });
-		return m.shares_job_delete_many({ count });
+/** 処理ごとの文言。1つなら名前 (`one`)、いくつもなら件数 (`many`)、`subject` が無ければ操作だけ (`generic`) で言う。 */
+type JobMessages = {
+	one: (inputs: { name: string }) => string;
+	many: (inputs: { count: string }) => string;
+	generic: () => string;
+};
+
+const LABELS: Record<JobOp, JobMessages> = {
+	copy: {
+		one: m.shares_job_copy,
+		many: m.shares_job_copy_many,
+		generic: m.shares_job_copy_generic
+	},
+	move: {
+		one: m.shares_job_move,
+		many: m.shares_job_move_many,
+		generic: m.shares_job_move_generic
+	},
+	delete: {
+		one: m.shares_job_delete,
+		many: m.shares_job_delete_many,
+		generic: m.shares_job_delete_generic
 	}
-	if (subject === undefined) {
-		if (op === 'copy') return m.shares_job_copy_generic();
-		if (op === 'move') return m.shares_job_move_generic();
-		return m.shares_job_delete_generic();
+};
+
+const FAILED_TITLES: Record<JobOp, JobMessages> = {
+	copy: {
+		one: m.shares_job_copy_failed_title,
+		many: m.shares_job_copy_failed_title_many,
+		generic: m.shares_job_copy_failed_title_generic
+	},
+	move: {
+		one: m.shares_job_move_failed_title,
+		many: m.shares_job_move_failed_title_many,
+		generic: m.shares_job_move_failed_title_generic
+	},
+	delete: {
+		one: m.shares_job_delete_failed_title,
+		many: m.shares_job_delete_failed_title_many,
+		generic: m.shares_job_delete_failed_title_generic
 	}
-	const { name } = subject;
-	if (op === 'copy') return m.shares_job_copy({ name });
-	if (op === 'move') return m.shares_job_move({ name });
-	return m.shares_job_delete({ name });
+};
+
+/** `subject` が無いのは、ほかの端末で始めて、ここで拾ったもの。 */
+function jobMessage(messages: JobMessages, subject?: JobSubject): string {
+	if (subject === undefined) return messages.generic();
+	if (subject.count > 1) return messages.many({ count: formatNumber(subject.count) });
+	return messages.one({ name: subject.name });
 }
 
 /** 途中で止まった処理の、エラーのダイアログの題。いくつも続けて失敗しても、どれのことか分かるようにする。 */
 export function jobFailedTitle(op: JobOp, subject?: JobSubject): string {
-	if (subject !== undefined && subject.count > 1) {
-		const count = formatNumber(subject.count);
-		if (op === 'copy') return m.shares_job_copy_failed_title_many({ count });
-		if (op === 'move') return m.shares_job_move_failed_title_many({ count });
-		return m.shares_job_delete_failed_title_many({ count });
-	}
-	if (subject === undefined) {
-		if (op === 'copy') return m.shares_job_copy_failed_title_generic();
-		if (op === 'move') return m.shares_job_move_failed_title_generic();
-		return m.shares_job_delete_failed_title_generic();
-	}
-	const { name } = subject;
-	if (op === 'copy') return m.shares_job_copy_failed_title({ name });
-	if (op === 'move') return m.shares_job_move_failed_title({ name });
-	return m.shares_job_delete_failed_title({ name });
+	return jobMessage(FAILED_TITLES[op], subject);
 }
 
 /** 進み具合の文言。数が分かる前 (0 件) は件数を出さない。 */
@@ -155,7 +172,7 @@ export class ShareJobsState {
 				totalBytes: 0,
 				skipped: 0
 			},
-			label: jobLabel(op, subject),
+			label: jobMessage(LABELS[op], subject),
 			shown: false,
 			cancelling: false,
 			...(subject && { subject }),

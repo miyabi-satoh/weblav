@@ -91,11 +91,7 @@ mod tests {
         let path = tmp.path().join("weblav.restart");
         save_window_state(&path, false);
         let old = std::time::SystemTime::now() - WINDOW_STATE_LIFETIME * 2;
-        std::fs::File::options()
-            .write(true)
-            .open(&path)
-            .and_then(|file| file.set_modified(old))
-            .expect("更新時刻を戻せるはず");
+        crate::test_support::set_modified(&path, old);
         assert_eq!(take_window_state(&path), None);
         assert!(!path.exists(), "残さないはず");
     }

@@ -281,20 +281,8 @@ async fn folder_browse_accepts_sort_query(pool: SqlitePool) {
 
     let older = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
     let newer = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
-    // Windows では読み取り専用で開いたハンドルに set_modified すると
-    // PermissionDenied になるため、書き込み権限つきで開く。
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(dir.join("a.txt"))
-        .expect("a.txt を開けなかった")
-        .set_modified(older)
-        .expect("a.txt の更新日時を変えられなかった");
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(dir.join("b.txt"))
-        .expect("b.txt を開けなかった")
-        .set_modified(newer)
-        .expect("b.txt の更新日時を変えられなかった");
+    test_support::set_modified(dir.join("a.txt"), older);
+    test_support::set_modified(dir.join("b.txt"), newer);
 
     let content_id = insert_authenticated_folder(&pool, &dir).await;
 

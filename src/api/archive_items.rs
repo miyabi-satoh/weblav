@@ -841,16 +841,13 @@ pub(super) async fn search_items(
         Vec::with_capacity(archives.len());
     for archive in archives {
         // 探す間に消されたフォルダーは、飛ばす。断ると検索ごと 404 になる。
-        let loaded = match archive_index::index_if_cached_or_build(state, archive.id).await {
-            Ok(index) => FileFilter::load(&state.pool, archive.id)
-                .await
-                .map(|filter| (index, filter)),
-            Err(err) => Err(err),
-        };
-        match loaded {
-            Ok((index, filter)) => sources.push((archive, index, filter)),
-            Err(AppError::NotFound) => {}
+        let index = match archive_index::index_if_cached_or_build(state, archive.id).await {
+            Ok(index) => index,
+            Err(AppError::NotFound) => continue,
             Err(err) => return Err(err),
+        };
+        if let Some(filter) = FileFilter::load_if_exists(&state.pool, archive.id).await? {
+            sources.push((archive, index, filter));
         }
     }
 
@@ -1274,12 +1271,7 @@ mod tests {
     #[sqlx::test]
     async fn path_lookup_accepts_both_unicode_forms(pool: sqlx::SqlitePool) {
         let id = insert_folder(&pool, std::path::Path::new("/f"), true).await;
-        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-            .bind(id)
-            .bind("カ\u{3099}イト\u{3099}.png")
-            .execute(&pool)
-            .await
-            .expect("アイテムを作れるはず");
+        insert_item(&pool, id, "カ\u{3099}イト\u{3099}.png").await;
         let (_, path) = super::find_item_by_path(&pool, id, "ガイド.png")
             .await
             .expect("検索できるはず")
@@ -1290,7 +1282,7 @@ mod tests {
     use super::*;
     use crate::api::archive::{AxisDict, AxisDictRow, AxisIndex};
     use crate::api::archive_index::ItemRow;
-    use crate::api::shares::repoint::tests::insert_folder;
+    use crate::api::shares::repoint::tests::{insert_folder, insert_item};
 
     fn item_hit(title: &str, archive_id: i64, year: &str, rel_path: &str) -> ItemHit {
         // 当たりの良さは揃え、タイトルから先の並びを確かめる。

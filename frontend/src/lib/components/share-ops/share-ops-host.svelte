@@ -74,7 +74,7 @@
 <ShareNameDialog
 	bind:open={() => isOpen('newFolder'), (open) => closeIf('newFolder', open)}
 	title={m.shares_new_folder_title()}
-	submitLabel={m.shares_new_folder_submit()}
+	submitLabel={m.action_create()}
 	request={(name) =>
 		client.POST('/api/v1/shares/{id}/folders', {
 			params: { path: { id: dir.shareId } },

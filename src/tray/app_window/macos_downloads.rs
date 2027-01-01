@@ -19,7 +19,7 @@ use objc2_foundation::{NSComparisonResult, NSData, NSError, NSString, NSURL, NSU
 use objc2_web_kit::{WKDownload, WKDownloadDelegate, WKWebView};
 
 use super::super::{DownloadOutcome, Hooks, file_name};
-use super::save::Saving;
+use super::save::{Saving, file_url};
 
 thread_local! {
     /// 開いているウィンドウの WebView (アドレス) ごとの delegate。
@@ -49,9 +49,7 @@ impl Waiting {
         });
         ivars.hooks.close_if_unshown("a download");
         // `url` は、呼び終わるまで生きている。
-        let url = received.map(|path| {
-            NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&path.to_string_lossy()), false)
-        });
+        let url = received.map(|path| file_url(&path));
         self.answer.call((url
             .as_ref()
             .map_or(ptr::null_mut(), |url| Retained::as_ptr(url).cast_mut()),));

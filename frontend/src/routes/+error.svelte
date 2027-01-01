@@ -43,7 +43,7 @@
 	{/if}
 	{#if retryable}
 		<div class="mt-4">
-			<Button disabled={reloading} onclick={reload}>{m.app_error_reload_button()}</Button>
+			<Button disabled={reloading} onclick={reload}>{m.action_reload()}</Button>
 		</div>
 	{/if}
 	<a

@@ -455,7 +455,7 @@
 	}
 	title={m.admin_roots_edit_move_confirm_title()}
 	busy={moving}
-	confirmLabel={m.admin_roots_edit_move_confirm_button()}
+	confirmLabel={m.action_change()}
 	confirmVariant="default"
 	onconfirm={confirmMove}
 >

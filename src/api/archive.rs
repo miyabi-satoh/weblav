@@ -63,6 +63,20 @@ pub(super) async fn delete_index(
     Ok(())
 }
 
+/// 索引に入っている `rel_path` のすべて。並びは保証しない。パターンで外れるファイルも含む
+/// (見えるものだけなら `load_item_rel_paths`)。
+pub(super) async fn indexed_rel_paths(
+    executor: impl sqlx::SqliteExecutor<'_>,
+    archive_id: i64,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT rel_path FROM archive_items WHERE archive_id = ?",
+        archive_id
+    )
+    .fetch_all(executor)
+    .await
+}
+
 /// アーカイブの見えるアイテムの `rel_path`。並びは保証しない。
 /// 索引にはパターンで外れるファイルも入っているので、読むときに外す (→ docs/archive.md「見せるアイテム」)。
 pub(super) async fn load_item_rel_paths(
@@ -70,12 +84,7 @@ pub(super) async fn load_item_rel_paths(
     archive_id: i64,
 ) -> Result<Vec<String>, AppError> {
     let filter = super::file_filter::FileFilter::load(pool, archive_id).await?;
-    let rel_paths = sqlx::query_scalar!(
-        "SELECT rel_path FROM archive_items WHERE archive_id = ?",
-        archive_id
-    )
-    .fetch_all(pool)
-    .await?;
+    let rel_paths = indexed_rel_paths(pool, archive_id).await?;
     run_blocking(move || {
         rel_paths
             .into_iter()
@@ -827,14 +836,10 @@ async fn load_existing_items(
     // 読むだけなので書き込みの鍵は取らない。書くときにも、トランザクションごとに `path` を確かめ直す。
     let mut conn = pool.acquire().await?;
     ensure_scanned_path(&mut conn, id, scanned_path).await?;
-    Ok(sqlx::query_scalar!(
-        "SELECT rel_path FROM archive_items WHERE archive_id = ?",
-        id
-    )
-    .fetch_all(&mut *conn)
-    .await?
-    .into_iter()
-    .collect())
+    Ok(indexed_rel_paths(&mut *conn, id)
+        .await?
+        .into_iter()
+        .collect())
 }
 
 /// ファイルを集め終える前に中止したスキャンの結果。読んだものが無いので何も書かない。
@@ -843,12 +848,7 @@ async fn cancelled_before_reading(
     id: i64,
     filter: &super::file_filter::FileFilter,
 ) -> Result<Json<RescanResponse>, AppError> {
-    let rel_paths = sqlx::query_scalar!(
-        "SELECT rel_path FROM archive_items WHERE archive_id = ?",
-        id
-    )
-    .fetch_all(pool)
-    .await?;
+    let rel_paths = indexed_rel_paths(pool, id).await?;
     Ok(Json(RescanResponse {
         added: 0,
         removed: 0,
@@ -2219,7 +2219,7 @@ pub(super) fn derive_item<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::shares::repoint::tests::insert_folder;
+    use crate::api::shares::repoint::tests::{insert_dir, insert_folder, insert_item, insert_root};
 
     #[sqlx::test]
     async fn a_scan_cancelled_at_the_start_keeps_the_existing_rows(pool: sqlx::SqlitePool) {
@@ -2227,18 +2227,9 @@ mod tests {
         let root = tmp.path().join("root");
         std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
         let root = std::fs::canonicalize(root).expect("パスを読めなかった");
-        let path = root.to_str().expect("パスを読めなかった");
-        sqlx::query("INSERT INTO roots (name, path) VALUES ('root', ?)")
-            .bind(path)
-            .execute(&pool)
-            .await
-            .expect("共有を作れなかった");
+        insert_root(&pool, "root", &root).await;
         let id = insert_folder(&pool, &root, true).await;
-        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'old.txt')")
-            .bind(id)
-            .execute(&pool)
-            .await
-            .expect("行を作れなかった");
+        insert_item(&pool, id, "old.txt").await;
         std::fs::write(root.join("new.txt"), b"new").expect("書けなかった");
         let state = crate::state::test_state(pool.clone(), tmp.path());
         let guard = state
@@ -2273,11 +2264,7 @@ mod tests {
         std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
         let root = std::fs::canonicalize(root).expect("パスを読めなかった");
         let path = root.to_str().expect("パスを読めなかった");
-        sqlx::query("INSERT INTO roots (name, path) VALUES ('root', ?)")
-            .bind(path)
-            .execute(&pool)
-            .await
-            .expect("共有を作れなかった");
+        insert_root(&pool, "root", &root).await;
         let id: i64 = sqlx::query_scalar("INSERT INTO contents (type, title, path, visibility, list_view, auto_rescan_mode, auto_rescan_hours, last_scanned_at) VALUES ('folder', 'f', ?, 'public', 1, 'interval', 1, 0) RETURNING id").bind(path).fetch_one(&pool).await.expect("フォルダーを作れなかった");
         std::fs::write(root.join("new.txt"), b"new").expect("書けなかった");
         let state = crate::state::test_state(pool.clone(), tmp.path());
@@ -2313,7 +2300,7 @@ mod tests {
 
     /// 毎日の時刻の再スキャンは、失敗を30分後に試し直す。フォルダーが無いような、直すまで同じ失敗は次の日まで待つ。
     /// Windows では `/Volumes/...` が外れたボリュームの形にならないので外す。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     #[sqlx::test]
     async fn a_failed_daily_rescan_waits_until_the_next_day_only_when_the_folder_needs_fixing(
         pool: sqlx::SqlitePool,
@@ -2330,12 +2317,7 @@ mod tests {
                 FsPath::new("/Volumes/weblav-test-disconnected/daily"),
             ),
         ] {
-            sqlx::query("INSERT INTO roots (name, path) VALUES (?, ?)")
-                .bind(name)
-                .bind(path.display().to_string())
-                .execute(&pool)
-                .await
-                .expect("共有を作れなかった");
+            insert_root(&pool, name, path).await;
             let id = insert_folder(&pool, path, true).await;
             sqlx::query("UPDATE contents SET auto_rescan_mode = 'daily', auto_rescan_time = '00:00', last_scanned_at = 0 WHERE id = ?")
                 .bind(id)
@@ -2398,11 +2380,7 @@ mod tests {
         let root = tmp.path().join("root");
         std::fs::create_dir_all(&root).expect("フォルダーを作れなかった");
         let root = std::fs::canonicalize(root).expect("パスを読めなかった");
-        sqlx::query("INSERT INTO roots (name, path) VALUES ('root', ?)")
-            .bind(root.display().to_string())
-            .execute(&pool)
-            .await
-            .expect("共有を作れなかった");
+        insert_root(&pool, "root", &root).await;
         let id = insert_folder(&pool, &root, true).await;
         std::fs::write(root.join("a.txt"), b"abc").expect("書けなかった");
         let state = crate::state::test_state(pool.clone(), tmp.path());
@@ -2509,22 +2487,10 @@ mod tests {
         let path = root.to_str().expect("パスを読めなかった");
         let id = insert_folder(&pool, root, true).await;
         for rel in ["a/x", "a/b/y", "a.txt", "ab/z"] {
-            sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-                .bind(id)
-                .bind(rel)
-                .execute(&pool)
-                .await
-                .expect("行を作れなかった");
+            insert_item(&pool, id, rel).await;
         }
         for rel in ["", "a", "a/b", "ab"] {
-            sqlx::query(
-                "INSERT INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, 0)",
-            )
-            .bind(id)
-            .bind(rel)
-            .execute(&pool)
-            .await
-            .expect("行を作れなかった");
+            insert_dir(&pool, id, rel).await;
         }
         std::fs::remove_dir_all(root.join("a")).expect("消せなかった");
         std::fs::create_dir_all(root.join("n/m")).expect("フォルダーを作れなかった");
@@ -2800,23 +2766,11 @@ mod tests {
     ) {
         let id = insert_folder(&pool, FsPath::new("/f"), true).await;
         for rel_path in ["Foo/a.mp3", "Foo/sub/b.mp3", "foo/c.mp3", "Foo2/d.mp3"] {
-            sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-                .bind(id)
-                .bind(rel_path)
-                .execute(&pool)
-                .await
-                .expect("アイテムを足せるはず");
+            insert_item(&pool, id, rel_path).await;
         }
 
         for rel_path in ["Foo", "Foo/sub", "foo", "Foo2"] {
-            sqlx::query(
-                "INSERT INTO archive_dirs (archive_id, rel_path, modified_ns) VALUES (?, ?, 0)",
-            )
-            .bind(id)
-            .bind(rel_path)
-            .execute(&pool)
-            .await
-            .expect("フォルダーを足せるはず");
+            insert_dir(&pool, id, rel_path).await;
         }
 
         let mut conn = pool.acquire().await.expect("接続を取れるはず");
@@ -2895,12 +2849,7 @@ mod tests {
     async fn save_read_items_adds_read_files_and_keeps_the_rest(pool: sqlx::SqlitePool) {
         let id = insert_folder(&pool, FsPath::new("/f"), true).await;
         for rel_path in ["old.mp3", "unread.mp3"] {
-            sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-                .bind(id)
-                .bind(rel_path)
-                .execute(&pool)
-                .await
-                .expect("アイテムを足せるはず");
+            insert_item(&pool, id, rel_path).await;
         }
         let items = [
             ScannedItem {

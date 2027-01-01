@@ -51,7 +51,7 @@ mod shortcuts;
 mod system;
 mod users;
 
-// 使うのは `TempDir`・`project_temp_dir`・`Unreadable` だけで、残りは未使用になるため dead_code を許可する。
+// 使うのは `TempDir`・`project_temp_dir`・`set_modified`・`Unreadable` だけで、残りは未使用になるため dead_code を許可する。
 #[allow(dead_code)]
 #[path = "../../src/test_support.rs"]
 mod test_support;
@@ -295,6 +295,26 @@ impl AppParts {
         .await
         .expect("アプリを組み立てられなかった")
     }
+}
+
+/// 設定とデータの置き場を `dir` にした、待ち受けるポートを実際に切り替えるアプリ。
+/// 返した受け口を捨てると、切り替えた先の待ち受けを受け取る側がいなくなる。
+async fn listening_app(
+    dir: &std::path::Path,
+    pool: SqlitePool,
+) -> (
+    Router,
+    ListenPort,
+    tokio::sync::mpsc::UnboundedReceiver<std::net::TcpListener>,
+) {
+    let (listen, added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
+    let app = AppParts {
+        listen: listen.clone(),
+        ..AppParts::in_dir(dir)
+    }
+    .build(pool)
+    .await;
+    (app, listen, added)
 }
 
 /// `data_dir` は folder の登録先に使う `temp_test_dir` とは別のディレクトリの下に置くので、
@@ -567,6 +587,29 @@ async fn insert_word_axis(pool: &SqlitePool, archive_id: i64) -> i64 {
     .fetch_one(pool)
     .await
     .expect("分類を入れられなかった")
+}
+
+/// 分類 `axis_id` に値「国語」を入れる。
+async fn insert_word_value(pool: &SqlitePool, axis_id: i64) {
+    sqlx::query(
+        "INSERT INTO archive_axis_values (axis_id, raw_value, position) VALUES (?, '国語', 0)",
+    )
+    .bind(axis_id)
+    .execute(pool)
+    .await
+    .expect("分類の値を入れられなかった");
+}
+
+/// 索引にファイルの行を入れ、idを返す。
+async fn insert_archive_item(pool: &SqlitePool, archive_id: i64, rel_path: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?) RETURNING id",
+    )
+    .bind(archive_id)
+    .bind(rel_path)
+    .fetch_one(pool)
+    .await
+    .expect("索引を入れられなかった")
 }
 
 /// 管理者でログインし、アーカイブを作成・再走査してidを返す。
@@ -995,6 +1038,12 @@ async fn root_id_of(pool: &SqlitePool, path: &str) -> i64 {
         .expect("共有の行を引けなかった")
 }
 
+/// `dir` を共有に登録し、その id を返す。
+async fn registered_root_id(pool: &SqlitePool, dir: &std::path::Path) -> i64 {
+    register_root(pool, dir).await;
+    root_id_of(pool, &canonical_path_as_api_returns_it(dir)).await
+}
+
 /// テストの土台の共有 (→ `register_content_root`) の id。
 async fn content_root_id(pool: &SqlitePool) -> i64 {
     let path = canonical_path_as_api_returns_it(
@@ -1039,8 +1088,7 @@ async fn share_fixture(pool: &SqlitePool, name: &str) -> ShareFixture {
     let (app, admin) = admin_app(pool).await;
     insert_user(pool, "taro", "password").await;
     let dir = root_dir(name);
-    register_root(pool, &dir).await;
-    let id = root_id_of(pool, &canonical_path_as_api_returns_it(&dir)).await;
+    let id = registered_root_id(pool, &dir).await;
     let taro = login(app.clone(), "taro", "password").await;
     ShareFixture {
         app,
