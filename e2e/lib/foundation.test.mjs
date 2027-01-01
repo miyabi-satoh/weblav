@@ -539,3 +539,23 @@ test('応えない間のスタックを取るコマンドが失敗したら、�
 	await assert.rejects(recorder.copyTo(to), /取れない \(3\)/);
 	assert.match(await fs.readFile(path.join(to, 'started.txt'), 'utf8'), /AXWindows \(-25204/);
 });
+
+test('待ちは、期限の前に読み始めた遅い1回が古い値を返しても、読み直した値で決める', async () => {
+	// 1回目は、読み始めた時点の値 (まだ変わっていない) を、期限を過ぎてから返す
+	let reads = 0;
+	const read = async () => {
+		reads += 1;
+		if (reads > 1) return true;
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		return false;
+	};
+	assert.equal(await waitFor(read, Boolean, { timeout: 40, interval: 5 }), true);
+	assert.equal(reads, 2);
+});
+
+test('待ちは、期限の後に読み始めても満たされなければ、最後の値と読んだ回数を添えて落とす', async () => {
+	await assert.rejects(
+		waitFor(async () => false, Boolean, { label: '変わる', timeout: 30, interval: 5 }),
+		/^Error: 変わる: 30ms たっても満たされない \(最後の値: false。\d+ms で\d+回読み、最も長い1回は \d+ms\)$/
+	);
+});

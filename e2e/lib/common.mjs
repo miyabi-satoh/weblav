@@ -158,10 +158,18 @@ export const MDNS_SETTLE_MS = 30_000;
 /** 画面を一時的に読めなかったエラー。「無い」とは違うので、`waitFor` は読めるまで待ち続ける */
 export class Unreadable extends Error {}
 
-/** `read` の値が `ok` を満たすまで待ち、その値を返す。満たされなければ、最後の値か、最後に読めなかった理由を添えて落とす */
+/**
+ * `read` の値が `ok` を満たすまで待ち、その値を返す。満たされなければ、最後の値か、最後に読めなかった理由を添えて落とす。
+ *
+ * 1回読むのに何秒もかかることがある (ホストが混んでいるときの VM など) ので、期限の前に読み始めた値では落とさず、
+ * 期限を過ぎてから読み始めた値で決める。読み始めたときの古い値が期限の後に届いて、変わっていたのに落ちるのを防ぐ
+ */
 export async function waitFor(read, ok, { label, timeout = 10_000, interval = 200 } = {}) {
-	const deadline = Date.now() + timeout;
+	const started = Date.now();
+	let reads = 0;
+	let slowest = 0;
 	for (;;) {
+		const readAt = Date.now();
 		let last;
 		let unreadable;
 		try {
@@ -173,8 +181,10 @@ export async function waitFor(read, ok, { label, timeout = 10_000, interval = 20
 			unreadable = error;
 			last = `最後のエラー: ${error.message}`;
 		}
-		if (Date.now() > deadline) {
-			const message = `${label ?? '待ち'}: ${timeout}ms たっても満たされない (${last})`;
+		reads += 1;
+		slowest = Math.max(slowest, Date.now() - readAt);
+		if (readAt - started >= timeout) {
+			const message = `${label ?? '待ち'}: ${timeout}ms たっても満たされない (${last}。${Date.now() - started}ms で${reads}回読み、最も長い1回は ${slowest}ms)`;
 			// 読めないままなら、外側の waitFor も待ち続けられる形で投げる
 			throw unreadable ? new Unreadable(message, { cause: unreadable }) : new Error(message);
 		}
