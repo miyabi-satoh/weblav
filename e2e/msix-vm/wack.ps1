@@ -21,7 +21,7 @@ try {
         'WACK を入れます' | Out-File -LiteralPath $log -Encoding utf8 -Append
         $setup = Start-Process -FilePath $SdkSetup -ArgumentList '/features OptionId.WindowsSoftwareLogoToolkit /quiet /norestart /ceip off /log', "`"$setupLogs\setup-$(Get-Date -Format HHmmss).log`"" -Wait -PassThru
         # 3010 は、入ったが再起動が要る
-        if ($setup.ExitCode -notin 0, 3010) { throw "WACK を入れられません (winsdksetup の終了コード $($setup.ExitCode))" }
+        if ($setup.ExitCode -notin 0, 3010 -or -not (Test-Path -LiteralPath $appcert)) { throw "WACK を入れられません (winsdksetup の終了コード $($setup.ExitCode))" }
         Set-Content -LiteralPath $installed -Value $setup.ExitCode
     }
     "WACK $((Get-Item -LiteralPath $appcert).VersionInfo.FileVersion)" | Out-File -LiteralPath $log -Encoding utf8 -Append
