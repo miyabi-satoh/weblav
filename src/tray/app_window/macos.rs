@@ -57,7 +57,14 @@ pub fn normal_place(window: &Window) -> Option<Place> {
     if window.fullscreen().is_some() {
         return None;
     }
-    place::read(window)
+    // FIX: tao (0.38.0) の `inner_size` は、自分の作ったビューの大きさを返す。wry が中身のビューを差し替えた後は、
+    // ウィンドウの大きさを変えても作ったときのままなので、今の中身のビューから読む。
+    let content = ns_window(window).contentView()?.frame().size;
+    Some(Place {
+        width: content.width,
+        height: content.height,
+        ..place::read(window)?
+    })
 }
 
 /// 最大化の状態は持たない (→ `normal_place`)。
