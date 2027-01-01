@@ -19,11 +19,18 @@ import {
 	press,
 	pressKey,
 	waitElement,
-	waitFocusWithin
+	waitFocusWithin,
+	waitPanel,
+	waitPanelClosed
 } from '../lib/macos-web.mjs';
 import { dialogPlace, pickAndAddRoot, platform, sleep, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { removeReceivingOnCleanup, withShareWindow, windowActions } from './fixtures.mjs';
+import {
+	downloadRow,
+	removeReceivingOnCleanup,
+	withShareWindow,
+	windowActions
+} from './fixtures.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -70,21 +77,15 @@ scenario(
 		const { windowCount } = windowActions(running, shareName);
 		const before = (await fs.readdir(saveDir)).sort();
 		const windows = await windowCount();
-		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
-		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
-		await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+		await downloadRow(running, 'note.txt');
+		await waitPanel(running.pid, '保存の窓が出る');
 		await pressKey(running.pid, 'escape');
-		await waitFor(
-			() => panelShown(running.pid),
-			(shown) => !shown,
-			{ label: '保存を取り消す' }
-		);
+		await waitPanelClosed(running.pid, '保存を取り消す');
 		// 取り消した後に遅れて書き出すことも見るため、少し待ってから読む
 		await sleep(1000);
 		assert.deepEqual((await fs.readdir(saveDir)).sort(), before);
 		assert.equal(await windowCount(), windows);
-		await press(running.pid, { role: 'AXPopUpButton', name: 'note.txt の操作' });
-		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+		await downloadRow(running, 'note.txt');
 		await choosePath(running.pid, saveDir);
 		await waitElement(running.pid, {
 			role: 'AXStaticText',
@@ -98,12 +99,6 @@ scenario(
 		);
 	}
 );
-
-/** `name` の行の「ダウンロード」を押す */
-async function downloadRow(running, name) {
-	await press(running.pid, { role: 'AXPopUpButton', name: `${name} の操作` });
-	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
-}
 
 /** `file` の頭の `length` 文字 */
 async function readHead(file, length) {
@@ -141,18 +136,14 @@ scenario(
 		await pickAndAddRoot(running, await ctx.work('just-shared'));
 		const saveAsSuggested = async () => {
 			await downloadRow(running, name);
-			await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+			await waitPanel(running.pid, '保存の窓が出る');
 			await waitFor(
 				() => dialogPlace(running.pid),
 				(place) => place === 'ダウンロード',
 				{ label: '「ダウンロード」フォルダーで開く' }
 			);
 			await pressKey(running.pid, 'return');
-			await waitFor(
-				() => panelShown(running.pid),
-				(shown) => !shown,
-				{ label: '保存の窓が閉じる' }
-			);
+			await waitPanelClosed(running.pid, '保存の窓が閉じる');
 		};
 		// 場所と名前を変えずに保存し、コンテナの中の同じ名前のフォルダーでないことも見る
 		await saveAsSuggested();
@@ -234,13 +225,9 @@ scenario(
 		await fs.writeFile(next, 'second');
 		await fs.rename(next, file);
 		await downloadRow(running, 'same.bin');
-		await waitFor(() => panelShown(running.pid), Boolean, { label: '保存の窓が出る' });
+		await waitPanel(running.pid, '保存の窓が出る');
 		await pressKey(running.pid, 'escape');
-		await waitFor(
-			() => panelShown(running.pid),
-			(shown) => !shown,
-			{ label: '保存を取り消す' }
-		);
+		await waitPanelClosed(running.pid, '保存を取り消す');
 		await downloadRow(running, 'same.bin');
 		await choosePath(running.pid, secondDir);
 		await waitSaved(secondDir, 'same.bin', '後から始めたほうが先に保存される');
@@ -265,7 +252,7 @@ scenario(
 		const { saveDir } = await withShareWindow(ctx);
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: 'ダウンロード' }, { times: 2 });
-		await waitFor(() => panelShown(running.pid), Boolean, { label: '1つめの保存の窓が出る' });
+		await waitPanel(running.pid, '1つめの保存の窓が出る');
 		await pressKey(running.pid, 'escape');
 		// 閉じかけの1つめを、2つめと取り違えないため
 		await sleep(1000);

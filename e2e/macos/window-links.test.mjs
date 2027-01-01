@@ -18,7 +18,8 @@ import { addHtmlPages, serveOutsidePage } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { withShareWindow, windowActions } from './fixtures.mjs';
 
-const jxaEscape = () =>
+/** Esc を、WebLAV を前面に出し直さずにそのまま送る (`pressKey` は出し直す)。出ているメニューを閉じるのに使う */
+const pressEscapeInPlace = () =>
 	callWithLimit('osascript', ['-e', 'tell application "System Events" to key code 53']);
 
 const { scenario } = defineScenarios(platform);
@@ -28,17 +29,17 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront } = windowActions(running, shareName);
+		const { closeFront, waitWindows } = windowActions(running, shareName);
 		await press(running.pid, { role: 'AXLink', name: 'note.txt', contains: true });
 		await press(running.pid, { role: 'AXLink', name: '新しいタブで開く' });
-		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
+		await waitWindows(2, '2つ目のウィンドウが出る');
 		await waitElement(running.pid, {
 			role: 'AXStaticText',
 			name: 'hello from weblav e2e',
 			contains: true
 		});
 		await closeFront();
-		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
+		await waitWindows(1, '2つ目のウィンドウが閉じる');
 		await press(running.pid, { role: 'AXButton', name: '閉じる' });
 	}
 );
@@ -48,14 +49,12 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront } = windowActions(running, shareName);
+		const { closeFront, waitWindows } = windowActions(running, shareName);
 		for (const options of [{ command: true }, { button: 'middle' }]) {
 			await click(running.pid, { role: 'AXLink', name: 'note.txt', contains: true }, options);
-			await waitFor(windowCount, (n) => n === 2, {
-				label: `2つ目のウィンドウが出る ${JSON.stringify(options)}`
-			});
+			await waitWindows(2, `2つ目のウィンドウが出る ${JSON.stringify(options)}`);
 			await closeFront();
-			await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
+			await waitWindows(1, '2つ目のウィンドウが閉じる');
 			assert.ok(
 				await hasElement(running.pid, { role: 'AXHeading', name: shareName }),
 				'元のウィンドウは共有のページのまま'
@@ -69,16 +68,16 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront } = windowActions(running, shareName);
+		const { closeFront, waitWindows } = windowActions(running, shareName);
 		await click(
 			running.pid,
 			{ role: 'AXLink', name: 'note.txt', contains: true },
 			{ button: 'right' }
 		);
 		await pressMenu(running.pid, 'リンクを新規ウインドウで開く');
-		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
+		await waitWindows(2, '2つ目のウィンドウが出る');
 		await closeFront();
-		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
+		await waitWindows(1, '2つ目のウィンドウが閉じる');
 	}
 );
 
@@ -98,7 +97,7 @@ scenario('右クリックのメニューに、動かない「ダウンロード�
 			label: '右クリックのメニューが出る'
 		}
 	);
-	await jxaEscape();
+	await pressEscapeInPlace();
 	assert.ok(!items.some((line) => line.includes('ダウンロード')), `メニュー: ${items.join(' / ')}`);
 });
 
@@ -166,17 +165,17 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { folder, shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront } = windowActions(running, shareName);
+		const { closeFront, waitWindows } = windowActions(running, shareName);
 		await addHtmlPages(running.api, folder, 'e2e-pages');
 		await press(running.pid, { role: 'AXLink', name: 'WebLAV' });
 		await press(running.pid, { role: 'AXLink', name: 'e2e-pages', contains: true });
-		await waitFor(windowCount, (n) => n === 2, { label: '2つ目のウィンドウが出る' });
+		await waitWindows(2, '2つ目のウィンドウが出る');
 		await waitElement(running.pid, { role: 'AXHeading', name: 'e2e スクリプトが動いた' });
 		await press(running.pid, { role: 'AXLink', name: 'e2e 次へ' });
 		await waitElement(running.pid, { role: 'AXHeading', name: 'e2e 次のページ' });
-		await waitFor(windowCount, (n) => n === 2, { label: '同じウィンドウの中で移る' });
+		await waitWindows(2, '同じウィンドウの中で移る');
 		await closeFront();
-		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
+		await waitWindows(1, '2つ目のウィンドウが閉じる');
 		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });
 	}
 );

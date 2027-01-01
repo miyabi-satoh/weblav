@@ -33,15 +33,15 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
+		const { closeFront, openShare, waitWindows } = windowActions(running, shareName);
 		ctx.defer(() => runSql('DROP TRIGGER IF EXISTS e2e_drop_new_sessions'));
 		const tray = await trayLabels();
 		const stuck = 'window login did not stick';
 		// 入り直しの間隔はウィンドウごとに持つので、開き直したウィンドウで、初めに開いたときの入り直しの影響を受けずに見る
 		await closeFront();
-		await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
+		await waitWindows(0, 'ウィンドウが閉じる');
 		await pressMenuItem(running.pid, tray.appOpen);
-		await waitFor(windowCount, (n) => n === 1, { label: 'ウィンドウが開く' });
+		await waitWindows(1, 'ウィンドウが開く');
 		await openShare();
 		const before = await logCount(stuck);
 		// Cookie を残せないときと同じく、入り直して作ったセッションをすぐ消す

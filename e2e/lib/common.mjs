@@ -259,16 +259,21 @@ export async function overwriteInShare(api, shareId, folder, name) {
 	assert.equal(await fs.readFile(path.join(folder, 'overwrite', name), 'utf8'), 'new');
 }
 
+/** バックアップを取る */
+export async function takeBackup(api) {
+	const { ticket } = await api.json('POST', '/admin/backup/ticket');
+	const download = await api.request('GET', `/admin/backup?ticket=${encodeURIComponent(ticket)}`);
+	assert.equal(download.status, 200, 'バックアップを取れる');
+	return download.blob();
+}
+
 /**
  * 動いている間に、管理者を作ってポートを変え、新しいポートでも前のポートでも応答することを見る。
  * 変える前に取ったバックアップを返す
  */
 export async function changePortWhileRunning(api, port) {
 	await api.createAdmin();
-	const { ticket } = await api.json('POST', '/admin/backup/ticket');
-	const download = await api.request('GET', `/admin/backup?ticket=${encodeURIComponent(ticket)}`);
-	assert.equal(download.status, 200, 'バックアップを取れる');
-	const backup = await download.blob();
+	const backup = await takeBackup(api);
 	await api.changePort(port);
 	await waitApi(port);
 	assert.equal(await api.status('GET', '/password-policy'), 200, '前のポートでも開ける');
@@ -444,6 +449,12 @@ export function evidenceWriter(dir, { wrap = (action) => action() } = {}) {
 		errors,
 		attempt,
 		json,
+		/** 画面とウィンドウの様子を `read` で読んで残し、返す。読めなければ、その理由を残して null を返す */
+		async writeWindows(read) {
+			const state = await attempt('windows', read);
+			await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+			return state;
+		},
 		/** `from` を `dir` の `name` に写す。無ければ写さない (起動する前に落ちたときは、ログがまだ無い) */
 		copyIfExists: (from, name) =>
 			fs.cp(from, path.join(dir, name), { recursive: true }).catch((error) => {

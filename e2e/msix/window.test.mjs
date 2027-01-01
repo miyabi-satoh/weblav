@@ -19,6 +19,7 @@ import {
 	uiLanguageId,
 	visibleWindows,
 	waitFor,
+	waitWindows,
 	waitPackageExit,
 	waitRestarted,
 	waitSecondExit,
@@ -35,13 +36,6 @@ import { fill, pixelRatio, press, reload, waitElement } from '../lib/windows-web
 
 const USERNAME = os.userInfo().username;
 const { scenario } = defineScenarios(platform);
-
-const waitWindows = (running, count) =>
-	waitFor(
-		() => appWindows(running.pid),
-		(windows) => windows.length === count,
-		{ label: `ウィンドウが${count}つになる`, timeout: 20_000 }
-	);
 
 async function launchWindow(ctx) {
 	await clearTrayGhosts();

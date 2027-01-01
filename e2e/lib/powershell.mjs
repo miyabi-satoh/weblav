@@ -1,4 +1,4 @@
-// PowerShell のスクリプトを流す。Windows の確認 (`just msix-check`) で、OS の側 (レジストリ・窓・トレイ・ごみ箱) を読み書きするのに使う。
+// PowerShell のスクリプトを流す。Windows の確認 (`just msix-check-vm`・`just msix-check`) で、OS の側 (レジストリ・窓・トレイ・ごみ箱) を読み書きするのに使う。
 import { spawn } from 'node:child_process';
 
 /**

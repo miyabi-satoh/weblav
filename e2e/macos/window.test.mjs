@@ -31,8 +31,8 @@ import {
 	restartWith
 } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
-import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 import {
+	inLanguageOf,
 	CLOSE_WINDOW,
 	USER_MENU,
 	minimizeWindow,
@@ -115,7 +115,7 @@ function assertInOrder(actual, expected) {
 
 scenario('初回のウィンドウ、アプリのメニュー、閉じて開き直す操作と終了', async (ctx) => {
 	const tray = await trayLabels();
-	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
+	const labels = inLanguageOf(tray, LABELS);
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { pid } = running;
 	await waitTitles(pid, (titles) => titles.length > 0, '初回のウィンドウが出る');
@@ -246,7 +246,7 @@ scenario('閉じて開き直しても再起動しても、ウィンドウの大�
 
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {
 	const tray = await trayLabels();
-	const labels = tray === TRAY_LABELS.ja ? LABELS.ja : LABELS.en;
+	const labels = inLanguageOf(tray, LABELS);
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { pid } = running;
 	await waitTitles(pid, (titles) => titles.length === 1, '初回のウィンドウが出る');

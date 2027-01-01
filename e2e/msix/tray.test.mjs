@@ -13,6 +13,7 @@ import {
 	sleep,
 	uiLanguageId,
 	waitFor,
+	waitWindows,
 	waitPackageExit,
 	waitRestarted,
 	waitSecondExit,
@@ -201,13 +202,9 @@ scenario(
 		// 設定のとおりなら開く形にして、閉じていたことが引き継がれるのを見る
 		const { labels, running } = await launchTray(ctx, { openWindowOnLaunch: true });
 		await running.api.createAdmin();
-		const windows = () => appWindows(running.pid);
-		const [window] = await waitFor(windows, (list) => list.length === 1, {
-			label: 'ウィンドウが出る',
-			timeout: 20_000
-		});
+		const [window] = await waitWindows(running, 1, { label: 'ウィンドウが出る' });
 		await closeWindow(window.hwnd);
-		await waitFor(windows, (list) => list.length === 0, { label: 'ウィンドウが閉じる' });
+		await waitWindows(running, 0, { label: 'ウィンドウが閉じる', timeout: 10_000 });
 		await chooseTrayMenuItem(running.pid, labels.restart);
 		// パッケージの外で動くと、データが見つからず、ログインできない
 		const next = await waitRestarted(running);

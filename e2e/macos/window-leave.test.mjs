@@ -34,6 +34,8 @@ import {
 import { defineScenarios } from '../lib/scenario.mjs';
 import { LANGUAGE_NAMES, TRAY_LABELS } from '../lib/tray-labels.mjs';
 import {
+	downloadRow,
+	inLanguageOf,
 	minimizeWindow,
 	openSiteSettings,
 	receivingFiles,
@@ -102,7 +104,7 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront } = windowActions(running, shareName);
+		const { windowCount, closeFront, waitWindows } = windowActions(running, shareName);
 		const sheetShown = () => panelShown(running.pid);
 		// 確認はシートだけで出す。macOS 26 のシートの確認にはアイコンが無く、同じ確認を runModal でも出すと、
 		// 出た後にアイコン付きの配置へ組み直される (AX の上では、見つけた時点でもう組み直されている)
@@ -201,11 +203,9 @@ scenario(
 		}
 
 		await pressAppMenuItem(running.pid, 'ヘルプ', 'WebLAV マニュアル');
-		await waitFor(windowCount, (n) => n === windows + 1, {
-			label: 'マニュアルが別のウィンドウに出る'
-		});
+		await waitWindows(windows + 1, 'マニュアルが別のウィンドウに出る');
 		await closeFront();
-		await waitFor(windowCount, (n) => n === windows, { label: 'マニュアルを閉じる' });
+		await waitWindows(windows, 'マニュアルを閉じる');
 		await waitElement(
 			running.pid,
 			{ role: 'AXTextField', name: 'e2e', contains: true },
@@ -214,9 +214,7 @@ scenario(
 		await closeFront();
 		await confirmShown('閉じる確認がまた出る');
 		await pressKey(running.pid, 'return');
-		await waitFor(windowCount, (n) => n === windows - 1, {
-			label: '閉じるを選ぶとウィンドウが閉じる'
-		});
+		await waitWindows(windows - 1, '閉じるを選ぶとウィンドウが閉じる');
 	}
 );
 
@@ -225,7 +223,7 @@ scenario(
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { folder, shareName } = await withShareWindow(ctx);
-		const { windowCount, closeFront, openShare } = windowActions(running, shareName);
+		const { windowCount, closeFront, openShare, waitWindows } = windowActions(running, shareName);
 		const tray = await trayLabels();
 		const big = await makeBigFile(folder);
 		const downloadDir = await ctx.work('ops-big');
@@ -242,14 +240,13 @@ scenario(
 			await fs.rm(big, { force: true });
 		});
 		if ((await windowCount()) === 0) await pressMenuItem(running.pid, tray.appOpen);
-		await waitFor(windowCount, (n) => n === 1, { label: 'ウィンドウが開く' });
+		await waitWindows(1, 'ウィンドウが開く');
 		await openShare();
-		await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
-		await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+		await downloadRow(running, 'big.bin');
 		await choosePath(running.pid, downloadDir);
 		await waitFor(receivingFiles, (files) => files.length > 0, { label: 'ダウンロードが始まる' });
 		await closeFront();
-		await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
+		await waitWindows(0, 'ウィンドウが閉じる');
 
 		await pressMenuItem(running.pid, tray.quit);
 		await waitFor(alertShown, Boolean, { label: '終了の確認が出る' });
@@ -278,11 +275,13 @@ scenario(
 scenario('閉じた後も続けているダウンロードが失敗すると、知らせる', async (ctx) => {
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	const { folder, shareName } = await withShareWindow(ctx);
-	const { windowCount, closeFront, openShare } = windowActions(running, shareName);
+	const { closeFront, openShare, waitWindows } = windowActions(running, shareName);
 	const tray = await trayLabels();
-	const ja = tray === TRAY_LABELS.ja;
 	// src/tray/window_set.rs の download_finished の文言
-	const failed = ja ? 'ダウンロードできませんでした' : 'The download failed';
+	const failed = inLanguageOf(tray, {
+		ja: 'ダウンロードできませんでした',
+		en: 'The download failed'
+	});
 	const big = await makeBigFile(folder);
 	const downloadDir = await ctx.work('edges-big');
 	removeReceivingOnCleanup(ctx);
@@ -305,12 +304,11 @@ scenario('閉じた後も続けているダウンロードが失敗すると、�
 		await fs.rm(big, { force: true });
 	});
 	await openShare();
-	await press(running.pid, { role: 'AXPopUpButton', name: 'big.bin の操作' });
-	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
+	await downloadRow(running, 'big.bin');
 	await choosePath(running.pid, downloadDir);
 	await waitFor(receivingFiles, (files) => files.length > 0, { label: 'ダウンロードが始まる' });
 	await closeFront();
-	await waitFor(windowCount, (n) => n === 0, { label: 'ウィンドウが閉じる' });
+	await waitWindows(0, 'ウィンドウが閉じる');
 
 	// 共有フォルダーの中のファイルが、送っている途中で縮む (NAS が切れたときなど)
 	const receiving = await receivingFiles();
