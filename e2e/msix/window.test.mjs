@@ -161,8 +161,9 @@ scenario('閉じて開き直しても再起動しても、ウィンドウの大�
 	await maximizeWindow(await window(running.pid), true);
 	await waitFor(
 		async () => windowFrame(await window(running.pid)),
-		(frame) => frame.maximized,
-		{ label: '最大化する' }
+		// 枠の分だけ作業領域からはみ出すので、上端が 0 を越えるのは、変えた作業領域が効いているときだけ
+		(frame) => frame.maximized && frame.y > 0,
+		{ label: '最大化すると、変えた作業領域に収まる' }
 	);
 	await chooseInTray(running, 'restart');
 	const next = await waitRestarted(running);
@@ -179,9 +180,15 @@ scenario('閉じて開き直しても再起動しても、ウィンドウの大�
 
 	// 再起動の直後はほかの窓が前面のことがあるので、トレイから前に出してからキーを送る
 	await chooseInTray(next, 'appOpen');
-	// VK_0
-	await pressControlKey(0x30);
-	await waitRatio(near(original), 'Ctrl+0 は、戻した拡大率でなく 100% にする');
+	await waitFor(
+		async () => {
+			// VK_0。前面に出る前に送ったキーは届かないので、効くまで送り直す
+			await pressControlKey(0x30);
+			return pixelRatio('button', USERNAME);
+		},
+		(ratio) => ratio !== null && near(original)(ratio),
+		{ label: 'Ctrl+0 は、戻した拡大率でなく 100% にする', interval: 500 }
+	);
 });
 
 scenario('動いている間にもう一度起動すると、動いているほうのウィンドウが出る', async (ctx) => {
