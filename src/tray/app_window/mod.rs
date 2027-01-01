@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
+use tao::dpi::PhysicalPosition;
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::{Window, WindowBuilder, WindowId};
 use url::Url;
@@ -282,6 +283,8 @@ pub struct AppWindow {
     place: Cell<Place>,
     /// 最大化しているか。全画面・しまっている間は、その前の状態。
     maximized: Cell<bool>,
+    /// 最後に見たときにいたディスプレイの位置。
+    monitor: Cell<Option<PhysicalPosition<i32>>>,
     #[cfg(not(windows))]
     zoom_index: usize,
     #[cfg(not(windows))]
@@ -523,6 +526,7 @@ impl AppWindow {
             window,
             place: Cell::new(place),
             maximized: Cell::new(false),
+            monitor: Cell::new(None),
             #[cfg(not(windows))]
             zoom_index: nearest_zoom_index(zoom),
             #[cfg(not(windows))]
@@ -540,14 +544,19 @@ impl AppWindow {
 
     /// 動かした・大きさを変えた知らせを受けて、今の所を控える。最大化・全画面・しまっている間は、その前の所を残す。
     pub fn moved_or_resized(&self) {
+        let monitor = self.window.current_monitor().map(|m| m.position());
         match platform::shown(&self.window) {
             Shown::Normal(place) => {
                 self.place.set(place);
                 self.maximized.set(false);
+                self.monitor.set(monitor);
             }
             Shown::Maximized => {
-                self.place
-                    .set(place::follow_maximized(&self.window, self.place.get()));
+                let before = self.monitor.replace(monitor);
+                if before.is_some() && before != monitor {
+                    self.place
+                        .set(place::center_on_monitor(&self.window, self.place.get()));
+                }
                 self.maximized.set(true);
             }
             Shown::Away => {}

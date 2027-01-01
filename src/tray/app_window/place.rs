@@ -306,28 +306,18 @@ pub fn put(window: &Window, wanted: Wanted) -> Place {
     }
 }
 
-/// 最大化したまま別のディスプレイへ移したウィンドウの、最大化をやめたときの所。開き直したときも、そのディスプレイで最大化するように。
-pub fn follow_maximized(window: &Window, place: Place) -> Place {
+/// 最大化したまま `window` を今のディスプレイへ移したときの、最大化をやめたときの所。開き直したときも、そのディスプレイで
+/// 最大化するように、同じ大きさで中央に置く。
+pub fn center_on_monitor(window: &Window, place: Place) -> Place {
     let Some(monitor) = window.current_monitor() else {
         return place;
     };
     let unit = desktop_per_logical(monitor.scale_factor());
-    move_to(&Area::all(window), Area::of(&monitor), place, unit)
+    center_in(Area::of(&monitor), place, unit)
 }
 
-/// `place` が `area` のものでなければ、同じ大きさで `area` の中央へ移す。OS と同じく、いちばん広く重なる画面のものとみなす。
-fn move_to(areas: &[Area], area: Area, place: Place, unit: f64) -> Place {
+fn center_in(area: Area, place: Place, unit: f64) -> Place {
     let inner = (place.width * unit, place.height * unit);
-    let overlap = |area: &Area| {
-        let shared = |at: f64, size: f64, origin: f64, length: f64| {
-            ((at + size).min(origin + length) - at.max(origin)).max(0.0)
-        };
-        shared(place.x, inner.0, area.x, area.width) * shared(place.y, inner.1, area.y, area.height)
-    };
-    let here = overlap(&area);
-    if here > 0.0 && areas.iter().all(|other| overlap(other) <= here) {
-        return place;
-    }
     let ((x, y), _) = fit_in(area, inner, (0.0, 0.0), None);
     Place { x, y, ..place }
 }
@@ -448,25 +438,17 @@ mod tests {
             x: 100.0,
             y: 50.0,
             width: 900.0,
-            height: 700.0,
+            height: 600.0,
         };
-        let areas = [SCREEN, LEFT];
-        assert_eq!(move_to(&areas, SCREEN, place, 1.0), place);
+        // 150% の画面では、画素での大きさが 1350×900 になる。
         assert_eq!(
-            move_to(&areas, LEFT, place, 1.0),
+            center_in(LEFT, place, 1.5),
             Place {
-                x: -1410.0,
-                y: 166.0,
+                x: -1635.0,
+                y: 66.0,
                 ..place
             }
         );
-        // 上下に並ぶ画面の境目にまたがり、タイトルバーだけが上の画面にある。下で最大化しても、元の所を変えない。
-        let below = Area {
-            y: 1032.0,
-            ..SCREEN
-        };
-        let across = Place { y: 900.0, ..place };
-        assert_eq!(move_to(&[SCREEN, below], below, across, 1.0), across);
     }
 
     #[test]
