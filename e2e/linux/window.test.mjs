@@ -103,25 +103,17 @@ scenario(
 );
 
 scenario('閉じて開き直しても再起動しても、ウィンドウの大きさと拡大率が戻る', async (ctx) => {
-	const running = await launchWindow(ctx);
+	// GNOME は画面いっぱいに近いウィンドウを自動で最大化するので、小さめにする
+	const place = { x: 0, y: 0, width: 800, height: 600 };
+	const running = await launchWindow(ctx, { windowPlace: place });
 	const readWindow = () => waitFor(windowSize, Boolean, { label: 'ウィンドウの大きさを読める' });
 	// Hyprland はウィンドウを並べて大きさを決めるので、大きさは GNOME で見る。位置は、Wayland のアプリからは決められない
 	if (desktopName() === 'gnome') {
-		const before = await readWindow();
-		// GNOME の、キーで大きさを変える操作。最初の矢印で動かす辺を選び、反対の矢印で縮める
-		await pressKeys(KEY.alt, KEY.f8);
-		for (const [edge, back] of [
-			[KEY.right, KEY.left],
-			[KEY.down, KEY.up]
-		]) {
-			await pressKeys(edge);
-			for (let i = 0; i < 3; i++) await pressKeys(back);
-		}
-		await pressKeys(KEY.enter);
-		await waitFor(
-			windowSize,
-			(size) => size?.width < before.width && size?.height < before.height,
-			{ label: 'ウィンドウが小さくなる' }
+		const { width, height } = await readWindow();
+		// 枠とタイトルバーの分だけ大きい
+		assert.ok(
+			width >= 800 && width < 900 && height >= 600 && height < 700,
+			`前の大きさで開く: ${width}×${height}`
 		);
 	}
 	// 拡大率は、いつも見えているボタンの高さで見る
