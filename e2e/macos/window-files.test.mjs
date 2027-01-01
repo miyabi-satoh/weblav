@@ -21,7 +21,14 @@ import {
 	waitElement,
 	waitFocusWithin
 } from '../lib/macos-web.mjs';
-import { dialogPlace, pickAndAddRoot, platform, sleep, waitFor } from '../lib/macos.mjs';
+import {
+	dialogPlace,
+	loosenSpeedLimit,
+	pickAndAddRoot,
+	platform,
+	sleep,
+	waitFor
+} from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { removeReceivingOnCleanup, withShareWindow, windowActions } from './fixtures.mjs';
 
@@ -167,6 +174,7 @@ scenario(
 		);
 		// 先のものが終わっていれば、保存先にあるファイルを避けただけになる
 		assert.equal(await fs.stat(saved).catch(() => null), null, '先のものは、まだ受けている途中');
+		await loosenSpeedLimit(ctx);
 		await waitFor(
 			() => fs.stat(saved).catch(() => null),
 			(stat) => stat !== null,
@@ -246,6 +254,7 @@ scenario(
 		await waitSaved(secondDir, 'same.bin', '後から始めたほうが先に保存される');
 		assert.equal(await fs.readFile(path.join(secondDir, 'same.bin'), 'utf8'), 'second');
 		assert.deepEqual(await fs.readdir(firstDir), [], '受けている途中のものは、まだ保存先に出ない');
+		await loosenSpeedLimit(ctx);
 
 		const saved = path.join(firstDir, 'same.bin');
 		await waitFor(
