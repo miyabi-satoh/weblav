@@ -7,16 +7,17 @@ export const AX_UNREADABLE = 'AX を読めない';
 
 /**
  * アクセシビリティの属性を読む関数 `read(el, attribute)` と、子の要素を配列で返す `readKids(el)`・文字列を読む `readText(el, attribute)` を
- * 定める。値が無ければ null (配列なら空) を返し、読めなければエラーのコードを付けて投げる。数を数えるときや、無いことを確かめるときに、
+ * 定める。値が無ければ null (配列なら空) を返し、読めなければエラーのコードと、戻るまでにかかった時間 (`macos-hang.mjs` が見る) を付けて投げる。数を数えるときや、無いことを確かめるときに、
  * 読めなかったのを「無い」と取り違えないため
  */
 export const AX_STRICT = `	const read = (el, attribute) => {
 		const ref = Ref();
+		const started = Date.now();
 		const code = $.AXUIElementCopyAttributeValue(el, $(attribute), ref);
 		if (code === 0) return ObjC.castRefToObject(ref[0]);
 		// 値が無い (kAXErrorNoValue) か、その要素には無い属性 (kAXErrorAttributeUnsupported)
 		if (code === -25212 || code === -25205) return null;
-		throw new Error('${AX_UNREADABLE}: ' + attribute + ' (' + code + ')');
+		throw new Error('${AX_UNREADABLE}: ' + attribute + ' (' + code + ', ' + (Date.now() - started) + 'ms)');
 	};
 	const readText = (el, attribute) => { const v = read(el, attribute); return v && v.isKindOfClass($.NSString) ? v.js : null; };
 	const readList = (el, attribute) => { const v = read(el, attribute); const out = []; for (let i = 0; v && i < v.count; i++) out.push(v.objectAtIndex(i)); return out; };

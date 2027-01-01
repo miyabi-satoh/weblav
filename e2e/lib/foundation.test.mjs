@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { callWithLimit, SCREEN_STOPPED_CODE } from './macos-call.mjs';
+import { hangRecorder } from './macos-hang.mjs';
 import { runFiles } from './run-files.mjs';
 import { cleanUp, Unreadable, waitFor } from './common.mjs';
 import { ICON_GUID, ICON_NAME } from './windows-tray.mjs';
@@ -478,4 +480,62 @@ test('waitFor は、読めなかった間は待ち続け、ほかのエラーは
 		/壊れている/
 	);
 	assert.equal(failures, 1);
+});
+
+test('応えない間のスタックは、待っても応えなかったときにテストごとに1回だけ取り、写すまで待つ', async (t) => {
+	const calls = [];
+	const recorder = hangRecorder((pid, dir) => {
+		calls.push({ pid, dir });
+		t.after(() => fs.rm(dir, { recursive: true, force: true }));
+		const write = `setTimeout(() => fs.writeFileSync(process.argv[1] + '/app.txt', 'stack'), 300)`;
+		return [process.execPath, ['-e', write, dir]];
+	});
+	const to = path.join(await tempDir(t, 'weblav-hang-copy-'), 'hang');
+	await recorder.copyTo(to);
+	recorder.notice(1, 'AX を読めない: AXWindows (-25204, 999ms)');
+	recorder.notice(1, 'AX を読めない: AXWindows (-25211, 6000ms)');
+	recorder.notice(undefined, 'AX を読めない: AXWindows (-25204, 6000ms)');
+	recorder.pause();
+	recorder.notice(1, 'AX を読めない: AXExtrasMenuBar (-25204, 6000ms)');
+	recorder.resume();
+	assert.equal(calls.length, 0);
+
+	recorder.notice(1, 'AX を読めない: AXWindows (-25204, 6000ms)');
+	recorder.notice(1, 'AX を読めない: AXWindows (-25204, 6000ms)');
+	assert.deepEqual(
+		calls.map(({ pid }) => pid),
+		[1]
+	);
+	await recorder.copyTo(to);
+	assert.equal(await fs.readFile(path.join(to, 'app.txt'), 'utf8'), 'stack');
+
+	recorder.reset();
+	recorder.notice(2, 'AX を読めない: AXWindows (-25204, 6000ms)');
+	assert.equal(calls.length, 2);
+});
+
+test('応えない間のスタックを取り終えなければ、上限で待つのをやめ、書けた分を写す', async (t) => {
+	const recorder = hangRecorder(
+		(pid, dir) => {
+			t.after(() => fs.rm(dir, { recursive: true, force: true }));
+			fsSync.writeFileSync(path.join(dir, 'app.txt'), 'part');
+			return [process.execPath, ['-e', 'setTimeout(() => {}, 5000)']];
+		},
+		{ copyLimit: 100 }
+	);
+	const to = path.join(await tempDir(t, 'weblav-hang-copy-'), 'hang');
+	recorder.notice(1, 'AX を読めない: AXWindows (-25204, 6000ms)');
+	await assert.rejects(recorder.copyTo(to), /100ms たっても終わらない/);
+	assert.equal(await fs.readFile(path.join(to, 'app.txt'), 'utf8'), 'part');
+});
+
+test('応えない間のスタックを取るコマンドが失敗したら、写すときに伝える', async (t) => {
+	const recorder = hangRecorder((pid, dir) => {
+		t.after(() => fs.rm(dir, { recursive: true, force: true }));
+		return [process.execPath, ['-e', 'process.exit(3)']];
+	});
+	const to = path.join(await tempDir(t, 'weblav-hang-copy-'), 'hang');
+	recorder.notice(1, 'AX を読めない: AXWindows (-25204, 6000ms)');
+	await assert.rejects(recorder.copyTo(to), /取れない \(3\)/);
+	assert.match(await fs.readFile(path.join(to, 'started.txt'), 'utf8'), /AXWindows \(-25204/);
 });
