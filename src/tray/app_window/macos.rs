@@ -45,6 +45,11 @@ pub fn webview_builder(_context: &mut WindowContext) -> WebViewBuilder<'_> {
     WebViewBuilder::new()
 }
 
+/// Objective-C の nullable の引数に渡すポインター。`None` は nil。`value` が生きている間だけ使える。
+fn or_null<T>(value: Option<&Retained<T>>) -> *mut T {
+    value.map_or(ptr::null_mut(), |value| Retained::as_ptr(value).cast_mut())
+}
+
 /// 今の状態。
 pub fn shown(window: &Window) -> Shown {
     if window.fullscreen().is_some() {
