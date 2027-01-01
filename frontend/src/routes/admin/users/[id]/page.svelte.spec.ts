@@ -87,3 +87,19 @@ it('パスワードの再設定が成功するとダイアログを閉じる', a
 		body: { password: 'password123' }
 	});
 });
+
+it('再設定を送っている間は、ダイアログを閉じられない', async () => {
+	const { promise, resolve } = Promise.withResolvers<unknown>();
+	put.mockReturnValue(promise);
+	await resetDialog();
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog.getByRole('button', { name: '閉じる' })).toBeVisible();
+	await userEvent.fill(field('reset-password'), 'password123');
+	await userEvent.fill(field('reset-password-confirm'), 'password123');
+	await dialog.getByRole('button', { name: '保存' }).click();
+	await expect.element(dialog.getByRole('button', { name: 'キャンセル' })).toBeDisabled();
+	await expect.element(dialog.getByRole('button', { name: '閉じる' })).not.toBeInTheDocument();
+
+	resolve(ok(undefined, 204));
+	await expect.element(dialog).not.toBeInTheDocument();
+});

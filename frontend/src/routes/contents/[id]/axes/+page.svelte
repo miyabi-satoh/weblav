@@ -1498,8 +1498,9 @@
 
 <Dialog.Root bind:open={axisDialogOpen}>
 	<Dialog.Content
-		interactOutsideBehavior={axisForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={axisForm.dirty ? 'ignore' : 'close'}
+		showCloseButton={!axisSaving}
+		interactOutsideBehavior={axisForm.dirty || axisSaving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={axisForm.dirty || axisSaving ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>
@@ -1652,7 +1653,12 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (axisDialogOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={axisSaving}
+					onclick={() => (axisDialogOpen = false)}
+				>
 					{m.action_cancel()}
 				</Button>
 				<LoadingButton

@@ -182,8 +182,9 @@
 
 <Dialog.Root bind:open={createOpen}>
 	<Dialog.Content
-		interactOutsideBehavior={createForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={createForm.dirty ? 'ignore' : 'close'}
+		showCloseButton={!creating}
+		interactOutsideBehavior={createForm.dirty || creating ? 'ignore' : 'close'}
+		escapeKeydownBehavior={createForm.dirty || creating ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.admin_users_dialog_create_title()}</Dialog.Title>
@@ -212,7 +213,12 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={creating}
+					onclick={() => (createOpen = false)}
+				>
 					{m.action_cancel()}
 				</Button>
 				<!-- 送れる形になるまで押せない (→ docs/ui.md「UI 全般」の入力の窓)。 -->

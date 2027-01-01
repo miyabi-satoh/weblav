@@ -266,9 +266,11 @@ export async function removePackage() {
 	try {
 		const deadline = Date.now() + 60_000;
 		for (;;) {
+			// 1回読むのに何秒もかかることがあるので、期限を過ぎてから読み始めた値で決める (common.mjs の `waitFor` と同じ)
+			const pastDeadline = Date.now() >= deadline;
 			const left = (await leftoverWebViews()).filter((pid) => !givenUpWebViews.has(pid));
 			if (left.length === 0) break;
-			if (Date.now() > deadline) {
+			if (pastDeadline) {
 				console.warn(`⚠ WebLAV の WebView2 のプロセスが60秒たっても終わらない: ${left.join(', ')}`);
 				for (const pid of left) givenUpWebViews.add(pid);
 				break;

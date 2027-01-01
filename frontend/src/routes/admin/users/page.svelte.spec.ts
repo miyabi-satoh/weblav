@@ -69,3 +69,14 @@ it('使用済みの名前では理由を示し入力したダイアログを残�
 	await expect.element(page.getByRole('dialog', { name: 'ユーザーを追加' })).toBeVisible();
 	await expect.element(field('user-username')).toHaveValue('alice');
 });
+
+it('追加を送っている間は、ダイアログを閉じられない', async () => {
+	post.mockReturnValue(new Promise(() => {}));
+	await openCreate();
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog.getByRole('button', { name: '閉じる' })).toBeVisible();
+	await userEvent.fill(field('user-password-confirm'), 'password123');
+	await dialog.getByRole('button', { name: '追加' }).click();
+	await expect.element(dialog.getByRole('button', { name: 'キャンセル' })).toBeDisabled();
+	await expect.element(dialog.getByRole('button', { name: '閉じる' })).not.toBeInTheDocument();
+});

@@ -76,7 +76,7 @@ enum Begin {
 }
 
 impl FolderReach {
-    fn with_probe(probe: Arc<Probe>) -> Self {
+    pub(crate) fn with_probe(probe: Arc<Probe>) -> Self {
         Self {
             entries: Mutex::default(),
             probe,
