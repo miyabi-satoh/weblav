@@ -46,7 +46,7 @@ pub fn webview_builder(_context: &mut WindowContext) -> WebViewBuilder<'_> {
 }
 
 /// Objective-C の nullable の引数に渡すポインター。`None` は nil。`value` が生きている間だけ使える。
-fn or_null<T>(value: Option<&Retained<T>>) -> *mut T {
+fn or_null<T: Message>(value: Option<&Retained<T>>) -> *mut T {
     value.map_or(ptr::null_mut(), |value| Retained::as_ptr(value).cast_mut())
 }
 
