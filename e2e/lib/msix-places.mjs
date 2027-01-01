@@ -6,22 +6,23 @@ import path from 'node:path';
 
 /**
  * VM の中で流す (msix-vm-run.mjs が VM に写し、VM の中の msix-run.mjs が流す)。流すのはこの順で、指定の順によらない。
- * package は最後に置く。package は前の版 (別のフォルダー) を先に起動し、Windows はトレイのアイコンの GUID を、最初に登録した
+ * package は tray の後に置く。package は前の版 (別のフォルダー) を先に起動し、Windows はトレイのアイコンの GUID を、最初に登録した
  * 実行ファイルのパスに結び付ける。試しの署名のパッケージでは、パスが変わると登録を引き継がない (同じ会社の Authenticode の署名の
- * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが GUID なしで登録され、GUID で引く確認 (アイコンの数など) が落ちる
+ * ときだけ引き継ぐ。NOTIFYICONDATA の guidItem の Troubleshooting)。tray が後だと、新しい版のアイコンが GUID なしで登録され、GUID で引く確認 (アイコンの数など) が落ちる。
+ * wack はその後に置く。トレイを使わず、package の残した状態に左右されない。
  */
-export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'window', 'package'];
+export const VM_TESTS = ['folders', 'mdns', 'offline', 'tray', 'window', 'package', 'wack'];
 
 /**
- * 手元で流すもの (`just msix-check`) と、それが使う MSIX を作る just のレシピ (`--no-build` で、古くないかを見る印の名前。
- * lib/build-freshness.mjs)。流すのもこの順 (UAC の確かめの窓を、
- * 数分かかる wack の後に出さないよう、nas を先にする)。
- * WACK は管理者の権限が要り UAC の確かめの窓を出す (VM の中の窓は押せない)。
- * NAS は LAN の実物の NAS を使い、ファイアウォールの規則で止めるのに UAC の確かめの窓を出す。
- * wack が見る配る形の MSIX (dist/) は `just msix-check-build` では作らないので、レシピを分ける
+ * 手元で流すもの (`just msix-check`)。NAS は LAN の実物の NAS を使い、ファイアウォールの規則で止めるのに UAC の確かめの窓を出す
+ * (VM の中の窓は押せない)
  */
-export const HOST_BUILDS = { nas: 'msix-check-build', wack: 'msix-check' };
-export const HOST_TESTS = Object.keys(HOST_BUILDS);
+export const HOST_TESTS = ['nas'];
+
+/** VM の中で WACK を流す、昇格したタスクの名前と、VM_CHECKS_OUT に書くファイル (msix-vm/prepare.ps1 が登録する) */
+export const WACK_TASK = 'weblav-wack';
+export const WACK_REPORT = 'wack-report.xml';
+export const WACK_EXIT_FILE = 'wack-exit.txt';
 
 /** 流し手 (vm-checks の vm.ps1 run) が VM の中の確認に渡す環境変数があれば、VM の中 */
 export const inVm = () => Boolean(process.env.VM_CHECKS_OUT);

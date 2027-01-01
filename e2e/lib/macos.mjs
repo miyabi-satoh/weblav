@@ -12,6 +12,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { CHECK_BUNDLE, CHECK_BUNDLE_ID, CHECK_BUNDLE_NAME } from './check-apps.mjs';
 import { callWithLimit } from './macos-call.mjs';
+import { hangRecorder } from './macos-hang.mjs';
 import {
 	AX_IMPORTS,
 	AX_STRICT,
@@ -74,6 +75,19 @@ const DATABASE = path.join(HOME, 'weblav.db');
 // WebLAV を実行しているユーザーの名前 (macOS のログイン名) と重ならない名前。VM のログイン名は admin
 const ADMIN_USERNAME = 'e2e-admin';
 
+/** アプリが応えない間のスタックの記録。WebKit のプロセスを選ぶのに、管理者の権限が要る */
+const hang = hangRecorder((pid, dir) => [
+	'/bin/bash',
+	[
+		'-c',
+		`${GUEST_SUDO} bash "$@"`,
+		'bash',
+		path.resolve(import.meta.dirname, '..', 'macos-vm', 'sample-hang.sh'),
+		String(pid),
+		dir
+	]
+]);
+
 /**
  * JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める。
  * 画面を読めなかったエラー (`AX_STRICT`) は、`waitFor` が待ち続ける `Unreadable` にして投げる。
@@ -92,6 +106,7 @@ export async function jxa(body, args = {}, { timeout, run = callWithLimit } = {}
 		const line = String(error.stderr ?? '')
 			.split('\n')
 			.find((text) => text.includes(AX_UNREADABLE));
+		if (line) hang.notice(args.pid, line);
 		throw line ? new Unreadable(line.trim(), { cause: error }) : error;
 	});
 	return JSON.parse(stdout.trim() || 'null');
@@ -692,11 +707,16 @@ async function waitReady() {
 	api.username = ADMIN_USERNAME;
 	// メニューバーのアイコンが出るまで (イベントループが回り始めるまで)。macOS 27 は、混んでいると、起動したアプリへの最初の要求を
 	// 断ることがある。読めるまで、そのたびに新しい osascript で読み直し、続くテストの操作が断られないようにする
-	await waitFor(
-		() => menuBarIconCount(pid),
-		(n) => n > 0,
-		{ label: 'メニューバーのアイコンが出る' }
-	);
+	hang.pause();
+	try {
+		await waitFor(
+			() => menuBarIconCount(pid),
+			(n) => n > 0,
+			{ label: 'メニューバーのアイコンが出る' }
+		);
+	} finally {
+		hang.resume();
+	}
 	return { pid, port: actualPort, api };
 }
 
@@ -934,6 +954,7 @@ ${WINDOW_LIST}
 
 export const platform = {
 	async preflight() {
+		hang.reset();
 		await stopLeftover();
 		await assertScreenUnlocked();
 		await activateFinder();
@@ -984,6 +1005,8 @@ export const platform = {
 			);
 			await fs.writeFile(path.join(dir, 'accessibility.log'), stdout);
 		});
+		// 画面を読む所で確認の全体が終わることがあるので、その前に写す
+		await attempt('hang', () => hang.copyTo(path.join(dir, 'hang')));
 		const state = await attempt('windows', desktopState);
 		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
 		const screenErrors = [];
@@ -1023,6 +1046,8 @@ export const platform = {
 			}
 			await json('ax-windows.json', windows);
 		});
+		// テストの間は応えないことに気づかず、上の読み取りで初めて取り始めたとき
+		await attempt('hang', () => hang.copyTo(path.join(dir, 'hang')));
 		report();
 	}
 };

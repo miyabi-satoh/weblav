@@ -442,11 +442,15 @@ async function clickCenter(rect) {
 	);
 }
 
+/** 最後に本物のマウスで押したアイコンの位置 (左 上 右 下) と時刻。メニューが出なかったときに、押した後に動いたかを見る */
+let lastIconClick = null;
+
 /**
  * タスクバーと「非表示のアイコン」の中を見て、アイコンがあれば押す。
  * 押した場所 (`taskbar` か `overflow`) を返す。どちらにも無ければ `null`
  */
 async function invokeTrayIcon() {
+	lastIconClick = null;
 	const stdout = await runPowerShell(
 		`${UIA_PRELUDE}
 $name = $args[0]
@@ -466,11 +470,44 @@ return ''
 	// 先に GUID で引くのは、更新で終わった前の版のアイコンが残っていれば、それを押して落ちるようにするため。
 	// 「非表示のアイコン」の中に隠れているときは押せないので、見つからないとする
 	if (!TASKBAR_WITHOUT_UIA) return null;
-	const icon = await locateTrayIcon();
-	const rect = icon.state === 'missing' ? await locateTrayIconWithoutGuid() : icon.rect;
-	if (!rect) return null;
-	await clickCenter(rect);
+	// 起動の直後はほかのアイコンが増減してずれるので、位置を読んだら同じ呼び出しの中ですぐ押す。呼び出しを分けると、
+	// 混んだ VM では間が空いて隣を押す (VM の win10-22h2 で、10秒余りの間に1個分ずれた)
+	const clicked = (
+		await runPowerShell(
+			`${ICON_RECT_TYPE}
+${INPUT_TYPE}
+$hr, $rect = [E2ETrayRect]::Locate($args[0]) -split ' ', 2
+if ($hr -eq '1') { return '' }
+if ($hr -ne '0') { $rect = [E2ETrayRect]::LocateByWindow([int[]]@(Get-Process -Name weblav -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })) }
+if (-not $rect) { return '' }
+$left, $top, $right, $bottom = [int[]]($rect -split ' ')
+[E2EInput]::Click([int](($left + $right) / 2), [int](($top + $bottom) / 2))
+return $rect`,
+			[ICON_GUID]
+		)
+	).trim();
+	if (!clicked) return null;
+	lastIconClick = { rect: clicked, at: new Date().toISOString() };
 	return 'taskbar';
+}
+
+/**
+ * メニューが出なかったときの手がかり。押した位置と、いまのアイコンの位置・カーソルの位置を並べる。位置を読んでから押すまでに
+ * アイコンがずれたか、押せたのにメニューが出なかったかは、画面の画像だけでは見分けられない
+ */
+async function describeIconClick() {
+	if (!lastIconClick) return 'UI Automation で押した';
+	const read = (action) => action().catch((error) => `読めなかった (${error.message})`);
+	const byGuid = await read(locateTrayIcon);
+	const withoutGuid = await read(locateTrayIconWithoutGuid);
+	const cursor = await read(async () =>
+		(
+			await runPowerShell(`Add-Type -AssemblyName System.Windows.Forms
+$p = [System.Windows.Forms.Cursor]::Position
+return "$($p.X),$($p.Y)"`)
+		).trim()
+	);
+	return `押したアイコン ${JSON.stringify(lastIconClick)}、いまの位置は GUID で ${JSON.stringify(byGuid)}・GUID なしで ${JSON.stringify(withoutGuid)}、カーソルは ${cursor}`;
 }
 
 /** タスクバーと、開いている「非表示のアイコン」の中にある、名前が `ICON_NAME` のアイコンの数 */
@@ -605,7 +642,10 @@ export async function openTrayMenu(pid) {
 		{
 			label: 'トレイのメニューの表示'
 		}
-	);
+	).catch(async (error) => {
+		const clicked = await describeIconClick();
+		throw new Error(`${error.message}。${clicked}`, { cause: error });
+	});
 	return { hwnd: handles[0], where };
 }
 

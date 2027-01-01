@@ -140,7 +140,7 @@ E2E と OS ごとの確認は、一覧に載せたものだけを置く。テス
 
 ## Windows の確認の一覧
 
-`wack`・`nas` は手元 (`just msix-check`)、ほかは Hyper-V の VM の中 (`just msix-check-vm`) で流す (→ e2e/README.md「MSIX 版の確認」)。
+`nas` は手元 (`just msix-check`)、ほかは Hyper-V の VM の中 (`just msix-check-vm`) で流す (→ e2e/README.md「MSIX 版の確認」)。
 
 ### folders.test.mjs
 

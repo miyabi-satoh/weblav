@@ -2,9 +2,12 @@
 // runInVm も使う。VM の起動・鍵・チェックポイントへの戻し・ファイルの出し入れは、vm-checks の流し手 (vm.ps1・vm.sh の run) がする。
 // VM を起動する処理はここに写さない (鍵とチェックポイントの扱いが写した先でずれるため)。
 import { spawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
@@ -26,6 +29,23 @@ export const LOCAL_ONLY_DIRS = ['node_modules', 'screenshots', 'failures'];
 
 /** Windows の流し手のスクリプト。無ければ投げる */
 export const windowsRunner = () => vmChecksRunner('windows', 'vm.ps1');
+
+/** `url` を `file` に落とす。もうあれば何もしない。止まったまま待ち続けないよう、落とし終えるまでを `timeout` ミリ秒で打ち切る */
+export async function downloadOnce(url, file, timeout) {
+	if (await fs.stat(file).catch(() => null)) return;
+	await fs.mkdir(path.dirname(file), { recursive: true });
+	console.log(`落とします: ${url}`);
+	const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+	if (!response.ok) throw new Error(`落とせません (${response.status}): ${url}`);
+	// 途中で切れたものを、落とし終えたものと取り違えないよう、別の名前で書いてから移す
+	try {
+		await pipeline(Readable.fromWeb(response.body), createWriteStream(`${file}.part`));
+	} catch (error) {
+		await fs.rm(`${file}.part`, { force: true });
+		throw error;
+	}
+	await fs.rename(`${file}.part`, file);
+}
 
 /** リポジトリで、出力をこちらの端末に流してコマンドを走らせ、終了コードを返す (シグナルで止まったら 1) */
 export function runInherited(command, args, options = {}) {

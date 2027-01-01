@@ -1,6 +1,6 @@
 # OS ごとの自動の確認
 
-`just ci` の単体テスト・API のテスト・Playwright の E2E (`frontend/e2e/`) では通らない、OS とつながる所を、配る形のアプリで動かして見る。CI の runner には OS のメニューバーやデスクトップが無いので、その OS の VM で回す (Windows の WACK と実物の NAS を使う確認だけは、手元の機で回す)。
+`just ci` の単体テスト・API のテスト・Playwright の E2E (`frontend/e2e/`) では通らない、OS とつながる所を、配る形のアプリで動かして見る。CI の runner には OS のメニューバーやデスクトップが無いので、その OS の VM で回す (Windows の、実物の NAS を使う確認だけは、手元の機で回す)。
 
 ## ビルドと確認を分ける
 
@@ -12,7 +12,7 @@ just macos-check-vm macos-27 --no-build # Windows では just msix-check-vm win1
 just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win11-26h2 --no-build
 ```
 
-`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・消した・コミットを切り替えたなど)、古いアプリで確認しないよう、確認を始める前 (VM なら起こす前) に止まる。手元で流す `just msix-check --no-build` も同じ。`wack` が見る配る形の MSIX は `just msix-check-build` では作らないので、`--no-build` を付けない `just msix-check` で作り直す。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
+`--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・消した・コミットを切り替えたなど)、古いアプリで確認しないよう、確認を始める前 (VM なら起こす前) に止まる。手元で流す `just msix-check --no-build` も同じ。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
 
 ## macOS の確認
 
@@ -35,7 +35,7 @@ just macos-check-vm macos-27 --no-build # アプリを作り直さずに回す
   ログインが切れた場面は、確かめ用の DB を書き換えて作る (ログインの世代を上げる・作ったセッションをすぐ消すトリガーを一時的に置く)。
 - **シナリオごとの起動**: 各確認は、Finder を前面にし、新しいアプリのデータと WebKit・Cookie の状態から起動する。起動し直しの確認は、そのシナリオの中で作ったデータを引き継ぐ。
 - **画面が止まったら、残りを流さずに終わる**。VM の画面を描く WindowServer は、仮想の GPU のドライバーの呼び出しから戻らなくなることがあり、同じ VM では実行し直しても通らない。`screencapture`・`osascript`・`open` には上限を付け (`lib/macos-call.mjs`。指定しなければ 60 秒)、過ぎたらウィンドウの一覧を問い合わせる。それも 60 秒戻らなければ、画面が止まったとみて終了コード 124 で終わる。WebLAV の不具合ではないので、`just macos-check-vm` から実行し直す。
-- **記録**: `target/vm-checks/<VM>/<日時>-macos-check/` に、テストの出力 (`output.txt`)・アプリの標準エラー (`app-stderr.log`)・落ちた回の記録 (`failures/<ファイル名>/<シナリオ名>/`。アプリのログ・画面の画像・ウィンドウの情報・送る速さの絞りとポートの状態・テストのメモ・エラー)・実行中に出たシステムの確認のダイアログ (`failures/system-dialogs.txt`)・実行中に WebLAV が落ちたときの OS のクラッシュの記録 (`failures/crashes/weblav-<日時>.ips`) を残す。クラッシュの記録は、テストが成功していても集め、出力の最後に知らせて、実行を失敗にする。
+- **記録**: `target/vm-checks/<VM>/<日時>-macos-check/` に、テストの出力 (`output.txt`)・アプリの標準エラー (`app-stderr.log`)・落ちた回の記録 (`failures/<ファイル名>/<シナリオ名>/`。アプリのログ・画面の画像・ウィンドウの情報・送る速さの絞りとポートの状態・テストのメモ・エラー。ウィンドウかメニューの一覧の読み取りに、アプリが1秒以上応えなかったときは (起動を待つ間を除く)、応えない間のアプリと WebKit のプロセスのスタックも、テストごとに1回だけ取って `hang/` に残す)・実行中に出たシステムの確認のダイアログ (`failures/system-dialogs.txt`)・実行中に WebLAV が落ちたときの OS のクラッシュの記録 (`failures/crashes/weblav-<日時>.ips`) を残す。クラッシュの記録は、テストが成功していても集め、出力の最後に知らせて、実行を失敗にする。
 
 ### ウィンドウを撮る
 
@@ -59,27 +59,27 @@ OS とつながる所 (`src/tray/` など) は、この確認でしか通らな�
 just msix-check-vm win10-22h2              # VM の中で、VM で流すものを全部
 just msix-check-vm win10-22h2 tray         # VM の中で msix/tray.test.mjs だけ
 just msix-check-vm win10-22h2 --no-build   # 作り直さずに、前に作った MSIX で回す
-just msix-check                            # 手元で、手元で流すもの (WACK と NAS) を全部
-just msix-check wack                       # 手元で msix/wack.test.mjs だけ
+just msix-check-vm win11-26h2 wack         # VM の中で WACK だけ
+just msix-check                            # 手元で、手元で流すもの (NAS)
 ```
 
 見るもの: パッケージの更新・データの置き場・ファイアウォールの規則・アンインストール (`package`)、トレイのメニューとサインイン時に起動・多重起動 (`tray`)、アプリのウィンドウ (`window`)、フォルダー選択の窓・ごみ箱・使用中のファイル (`folders`)、NAS の共有と NAS が戻ったとき (`nas`)、電源の切れた NAS (`offline`)、mDNS の名前 (`mdns`)、WACK (`wack`)。確認する項目は [テストの構成](../docs/testing.md#windows-の確認の一覧) にある。
 
-- **画面・マウス・フォーカスを使うものは VM の中で流す** (`package`・`tray`・`window`・`folders`・`offline`・`mdns`。`lib/msix-places.mjs`)。手元の画面と入力を使わないので、回している間も PC を使える。Hyper-V の VM は、vm-checks の流し手 (`vm.ps1 run`。`~/.claude/skills/vm-checks/`、`VM_CHECKS_HOME` で変えられる) が、VM の鍵を取り、決めたチェックポイントに戻して起動し、ファイルを写して流し、記録を持ち帰って止める。VM の名前・アカウント・チェックポイントは流し手の設定 (`~/.claude/vm-checks.json`) にある。
+- **NAS のほかは VM の中で流す** (`package`・`tray`・`window`・`folders`・`offline`・`mdns`・`wack`。`lib/msix-places.mjs`)。手元の画面と入力を使わないので、回している間も PC を使える。Hyper-V の VM は、vm-checks の流し手 (`vm.ps1 run`。`~/.claude/skills/vm-checks/`、`VM_CHECKS_HOME` で変えられる) が、VM の鍵を取り、決めたチェックポイントに戻して起動し、ファイルを写して流し、記録を持ち帰って止める。VM の名前・アカウント・チェックポイントは流し手の設定 (`~/.claude/vm-checks.json`) にある。
   - 手元では、確かめ用のパッケージを作り、VM に写すもの (`e2e/`・確かめ用の MSIX・手元の `node.exe`・試しの署名の証明書の公開鍵) をリポジトリと同じ並びで `target/vm-checks/stage-msix/` に置くだけ。VM の中では、昇格したセッションで、証明書を `LocalMachine\TrustedPeople` に入れ、ネットワークをプライベートにしてから (`msix-vm/prepare.ps1`。Hyper-V の既定のスイッチはパブリックになり、WebLAV のファイアウォールの規則の外なので、許可を尋ねる窓が出るため)、ログインしたユーザーの画面で `msix-run.mjs --no-build` を流す (`msix-vm/guest.ps1`)。
-  - Windows 10 のタスクバーの通知領域は UI Automation にアイコンが出ないので、トレイのアイコンは GUID で `Shell_NotifyIconGetRect` から位置を取って押す (`lib/windows-tray.mjs`)。更新の後に GUID での登録を断られたアイコンは、持ち主のウィンドウと番号で引く。隠れたアイコンは位置が取れないので、VM の中は「常にすべてのアイコンを通知領域に表示する」にする (`msix-vm/guest.ps1`)。Windows 10 の「非表示のアイコン」の中から押す道は見ていない。強制終了した WebLAV のアイコンは、マウスが上を通るまで通知領域に残って同じ GUID で引けてしまうので、トレイの確認は起動の前に通知領域の上をカーソルでなぞって消す (`clearTrayGhosts`)。VM の中では、指定の順によらず `package` を最後に流す。Windows はトレイのアイコンの GUID を最初に登録した実行ファイルのパスに結び付け、試しの署名のパッケージでは、`package` が先に起動する前の版のフォルダーから新しい版のフォルダーへ登録を引き継がず、後の `tray` で、アイコンを GUID で引けなくなるため (`lib/msix-places.mjs`)。`package` の最初の確認は、更新の後に登録を断られる動きを見られるよう、始めにエクスプローラーを強制終了して、この結び付きを忘れさせる。タスクバーの天気 (ニュースと関心事項) は、マウスが上を通ると開いてクリックを奪うので、ポリシーで出さない (`msix-vm/prepare.ps1`)。同じく前を覆うものとして、外へのリンクの確認で開く Edge の初回の案内をポリシーで出さず、ポートを塞ぐ確認で待ち受ける写した `node.exe` には、許可を尋ねる窓が出ないよう先に受信の規則を入れる (`msix-vm/prepare.ps1`)。
+  - Windows 10 のタスクバーの通知領域は UI Automation にアイコンが出ないので、トレイのアイコンは GUID で `Shell_NotifyIconGetRect` から位置を取って押す (`lib/windows-tray.mjs`)。更新の後に GUID での登録を断られたアイコンは、持ち主のウィンドウと番号で引く。隠れたアイコンは位置が取れないので、VM の中は「常にすべてのアイコンを通知領域に表示する」にする (`msix-vm/guest.ps1`)。Windows 10 の「非表示のアイコン」の中から押す道は見ていない。強制終了した WebLAV のアイコンは、マウスが上を通るまで通知領域に残って同じ GUID で引けてしまうので、トレイの確認は起動の前に通知領域の上をカーソルでなぞって消す (`clearTrayGhosts`)。VM の中では、指定の順によらず `package` を `tray` の後に流す。Windows はトレイのアイコンの GUID を最初に登録した実行ファイルのパスに結び付け、試しの署名のパッケージでは、`package` が先に起動する前の版のフォルダーから新しい版のフォルダーへ登録を引き継がず、後の `tray` で、アイコンを GUID で引けなくなるため (`lib/msix-places.mjs`)。`package` の最初の確認は、更新の後に登録を断られる動きを見られるよう、始めにエクスプローラーを強制終了して、この結び付きを忘れさせる。タスクバーの天気 (ニュースと関心事項) は、マウスが上を通ると開いてクリックを奪うので、ポリシーで出さない (`msix-vm/prepare.ps1`)。同じく前を覆うものとして、外へのリンクの確認で開く Edge の初回の案内をポリシーで出さず、ポートを塞ぐ確認で待ち受ける写した `node.exe` には、許可を尋ねる窓が出ないよう先に受信の規則を入れる (`msix-vm/prepare.ps1`)。
   - ウィンドウの中のページは、Chrome DevTools プロトコルで読んで操作する (`lib/windows-web.mjs`)。配る形のアプリには手を加えず、VM の中だけ、WebView2 のポリシー (`AdditionalBrowserArguments`) で `weblav.exe` のデバッグのポートを開ける (`msix-vm/prepare.ps1`)。
   - Windows 10 では、昇格していないと `Get-NetFirewallRule` が拒否されるので、ファイアウォールの規則は COM の API (`HNetCfg.FwPolicy2`) で読む。
+  - WACK (`wack`) は管理者の権限が要るので、昇格したセッションの準備 (`msix-vm/prepare.ps1`) で昇格したタスクを登録し、テストがそれを始める。UAC の確かめの窓は出ない。VM には WACK が無いので、タスクの始めに、Windows SDK のインストーラーで WACK だけを入れる (`msix-vm/wack.ps1`。VM の中で落とすので、ネットワークが要る。40秒ほど)。きれいな状態のチェックポイントには入れない。ほかの確認も使う状態に、ふつうの PC に無いものを足さないため。インストーラーの版は `msix-vm-run.mjs` の `SDK_SETUP`。報告は、下の記録の `out/wack-report.xml`。
   - 記録 (VM の中の出力 `output.txt`・落ちたテストの材料 `out/failures/`・終わった時の画面) は `target/vm-checks/<VM>/<日時>-msix-check/` に持ち帰る。
   - VM の中の出力は、終わってから持ち帰って流す (途中は流れない)。Ctrl+C で止めると、流し手が VM を止める。
-- **手元で流すのは、VM の中では流せないもの** (`wack`・`nas`)。どちらも UAC の確かめの窓を出し、VM の中の窓は押せないため。NAS は LAN の実物の NAS を使う。手元で VM のものを選ぶと止まる (逆も同じ)。
+- **手元で流すのは、VM の中では流せないもの** (`nas`)。LAN の実物の NAS を使い、UAC の確かめの窓を出す (VM の中の窓は押せない)。手元で VM のものを選ぶと止まる (逆も同じ)。
 
-- **作るもの**: `just msix` で配る形の MSIX (`dist/weblav-v<版>.msix`。WACK にかける) を作り、同じ exe から確かめ用のパッケージ (`amiiby.WebLAV.E2E`) を、版の4つ目だけ違う2つで作る (`target/msix-e2e/`。`scripts/msix.mjs --e2e`)。更新の確認は、古いほうを入れてから新しいほうで上から入れる。
+- **作るもの**: 配る形の MSIX (`dist/weblav-v<版>.msix`。`just msix` と同じもので、WACK にかける) と、同じ exe から確かめ用のパッケージ (`amiiby.WebLAV.E2E`) を、版の4つ目だけ違う2つで作る (`target/msix-e2e/`。`scripts/msix.mjs --e2e`)。更新の確認は、古いほうを入れてから新しいほうで上から入れる。
 - **常用の WebLAV とは別のパッケージで動かす**。確かめ用のパッケージは、名前と表示名だけが常用の版と違う。データ (パッケージごとの場所)・StartupTask・ファイアウォールの規則はパッケージごとに分かれるので、常用の版のものには触れない。ポートは 18370 にする。
 - **回している間は常用の WebLAV を止める**。トレイのアイコンの名前が同じで見分けられないため。終わっても起動し直さず、起動は使う人がする (回している間に窓のフォーカスを奪わないため)。止めるのは強制終了 (`Stop-Process -Force`)。
 - **画面のロックを解いて流す**。回している間は画面を消さない。
 - **マウスを使う** (VM の中)。トレイのメニューの項目は、位置を読んで本物のマウスで押す。フォルダー選択の窓は窓のメッセージで操作し、キーは打たない。エクスプローラーの窓が開いて閉じる。
-- **UAC の確かめの窓が出る** (`wack`・`nas`)。WACK は管理者の権限が要るので、管理者でなければ確かめの窓を出し、管理者の PowerShell で流す。数分かかる。報告は `target/e2e-msix/wack-report.xml`。
 - **NAS の共有** (`nas`) は、環境変数 `WEBLAV_E2E_SMB` に手元の SMB の共有 (`\\<ホスト>\<共有>`) を書いたときだけ回す。共有の直下に確かめ用のフォルダー (`weblav-e2e-<ランダムな6文字>`) を作って消し、空いているドライブの文字に一時的に割り当てる。NAS が戻ったときの確認では、この PC から NAS への SMB をファイアウォールの規則で1分ほど止める (管理者の権限が要るので UAC の確かめの窓が出る。規則 `WebLAV-E2E-SMB-block-<回の印>` は、確かめが落ちても3分で外れる。PC を眠らせる・電源を切るなどで外れずに残ったら、管理者の PowerShell で `Remove-NetFirewallRule -Name 'WebLAV-E2E-SMB-block*'` で外す)。確かめ用のファイルは、一覧で中を読まれない拡張子にする (中を読んだ直後に止めると、NAS の側にファイルが開いたまま残り、確かめ用のフォルダーを消せなくなるため。Nano と Buffalo LinkStation の SMB 1 で、WebLAV を使わずに読んでも起きた)。途中で止まった回が残したフォルダーは、次の回の始めに消す。
 - **電源の切れた NAS** (`offline`) は、返事をしない宛先 (`\\192.0.2.1\share`) を共有にして、手元のフォルダーが待たされないことを見る。登録の口は今つながるフォルダーしか受け付けないので、止めている間に DB で共有のパスを書き換える。NAS を待つので20秒ほどかかる。
 - **シナリオごとの起動**: 各確認の前に、残った確かめ用の WebLAV を止め、画面がロックされていないことを確かめ、トレイの「非表示のアイコン」を閉じ、WebView2 のプロセスが終わるのを待ってから、確かめ用のパッケージを外す。各確認はパッケージを入れ直して、新しいデータで起動する (データとサインイン時に起動の状態を引き継がない)。起動し直しの確認は、そのシナリオの中で作ったデータを引き継ぐ。終わったらパッケージを外す。
