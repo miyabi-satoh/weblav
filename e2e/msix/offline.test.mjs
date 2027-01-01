@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { entryNames, platform, quit, relaunch, setRootPath, workDir } from '../lib/windows.mjs';
+import {
+	entryNames,
+	platform,
+	quit,
+	relaunch,
+	setRootPath,
+	sleep,
+	workDir
+} from '../lib/windows.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 
 // 電源の切れた NAS の共有 (src/folder_reach.rs)。返事をしない宛先の UNC パスは、Windows のファイル操作が長く戻らない。
@@ -10,8 +18,8 @@ import { defineScenarios } from '../lib/scenario.mjs';
 // フォルダーしか受け付けないので、手元のフォルダーで登録してから、止めている間に DB でパスを書き換える
 
 const OFFLINE_PATH = '\\\\192.0.2.1\\share\\weblav-e2e';
-// 手元のフォルダーを開くのに掛かってよい時間。NAS を待つ時間 (TARGET_WAIT の20秒・OTHERS_WAIT の1秒) より十分短く、
-// 待たされていれば必ず越える
+// 手元のフォルダーを開くのに掛かってよい時間。開こうとしている NAS を待つ時間 (TARGET_WAIT の20秒) より十分短く、
+// ほかの共有を待つ時間 (OTHERS_WAIT の1秒) には余裕がある
 const LOCAL_LIMIT_MS = 3000;
 
 async function timed(promise) {
@@ -40,12 +48,32 @@ scenario(
 	'NAS の共有を開いて待っている間も、手元のフォルダーの共有は待たされずに見られ、NAS の共有はつながっていないと返る',
 	async (ctx) => {
 		const { running, localShare, nasShare } = await withOfflineShares(ctx);
-		const opening = timed(running.api.request('GET', `/shares/${nasShare.id}/browse?path=`));
-		const browsed = await timed(running.api.browse(localShare.id));
-		assert.deepEqual(entryNames(browsed.value), ['hello']);
-		assert.ok(browsed.ms < LOCAL_LIMIT_MS, `手元のフォルダーが ${browsed.ms}ms 待たされた`);
+		const { api } = running;
+		const opening = timed(api.request('GET', `/shares/${nasShare.id}/browse?path=`));
+		// 途中で落ちると、アプリを止めたときにこの要求が切れる。そのエラーが、本当の理由を隠さないようにする
+		opening.catch(() => {});
 
-		const { value: response } = await opening;
+		// 手元のフォルダーが遅れたとき、VM ごと遅かったのか、フォルダーの確認が待たされたのかの手がかりに、
+		// 開いている間のフォルダーに触らない要求の時間と、続けてもう一度開いた時間も残す
+		let opened = false;
+		let slowestHealth = 0;
+		const [browsed] = await Promise.all([
+			timed(api.browse(localShare.id)).finally(() => (opened = true)),
+			(async () => {
+				while (!opened) {
+					const health = await timed(api.json('GET', '/health'));
+					slowestHealth = Math.max(slowestHealth, health.ms);
+					await sleep(100);
+				}
+			})()
+		]);
+		const again = await timed(api.browse(localShare.id));
+		const { value: response, ms: nasMs } = await opening;
+		const times = `手元のフォルダー ${browsed.ms}ms・もう一度 ${again.ms}ms・フォルダーに触らない要求は最も長くて ${slowestHealth}ms・NAS ${nasMs}ms`;
+		ctx.t.diagnostic(times);
+
+		assert.deepEqual(entryNames(browsed.value), ['hello']);
+		assert.ok(browsed.ms < LOCAL_LIMIT_MS, `手元のフォルダーが待たされた (${times})`);
 		assert.equal(response.status, 503);
 		assert.equal((await response.json()).error.code, 'folder_unreachable');
 	}
