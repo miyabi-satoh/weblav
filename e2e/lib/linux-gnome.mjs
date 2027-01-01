@@ -32,9 +32,23 @@ export const tools = [
 	['gnome-text-editor', 'sudo apt install gnome-text-editor']
 ];
 
+/** GNOME が画面を消しているか、ロックしているか */
+async function screenLocked() {
+	const { stdout } = await execFileAsync('busctl', [
+		'--user',
+		'call',
+		'org.gnome.ScreenSaver',
+		'/org/gnome/ScreenSaver',
+		'org.gnome.ScreenSaver',
+		'GetActive'
+	]);
+	return stdout.trim() === 'b true';
+}
+
 /**
  * 回す前に、画面を消さない・ロックしない設定にして、ロックされていれば解く。VM は手で触らないので、
- * 5 分たつと GNOME が画面を消してロックし、トレイも窓も読めなくなるため
+ * 5 分たつと GNOME が画面を消してロックし、トレイの拡張も切って、トレイも窓も読めなくなるため。
+ * 解けなければ落とす。ロックされたまま回すと、どのテストもトレイのアイコンを待って落ち、原因が分からないため
  */
 export async function preflight() {
 	await execFileAsync('gsettings', ['set', 'org.gnome.desktop.session', 'idle-delay', '0']);
@@ -44,7 +58,16 @@ export async function preflight() {
 		'lock-enabled',
 		'false'
 	]);
-	await execFileAsync('loginctl', ['unlock-sessions']).catch(() => {});
+	if (!(await screenLocked())) return;
+	// 画面のセッションを指して解く。すべてのセッションを解く unlock-sessions は、ssh からは権限が無く断られる
+	const { stdout } = await execFileAsync('loginctl', [
+		'show-user',
+		String(process.getuid()),
+		'--property=Display',
+		'--value'
+	]);
+	await execFileAsync('loginctl', ['unlock-session', stdout.trim()]);
+	await waitFor(screenLocked, (locked) => !locked, { label: '画面のロックが解ける' });
 }
 
 /** 見えている窓。`app` は AT-SPI のアプリ名 */
