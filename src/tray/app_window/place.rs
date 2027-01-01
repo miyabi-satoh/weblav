@@ -372,6 +372,21 @@ mod tests {
     }
 
     #[test]
+    fn windows_below_a_taskbar_at_the_top_keep_their_place() {
+        let below = Area { y: 48.0, ..SCREEN };
+        let at = (100.0, 48.0);
+        assert_eq!(
+            reopen_in(&[below], below, INNER, FRAME, at, 1.0),
+            (at, INNER)
+        );
+        // タスクバーを上に移す前の位置は、タイトルバーが隠れる。
+        assert_eq!(
+            reopen_in(&[below], below, INNER, FRAME, (100.0, 0.0), 1.0),
+            ((352.0, 145.0), INNER)
+        );
+    }
+
+    #[test]
     fn reopened_windows_larger_than_the_screen_are_shrunk() {
         assert_eq!(
             reopen_in(

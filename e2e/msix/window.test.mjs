@@ -14,6 +14,7 @@ import {
 	placeWindow,
 	platform,
 	quit,
+	setWorkAreaTop,
 	sleep,
 	uiLanguageId,
 	visibleWindows,
@@ -124,7 +125,10 @@ scenario('閉じて開き直しても再起動しても、ウィンドウの大�
 		);
 	const original = await waitRatio(() => true, '拡大率を読める');
 	const near = (expected) => (ratio) => Math.abs(ratio - expected) < 0.001;
-	const place = { x: 60, y: 40, width: 780, height: 600 };
+	// 位置を作業領域からの座標と取り違えると、開き直すたびに上へずれる
+	const top = await setWorkAreaTop(48);
+	ctx.defer(() => setWorkAreaTop(top));
+	const place = { x: 60, y: 56, width: 780, height: 600 };
 	const window = async (pid) => (await waitWindows({ pid }, 1))[0].hwnd;
 	const waitFrame = async (pid, expected, label) => {
 		const hwnd = await window(pid);

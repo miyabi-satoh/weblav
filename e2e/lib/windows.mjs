@@ -529,6 +529,7 @@ public static class E2EWindows {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfoW(uint action, uint param, ref RECT rect, uint flags);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 ${DPI_AWARE_MEMBERS}
@@ -557,6 +558,17 @@ ${DPI_AWARE_MEMBERS}
     public static void Place(IntPtr hWnd, int x, int y, int width, int height) {
         BeDpiAware();
         if (!SetWindowPos(hWnd, IntPtr.Zero, x, y, width, height, 0x0014)) throw new Exception("SetWindowPos");
+    }
+
+    // 主ディスプレイの作業領域の上端を変え、前の上端を返す。SPI_GETWORKAREA は 0x0030、SPI_SETWORKAREA は 0x002F
+    public static int WorkAreaTop(int top) {
+        BeDpiAware();
+        RECT r = new RECT();
+        if (!SystemParametersInfoW(0x0030, 0, ref r, 0)) throw new Exception("SPI_GETWORKAREA");
+        int before = r.Top;
+        r.Top = top;
+        if (!SystemParametersInfoW(0x002F, 0, ref r, 0)) throw new Exception("SPI_SETWORKAREA");
+        return before;
     }
 
     // 「左 上 幅 高さ 最大化しているか」
@@ -608,6 +620,14 @@ export async function windowFrame(hwnd) {
 	);
 	const [x, y, width, height, maximized] = stdout.trim().split(' ').map(Number);
 	return { x, y, width, height, maximized: maximized === 1 };
+}
+
+/** 作業領域の上端を変え、前の上端を返す。タスクバーが上にあるときと同じく、作業領域が画面の上端から始まらない形にする */
+export async function setWorkAreaTop(top) {
+	const stdout = await runPowerShell(`${WINDOW_TYPE}\n[E2EWindows]::WorkAreaTop([int]$args[0])`, [
+		String(top)
+	]);
+	return Number(stdout.trim());
 }
 
 export async function placeWindow(hwnd, { x, y, width, height }) {
