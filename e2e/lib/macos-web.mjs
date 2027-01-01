@@ -411,7 +411,8 @@ const SET_FRONT = `${WEB}
 	if (!target) throw new Error('ウィンドウが無い');
 	const set = (name, value) => { const code = $.AXUIElementSetAttributeValue(target, $(name), value); if (code !== 0) throw new Error(name + ' を変えられない (' + code + ')'); };
 	// JXA の Ref に構造体を入れても値が渡らないので、NSValue からバイト列に写す
-	const axValue = (type, value) => { const bytes = $.NSMutableData.dataWithLength(16); value.getValue(bytes.mutableBytes); return $.AXValueCreate(type, bytes.mutableBytes); };
+	// FIX: AXValueCreate の返り値をそのまま書くと、値は正しいのに kAXErrorIllegalArgument (-25201) などで断られる。オブジェクトにして渡す
+	const axValue = (type, value) => { const bytes = $.NSMutableData.dataWithLength(16); value.getValue(bytes.mutableBytes); return ObjC.castRefToObject($.AXValueCreate(type, bytes.mutableBytes)); };
 	const pointValue = (x, y) => axValue($.kAXValueCGPointType, $.NSValue.valueWithPoint($.NSMakePoint(x, y)));
 	const sizeValue = (w, h) => axValue($.kAXValueCGSizeType, $.NSValue.valueWithSize($.NSMakeSize(w, h)));
 `;
