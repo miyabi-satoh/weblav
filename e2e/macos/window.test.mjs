@@ -193,7 +193,8 @@ scenario('閉じて開き直しても再起動しても、ウィンドウの大�
 	const tray = await trayLabels();
 	const running = await ctx.launch({ openWindowOnLaunch: true });
 	await waitElement(running.pid, USER_MENU);
-	const place = { x: 120, y: 90, width: 820, height: 620 };
+	// VM の画面 (1024×768) で、30 ずらして開く2つ目も Dock に掛からない高さ。掛かると、macOS が出すときに上へずらす
+	const place = { x: 120, y: 90, width: 820, height: 560 };
 	await placeFrontWindow(running.pid, place);
 	// 拡大率は、いつも見えているボタンの高さで見る
 	const original = await elementFrame(running.pid, USER_MENU);
