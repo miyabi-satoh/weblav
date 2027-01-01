@@ -79,6 +79,7 @@ pub fn run(
         .keys
         .clone();
     let webview_dir = server.webview_dir.clone();
+    let window_place_path = server.window_place_path.clone();
 
     #[cfg(target_os = "linux")]
     super::app_window::prepare_event_loop();
@@ -144,7 +145,13 @@ pub fn run(
 
     let window_proxy = event_loop.create_proxy();
     let mut controls = Controls::new(&server, window_proxy.clone());
-    let mut windows = WindowSet::new(addr, window_keys, webview_dir, window_proxy.clone());
+    let mut windows = WindowSet::new(
+        addr,
+        window_keys,
+        webview_dir,
+        window_place_path,
+        window_proxy.clone(),
+    );
     let mut server = Some(server);
     // tray_icon はメインスレッドかつイベントループ稼働中に作る必要があるため、
     // NewEvents(Init) を待ってから生成する。

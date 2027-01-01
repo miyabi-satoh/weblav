@@ -102,6 +102,8 @@ pub struct Running {
     pub config_path: PathBuf,
     /// アプリのウィンドウの WebView のデータの置き場 (`AppDirs::webview_dir`)。
     pub webview_dir: PathBuf,
+    /// アプリのウィンドウの大きさ・位置・拡大率を控えるファイル (`AppDirs::window_place_path`)。
+    pub window_place_path: PathBuf,
     /// 再起動するとき、次の WebLAV にウィンドウを開くかを渡すファイル (`AppDirs::restart_path`)。
     pub restart_path: PathBuf,
     handle: std::thread::JoinHandle<()>,
@@ -162,6 +164,7 @@ pub fn start_with_owner(
     let config = Config::load(&dirs).map_err(|err| StartupError::new(error_chain(&err)))?;
     let open_window_on_launch = config.tray.open_window_on_launch;
     let webview_dir = dirs.webview_dir();
+    let window_place_path = dirs.window_place_path();
     let restart_path = dirs.restart_path();
     let tray_language = config.tray.language;
     let config_path = dirs.config_path();
@@ -278,6 +281,7 @@ pub fn start_with_owner(
                     tray_language,
                     config_path,
                     webview_dir,
+                    window_place_path,
                     restart_path,
                     handle,
                     shutdown_tx,

@@ -36,6 +36,7 @@ use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem,
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
+use super::place::{self, Place};
 use super::{AppWindow, BrowserAction, Confirm, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
@@ -49,6 +50,19 @@ pub fn webview_builder(_context: &mut WindowContext) -> WebViewBuilder<'_> {
 /// ウィンドウを置ける範囲。バーや Dock の分は OS が避けるので、画面の全体を返す。
 pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     (monitor.position(), monitor.size())
+}
+
+/// 最大化・全画面・しまっているときでなければ、今の所。macOS の「拡大/縮小」は、ふつうの大きさの1つとして扱う。
+pub fn normal_place(window: &Window) -> Option<Place> {
+    if window.fullscreen().is_some() {
+        return None;
+    }
+    place::read(window)
+}
+
+/// 最大化の状態は持たない (→ `normal_place`)。
+pub fn is_maximized(_window: &Window) -> bool {
+    false
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {

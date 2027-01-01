@@ -42,6 +42,9 @@ pub enum WindowMessage {
     OpenExtra(String),
     /// ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
     CloseUnshown(WindowId),
+    /// 利用者がページの拡大率を変えた。
+    #[cfg(windows)]
+    Zoomed(f64),
     /// 重ねて起動された。デスクトップから受け取った印があれば、前に出すのに使う。
     Show(Option<String>),
     /// 終了してよいかを確かめてから終える。OS からの終了の要求なら `true` (macOS)。
@@ -103,6 +106,7 @@ impl WindowSet {
         addr: SocketAddr,
         keys: Arc<WindowKeys>,
         webview_dir: PathBuf,
+        place_path: PathBuf,
         proxy: EventLoopProxy<UserEvent>,
     ) -> Self {
         Self {
@@ -112,7 +116,7 @@ impl WindowSet {
             main: None,
             extras: Vec::new(),
             retired: Vec::new(),
-            context: WindowContext::new(webview_dir),
+            context: WindowContext::new(webview_dir, place_path),
             focused: None,
             pending: None,
             token: 0,
@@ -147,6 +151,8 @@ impl WindowSet {
             }
             WindowMessage::OpenExtra(url) => self.open_extra(target, &url, locale),
             WindowMessage::CloseUnshown(id) => self.retire(id),
+            #[cfg(windows)]
+            WindowMessage::Zoomed(zoom) => self.context.remember_zoom(zoom),
             WindowMessage::Show(token) => {
                 #[cfg(target_os = "linux")]
                 if let Some(token) = &token {
@@ -186,6 +192,11 @@ impl WindowSet {
                 tracing::info!(window = ?id, waiting = self.pending.is_some(), "app window close requested");
                 if self.pending.is_none() {
                     self.start_leave(LeaveAction::Close, vec![id]);
+                }
+            }
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                if let Some(window) = self.find(id) {
+                    window.moved_or_resized();
                 }
             }
             WindowEvent::Destroyed => AppWindow::forget(&mut self.main, &mut self.extras, id),
@@ -283,6 +294,8 @@ impl WindowSet {
         let crashed = self.proxy.clone();
         let close = self.proxy.clone();
         #[cfg(windows)]
+        let zoomed = self.proxy.clone();
+        #[cfg(windows)]
         let elsewhere = self.proxy.clone();
         #[cfg(windows)]
         let close_list = self.proxy.clone();
@@ -301,6 +314,8 @@ impl WindowSet {
             #[cfg(not(windows))]
             page_crashed: Box::new(move |id| send(&crashed, WindowMessage::PageCrashed(id))),
             close_unshown: Box::new(move |id| send(&close, WindowMessage::CloseUnshown(id))),
+            #[cfg(windows)]
+            zoomed: Box::new(move |zoom| send(&zoomed, WindowMessage::Zoomed(zoom))),
             #[cfg(windows)]
             download_elsewhere: Box::new(move |url| {
                 send(&elsewhere, WindowMessage::DownloadElsewhere(url));
@@ -367,11 +382,13 @@ impl WindowSet {
     }
 
     fn retire(&mut self, id: WindowId) {
+        self.context.remember(self.main.as_ref());
         AppWindow::retire(&mut self.main, &mut self.extras, &mut self.retired, id);
     }
 
     /// すべてのウィンドウを捨てる。サーバーを止める前に呼ぶ。
     pub fn clear(&mut self) {
+        self.context.remember(self.main.as_ref());
         self.main = None;
         self.extras.clear();
         self.retired.clear();
@@ -404,9 +421,14 @@ impl WindowSet {
         match action {
             BrowserAction::Back => window.script("history.back()"),
             BrowserAction::Forward => window.script("history.forward()"),
-            BrowserAction::ActualSize => window.zoom(0),
-            BrowserAction::ZoomIn => window.zoom(1),
-            BrowserAction::ZoomOut => window.zoom(-1),
+            BrowserAction::ActualSize | BrowserAction::ZoomIn | BrowserAction::ZoomOut => {
+                let zoom = window.zoom(match action {
+                    BrowserAction::ZoomIn => 1,
+                    BrowserAction::ZoomOut => -1,
+                    _ => 0,
+                });
+                self.context.remember_zoom(zoom);
+            }
             BrowserAction::Find(action) => window.find(action),
             // 上で扱った。
             BrowserAction::Reload => {}
