@@ -529,7 +529,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn the_volume_root_is_the_mounted_share_or_disk() {
         assert_eq!(
             volume_root("/Volumes/share/Backup/Pictures"),

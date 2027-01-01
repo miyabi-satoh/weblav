@@ -48,6 +48,13 @@ pub(super) enum Completion {
     Stopped,
 }
 
+impl Completion {
+    /// 中止されずに最後まで済んだか (`finished`) から作る。
+    pub(super) fn from_finished(finished: bool) -> Self {
+        if finished { Self::Done } else { Self::Stopped }
+    }
+}
+
 /// 終わった処理の結果。
 struct Outcome {
     state: JobState,

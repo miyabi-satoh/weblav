@@ -27,8 +27,6 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
-use tao::dpi::{PhysicalPosition, PhysicalSize};
-use tao::monitor::MonitorHandle;
 use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::accelerator::{Accelerator, Code, Key, KeyAccelerator, Modifiers};
@@ -47,9 +45,9 @@ pub fn webview_builder(_context: &mut WindowContext) -> WebViewBuilder<'_> {
     WebViewBuilder::new()
 }
 
-/// ウィンドウを置ける範囲。バーや Dock の分は OS が避けるので、画面の全体を返す。
-pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    (monitor.position(), monitor.size())
+/// Objective-C の nullable の引数に渡すポインター。`None` は nil。`value` が生きている間だけ使える。
+fn or_null<T: Message>(value: Option<&Retained<T>>) -> *mut T {
+    value.map_or(ptr::null_mut(), |value| Retained::as_ptr(value).cast_mut())
 }
 
 /// 今の状態。

@@ -7,7 +7,6 @@ import {
 	UNREDIRECTED_DIRS,
 	addPackage,
 	appDirs,
-	appWindows,
 	entryNames,
 	executable,
 	fileExists,
@@ -24,7 +23,7 @@ import {
 	runSql,
 	sleep,
 	visibleWindows,
-	waitFor,
+	waitWindows,
 	waitRestarted,
 	writeStartupTaskState
 } from '../lib/windows.mjs';
@@ -116,11 +115,7 @@ scenario('データはパッケージごとの場所に回され、止めて起�
 	const folder = await helloFolder(ctx, 'package');
 	// ウィンドウも開く。WebView2 のデータは、アプリとは別のプロセスが書く
 	let running = await ctx.launch({ openWindowOnLaunch: true });
-	await waitFor(
-		() => appWindows(running.pid),
-		(windows) => windows.length === 1,
-		{ label: 'ウィンドウが出る' }
-	);
+	await waitWindows(running, 1, { label: 'ウィンドウが出る', timeout: 10_000 });
 	await running.api.createAdmin();
 	const share = await running.api.addRoot(folder);
 	assert.ok(

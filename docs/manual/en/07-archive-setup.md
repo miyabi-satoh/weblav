@@ -112,10 +112,10 @@ When you type in “Filter by name” on the “Files” or “Excluded” tab, 
 
 If you are not sure how to set up the categories, you can have the AI service you use (ChatGPT, Claude, and so on) design them. WebLAV never sends anything to the AI; you paste the prompt and the answer yourself.
 
-1. On the "Categories" tab, press "Ask an AI..."
+1. On the “Categories” tab, select “Ask an AI...”
 2. Copy the prompt, then paste it into the AI service and send it. The prompt contains file paths, so check that it contains no names of people
-3. Paste the AI's answer into "Paste the AI's answer" and press "Check"
-4. Look at how many files get a value for each category and at the examples of display titles. If they look right, press "Apply". To change the answer, press "Back" to return to the answer field
+3. Paste the AI's answer into “Paste the AI's answer” and select “Check”
+4. Look at how many files get a value for each category and at the examples of display titles. If they look right, select “Apply”. To change the answer, select “Back” to return to the answer field
 
 Applying replaces the current categories and the title format. After applying, you can edit them like any other categories.
 

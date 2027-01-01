@@ -102,7 +102,7 @@ impl PickRequest {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn show_dialog() -> Option<PathBuf> {
     bring_to_front();
     rfd::FileDialog::new().pick_folder()

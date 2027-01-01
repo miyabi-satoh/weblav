@@ -4,6 +4,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import RadioOption from '#lib/components/radio-option.svelte';
 	import IntegerInput from '#lib/components/integer-input.svelte';
 
 	type AutoMode = components['schemas']['AutoMode'];
@@ -37,10 +38,7 @@
 <Field.FieldSet>
 	<Field.FieldLegend variant="label" id="{id}-legend">{label}</Field.FieldLegend>
 	<RadioGroup.Root bind:value={mode} aria-labelledby="{id}-legend">
-		<Field.Field orientation="horizontal" class="min-h-9">
-			<RadioGroup.Item value="off" id="{id}-off" />
-			<Field.FieldLabel for="{id}-off" class="font-normal">{m.schedule_off()}</Field.FieldLabel>
-		</Field.Field>
+		<RadioOption value="off" id="{id}-off" label={m.schedule_off()} />
 		<!-- 数の欄を文の途中に置く。押せる範囲を丸だけでなく文の言葉にも広げる。 -->
 		<Field.Field orientation="horizontal" class={sentenceRowClass}>
 			<RadioGroup.Item value="interval" id="{id}-interval" />

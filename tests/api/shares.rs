@@ -404,12 +404,10 @@ async fn share_browse_sorts_dates_with_directories_first(pool: SqlitePool) {
     for (name, age) in [("old.txt", 120), ("new.txt", 60)] {
         let path = share.dir.join(name);
         std::fs::write(&path, b"data").expect("ファイルを書けなかった");
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(path)
-            .expect("ファイルを開けなかった")
-            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age))
-            .expect("更新日時を変えられなかった");
+        test_support::set_modified(
+            path,
+            std::time::SystemTime::now() - std::time::Duration::from_secs(age),
+        );
     }
     for (sort, expected) in [
         ("new", ["folder", "new.txt", "old.txt"]),
@@ -1229,11 +1227,7 @@ async fn renaming_needs_full_access_and_carries_the_index_along(pool: SqlitePool
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
     std::fs::write(share.dir.join("教材").join("a.pdf"), b"pdf").expect("書けなかった");
     let folder = insert_folder_by(&pool, "共有", &*share.dir, "public", None, None).await;
-    sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, '教材/a.pdf')")
-        .bind(folder)
-        .execute(&pool)
-        .await
-        .expect("索引を入れられなかった");
+    insert_archive_item(&pool, folder, "教材/a.pdf").await;
     let uri = json_uri(share.id, "rename");
     let request = r#"{"path":"教材","name":"教材 2026"}"#;
 
@@ -1475,8 +1469,7 @@ async fn add_access_allows_copying_in_but_not_moving_or_overwriting(pool: Sqlite
 async fn moving_between_shares_overwrites_and_clears_the_index(pool: SqlitePool) {
     let share = share_fixture(&pool, "shares-move-from").await;
     let dest_dir = root_dir("shares-move-to");
-    register_root(&pool, &dest_dir).await;
-    let dest_id = root_id_of(&pool, &canonical_path_as_api_returns_it(&dest_dir)).await;
+    let dest_id = registered_root_id(&pool, &dest_dir).await;
     std::fs::create_dir_all(share.dir.join("教材")).expect("フォルダーを作れなかった");
     std::fs::write(share.dir.join("教材").join("a.pdf"), b"new").expect("書けなかった");
     std::fs::create_dir_all(dest_dir.join("教材")).expect("フォルダーを作れなかった");
@@ -1484,12 +1477,7 @@ async fn moving_between_shares_overwrites_and_clears_the_index(pool: SqlitePool)
     let from_folder = insert_folder_by(&pool, "元", &*share.dir, "public", None, None).await;
     let to_folder = insert_folder_by(&pool, "先", &*dest_dir, "public", None, None).await;
     for (content, path) in [(from_folder, "教材/a.pdf"), (to_folder, "教材/old.pdf")] {
-        sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, ?)")
-            .bind(content)
-            .bind(path)
-            .execute(&pool)
-            .await
-            .expect("索引を入れられなかった");
+        insert_archive_item(&pool, content, path).await;
     }
 
     let json = transfer_json("move", share.id, &["教材"], dest_id, "", Some("overwrite"));
@@ -1557,11 +1545,7 @@ async fn overwriting_a_listed_folder_warns_clears_the_index_and_records_the_dele
     std::fs::write(share.dir.join("教材").join("a.pdf"), b"old one").expect("書けなかった");
     let listed =
         insert_folder_by(&pool, "英検", share.dir.join("教材"), "public", None, None).await;
-    sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'a.pdf')")
-        .bind(listed)
-        .execute(&pool)
-        .await
-        .expect("索引を入れられなかった");
+    insert_archive_item(&pool, listed, "a.pdf").await;
 
     let (status, body) = send_json(
         share.app.clone(),

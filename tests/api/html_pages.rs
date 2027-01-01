@@ -198,11 +198,7 @@ async fn the_list_of_pages_leads_into_folders_without_an_index(pool: SqlitePool)
         std::fs::write(dir.join(file), format!("<title>{title}</title>"))
             .expect("ファイルを作れなかった");
         // フォルダーより古くし、更新日時の順では前に来ないようにする。
-        std::fs::File::options()
-            .write(true)
-            .open(dir.join(file))
-            .and_then(|f| f.set_modified(std::time::UNIX_EPOCH))
-            .expect("更新日時を変えられなかった");
+        test_support::set_modified(dir.join(file), std::time::UNIX_EPOCH);
     }
     let app = test_app(pool.clone()).await;
     let id = insert_html_folder(&pool, &dir, "public").await;

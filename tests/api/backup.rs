@@ -123,13 +123,7 @@ async fn app_with_config(
     config: &str,
 ) -> (Router, String, ListenPort) {
     std::fs::write(dir.join("config.toml"), config).expect("config.toml を作れなかった");
-    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
-    let app = AppParts {
-        listen: listen.clone(),
-        ..AppParts::in_dir(dir)
-    }
-    .build(pool.clone())
-    .await;
+    let (app, listen, _added) = listening_app(dir, pool.clone()).await;
     let cookie = admin_cookie(app.clone(), pool).await;
     (app, cookie, listen)
 }
@@ -212,13 +206,7 @@ async fn restoring_a_backup_brings_back_the_settings(pool: SqlitePool) {
     )
     .expect("config.toml を作れなかった");
     // 待ち受けを受け取る側を残しておく。
-    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
-    let app = AppParts {
-        listen: listen.clone(),
-        ..AppParts::in_dir(&dir)
-    }
-    .build(pool.clone())
-    .await;
+    let (app, listen, _added) = listening_app(&dir, pool.clone()).await;
 
     // バックアップのポートは、ほかのアプリが使っている。
     let cookie = login(app.clone(), "admin-alice", "correct-password").await;
@@ -275,13 +263,7 @@ async fn a_port_that_browsers_refuse_is_reported_and_not_restored(pool: SqlitePo
     let dir = temp_test_dir("restore-refused-port");
     std::fs::write(dir.join("config.toml"), "[server]\nport = 8370\n")
         .expect("config.toml を作れなかった");
-    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
-    let app = AppParts {
-        listen: listen.clone(),
-        ..AppParts::in_dir(&dir)
-    }
-    .build(pool)
-    .await;
+    let (app, listen, _added) = listening_app(&dir, pool).await;
     let cookie = login(app.clone(), "admin-alice", "correct-password").await;
     let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -396,18 +378,8 @@ async fn restoring_a_backup_with_library_items_and_axes_succeeds(pool: SqlitePoo
     let dir = temp_test_dir("restore-archive");
     let archive_id = insert_folder_by(&pool, "教材", &dir, "public", None, None).await;
     let axis_id = insert_word_axis(&pool, archive_id).await;
-    sqlx::query(
-        "INSERT INTO archive_axis_values (axis_id, raw_value, position) VALUES (?, '国語', 0)",
-    )
-    .bind(axis_id)
-    .execute(&pool)
-    .await
-    .expect("分類の値を入れられなかった");
-    sqlx::query("INSERT INTO archive_items (archive_id, rel_path) VALUES (?, 'a.pdf')")
-        .bind(archive_id)
-        .execute(&pool)
-        .await
-        .expect("項目を入れられなかった");
+    insert_word_value(&pool, axis_id).await;
+    insert_archive_item(&pool, archive_id, "a.pdf").await;
 
     let zip = download_backup(app.clone(), &cookie).await;
     let (status, body) = stage_backup(app.clone(), &cookie, &zip).await;

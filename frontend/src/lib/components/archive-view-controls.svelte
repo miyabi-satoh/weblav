@@ -133,7 +133,7 @@
 	/>
 {/if}
 
-<!-- フォルダーが無いときは、件数を数える物が無い (下に「フォルダーが見つかりません。」だけを出す)。 -->
+<!-- フォルダーが無いときは、件数を数える物が無い (下に「フォルダーが見つかりませんでした。」だけを出す)。 -->
 {#if !folderMissing && !hideCount}
 	<div class={listCountRowClass}>
 		<p class="text-muted-foreground">

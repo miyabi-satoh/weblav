@@ -135,12 +135,7 @@ async fn not_modified_thumbnail_is_marked_as_used(pool: SqlitePool) {
     };
     // 印を付け直す間隔 (1日) より古く、消す長さ (30日) より新しくする。
     let day = std::time::Duration::from_secs(24 * 60 * 60);
-    std::fs::File::options()
-        .write(true)
-        .open(cached)
-        .expect("縮小画像を開けなかった")
-        .set_modified(std::time::SystemTime::now() - 2 * day)
-        .expect("更新日時を変えられなかった");
+    test_support::set_modified(cached, std::time::SystemTime::now() - 2 * day);
 
     let response = get_with_headers(app, &uri, &[(header::IF_NONE_MATCH, &etag)]).await;
     assert_eq!(response.status(), StatusCode::NOT_MODIFIED);

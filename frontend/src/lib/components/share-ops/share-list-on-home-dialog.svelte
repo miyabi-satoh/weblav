@@ -15,8 +15,8 @@
 	import type { ShareTarget } from '#lib/share-ops.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import RadioOption from '#lib/components/radio-option.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 
@@ -115,12 +115,11 @@
 				<p id="list-on-home-visibility" class="font-medium">{m.contents_visibility_label()}</p>
 				<RadioGroup.Root bind:value aria-labelledby="list-on-home-visibility">
 					{#each OPTIONS as option (option)}
-						<Field.Field orientation="horizontal" class="min-h-9">
-							<RadioGroup.Item value={option} id="list-on-home-{option}" />
-							<Field.FieldLabel for="list-on-home-{option}" class="font-normal">
-								{visibilityLabel(option)}
-							</Field.FieldLabel>
-						</Field.Field>
+						<RadioOption
+							value={option}
+							id="list-on-home-{option}"
+							label={visibilityLabel(option)}
+						/>
 					{/each}
 				</RadioGroup.Root>
 			</Dialog.Body>

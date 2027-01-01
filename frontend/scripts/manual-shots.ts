@@ -35,7 +35,7 @@ import {
 	LOGIN_USERNAME_LABEL,
 	PASSWORD_CONFIRM_LABEL,
 	PASSWORD_LABEL,
-	RESET_PASSWORD_MENU_ITEM_NAME,
+	RESET_PASSWORD_BUTTON_NAME,
 	ROOT_ADD_BUTTON_NAME,
 	ROW_ACTIONS_BUTTON_NAME,
 	TITLE_LABEL,
@@ -668,7 +668,7 @@ async function shootUsers(page: Page) {
 	if (want('user-password')) {
 		// 開いたままの欄を写す (開くと最初の欄にフォーカスが移る)。保存はしない。
 		await gotoReady(page, `/admin/users/${editId}`);
-		await page.getByRole('button', { name: RESET_PASSWORD_MENU_ITEM_NAME }).click();
+		await page.getByRole('button', { name: RESET_PASSWORD_BUTTON_NAME }).click();
 		await waitForDialog(page);
 		await shotElement(page, 'user-password', dialog(page));
 		await closeOverlay(dialog(page));

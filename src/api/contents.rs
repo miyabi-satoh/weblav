@@ -3491,7 +3491,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::shares::repoint::tests::insert_folder;
+    use crate::api::shares::repoint::tests::{insert_folder, insert_root};
 
     #[test]
     fn folder_dates_missing_are_last_for_both_orders() {
@@ -3605,11 +3605,7 @@ mod tests {
         let folder = shared.join("f");
         std::fs::create_dir(&folder).expect("フォルダーを作れなかった");
         let path = folder.to_str().expect("UTF-8 のはず").to_string();
-        sqlx::query("INSERT INTO roots (name, path) VALUES ('共有', ?)")
-            .bind(shared.to_str().expect("UTF-8 のはず"))
-            .execute(&pool)
-            .await
-            .expect("共有を作れなかった");
+        insert_root(&pool, "共有", &shared).await;
         let id = insert_folder(&pool, &folder, true).await;
         let state = crate::state::test_state(pool, tmp.path());
         let _guard = state

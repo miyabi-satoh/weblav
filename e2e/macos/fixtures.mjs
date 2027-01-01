@@ -24,6 +24,9 @@ export const USER_MENU = { role: 'AXPopUpButton', name: os.userInfo().username }
 /** トレイのメニューの、OS の表示言語での文言 */
 export const trayLabels = async () => labelsFor(await preferredLanguage());
 
+/** `{ ja, en }` の `texts` のうち、トレイの文言 `tray` (`trayLabels`) と同じ言語のもの */
+export const inLanguageOf = (tray, texts) => (tray === TRAY_LABELS.ja ? texts.ja : texts.en);
+
 /** 文言 `labels` (`trayLabels`) と違うほうの言語 */
 export const otherLanguage = (labels) => (labels === TRAY_LABELS.ja ? 'en' : 'ja');
 
@@ -63,6 +66,12 @@ export async function openSiteSettings(running) {
 	await press(running.pid, USER_MENU);
 	await press(running.pid, { role: 'AXMenuItem', name: '管理ページ' });
 	await press(running.pid, { role: 'AXLink', name: 'サイト設定' });
+}
+
+/** 共有の一覧の `name` の行の「ダウンロード」を押す */
+export async function downloadRow(running, name) {
+	await press(running.pid, { role: 'AXPopUpButton', name: `${name} の操作` });
+	await press(running.pid, { role: 'AXMenuItem', name: 'ダウンロード' });
 }
 
 /** 起動したアプリのウィンドウが出るのを待ってから、管理者を作る */
@@ -124,7 +133,14 @@ export function windowActions(running, shareName) {
 	return {
 		windowCount: () => windowCount(running),
 		closeFront: () => pressAppMenuItem(running.pid, CLOSE_WINDOW.ja.window, CLOSE_WINDOW.ja.close),
-		openShare: () => openShare(running, shareName)
+		openShare: () => openShare(running, shareName),
+		/** ウィンドウが `count` 個になるまで待つ */
+		waitWindows: (count, label) =>
+			waitFor(
+				() => windowCount(running),
+				(n) => n === count,
+				{ label }
+			)
 	};
 }
 

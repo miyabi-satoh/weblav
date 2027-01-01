@@ -86,19 +86,9 @@ fn item<T: DeserializeOwned>(settings: &Value, key: &str) -> Option<T> {
     serde_json::from_value(settings.get(key)?.clone()).ok()
 }
 
-async fn read_config(state: &AppState) -> Result<Config, AppError> {
-    let guard = state.config_write_lock.clone().lock_owned().await;
-    let path = state.config_path.clone();
-    run_blocking(move || {
-        let _guard = guard;
-        server_settings::read_config(&path)
-    })
-    .await?
-}
-
 /// バックアップに入れる、今の設定。`config.toml` を読めなくても、データのバックアップは取れるよう、設定だけを省く。
 pub(super) async fn collect(state: &AppState) -> Option<Value> {
-    let config = read_config(state)
+    let config = server_settings::load_config(state)
         .await
         .inspect_err(|err| tracing::warn!(error = %error_chain(err), "the settings are left out of the backup"))
         .ok()?;
@@ -108,7 +98,7 @@ pub(super) async fn collect(state: &AppState) -> Option<Value> {
 /// 戻すとポートが変わるときの、新しいポート。確認の画面に出す。
 pub(super) async fn new_port(state: &AppState, settings: &Value) -> Option<u16> {
     let port = Usable::read(settings).port?;
-    let saved = read_config(state).await.ok()?.server.port;
+    let saved = server_settings::load_config(state).await.ok()?.server.port;
     (port != saved && port != state.listen.port()).then_some(port)
 }
 
@@ -165,7 +155,7 @@ async fn restore_server(state: &AppState, usable: Usable) -> Result<Option<u16>,
 
 /// メニューの表示言語を戻す。トレイがあれば、サイト設定で変えるときと同じく頼む。
 async fn restore_menu_language(state: &AppState, language: TrayLanguage) -> Result<(), AppError> {
-    if read_config(state).await?.tray.language == language {
+    if server_settings::load_config(state).await?.tray.language == language {
         return Ok(());
     }
     if state.owner.is_some() {

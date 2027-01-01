@@ -90,7 +90,7 @@ release-mas *args:
 release-mac:
     node scripts/release-mac.mjs
 
-# 動いている WebLAV を SIGTERM で止め、終わるまで待つ (トレイは受けて片付けないので、処理中のリクエストは切れる)
+# 動いている WebLAV を SIGTERM で止め、終わるまで待つ (Linux では片付けてから終わる。macOS のトレイは受けて片付けないので、処理中のリクエストは切れる)
 [private]
 [unix]
 stop-weblav:

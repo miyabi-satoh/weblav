@@ -23,7 +23,7 @@ import {
 	PASSWORD_HASH_TIMEOUT,
 	PASSWORD_LABEL,
 	REGISTER_BUTTON_NAME,
-	RESET_PASSWORD_MENU_ITEM_NAME,
+	RESET_PASSWORD_BUTTON_NAME,
 	ROW_ACTIONS_BUTTON_NAME,
 	SAVE_BUTTON_NAME,
 	TITLE_LABEL,
@@ -369,7 +369,7 @@ const account: Story = {
 			}
 		},
 		{
-			caption: 'ログインの画面から「パスワードを忘れた」を開く',
+			caption: 'ログインの画面から「パスワードをお忘れですか？」を開く',
 			async run(page) {
 				await page.goto('/login');
 				await page.getByRole('link', { name: FORGOT_PASSWORD_LINK_NAME }).click();
@@ -504,7 +504,7 @@ const contents: Story = {
 			}
 		},
 		{
-			caption: 'パスの「選ぶ...」を押す (共有が並ぶ)',
+			caption: 'パスの「選択...」を押す (共有が並ぶ)',
 			async run(page) {
 				await page.getByRole('button', { name: CHOOSE_PATH_BUTTON_NAME }).click();
 				await page.getByRole('dialog', { name: DIR_PICKER_NAME }).waitFor();
@@ -520,7 +520,7 @@ const contents: Story = {
 			}
 		},
 		{
-			caption: '「教材」へ進み、「このフォルダーにする」を押す',
+			caption: '「教材」へ進み、「このフォルダーを使用」を押す',
 			async run(page) {
 				const picker = page.getByRole('dialog', { name: DIR_PICKER_NAME });
 				await picker.getByText('教材', { exact: true }).click();
@@ -703,7 +703,7 @@ const admin: Story = {
 			caption: '「パスワードを再設定...」を押す',
 			roles: ADMIN_ONLY,
 			async run(page) {
-				await page.getByRole('button', { name: RESET_PASSWORD_MENU_ITEM_NAME }).click();
+				await page.getByRole('button', { name: RESET_PASSWORD_BUTTON_NAME }).click();
 				await waitForDialog(page);
 			}
 		},

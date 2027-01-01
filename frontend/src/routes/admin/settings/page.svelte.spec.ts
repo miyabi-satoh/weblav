@@ -252,7 +252,7 @@ it('隠し属性のスイッチは切り替えたらすぐ送り、失敗した�
 
 it('ずらして起動したポートは、帯が知らせているウィンドウでは欄の下に重ねて書かない', async () => {
 	const moved = { ...data, serverSettings: { ...data.serverSettings, runningPort: 8371 } };
-	const note = page.getByText('現在は 8371 で動作しています。');
+	const note = page.getByText('現在は 8371 で実行中です。');
 	const other = await render(SettingsPage, { params: {}, data: moved as never });
 	await expect.element(note).toBeVisible();
 	await other.unmount();

@@ -4,15 +4,7 @@
 use super::*;
 
 async fn search(app: Router, query: &str) -> serde_json::Value {
-    let (status, body) = send_anon(
-        app,
-        "GET",
-        &format!(
-            "/api/v1/search?q={}",
-            utf8_percent_encode(query, NON_ALPHANUMERIC)
-        ),
-    )
-    .await;
+    let (status, body) = send_anon(app, "GET", &search_uri(query, "")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     parse_json(&body)
 }
@@ -143,11 +135,11 @@ async fn search_finds_entries_in_folders_and_links_in_links_files(pool: SqlitePo
     assert_eq!(found["foldersIncomplete"], false, "{found}");
 }
 
+/// `scope` は `scope=...` の並び。空なら範囲を付けない。
 fn search_uri(query: &str, scope: &str) -> String {
-    format!(
-        "/api/v1/search?q={}&{scope}",
-        utf8_percent_encode(query, NON_ALPHANUMERIC)
-    )
+    let query = utf8_percent_encode(query, NON_ALPHANUMERIC);
+    let separator = if scope.is_empty() { "" } else { "&" };
+    format!("/api/v1/search?q={query}{separator}{scope}")
 }
 
 /// グループを範囲にすると、その子孫だけを探す。範囲がなければ全体を探す。
@@ -571,10 +563,8 @@ async fn search_skips_unreachable_folders_and_shortcuts(pool: SqlitePool) {
 /// 共有を登録し、id と名前を返す。
 async fn register_search_share(pool: &SqlitePool, dir: &std::path::Path) -> (i64, String) {
     let canonical = std::fs::canonicalize(dir).expect("canonicalize できなかった");
-    register_root(pool, &canonical).await;
-    let name = canonical_path_as_api_returns_it(&canonical);
-    let id = root_id_of(pool, &name).await;
-    (id, name)
+    let id = registered_root_id(pool, &canonical).await;
+    (id, canonical_path_as_api_returns_it(&canonical))
 }
 
 /// 一般ユーザーが見られる共有を `share_id` だけにする。土台の共有にはほかのテストのフォルダーも入っていて、

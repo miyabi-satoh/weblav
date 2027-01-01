@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { passwordMismatch } from '#lib/password-mismatch.ts';
 	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -28,6 +29,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import RadioOption from '#lib/components/radio-option.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LeaveConfirmDialog from '#lib/components/leave-confirm-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
@@ -108,9 +110,7 @@
 	let resetPassword = $state('');
 	let resetPasswordConfirm = $state('');
 	let resetting = $state(false);
-	const resetPasswordMismatch = $derived(
-		resetPasswordConfirm !== '' && resetPassword !== resetPasswordConfirm
-	);
+	const resetPasswordMismatch = $derived(passwordMismatch(resetPassword, resetPasswordConfirm));
 	const resetForm = new FormDirtyState(() => ({
 		password: resetPassword,
 		passwordConfirm: resetPasswordConfirm
@@ -204,12 +204,7 @@
 					aria-labelledby="role-section-heading"
 				>
 					{#each ROLES as option (option)}
-						<Field.Field orientation="horizontal" class="min-h-9">
-							<RadioGroup.Item value={option} id="user-role-{option}" />
-							<Field.FieldLabel for="user-role-{option}" class="font-normal">
-								{roleLabel(option)}
-							</Field.FieldLabel>
-						</Field.Field>
+						<RadioOption value={option} id="user-role-{option}" label={roleLabel(option)} />
 					{/each}
 				</RadioGroup.Root>
 			</div>

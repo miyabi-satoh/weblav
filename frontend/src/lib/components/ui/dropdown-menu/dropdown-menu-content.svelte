@@ -17,7 +17,7 @@
 </script>
 
 <!-- shadcn からの改変: 幅を開くボタンの幅 (anchor-width) ではなく中身に合わせる。行の ⋮ のような小さいボタンだと
-     最小幅 (8rem) に収まり、「パスワード再設定...」などの項目が折り返すため。最小幅も含めて画面の端は越えない。 -->
+     最小幅 (8rem) に収まり、「パスワードを再設定...」などの項目が折り返すため。最小幅も含めて画面の端は越えない。 -->
 <DropdownMenuPortal {...portalProps}>
 	<DropdownMenuPrimitive.Content
 		bind:ref
