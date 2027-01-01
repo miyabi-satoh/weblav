@@ -55,8 +55,8 @@ if (Test-Path -LiteralPath $sdk) {
     $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wack`" -Msix `"$($msix[0].FullName)`" -Report `"$env:VM_CHECKS_OUT\wack-report.xml`" -Log `"$env:VM_CHECKS_OUT\wack-output.txt`" -ExitFile `"$env:VM_CHECKS_OUT\wack-exit.txt`""
     $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'pwsh.exe') -Argument $arguments
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
-    # ホストがノート PC だと、VM もバッテリーで動いていることがある
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    # ホストがノート PC だと、VM もバッテリーで動いていることがある。固まったら、テストの再試行が始め直せるよう、テストの待ちより先に止める
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName 'weblav-wack' -Action $action -Principal $principal -Settings $settings | Out-Null
 }
 exit 0

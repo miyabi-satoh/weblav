@@ -24,7 +24,7 @@ const { scenario } = defineScenarios(platform);
 
 scenario(
 	'配る形の MSIX で、WACK の必須のテストがすべて通る',
-	{ timeout: 30 * 60_000 },
+	{ timeout: 10 * 60_000 },
 	async () => {
 		const out = process.env.VM_CHECKS_OUT;
 		const report = path.join(out, WACK_REPORT);
@@ -36,7 +36,7 @@ scenario(
 		const exitCode = await waitFor(
 			() => fs.readFile(exitFile, 'utf8').catch(() => null),
 			(text) => text !== null,
-			{ label: 'WACK が終わる', timeout: 25 * 60_000 }
+			{ label: 'WACK が終わる', timeout: 9 * 60_000 }
 		);
 		const xml = await fs.readFile(report, 'utf8').catch(() => {
 			throw new Error(`WACK の報告がありません (終了コード ${exitCode.trim()})`);
