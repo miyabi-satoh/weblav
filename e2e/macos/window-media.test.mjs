@@ -1,8 +1,13 @@
 // ウィンドウ内の動画再生と全画面表示を確認する。
 import assert from 'node:assert/strict';
-import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
-import { describeWindow, press, pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
-import { platform, jxa, pressMenuItem, sleep, waitExit, waitFor } from '../lib/macos.mjs';
+import {
+	describeWindow,
+	press,
+	pressAppMenuItem,
+	unminimizeWindow,
+	waitElement
+} from '../lib/macos-web.mjs';
+import { platform, pressMenuItem, sleep, waitExit, waitFor } from '../lib/macos.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { trayLabels, withShareWindow, windowActions } from './fixtures.mjs';
 
@@ -82,11 +87,7 @@ scenario('ウィンドウをしまっている間も、動画の再生は続く'
 	// しまっている間の再生時間を測る。
 	await sleep(8000);
 	const restoredAt = Date.now();
-	await jxa(
-		`${MAIN_MENU_PROCESS}
-		process.windows[0].attributes['AXMinimized'].value = false;`,
-		{ pid: running.pid }
-	);
+	await unminimizeWindow(running.pid);
 	// しまっている間に止まり、戻してから続きが再生されても、位置は進む。しまっていなかった時間に進みうる分を引いて見る。
 	// 2秒は、秒の切り捨てと、しまう動きが終わるまでの分
 	const after = await waitFor(

@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { callWithLimit, SCREEN_STOPPED_CODE } from './macos-call.mjs';
 import { runFiles } from './run-files.mjs';
-import { cleanUp, waitFor } from './common.mjs';
+import { cleanUp, Unreadable, waitFor } from './common.mjs';
 import { ICON_GUID, ICON_NAME } from './windows-tray.mjs';
 
 /** テストが終わると消える一時フォルダー */
@@ -439,4 +439,43 @@ test('Windows のトレイの確認が探すアイコンの名前と GUID が、
 	);
 	assert.equal(ICON_NAME, tooltip);
 	assert.equal(ICON_GUID, guid.replaceAll('_', '-'));
+});
+
+test('waitFor は、読めなかった間は待ち続け、ほかのエラーはすぐに投げる', async () => {
+	let reads = 0;
+	const value = await waitFor(
+		() => {
+			reads += 1;
+			if (reads < 3) throw new Unreadable('AXWindows (-25211)');
+			return reads;
+		},
+		Boolean,
+		{ interval: 1 }
+	);
+	assert.equal(value, 3);
+
+	await assert.rejects(
+		waitFor(
+			() => {
+				throw new Unreadable('AXWindows (-25211)');
+			},
+			Boolean,
+			{ label: '待つもの', timeout: 20, interval: 1 }
+		),
+		/待つもの.*AXWindows \(-25211\)/
+	);
+
+	let failures = 0;
+	await assert.rejects(
+		waitFor(
+			() => {
+				failures += 1;
+				throw new Error('壊れている');
+			},
+			Boolean,
+			{ interval: 1 }
+		),
+		/壊れている/
+	);
+	assert.equal(failures, 1);
 });

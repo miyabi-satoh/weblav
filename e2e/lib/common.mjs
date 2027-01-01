@@ -155,19 +155,36 @@ export const missingTests = (dir, names) =>
 /** mDNS の名前の衝突が見つかるまで待つ長さ。名乗ってから数秒〜数十秒で見つかる */
 export const MDNS_SETTLE_MS = 30_000;
 
+/** 画面を一時的に読めなかったエラー。「無い」とは違うので、`waitFor` は読めるまで待ち続ける */
+export class Unreadable extends Error {}
+
+/** `read` の値が `ok` を満たすまで待ち、その値を返す。満たされなければ、最後の値か、最後に読めなかった理由を添えて落とす */
 export async function waitFor(read, ok, { label, timeout = 10_000, interval = 200 } = {}) {
 	const deadline = Date.now() + timeout;
-	let last;
 	for (;;) {
-		last = await read();
-		if (ok(last)) return last;
-		if (Date.now() > deadline)
-			throw new Error(
-				`${label ?? '待ち'}: ${timeout}ms たっても満たされない (最後の値: ${JSON.stringify(last)})`
-			);
+		let last;
+		let unreadable;
+		try {
+			const value = await read();
+			if (ok(value)) return value;
+			last = `最後の値: ${JSON.stringify(value)}`;
+		} catch (error) {
+			if (!(error instanceof Unreadable)) throw error;
+			unreadable = error;
+			last = `最後のエラー: ${error.message}`;
+		}
+		if (Date.now() > deadline) {
+			const message = `${label ?? '待ち'}: ${timeout}ms たっても満たされない (${last})`;
+			// 読めないままなら、外側の waitFor も待ち続けられる形で投げる
+			throw unreadable ? new Unreadable(message, { cause: unreadable }) : new Error(message);
+		}
 		await sleep(interval);
 	}
 }
+
+/** 一時的に読めない (`Unreadable`) 間だけ読み直し、読めた値をそのまま返す */
+export const untilReadable = (read) =>
+	waitFor(read, () => true, { label: '画面を読める', timeout: 5000 });
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

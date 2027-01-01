@@ -527,6 +527,8 @@ public static class E2EWindows {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 ${DPI_AWARE_MEMBERS}
@@ -549,6 +551,20 @@ ${DPI_AWARE_MEMBERS}
             return true;
         }, IntPtr.Zero);
         return found;
+    }
+
+    // 物理ピクセルの場所と大きさに変える。SWP_NOZORDER | SWP_NOACTIVATE
+    public static void Place(IntPtr hWnd, int x, int y, int width, int height) {
+        BeDpiAware();
+        if (!SetWindowPos(hWnd, IntPtr.Zero, x, y, width, height, 0x0014)) throw new Exception("SetWindowPos");
+    }
+
+    // 「左 上 幅 高さ 最大化しているか」
+    public static string Frame(IntPtr hWnd) {
+        BeDpiAware();
+        RECT r;
+        if (!GetWindowRect(hWnd, out r)) throw new Exception("GetWindowRect");
+        return r.Left + " " + r.Top + " " + (r.Right - r.Left) + " " + (r.Bottom - r.Top) + " " + (IsZoomed(hWnd) ? 1 : 0);
     }
 
     // 窓の真ん中に見えているのが、その窓 (か、その中の窓) か。ほかの窓の後ろに隠れていれば偽
@@ -582,6 +598,31 @@ export async function isOnTop(hwnd) {
 		[hwnd]
 	);
 	return stdout.trim() === 'True';
+}
+
+/** 窓の場所と大きさ (物理ピクセル) と、最大化しているか */
+export async function windowFrame(hwnd) {
+	const stdout = await runPowerShell(
+		`${WINDOW_TYPE}\n[E2EWindows]::Frame([IntPtr][long]$args[0])`,
+		[hwnd]
+	);
+	const [x, y, width, height, maximized] = stdout.trim().split(' ').map(Number);
+	return { x, y, width, height, maximized: maximized === 1 };
+}
+
+export async function placeWindow(hwnd, { x, y, width, height }) {
+	await runPowerShell(
+		`${WINDOW_TYPE}\n[E2EWindows]::Place([IntPtr][long]$args[0], [int]$args[1], [int]$args[2], [int]$args[3], [int]$args[4])`,
+		[hwnd, ...[x, y, width, height].map(String)]
+	);
+}
+
+/** 最大化する (SC_MAXIMIZE) か、元の大きさに戻す (SC_RESTORE) */
+export async function maximizeWindow(hwnd, maximized) {
+	await runPowerShell(
+		`${WINDOW_TYPE}\n[void][E2EWindows]::PostMessageW([IntPtr][long]$args[0], 0x0112, [IntPtr][int]$args[1], [IntPtr]::Zero)`,
+		[hwnd, String(maximized ? 0xf030 : 0xf120)]
+	);
 }
 
 /** 窓に WM_CLOSE を送る */

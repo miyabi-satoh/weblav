@@ -1,8 +1,8 @@
 // macOS の自動の確認 (`just macos-check-vm`) の土台。OS とつながる所 (メニューバー・フォルダー選択の窓・ログイン項目・
 // ごみ箱・mDNS の名前) を、確かめ用の WebLAV Check.app で動かして読む (→ e2e/README.md「macOS の確認」)。
 //
-// メニューバーと窓はアクセシビリティの API (AXUIElement) を `osascript` の JXA から直に呼んで扱う。System Events からは
-// WebLAV の窓が見えない (アイコンを押しても届かない)。キーは System Events で送る。VM のゲストエージェントに、アクセシビリティの許可が要る。
+// メニューと窓はアクセシビリティの API (AXUIElement) を `osascript` の JXA から直に呼んで扱う (System Events を通さない理由は
+// macos-jxa.mjs の APP_MENU)。キーは System Events で送る。VM のゲストエージェントに、アクセシビリティの許可が要る。
 //
 // 別の束・コンテナ・登録・ポートで動かす。常用の WebLAV は止めず、そのデータや登録にも触れない。
 import { execFile } from 'node:child_process';
@@ -14,6 +14,8 @@ import { CHECK_BUNDLE, CHECK_BUNDLE_ID, CHECK_BUNDLE_NAME } from './check-apps.m
 import { callWithLimit } from './macos-call.mjs';
 import {
 	AX_IMPORTS,
+	AX_STRICT,
+	AX_UNREADABLE,
 	axChildren,
 	axGet,
 	BRING_FRONT,
@@ -25,6 +27,8 @@ import {
 	PORT,
 	runSql as runSqlOn,
 	readLogs,
+	Unreadable,
+	untilReadable,
 	writeTestConfig,
 	readAddrFile,
 	waitAddr,
@@ -72,6 +76,7 @@ const ADMIN_USERNAME = 'e2e-admin';
 
 /**
  * JXA を流して、返した値 (JSON にできるもの) を受け取る。`args` は台本の中で `args` として読める。
+ * 画面を読めなかったエラー (`AX_STRICT`) は、`waitFor` が待ち続ける `Unreadable` にして投げる。
  * `run` は `osascript` の呼び方。ふつうは上限を過ぎると画面が止まっていないかを確かめる (`callWithLimit`)
  */
 export async function jxa(body, args = {}, { timeout, run = callWithLimit } = {}) {
@@ -83,7 +88,12 @@ export async function jxa(body, args = {}, { timeout, run = callWithLimit } = {}
 			maxBuffer: 16 * 1024 * 1024,
 			timeout
 		}
-	);
+	).catch((error) => {
+		const line = String(error.stderr ?? '')
+			.split('\n')
+			.find((text) => text.includes(AX_UNREADABLE));
+		throw line ? new Unreadable(line.trim(), { cause: error }) : error;
+	});
 	return JSON.parse(stdout.trim() || 'null');
 }
 
@@ -161,7 +171,15 @@ export function onScreenWindowCount(pid) {
 
 /** メニューバーのアイコンの数 */
 export function menuBarIconCount(pid) {
-	return jxa(`${AX} return axKids(axGet(app, 'AXExtrasMenuBar')).length;`, { pid });
+	return untilReadable(() =>
+		jxa(
+			`${AX_IMPORTS}
+${AX_STRICT}
+	const bar = read($.AXUIElementCreateApplication(args.pid), 'AXExtrasMenuBar');
+	return bar ? readKids(bar).length : 0;`,
+			{ pid }
+		)
+	);
 }
 
 /**
@@ -672,9 +690,10 @@ async function waitReady() {
 	});
 	const api = await waitApi(actualPort, { database: DATABASE });
 	api.username = ADMIN_USERNAME;
-	// メニューバーのアイコンが出るまで (イベントループが回り始めるまで)
+	// メニューバーのアイコンが出るまで (イベントループが回り始めるまで)。macOS 27 は、混んでいると、起動したアプリへの最初の要求を
+	// 断ることがある。読めるまで、そのたびに新しい osascript で読み直し、続くテストの操作が断られないようにする
 	await waitFor(
-		() => menuBarIconCount(pid).catch(() => 0),
+		() => menuBarIconCount(pid),
 		(n) => n > 0,
 		{ label: 'メニューバーのアイコンが出る' }
 	);

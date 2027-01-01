@@ -59,6 +59,7 @@ const YDOTOOL_SOCKET =
 /** Linux の入力のキーコード (linux/input-event-codes.h) */
 export const KEY = {
 	esc: 1,
+	zero: 11,
 	w: 17,
 	r: 19,
 	enter: 28,
@@ -67,7 +68,13 @@ export const KEY = {
 	f: 33,
 	l: 38,
 	alt: 56,
+	f8: 66,
+	keypadPlus: 78,
 	home: 102,
+	up: 103,
+	left: 105,
+	right: 106,
+	down: 108,
 	delete: 111
 };
 
@@ -121,7 +128,7 @@ async function ensureSessionEnv() {
 }
 
 /** 回しているデスクトップの名前 (`hyprland`・`gnome`) */
-function desktopName() {
+export function desktopName() {
 	return desktop?.name;
 }
 

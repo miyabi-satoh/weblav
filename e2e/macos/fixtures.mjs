@@ -7,7 +7,6 @@ import { appWindows, press, pressAppMenuItem, waitElement } from '../lib/macos-w
 import {
 	cancelDialog,
 	CONTAINER,
-	jxa,
 	onScreenWindowCount,
 	preferredLanguage,
 	waitFor,
@@ -40,23 +39,7 @@ export const CLOSE_WINDOW = {
 };
 
 /** ウィンドウの題 */
-export function windowTitles(pid) {
-	return jxa(
-		`ObjC.import('ApplicationServices');
-		const app = $.AXUIElementCreateApplication(args.pid);
-		const ref = Ref();
-		if ($.AXUIElementCopyAttributeValue(app, $('AXWindows'), ref) !== 0) return [];
-		const windows = ObjC.castRefToObject(ref[0]);
-		const titles = [];
-		for (let i = 0; windows && i < windows.count; i++) {
-			const title = Ref();
-			if ($.AXUIElementCopyAttributeValue(windows.objectAtIndex(i), $('AXTitle'), title) === 0)
-				titles.push(ObjC.unwrap(ObjC.castRefToObject(title[0])));
-		}
-		return titles;`,
-		{ pid }
-	);
-}
+export const windowTitles = async (pid) => (await appWindows(pid)).map((window) => window.title);
 
 /** ウィンドウの題の一覧が `ok` を満たすまで待つ */
 export const waitTitles = (pid, ok, label) => waitFor(() => windowTitles(pid), ok, { label });

@@ -7,9 +7,11 @@ import {
 	appWindows,
 	closeWindow,
 	fileExists,
+	maximizeWindow,
 	messageBox,
 	openApp,
 	packagePids,
+	placeWindow,
 	platform,
 	quit,
 	sleep,
@@ -19,13 +21,14 @@ import {
 	waitPackageExit,
 	waitRestarted,
 	waitSecondExit,
+	windowFrame,
 	workDir
 } from '../lib/windows.mjs';
 import { addHtmlPages, serveOutsidePage } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { labelsForLangId } from '../lib/tray-labels.mjs';
-import { chooseTrayMenuItem, clearTrayGhosts } from '../lib/windows-tray.mjs';
-import { fill, press, reload, waitElement } from '../lib/windows-web.mjs';
+import { chooseTrayMenuItem, clearTrayGhosts, pressControlKey } from '../lib/windows-tray.mjs';
+import { fill, pixelRatio, press, reload, waitElement } from '../lib/windows-web.mjs';
 
 // アプリのウィンドウ (src/tray/app_window/)。中のページは CDP で読む (lib/windows-web.mjs)。画面の文言は、VM の表示言語の日本語
 
@@ -107,6 +110,75 @@ scenario(
 		await waitElement('button', USERNAME);
 	}
 );
+
+scenario('閉じて開き直しても再起動しても、ウィンドウの大きさ・位置・拡大率が戻る', async (ctx) => {
+	await clearTrayGhosts();
+	const running = await ctx.launch();
+	// キーが届くよう、トレイから開いて前面に出す
+	await chooseInTray(running, 'appOpen');
+	const waitRatio = (ok, label) =>
+		waitFor(
+			() => pixelRatio('button', USERNAME),
+			(ratio) => ratio !== null && ok(ratio),
+			{ label }
+		);
+	const original = await waitRatio(() => true, '拡大率を読める');
+	const near = (expected) => (ratio) => Math.abs(ratio - expected) < 0.001;
+	const place = { x: 60, y: 40, width: 780, height: 600 };
+	const window = async (pid) => (await waitWindows({ pid }, 1))[0].hwnd;
+	const waitFrame = async (pid, expected, label) => {
+		const hwnd = await window(pid);
+		await waitFor(
+			() => windowFrame(hwnd),
+			(frame) => JSON.stringify(frame) === JSON.stringify(expected),
+			{ label }
+		);
+	};
+	const reopen = async () => {
+		await closeWindow(await window(running.pid));
+		await waitWindows(running, 0);
+		await chooseInTray(running, 'appOpen');
+		await waitElement('button', USERNAME);
+	};
+
+	await placeWindow(await window(running.pid), place);
+	// VK_ADD (テンキーの +)
+	await pressControlKey(0x6b);
+	const zoomed = await waitRatio((ratio) => ratio > original + 0.01, 'Ctrl と + で拡大する');
+	await reload();
+	await sleep(1000);
+	await waitRatio(near(zoomed), '読み直しても拡大率が変わらない');
+
+	await reopen();
+	const normal = { ...place, maximized: false };
+	await waitFrame(running.pid, normal, '閉じて開き直すと、大きさと位置が戻る');
+	await waitRatio(near(zoomed), '閉じて開き直すと、拡大率が戻る');
+
+	await maximizeWindow(await window(running.pid), true);
+	await waitFor(
+		async () => windowFrame(await window(running.pid)),
+		(frame) => frame.maximized,
+		{ label: '最大化する' }
+	);
+	await chooseInTray(running, 'restart');
+	const next = await waitRestarted(running);
+	ctx.defer(() => quit(next));
+	await waitElement('button', USERNAME);
+	await waitFor(
+		async () => windowFrame(await window(next.pid)),
+		(frame) => frame.maximized,
+		{ label: '再起動すると、最大化して開く' }
+	);
+	await waitRatio(near(zoomed), '再起動すると、拡大率が戻る');
+	await maximizeWindow(await window(next.pid), false);
+	await waitFrame(next.pid, normal, '最大化をやめると、その前の大きさと位置に戻る');
+
+	// 再起動の直後はほかの窓が前面のことがあるので、トレイから前に出してからキーを送る
+	await chooseInTray(next, 'appOpen');
+	// VK_0
+	await pressControlKey(0x30);
+	await waitRatio(near(original), 'Ctrl+0 は、戻した拡大率でなく 100% にする');
+});
 
 scenario('動いている間にもう一度起動すると、動いているほうのウィンドウが出る', async (ctx) => {
 	const running = await ctx.launch();
