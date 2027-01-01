@@ -307,7 +307,7 @@ pub fn put(window: &Window, wanted: Wanted) -> Place {
 }
 
 /// 最大化したまま `window` を今のディスプレイへ移したときの、最大化をやめたときの所。開き直したときも、そのディスプレイで
-/// 最大化するように、同じ大きさで中央に置く。
+/// 最大化するように、そのディスプレイに収めて中央に置く。
 pub fn center_on_monitor(window: &Window, place: Place) -> Place {
     let Some(monitor) = window.current_monitor() else {
         return place;
@@ -318,8 +318,13 @@ pub fn center_on_monitor(window: &Window, place: Place) -> Place {
 
 fn center_in(area: Area, place: Place, unit: f64) -> Place {
     let inner = (place.width * unit, place.height * unit);
-    let ((x, y), _) = fit_in(area, inner, (0.0, 0.0), None);
-    Place { x, y, ..place }
+    let ((x, y), (width, height)) = fit_in(area, inner, (0.0, 0.0), None);
+    Place {
+        x,
+        y,
+        width: width / unit,
+        height: height / unit,
+    }
 }
 
 fn desktop_size((width, height): (f64, f64)) -> Size {
@@ -447,6 +452,19 @@ mod tests {
                 x: -1635.0,
                 y: 66.0,
                 ..place
+            }
+        );
+        let wide = Place {
+            width: 2400.0,
+            ..place
+        };
+        assert_eq!(
+            center_in(LEFT, wide, 1.0),
+            Place {
+                x: -1920.0,
+                y: 216.0,
+                width: 1920.0,
+                height: 600.0,
             }
         );
     }

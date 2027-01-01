@@ -549,11 +549,12 @@ impl AppWindow {
             Shown::Normal(place) => {
                 self.place.set(place);
                 self.maximized.set(false);
-                self.monitor.set(monitor);
+                self.monitor.set(monitor.or(self.monitor.get()));
             }
             Shown::Maximized => {
-                let before = self.monitor.replace(monitor);
-                if before.is_some() && before != monitor {
+                let before = self.monitor.get();
+                self.monitor.set(monitor.or(before));
+                if before.is_some() && monitor.is_some() && before != monitor {
                     self.place
                         .set(place::center_on_monitor(&self.window, self.place.get()));
                 }
