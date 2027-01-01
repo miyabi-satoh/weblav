@@ -36,7 +36,7 @@ scenario(
 		const exitCode = await waitFor(
 			() => fs.readFile(exitFile, 'utf8').catch(() => null),
 			(text) => text !== null,
-			{ label: 'WACK が終わる', timeout: 11 * 60_000 }
+			{ label: 'WACK が終わる (進み具合は wack-output.txt)', timeout: 11 * 60_000 }
 		);
 		const xml = await fs.readFile(report, 'utf8').catch(() => {
 			throw new Error(

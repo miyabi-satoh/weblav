@@ -9,16 +9,20 @@ $exitFile = Join-Path $Out 'wack-exit.txt'
 $code = 1
 try {
     # 前の回が固まって打ち切られていると、残っていることがある
-    Get-Process -Name appcert, winsdksetup -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process -Name appcert, winsdksetup -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     $appcert = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\App Certification Kit\appcert.exe'
-    if (-not (Test-Path -LiteralPath $appcert)) {
+    $setupLogs = Join-Path $Out 'winsdksetup'
+    # 入れている途中で打ち切られた WACK を使わないよう、appcert.exe でなく、入れ終えた印を見る
+    $installed = Join-Path $setupLogs 'installed.txt'
+    if (-not (Test-Path -LiteralPath $installed)) {
         # ADR: きれいな状態のチェックポイントには入れず、毎回 WACK だけを入れる (40秒ほど)。ほかの確認も使う状態に、
         # ふつうの PC に無いものを足さないため
-        $setupLogs = Join-Path $Out 'winsdksetup'
         New-Item -ItemType Directory -Force -Path $setupLogs | Out-Null
-        $setup = Start-Process -FilePath $SdkSetup -ArgumentList '/features OptionId.WindowsSoftwareLogoToolkit /quiet /norestart /ceip off /log', "`"$setupLogs\setup.log`"" -Wait -PassThru
+        'WACK を入れます' | Out-File -LiteralPath $log -Encoding utf8 -Append
+        $setup = Start-Process -FilePath $SdkSetup -ArgumentList '/features OptionId.WindowsSoftwareLogoToolkit /quiet /norestart /ceip off /log', "`"$setupLogs\setup-$(Get-Date -Format HHmmss).log`"" -Wait -PassThru
         # 3010 は、入ったが再起動が要る
         if ($setup.ExitCode -notin 0, 3010) { throw "WACK を入れられません (winsdksetup の終了コード $($setup.ExitCode))" }
+        Set-Content -LiteralPath $installed -Value $setup.ExitCode
     }
     "WACK $((Get-Item -LiteralPath $appcert).VersionInfo.FileVersion)" | Out-File -LiteralPath $log -Encoding utf8 -Append
     & $appcert reset | Out-File -LiteralPath $log -Encoding utf8 -Append
