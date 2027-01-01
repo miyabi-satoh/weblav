@@ -315,10 +315,17 @@ pub fn follow_maximized(window: &Window, place: Place) -> Place {
     move_to(&Area::all(window), Area::of(&monitor), place, unit)
 }
 
-/// `place` が `area` の外なら、同じ大きさで `area` の中央へ移す。
+/// `place` が `area` のものでなければ、同じ大きさで `area` の中央へ移す。OS と同じく、いちばん広く重なる画面のものとみなす。
 fn move_to(areas: &[Area], area: Area, place: Place, unit: f64) -> Place {
     let inner = (place.width * unit, place.height * unit);
-    if area_at(areas, (place.x, place.y), inner.0, unit) == Some(area) {
+    let overlap = |area: &Area| {
+        let shared = |at: f64, size: f64, origin: f64, length: f64| {
+            ((at + size).min(origin + length) - at.max(origin)).max(0.0)
+        };
+        shared(place.x, inner.0, area.x, area.width) * shared(place.y, inner.1, area.y, area.height)
+    };
+    let here = overlap(&area);
+    if here > 0.0 && areas.iter().all(|other| overlap(other) <= here) {
         return place;
     }
     let ((x, y), _) = fit_in(area, inner, (0.0, 0.0), None);
@@ -453,6 +460,13 @@ mod tests {
                 ..place
             }
         );
+        // 上下に並ぶ画面の境目にまたがり、タイトルバーだけが上の画面にある。下で最大化しても、元の所を変えない。
+        let below = Area {
+            y: 1032.0,
+            ..SCREEN
+        };
+        let across = Place { y: 900.0, ..place };
+        assert_eq!(move_to(&[SCREEN, below], below, across, 1.0), across);
     }
 
     #[test]
