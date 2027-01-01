@@ -104,7 +104,7 @@ for (const file of msixFiles) {
 await fs.mkdir(path.join(stage, 'node'));
 await fs.copyFile(process.execPath, path.join(stage, 'node', 'node.exe'));
 if (wack) {
-	// あると、VM の中の準備 (msix-vm/prepare.ps1) が WACK を入れる
+	// あると、VM の中の準備 (msix-vm/prepare.ps1) が WACK のタスクを登録する
 	const setup = await sdkSetup().catch((error) => fail(error.message));
 	await fs.copyFile(setup, path.join(stage, 'winsdksetup.exe'));
 }

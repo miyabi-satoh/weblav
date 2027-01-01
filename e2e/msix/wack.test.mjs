@@ -9,7 +9,7 @@ import { platform } from '../lib/windows.mjs';
 
 // 配る形の MSIX (`just msix` と同じ dist/weblav-v<版>.msix) を WACK (Windows App Certification Kit) にかけ、必須のテストが
 // すべて通ることを見る (docs/distribution.md「MSIX (Windows)」の「実機での確認」)。WACK は管理者の権限が要るので、
-// msix-vm/prepare.ps1 が登録した昇格したタスクで流す (UAC の確かめの窓は出ない)。1分ほどかかる
+// msix-vm/prepare.ps1 が登録した昇格したタスクで、WACK を入れて流す (msix-vm/wack.ps1。UAC の確かめの窓は出ない)。2〜3分かかる
 
 /** 報告の XML のテストごとの結果 (名前・必須か・結果) */
 function parseReport(xml) {
@@ -24,7 +24,7 @@ const { scenario } = defineScenarios(platform);
 
 scenario(
 	'配る形の MSIX で、WACK の必須のテストがすべて通る',
-	{ timeout: 10 * 60_000 },
+	{ timeout: 12 * 60_000 },
 	async () => {
 		const out = process.env.VM_CHECKS_OUT;
 		const report = path.join(out, WACK_REPORT);
@@ -36,10 +36,12 @@ scenario(
 		const exitCode = await waitFor(
 			() => fs.readFile(exitFile, 'utf8').catch(() => null),
 			(text) => text !== null,
-			{ label: 'WACK が終わる', timeout: 9 * 60_000 }
+			{ label: 'WACK が終わる', timeout: 11 * 60_000 }
 		);
 		const xml = await fs.readFile(report, 'utf8').catch(() => {
-			throw new Error(`WACK の報告がありません (終了コード ${exitCode.trim()})`);
+			throw new Error(
+				`WACK の報告がありません (終了コード ${exitCode.trim()}。wack-output.txt を見る)`
+			);
 		});
 		const tests = parseReport(xml);
 		assert.ok(

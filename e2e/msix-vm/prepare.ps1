@@ -38,25 +38,19 @@ $node = Join-Path $env:VM_CHECKS_FILES 'node\node.exe'
 New-NetFirewallRule -DisplayName 'vm-checks node' -Direction Inbound -Program $node -Action Allow -Profile Any | Out-Null
 
 # WACK (msix/wack.test.mjs) を流すときだけ、msix-vm-run.mjs が Windows SDK のインストーラーを写している。
-# WACK だけを入れ (40秒ほど)、ログインしたユーザーが UAC の確かめの窓なしで始められる、昇格したタスクを登録する。
-# ADR: きれいな状態のチェックポイントには入れない。ほかの確認も使う状態に、ふつうの PC に無いものを足すことになるため
+# ログインしたユーザーが UAC の確かめの窓なしで始められる、昇格したタスクを登録する。WACK はタスクの中で入れる
+# (msix-vm/wack.ps1)。ここで入れると、落とせなかったときに、WACK と関係ない確認まで流れないため
 $sdk = Join-Path $env:VM_CHECKS_FILES 'winsdksetup.exe'
 if (Test-Path -LiteralPath $sdk) {
-    $log = Join-Path $env:VM_CHECKS_OUT 'winsdksetup\setup.log'
-    New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
-    $setup = Start-Process -FilePath $sdk -ArgumentList '/features OptionId.WindowsSoftwareLogoToolkit /quiet /norestart /ceip off /log', "`"$log`"" -Wait -PassThru
-    if ($setup.ExitCode -ne 0) { throw "WACK を入れられません (winsdksetup の終了コード $($setup.ExitCode))" }
-    $appcert = Get-Item -LiteralPath (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\App Certification Kit\appcert.exe')
-    "WACK: $($appcert.VersionInfo.FileVersion)"
     $msix = @(Get-ChildItem -LiteralPath (Join-Path $env:VM_CHECKS_FILES 'dist') -Filter *.msix)
     if ($msix.Count -ne 1) { throw "WACK にかける MSIX が1つに決まりません: $($msix.Count)" }
     $wack = Join-Path $env:VM_CHECKS_FILES 'e2e\msix-vm\wack.ps1'
-    # 名前は lib/msix-places.mjs の WACK_TASK・WACK_REPORT・WACK_EXIT_FILE と揃える
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wack`" -Msix `"$($msix[0].FullName)`" -Report `"$env:VM_CHECKS_OUT\wack-report.xml`" -Log `"$env:VM_CHECKS_OUT\wack-output.txt`" -ExitFile `"$env:VM_CHECKS_OUT\wack-exit.txt`""
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wack`" -SdkSetup `"$sdk`" -Msix `"$($msix[0].FullName)`" -Out `"$env:VM_CHECKS_OUT`""
     $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'pwsh.exe') -Argument $arguments
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
     # ホストがノート PC だと、VM もバッテリーで動いていることがある。固まったら、テストの再試行が始め直せるよう、テストの待ちより先に止める
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    # 名前は lib/msix-places.mjs の WACK_TASK と揃える
     Register-ScheduledTask -TaskName 'weblav-wack' -Action $action -Principal $principal -Settings $settings | Out-Null
 }
 exit 0
