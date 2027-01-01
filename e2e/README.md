@@ -4,13 +4,23 @@
 
 ## ビルドと確認を分ける
 
-`just macos-check-vm` と `just msix-check-vm` は、確認用のアプリをビルドしてから VM の確認を実行する。依存からビルドする回は、合わせて15分を超えることがある。間にほかの重い処理を挟めるように、ビルドと、VM ごとの確認を1つずつ別に実行する。
+`just macos-check-vm` と `just msix-check-vm` は、確認用のアプリをビルドしてから VM の確認を実行する。依存からビルドする回は、合わせて15分を超えることがある。間にほかの重い処理を挟めるように、ビルドと、VM ごとの確認を1つずつ別に実行する。macOS の確認は、VM ごとの全部でも15分を超えるので、さらに `--shard` で2つに分ける。
 
 ```
-just macos-check-build                  # Windows では just msix-check-build
-just macos-check-vm macos-27 --no-build # Windows では just msix-check-vm win10-22h2 --no-build
-just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win11-26h2 --no-build
+# macOS
+just macos-check-build
+just macos-check-vm macos-27 --no-build --shard=1/2
+just macos-check-vm macos-27 --no-build --shard=2/2
+just macos-check-vm macos-26 --no-build --shard=1/2
+just macos-check-vm macos-26 --no-build --shard=2/2
+
+# Windows
+just msix-check-build
+just msix-check-vm win10-22h2 --no-build
+just msix-check-vm win11-26h2 --no-build
 ```
+
+`--shard=2/2` はウィンドウの中の操作 (`macos/window-*.test.mjs`)、`--shard=1/2` はそれ以外の全部を流す。両方を流すと、分けずに流したときと同じものを確認したことになる。
 
 `--no-build` は、前に作ったアプリをそのまま使う。ビルドを始めた後にアプリに入るファイルが変わっていれば (コードを変えた・消した・コミットを切り替えたなど)、古いアプリで確認しないよう、確認を始める前 (VM なら起こす前) に止まる。手元で流す `just msix-check --no-build` も同じ。どのファイルを見るかは `lib/build-freshness.mjs` の `needsRebuild`。
 
@@ -20,13 +30,14 @@ just macos-check-vm macos-26 --no-build # Windows では just msix-check-vm win1
 just macos-check-vm macos-27          # macos/*.test.mjs を全部、macOS 27 の VM で
 just macos-check-vm macos-26 menu-bar # macos/menu-bar.test.mjs だけ、macOS 26 の VM で
 just macos-check-vm macos-27 --no-build # アプリを作り直さずに回す
+just macos-check-vm macos-27 --shard=1/2 # 2つに分けた片方だけを回す
 ```
 
 確認する項目は [テストの構成](../docs/testing.md#macos-の確認の一覧) にある。
 
 - **VM の中で流す**。Apple シリコンの Mac の上で VM を使い捨ての複製から起こし、終われば捨てる。キーボード・マウス・画面は VM のものなので、その間もホストの Mac を使える。VM の起動と鍵は vm-checks skill の `vm.sh` がする。skill は `~/.claude/skills/vm-checks` に置き、別の場所なら環境変数 `VM_CHECKS_HOME` で指す。VM の作り方と、ゲストエージェントに与える許可 (画面収録・アクセシビリティ・フルディスクアクセス・System Events のオートメーション) は、その skill の README にある。
 - **確かめ用の束はホストで作る**。既定ではブランチから `target/release/bundle-check/WebLAV Check.app` を作り、テストと一緒に VM に送る。確かめ用の写真と動画も `ffmpeg` (`brew install ffmpeg`) でホストに作って送る。ビルドは VM を起こす前に済ませる。
-- **VM の用意** (`macos-vm/prepare.sh`): Finder をリスト表示・拡張子の表示にし、落ちたことを知らせるダイアログを止め (前面に残り、続くテストの操作が届かなくなるため)、NAS の代わりの共有を立て、WebLAV が送る速さを 240Mbit/s に絞る (`macos-vm/limit-speed.sh`)。絞らないと、落としている途中の場面 (`window-leave`) で、閉じて終了するまでの間に VM のディスクが埋まる。絞りは、入れたときにまれに macOS のカーネルの中で止まり、WebLAV のポートが応えなくなるので、通ることを確かめ、止まっていれば入れ直す。
+- **VM の用意** (`macos-vm/prepare.sh`): Finder をリスト表示・拡張子の表示にし、落ちたことを知らせるダイアログを止め (前面に残り、続くテストの操作が届かなくなるため)、NAS の代わりの共有を立て、WebLAV が送る速さを 240Mbit/s に絞る (`macos-vm/limit-speed.sh`)。絞らないと、落としている途中の場面 (`window-leave`) で、閉じて終了するまでの間に VM のディスクが埋まる。受けている途中の場面を見終えて残りを待つだけのところは、絞りを緩めて待つ時間を短くする (`lib/macos.mjs` の `loosenSpeedLimit`)。絞りは、入れたときにまれに macOS のカーネルの中で止まり、WebLAV のポートが応えなくなるので、通ることを確かめ、止まっていれば入れ直す。
 - **NAS の共有** (`nas`) は、VM の中の SMB の共有で見る。macOS は自分の番地の 445 番への接続を断るので、別のポートの中継 (`macos-vm/smb-relay.mjs`) を挟む。初めてのサーバーの確認とパスワードの窓には `macos-vm/connect-nas.js` が答え、キーチェーンに保存させる (`security` コマンドで先に入れておいても、窓は出るため)。アプリから見える経路 (OS のマウント・取り出し・つなぎ直し・ごみ箱が使えないこと) は LAN の NAS と同じ。
 - **フォーカスを使う** (フォルダー選択の窓に場所を打つ)。打つたびに WebLAV が前面かを確かめ、外れていたら打たずに落ちる。打つ間だけ英字の入力ソースにし、落ちても戻す (日本語のままだと変換に入るため)。
 - **メニューは開いたままにしない**。項目はアクセシビリティから読んで押す (`lib/macos.mjs` の `readMenu`)。メニューを開いている間は、アプリのイベントループが止まるため。
