@@ -88,11 +88,14 @@ impl Remembered {
         }
     }
 
-    pub fn save(&self, path: &Path) {
+    /// 書けたか。
+    pub fn save(&self, path: &Path) -> bool {
         let text = serde_json::to_string(self).expect("the window place is plain numbers");
-        if let Err(error) = std::fs::write(path, text) {
+        let written = std::fs::write(path, text);
+        if let Err(error) = &written {
             tracing::warn!(%error, "failed to save the window place");
         }
+        written.is_ok()
     }
 
     /// ウィンドウにできない値を除く。小さすぎる大きさ (タイル型のデスクトップが並べたものなど) は、下限まで広げる。
@@ -514,7 +517,7 @@ mod tests {
             maximized: true,
             zoom: 1.25,
         };
-        remembered.save(&path);
+        assert!(remembered.save(&path));
         assert_eq!(Remembered::load(&path), remembered);
     }
 

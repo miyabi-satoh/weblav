@@ -205,8 +205,7 @@ impl WindowContext {
             self.remembered.place = Some(main.place.get());
             self.remembered.maximized = main.maximized.get();
         }
-        if self.remembered != self.saved {
-            self.remembered.save(&self.place_path);
+        if self.remembered != self.saved && self.remembered.save(&self.place_path) {
             self.saved = self.remembered;
         }
     }
