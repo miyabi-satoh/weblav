@@ -32,7 +32,7 @@ use windows::core::{BOOL, Interface, PWSTR};
 use wry::{WebView, WebViewBuilder, WebViewExtWindows};
 
 use super::super::TrayLocale;
-use super::place::{self, Place};
+use super::place::{self, Shown};
 use super::{AppWindow, Confirm, DownloadOutcome, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
@@ -65,20 +65,19 @@ pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSiz
     )
 }
 
-/// 最大化・全画面・しまっているときでなければ、今の所。
-/// FIX: tao (0.38.0) の最大化の印は、最大化した位置を知らせた後に付くので、Windows に直に聞く。
-pub fn normal_place(window: &Window) -> Option<Place> {
+/// 今の状態。
+/// FIX: tao (0.38.0) の最大化の印は、最大化した位置を知らせた後に付き、しまうと外れるので、Windows に直に聞く。
+pub fn shown(window: &Window) -> Shown {
     let hwnd = HWND(window.hwnd() as _);
     // SAFETY: 開いているウィンドウのハンドルを渡す。
-    let special = unsafe { IsZoomed(hwnd).as_bool() || IsIconic(hwnd).as_bool() };
-    if special || window.fullscreen().is_some() {
-        return None;
+    let (minimized, maximized) = unsafe { (IsIconic(hwnd).as_bool(), IsZoomed(hwnd).as_bool()) };
+    if minimized || window.fullscreen().is_some() {
+        Shown::Away
+    } else if maximized {
+        Shown::Maximized
+    } else {
+        place::read(window).map_or(Shown::Away, Shown::Normal)
     }
-    place::read(window)
-}
-
-pub fn is_maximized(window: &Window) -> bool {
-    window.is_maximized()
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {

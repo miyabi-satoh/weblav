@@ -25,7 +25,7 @@ use url::Url;
 use wry::{NewWindowResponse, PageLoadEvent, WebView};
 
 use super::TrayLocale;
-use place::{Place, Remembered, Wanted};
+use place::{Place, Remembered, Shown, Wanted};
 
 pub use platform::show_error;
 #[cfg(target_os = "macos")]
@@ -198,8 +198,11 @@ impl WindowContext {
     /// 開き直すたびに位置がずれていく。
     pub fn remember(&mut self, main: Option<&AppWindow>) {
         if let Some(main) = main {
+            // X11 では、大きさの知らせが、最大化したという印より先に届くことがある。落ち着いた後の状態を読み直す。
+            #[cfg(target_os = "linux")]
+            main.moved_or_resized();
             self.remembered.place = Some(main.place.get());
-            self.remembered.maximized = platform::is_maximized(&main.window);
+            self.remembered.maximized = main.maximized.get();
         }
         if self.remembered != self.saved {
             self.remembered.save(&self.place_path);
@@ -277,6 +280,8 @@ pub struct AppWindow {
     window: Rc<Window>,
     /// 最大化・全画面・しまう前の、大きさと位置。
     place: Cell<Place>,
+    /// 最大化しているか。全画面・しまっている間は、その前の状態。
+    maximized: Cell<bool>,
     #[cfg(not(windows))]
     zoom_index: usize,
     #[cfg(not(windows))]
@@ -325,6 +330,7 @@ impl AppWindow {
         if context.remembered.maximized {
             // 出す前に頼むと、初めから最大化して出る (出してからだと、ふつうの大きさが一瞬見える)。
             window.window.set_maximized(true);
+            window.maximized.set(true);
         }
         window.window.set_visible(true);
         window.window.set_focus();
@@ -516,6 +522,7 @@ impl AppWindow {
             webview,
             window,
             place: Cell::new(place),
+            maximized: Cell::new(false),
             #[cfg(not(windows))]
             zoom_index: nearest_zoom_index(zoom),
             #[cfg(not(windows))]
@@ -533,8 +540,17 @@ impl AppWindow {
 
     /// 動かした・大きさを変えた知らせを受けて、今の所を控える。最大化・全画面・しまっている間は、その前の所を残す。
     pub fn moved_or_resized(&self) {
-        if let Some(place) = platform::normal_place(&self.window) {
-            self.place.set(place);
+        match platform::shown(&self.window) {
+            Shown::Normal(place) => {
+                self.place.set(place);
+                self.maximized.set(false);
+            }
+            Shown::Maximized => {
+                self.place
+                    .set(place::follow_maximized(&self.window, self.place.get()));
+                self.maximized.set(true);
+            }
+            Shown::Away => {}
         }
     }
 

@@ -20,7 +20,7 @@ use webkit2gtk::{
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
 use super::super::TrayLocale;
-use super::place::Place;
+use super::place::{Place, Shown};
 use super::{AppWindow, BrowserAction, Confirm, DownloadOutcome, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
@@ -57,28 +57,28 @@ pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSiz
     (monitor.position(), monitor.size())
 }
 
-/// 最大化・全画面・しまっているときでなければ、今の所。
+/// 今の状態。
 /// FIX: tao (0.38.0) の大きさは、GNOME の Wayland のようにアプリが枠を描く環境で、影とタイトルバーの分を含む。それを戻すと
 /// 開くたびに大きくなるので、開くときの指定と対になる GTK の値を読む。
-pub fn normal_place(window: &Window) -> Option<Place> {
+pub fn shown(window: &Window) -> Shown {
     let window = window.gtk_window();
-    let special =
-        gdk::WindowState::MAXIMIZED | gdk::WindowState::FULLSCREEN | gdk::WindowState::ICONIFIED;
-    if window.window()?.state().intersects(special) {
-        return None;
+    let Some(state) = window.window().map(|window| window.state()) else {
+        return Shown::Away;
+    };
+    if state.intersects(gdk::WindowState::FULLSCREEN | gdk::WindowState::ICONIFIED) {
+        return Shown::Away;
+    }
+    if state.contains(gdk::WindowState::MAXIMIZED) {
+        return Shown::Maximized;
     }
     let (x, y) = window.position();
     let (width, height) = window.size();
-    Some(Place {
+    Shown::Normal(Place {
         x: x.into(),
         y: y.into(),
         width: width.into(),
         height: height.into(),
     })
-}
-
-pub fn is_maximized(window: &Window) -> bool {
-    window.is_maximized()
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {

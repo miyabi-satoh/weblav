@@ -34,6 +34,16 @@ pub struct Place {
     pub height: f64,
 }
 
+/// 知らせを受けた時の、ウィンドウの状態。
+pub enum Shown {
+    Normal(Place),
+    /// 最大化している。macOS の「拡大/縮小」は、ふつうの大きさの1つとして扱う。
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Maximized,
+    /// 全画面か、しまっている。終われば前の状態に戻る。
+    Away,
+}
+
 /// 次に開くウィンドウに戻すもの。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Remembered {
@@ -85,16 +95,19 @@ impl Remembered {
         }
     }
 
-    /// ウィンドウにできない値を除く。
+    /// ウィンドウにできない値を除く。小さすぎる大きさ (タイル型のデスクトップが並べたものなど) は、下限まで広げる。
     fn usable(self) -> Self {
+        // 桁の大きすぎる値は、OS に渡す整数に収まらない。
+        let usable = |place: &Place| {
+            [place.x, place.y, place.width, place.height]
+                .iter()
+                .all(|value| value.abs() < 100_000.0)
+        };
         Self {
-            place: self.place.filter(|place| {
-                // 桁の大きすぎる値は、OS に渡す整数に収まらない。
-                [place.x, place.y, place.width, place.height]
-                    .iter()
-                    .all(|value| value.abs() < 100_000.0)
-                    && place.width >= MIN_SIZE.width
-                    && place.height >= MIN_SIZE.height
+            place: self.place.filter(usable).map(|place| Place {
+                width: place.width.max(MIN_SIZE.width),
+                height: place.height.max(MIN_SIZE.height),
+                ..place
             }),
             zoom: if (0.25..=5.0).contains(&self.zoom) {
                 self.zoom
@@ -127,12 +140,29 @@ impl Area {
         }
     }
 
-    /// `at` に置いた幅 `width` のウィンドウの、タイトルバーをつかめるか。
-    fn can_grab(&self, (x, y): (f64, f64), width: f64, unit: f64) -> bool {
+    fn all(window: &Window) -> Vec<Self> {
+        window
+            .available_monitors()
+            .map(|monitor| Self::of(&monitor))
+            .collect()
+    }
+
+    /// `at` に置いた幅 `width` のウィンドウの、タイトルバーの見えている幅。つかめなければ無し。
+    fn grab_width(&self, (x, y): (f64, f64), width: f64, unit: f64) -> Option<f64> {
         let shown = (x + width).min(self.x + self.width) - x.max(self.x);
         let grab = y + GRAB_DEPTH * unit;
-        shown >= GRAB_WIDTH * unit && grab >= self.y && grab < self.y + self.height
+        (shown >= GRAB_WIDTH * unit && grab >= self.y && grab < self.y + self.height)
+            .then_some(shown)
     }
+}
+
+/// `at` に置いた幅 `width` のウィンドウの、タイトルバーがいちばん広く見えている画面。つかめる画面が無ければ無し。
+fn area_at(areas: &[Area], at: (f64, f64), width: f64, unit: f64) -> Option<Area> {
+    areas
+        .iter()
+        .filter_map(|area| Some((area.grab_width(at, width, unit)?, *area)))
+        .max_by(|(a, _), (b, _)| a.total_cmp(b))
+        .map(|(_, area)| area)
 }
 
 /// 画面の座標の1つ分の画素の数。
@@ -185,14 +215,14 @@ fn reopen_in(
     unit: f64,
 ) -> ((f64, f64), (f64, f64)) {
     let outer = (inner.0 + frame.0, inner.1 + frame.1);
-    let Some(area) = areas.iter().find(|area| area.can_grab(at, outer.0, unit)) else {
+    let Some(area) = area_at(areas, at, outer.0, unit) else {
         return fit_in(current, inner, frame, None);
     };
     let overhang = OVERHANG * unit;
     if outer.0 <= area.width + overhang && outer.1 <= area.height + overhang {
         (at, inner)
     } else {
-        fit_in(*area, inner, frame, Some(at))
+        fit_in(area, inner, frame, Some(at))
     }
 }
 
@@ -254,13 +284,14 @@ pub fn put(window: &Window, wanted: Wanted) -> Place {
     {
         (position, size) = match (wanted, at) {
             (Wanted::Reopened(_), Some(at)) => {
-                let areas: Vec<_> = window
-                    .available_monitors()
-                    .map(|monitor| Area::of(&monitor))
-                    .collect();
-                reopen_in(&areas, current, inner, frame, at, unit)
+                reopen_in(&Area::all(window), current, inner, frame, at, unit)
             }
-            _ => fit_in(current, inner, frame, at),
+            (_, Some(at)) => {
+                // FIX: Linux の tao (0.38.0) は、出していないウィンドウがあるディスプレイとして、いつも主のものを返す。
+                let area = area_at(&Area::all(window), at, inner.0 + frame.0, unit);
+                fit_in(area.unwrap_or(current), inner, frame, Some(at))
+            }
+            _ => fit_in(current, inner, frame, None),
         };
         if size != inner {
             window.set_inner_size(desktop_size(size));
@@ -273,6 +304,25 @@ pub fn put(window: &Window, wanted: Wanted) -> Place {
         width: size.0 / unit,
         height: size.1 / unit,
     }
+}
+
+/// 最大化したまま別のディスプレイへ移したウィンドウの、最大化をやめたときの所。開き直したときも、そのディスプレイで最大化するように。
+pub fn follow_maximized(window: &Window, place: Place) -> Place {
+    let Some(monitor) = window.current_monitor() else {
+        return place;
+    };
+    let unit = desktop_per_logical(monitor.scale_factor());
+    move_to(&Area::all(window), Area::of(&monitor), place, unit)
+}
+
+/// `place` が `area` の外なら、同じ大きさで `area` の中央へ移す。
+fn move_to(areas: &[Area], area: Area, place: Place, unit: f64) -> Place {
+    let inner = (place.width * unit, place.height * unit);
+    if area_at(areas, (place.x, place.y), inner.0, unit) == Some(area) {
+        return place;
+    }
+    let ((x, y), _) = fit_in(area, inner, (0.0, 0.0), None);
+    Place { x, y, ..place }
 }
 
 fn desktop_size((width, height): (f64, f64)) -> Size {
@@ -372,6 +422,40 @@ mod tests {
     }
 
     #[test]
+    fn a_window_across_two_screens_belongs_to_the_one_showing_more_of_it() {
+        let wide = Area {
+            x: 1920.0,
+            width: 2560.0,
+            ..SCREEN
+        };
+        let inner = (2000.0, 800.0);
+        assert_eq!(
+            reopen_in(&[SCREEN, wide], SCREEN, inner, FRAME, (1770.0, 50.0), 1.0),
+            ((1770.0, 50.0), inner)
+        );
+    }
+
+    #[test]
+    fn a_window_maximized_on_another_screen_moves_there() {
+        let place = Place {
+            x: 100.0,
+            y: 50.0,
+            width: 900.0,
+            height: 700.0,
+        };
+        let areas = [SCREEN, LEFT];
+        assert_eq!(move_to(&areas, SCREEN, place, 1.0), place);
+        assert_eq!(
+            move_to(&areas, LEFT, place, 1.0),
+            Place {
+                x: -1410.0,
+                y: 166.0,
+                ..place
+            }
+        );
+    }
+
+    #[test]
     fn windows_below_a_taskbar_at_the_top_keep_their_place() {
         let below = Area { y: 48.0, ..SCREEN };
         let at = (100.0, 48.0);
@@ -427,11 +511,27 @@ mod tests {
         for text in [
             "",
             "not json",
-            r#"{"place":{"x":0,"y":0,"width":10,"height":700}}"#,
             r#"{"place":{"x":1e12,"y":0,"width":900,"height":700},"zoom":0}"#,
         ] {
             std::fs::write(&path, text).expect("控えを書けるはず");
             assert_eq!(Remembered::load(&path), Remembered::default(), "{text}");
         }
+    }
+
+    #[test]
+    fn places_smaller_than_the_minimum_are_widened() {
+        let tmp = crate::test_support::TempDir::new("window-place-small");
+        let path = tmp.path().join("weblav.window");
+        std::fs::write(&path, r#"{"place":{"x":5,"y":6,"width":10,"height":300}}"#)
+            .expect("控えを書けるはず");
+        assert_eq!(
+            Remembered::load(&path).place,
+            Some(Place {
+                x: 5.0,
+                y: 6.0,
+                width: MIN_SIZE.width,
+                height: MIN_SIZE.height,
+            })
+        );
     }
 }

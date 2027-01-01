@@ -36,7 +36,7 @@ use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem,
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
-use super::place::{self, Place};
+use super::place::{self, Place, Shown};
 use super::{AppWindow, BrowserAction, Confirm, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
@@ -52,24 +52,23 @@ pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSiz
     (monitor.position(), monitor.size())
 }
 
-/// 最大化・全画面・しまっているときでなければ、今の所。macOS の「拡大/縮小」は、ふつうの大きさの1つとして扱う。
-pub fn normal_place(window: &Window) -> Option<Place> {
+/// 今の状態。
+pub fn shown(window: &Window) -> Shown {
     if window.fullscreen().is_some() {
-        return None;
+        return Shown::Away;
     }
     // FIX: tao (0.38.0) の `inner_size` は、自分の作ったビューの大きさを返す。wry が中身のビューを差し替えた後は、
     // ウィンドウの大きさを変えても作ったときのままなので、今の中身のビューから読む。
-    let content = ns_window(window).contentView()?.frame().size;
-    Some(Place {
-        width: content.width,
-        height: content.height,
-        ..place::read(window)?
+    let (Some(place), Some(content)) = (place::read(window), ns_window(window).contentView())
+    else {
+        return Shown::Away;
+    };
+    let size = content.frame().size;
+    Shown::Normal(Place {
+        width: size.width,
+        height: size.height,
+        ..place
     })
-}
-
-/// 最大化の状態は持たない (→ `normal_place`)。
-pub fn is_maximized(_window: &Window) -> bool {
-    false
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
