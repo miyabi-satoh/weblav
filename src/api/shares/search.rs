@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -17,7 +18,7 @@ use crate::auth::AuthUser;
 use crate::error::{AppError, run_blocking};
 use crate::state::AppState;
 
-use super::paths::{ensure_dir_exists, resolve_existing};
+use super::paths::{ensure_dir_exists, resolve_existing_within};
 
 /// 共有の中を範囲にした検索の、確かめ済みの場所。
 pub(in crate::api) struct ShareScope {
@@ -43,12 +44,13 @@ pub(in crate::api) async fn scopes(
     state: &AppState,
     user: &AuthUser,
     targets: Vec<(usize, i64, String)>,
+    wait: Duration,
 ) -> Result<Vec<(usize, ShareScope)>, AppError> {
     let mut checks = tokio::task::JoinSet::new();
     for (index, root_id, rel) in targets {
         let state = state.clone();
         let user = user.clone();
-        checks.spawn(async move { (index, scope(&state, &user, root_id, &rel).await) });
+        checks.spawn(async move { (index, scope(&state, &user, root_id, &rel, wait).await) });
     }
     let mut checked = checks.join_all().await;
     checked.sort_by_key(|(index, _)| *index);
@@ -64,9 +66,10 @@ async fn scope(
     user: &AuthUser,
     root_id: i64,
     rel: &str,
+    wait: Duration,
 ) -> Result<ShareScope, AppError> {
     // 見られなければ、ここで 404 になる。
-    let resolved = match resolve_existing(state, user, root_id, rel).await {
+    let resolved = match resolve_existing_within(state, user, root_id, rel, wait).await {
         Err(AppError::FolderUnreachable) => {
             let title = sqlx::query_scalar!("SELECT name FROM roots WHERE id = ?", root_id)
                 .fetch_optional(&state.pool)

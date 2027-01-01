@@ -387,7 +387,7 @@ async fn search(
     }
     let mut share_scopes = Vec::new();
     if let Viewer::User(user) = &viewer {
-        for (index, scope) in share_search::scopes(&state, user, share_targets).await? {
+        for (index, scope) in share_search::scopes(&state, user, share_targets, wait).await? {
             scope_titles[index] = scope.title().to_owned();
             share_scopes.push(scope);
         }

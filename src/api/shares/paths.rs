@@ -6,12 +6,14 @@
 use std::collections::HashSet;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::api::error_detail::ValidationDetail;
 use crate::api::hidden::{Hidden, HiddenRules, with_hidden};
 use crate::api::roots::{self, OwnDirs, Root};
 use crate::auth::AuthUser;
 use crate::error::{AppError, run_blocking};
+use crate::folder_reach::TARGET_WAIT;
 use crate::state::AppState;
 
 use super::{AccessMap, ShareAccess};
@@ -86,7 +88,18 @@ pub(super) async fn resolve_existing(
     root_id: i64,
     rel: &str,
 ) -> Result<Resolved, AppError> {
-    let mut resolved = resolve_all(state, user, root_id, vec![rel.to_string()]).await?;
+    resolve_existing_within(state, user, root_id, rel, TARGET_WAIT).await
+}
+
+/// `resolve_existing` と同じ。つながらない NAS やディスクを待つ時間を `wait` にする。
+pub(super) async fn resolve_existing_within(
+    state: &AppState,
+    user: &AuthUser,
+    root_id: i64,
+    rel: &str,
+    wait: Duration,
+) -> Result<Resolved, AppError> {
+    let mut resolved = resolve_all(state, user, root_id, vec![rel.to_string()], wait).await?;
     resolved.pop().ok_or(AppError::NotFound)
 }
 
@@ -104,7 +117,7 @@ pub(super) async fn resolve_chosen(
         .filter(|rel| seen.insert(rel.as_str()))
         .cloned()
         .collect();
-    let mut entries = resolve_all(state, user, root_id, rels).await?;
+    let mut entries = resolve_all(state, user, root_id, rels, TARGET_WAIT).await?;
     // 綴りが違っても、同じ場所を指すことがある (大文字・小文字など)。
     let mut seen = HashSet::new();
     entries.retain(|entry| seen.insert(entry.canonical.clone()));
@@ -119,6 +132,7 @@ async fn resolve_all(
     user: &AuthUser,
     root_id: i64,
     rels: Vec<String>,
+    wait: Duration,
 ) -> Result<Vec<Resolved>, AppError> {
     for rel in &rels {
         crate::api::contents::reject_traversal_components(rel)?;
@@ -141,7 +155,9 @@ async fn resolve_all(
         return Err(AppError::NotFound);
     }
 
-    roots::ensure_reachable(state, &root_path).await?;
+    if !roots::reachable_all(state, &[&root_path], wait).await?[0] {
+        return Err(AppError::FolderUnreachable);
+    }
     let all_roots = roots::load_roots(state).await?;
     let root = all_roots
         .iter()

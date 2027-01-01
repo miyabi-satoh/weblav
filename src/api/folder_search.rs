@@ -404,7 +404,7 @@ async fn search_links(
     let parsed = run_blocking(move || {
         paths
             .iter()
-            .map(|path| links_file::read_path(path))
+            .map(|path| links_file::read_local_path(path))
             .collect::<Vec<_>>()
     })
     .await?;

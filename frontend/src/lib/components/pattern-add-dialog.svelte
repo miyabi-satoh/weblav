@@ -154,6 +154,7 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
+		showCloseButton={!saving}
 		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
 		interactOutsideBehavior={saving ? 'ignore' : 'close'}
 	>

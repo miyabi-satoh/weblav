@@ -190,6 +190,16 @@ pub(super) fn read_path(path: &std::path::Path) -> Option<LinksFile> {
     parse(&std::fs::read(path).ok()?)
 }
 
+/// `read_path` と同じ。内容が手元にないファイルは読まずに `None` にする。検索のたびにすべての一覧を読むので、
+/// 読むと、開いてもいないファイルのダウンロードが始まるため (→ docs/ui.md「画像のプレビュー」)。
+pub(super) fn read_local_path(path: &std::path::Path) -> Option<LinksFile> {
+    let metadata = std::fs::metadata(path).ok()?;
+    if super::cloud_files::is_online_only(&metadata) {
+        return None;
+    }
+    read_path(path)
+}
+
 /// 一覧のファイルの中の URL。リンクのカードの取り直しで、見られる一覧のものだけを取りに行くため。
 pub(super) async fn viewable_urls(
     state: &AppState,

@@ -224,8 +224,9 @@
 
 <Dialog.Root bind:open={resetOpen}>
 	<Dialog.Content
-		interactOutsideBehavior={resetForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={resetForm.dirty ? 'ignore' : 'close'}
+		showCloseButton={!resetting}
+		interactOutsideBehavior={resetForm.dirty || resetting ? 'ignore' : 'close'}
+		escapeKeydownBehavior={resetForm.dirty || resetting ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.admin_users_reset_password_dialog_title()}</Dialog.Title>
@@ -252,7 +253,12 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (resetOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={resetting}
+					onclick={() => (resetOpen = false)}
+				>
 					{m.action_cancel()}
 				</Button>
 				<!-- ほかの入力のダイアログと同じく、送れる形になるまで押せなくする。 -->

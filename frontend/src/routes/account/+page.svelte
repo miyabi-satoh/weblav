@@ -331,8 +331,9 @@
 
 <Dialog.Root bind:open={changeOpen}>
 	<Dialog.Content
-		interactOutsideBehavior={changeForm.dirty ? 'ignore' : 'close'}
-		escapeKeydownBehavior={changeForm.dirty ? 'ignore' : 'close'}
+		showCloseButton={!changing}
+		interactOutsideBehavior={changeForm.dirty || changing ? 'ignore' : 'close'}
+		escapeKeydownBehavior={changeForm.dirty || changing ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.account_owner_password_change_title()}</Dialog.Title>
@@ -355,7 +356,12 @@
 				</Field.FieldGroup>
 			</Dialog.Body>
 			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (changeOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={changing}
+					onclick={() => (changeOpen = false)}
+				>
 					{m.action_cancel()}
 				</Button>
 				<LoadingButton
