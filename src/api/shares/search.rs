@@ -16,6 +16,7 @@ use crate::api::hidden::HiddenRules;
 use crate::api::search::{Terms, normalize};
 use crate::auth::AuthUser;
 use crate::error::{AppError, run_blocking};
+use crate::folder_reach::TARGET_WAIT;
 use crate::state::AppState;
 
 use super::paths::{ensure_dir_exists, resolve_existing_within};
@@ -39,8 +40,23 @@ impl ShareScope {
 }
 
 /// 範囲にする共有の中の場所 (呼び出し側の添え字・共有の id・パス) を確かめ、渡された順に返す。
-/// 並べて確かめるのは、つながらない NAS の共有がいくつもあるとき、その数だけ待たせないため。
+/// つながらない共有は `wait` で切り上げる。`wake` なら、どれもつながらないときに限り、眠っている NAS が起きるまで待ち直す。
 pub(in crate::api) async fn scopes(
+    state: &AppState,
+    user: &AuthUser,
+    targets: Vec<(usize, i64, String)>,
+    wait: Duration,
+    wake: bool,
+) -> Result<Vec<(usize, ShareScope)>, AppError> {
+    let checked = scopes_within(state, user, targets.clone(), wait).await?;
+    if wake && wait < TARGET_WAIT && !checked.iter().any(|(_, scope)| scope.reachable()) {
+        return scopes_within(state, user, targets, TARGET_WAIT).await;
+    }
+    Ok(checked)
+}
+
+/// 並べて確かめるのは、つながらない NAS の共有がいくつもあるとき、その数だけ待たせないため。
+async fn scopes_within(
     state: &AppState,
     user: &AuthUser,
     targets: Vec<(usize, i64, String)>,
@@ -249,7 +265,67 @@ fn outermost(readable: Vec<WalkRoot>) -> Vec<WalkRoot> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
+    use crate::auth::Role;
+    use crate::folder_reach::{FolderReach, OTHERS_WAIT, Reach};
+    use crate::test_support::TempDir;
+
+    /// すぐ読める共有 `names` と、起きるのに `OTHERS_WAIT` より長くかかる NAS の共有を範囲にして確かめ、
+    /// NAS の共有がつながったかを返す。
+    async fn reaches_a_sleeping_share(pool: sqlx::SqlitePool, names: &[&str], wake: bool) -> bool {
+        let dir = TempDir::new("search-sleeping-share");
+        let mut targets = Vec::new();
+        for (index, name) in names.iter().chain(&["nas"]).enumerate() {
+            let place = dir.path().join(name);
+            std::fs::create_dir(&place).expect("共有のフォルダーを作れるはず");
+            let id: i64 =
+                sqlx::query_scalar("INSERT INTO roots (name, path) VALUES (?, ?) RETURNING id")
+                    .bind(name)
+                    .bind(place.to_str().expect("UTF-8 のパスのはず"))
+                    .fetch_one(&pool)
+                    .await
+                    .expect("共有を登録できるはず");
+            targets.push((index, id, String::new()));
+        }
+        let mut state = crate::state::test_state(pool, dir.path());
+        state.folder_reach = Arc::new(FolderReach::with_probe(Arc::new(|path, _, _| {
+            if path.ends_with("nas") {
+                std::thread::sleep(OTHERS_WAIT * 2);
+            }
+            (Reach::Ready(PathBuf::from(path)), false)
+        })));
+        let user = AuthUser::for_test(1, Role::Admin);
+        let checked = scopes(&state, &user, targets, OTHERS_WAIT, wake)
+            .await
+            .expect("共有を確かめられるはず");
+        let (nas, others) = checked.split_last().expect("NAS の共有があるはず");
+        assert!(others.iter().all(|(_, scope)| scope.reachable()));
+        nas.1.reachable()
+    }
+
+    /// ほかに探せる場所がなければ、眠っている NAS が起きるまで待つ。
+    #[sqlx::test]
+    async fn scopes_wait_for_a_sleeping_share_when_nothing_else_is_reachable(
+        pool: sqlx::SqlitePool,
+    ) {
+        assert!(reaches_a_sleeping_share(pool, &[], true).await);
+    }
+
+    /// 範囲のほかの共有がつながれば、眠っている NAS を待たずに切り上げる。
+    #[sqlx::test]
+    async fn scopes_give_up_on_a_sleeping_share_when_another_share_is_reachable(
+        pool: sqlx::SqlitePool,
+    ) {
+        assert!(!reaches_a_sleeping_share(pool, &["awake"], true).await);
+    }
+
+    /// 待ち直さないよう頼まれたら、どれもつながらなくても切り上げる。
+    #[sqlx::test]
+    async fn scopes_give_up_on_a_sleeping_share_without_wake(pool: sqlx::SqlitePool) {
+        assert!(!reaches_a_sleeping_share(pool, &[], false).await);
+    }
 
     fn root(id: i64, path: &str) -> WalkRoot {
         WalkRoot {

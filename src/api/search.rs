@@ -388,13 +388,10 @@ async fn search(
     let terms = Terms::parse(limit_query(&q));
     let mut share_scopes = Vec::new();
     if let Viewer::User(user) = &viewer {
-        let mut checked = share_search::scopes(&state, user, share_targets.clone(), wait).await?;
-        // どこもつながらなければ、待たせて困る場所は無いので、共有のある NAS が起きるまで待ち直す。
-        let nowhere = !scopes.iter().any(|scope| scope.reachable)
-            && !checked.iter().any(|(_, scope)| scope.reachable());
-        if nowhere && terms.is_some() && wait < TARGET_WAIT {
-            checked = share_search::scopes(&state, user, share_targets, TARGET_WAIT).await?;
-        }
+        // ほかに探せる場所がなければ、待たせて困る場所もないので、共有のある NAS が起きるまで待つ。
+        // 語が空なら、チップに出す名前を返すだけなので待たない。
+        let wake = terms.is_some() && !scopes.iter().any(|scope| scope.reachable);
+        let checked = share_search::scopes(&state, user, share_targets, wait, wake).await?;
         for (index, scope) in checked {
             scope_titles[index] = scope.title().to_owned();
             share_scopes.push(scope);
