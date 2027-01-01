@@ -126,22 +126,22 @@ macos-check-vm vm *args:
 macos-capture-vm vm *args:
     node e2e/macos-capture-run.mjs {{ vm }} {{ args }}
 
-# MSIX 版の確認のうち、VM の中では流せないもの (WACK・LAN の NAS の共有) を手元で見る。ほかは msix-check-vm で VM の中で流す。
-# 確かめ用の別のパッケージを入れて動かし、回している間は常用の WebLAV を止め、終わっても起動し直さない。WACK と NAS で UAC の確かめの窓が出る。
-# --no-build で作り直さない。引数でテストファイルを選べる (例: just msix-check wack)。詳細は e2e/README.md の「MSIX 版の確認」
+# MSIX 版の確認のうち、VM の中では流せないもの (LAN の NAS の共有) を手元で見る。ほかは msix-check-vm で VM の中で流す。
+# 確かめ用の別のパッケージを入れて動かし、回している間は常用の WebLAV を止め、終わっても起動し直さない。NAS を止めるときに UAC の確かめの窓が出る。
+# --no-build で作り直さない。詳細は e2e/README.md の「MSIX 版の確認」
 [group('検査')]
 [windows]
 msix-check *args:
     node e2e/msix-run.mjs {{ args }}
 
-# msix-check-vm が VM に入れる、確かめ用の MSIX を作る。作った後は msix-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
+# msix-check-vm が VM に入れる、確かめ用の MSIX と、WACK にかける配る形の MSIX (dist/) を作る。作った後は msix-check-vm に --no-build を付けて流す (→ e2e/README.md「ビルドと確認を分ける」)
 [group('検査')]
 [windows]
 msix-check-build: (start-build "msix-check-build") build
     node e2e/msix-build.mjs
     node scripts/build-stamp.mjs finish msix-check-build
 
-# MSIX 版の確認のうち、画面・トレイ・マウスを使うもの (パッケージ・トレイ・アプリのウィンドウ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS) を、
+# MSIX 版の確認のうち、VM の中で流せるもの (パッケージ・トレイ・アプリのウィンドウ・フォルダー選択の窓・ごみ箱・電源の切れた NAS・mDNS・WACK) を、
 # Hyper-V の VM の中で、vm-checks の流し手で流す。手元の画面と入力は使わない。
 # 例: just msix-check-vm win10-22h2 tray。詳細は e2e/README.md の「MSIX 版の確認」
 [group('検査')]

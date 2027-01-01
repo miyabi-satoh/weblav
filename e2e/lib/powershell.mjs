@@ -145,16 +145,13 @@ export function runPowerShell(script, args = []) {
 }
 
 /**
- * UAC の確かめの窓を出して、管理者の PowerShell で `script` を流す。`wait` なら終わるまで待ち、終了コードを
- * 文字列で返す (末尾に改行が付く)。待たなければ、始めたところで返る
+ * UAC の確かめの窓を出して、管理者の PowerShell で `script` を流す。終わるのを待たず、始めたところで返る
  */
-export function runElevated(script, { wait = false } = {}) {
-	const start =
-		"Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -Verb RunAs -WindowStyle Hidden";
+export function runElevated(script) {
 	return runPowerShell(
 		`
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($args[0]))
-${wait ? `$p = ${start} -Wait -PassThru\n[string]$p.ExitCode` : start}
+Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -Verb RunAs -WindowStyle Hidden
 `,
 		[script]
 	);

@@ -3,12 +3,9 @@
 // Store の署名は Store から入れたときにしか付かないので、手元で作った MSIX では見られない。入れるのは公開中の版で、
 // 手元のコミットの版ではない。<variant> は vm-checks の variants のうち SAC をオンにした状態の名前で、流し手の -Variant に渡す
 // (win11-26h2 は、きれいな状態が SAC オフで、オンは sac だけにある)。記録は target/vm-checks/<VM>/<日時>-store-check/ に持ち帰る。
-import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { runInVm, runOutDir } from './lib/vm-runner.mjs';
+import { downloadOnce, runInVm, runOutDir } from './lib/vm-runner.mjs';
 
 const fail = (message, code = 1) => {
 	console.error(`[store-check-vm] ${message}`);
@@ -58,26 +55,12 @@ async function wingetTag() {
 async function wingetFiles() {
 	const tag = await wingetTag();
 	const dir = path.join(wingetCache, tag);
-	await fs.mkdir(dir, { recursive: true });
 	const files = [];
 	for (const name of WINGET_FILES) {
 		const file = path.join(dir, name);
 		files.push(file);
-		if (await fs.stat(file).catch(() => null)) continue;
-		console.log(`[store-check-vm] winget ${tag} の ${name} を落とします`);
-		// 200 MB ほど。止まったまま待ち続けないよう、落とし終えるまでの時間に十分に長い上限を置く (切れたら下で書きかけを消す)
-		const response = await fetch(`${WINGET_RELEASES}/download/${tag}/${name}`, {
-			signal: AbortSignal.timeout(30 * 60_000)
-		});
-		if (!response.ok) throw new Error(`${name} を落とせません (${response.status})`);
-		// 途中で切れたものを、落とし終えたものと取り違えないよう、別の名前で書いてから移す
-		try {
-			await pipeline(Readable.fromWeb(response.body), createWriteStream(`${file}.part`));
-		} catch (error) {
-			await fs.rm(`${file}.part`, { force: true });
-			throw error;
-		}
-		await fs.rename(`${file}.part`, file);
+		// 200 MB ほどあるので、十分に長い上限にする
+		await downloadOnce(`${WINGET_RELEASES}/download/${tag}/${name}`, file, 30 * 60_000);
 	}
 	return { tag, files };
 }
