@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { passwordMismatch } from '#lib/password-mismatch.ts';
 	import { isOwnerWindow } from '#lib/window-session.ts';
 	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import { untrack } from 'svelte';
@@ -54,7 +55,7 @@
 
 	let newPassword = $state('');
 	let newPasswordConfirm = $state('');
-	const mismatch = $derived(newPasswordConfirm !== '' && newPassword !== newPasswordConfirm);
+	const mismatch = $derived(passwordMismatch(newPassword, newPasswordConfirm));
 	const passwordForm = new FormDirtyState(() => ({ newPassword, newPasswordConfirm }));
 	passwordForm.markPristine();
 
@@ -126,9 +127,7 @@
 	let changePassword = $state('');
 	let changePasswordConfirm = $state('');
 	let changing = $state(false);
-	const changeMismatch = $derived(
-		changePasswordConfirm !== '' && changePassword !== changePasswordConfirm
-	);
+	const changeMismatch = $derived(passwordMismatch(changePassword, changePasswordConfirm));
 	const changeForm = new FormDirtyState(() => ({
 		password: changePassword,
 		passwordConfirm: changePasswordConfirm
@@ -313,9 +312,7 @@
 						loading={recoveryCode.creating}
 						onclick={handleRecoveryCodeClick}
 					>
-						{me.hasRecoveryCode
-							? m.account_recovery_code_replace_button()
-							: m.account_recovery_code_create_button()}
+						{me.hasRecoveryCode ? m.account_recovery_code_replace_button() : m.action_create()}
 					</LoadingButton>
 				</div>
 			</section>
@@ -369,7 +366,7 @@
 					loading={changing}
 					disabled={changePassword === '' || changePasswordConfirm === '' || changeMismatch}
 				>
-					{m.account_owner_password_change_confirm()}
+					{m.action_change()}
 				</LoadingButton>
 			</Dialog.Footer>
 		</form>

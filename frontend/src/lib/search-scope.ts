@@ -16,6 +16,11 @@ export function encodeSearchScope(scope: SearchScope): string {
 	return `${scope.kind === 'content' ? 'c' : 's'}${scope.id}${scope.path ? `:${scope.path}` : ''}`;
 }
 
+/** 同じ場所か。 */
+export function isSameScope(a: SearchScope, b: SearchScope): boolean {
+	return encodeSearchScope(a) === encodeSearchScope(b);
+}
+
 /** `scope` の値を読む。手で書き換えた URL などで形が違えば `null`。 */
 export function decodeSearchScope(value: string): SearchScope | null {
 	const match = /^([cs])(\d+)(?::([\s\S]+))?$/.exec(value);

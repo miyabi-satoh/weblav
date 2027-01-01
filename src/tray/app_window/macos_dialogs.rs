@@ -24,6 +24,7 @@ use objc2_web_kit::{WKFrameInfo, WKWebView};
 
 use super::super::super::TrayLocale;
 use super::super::page_dialog::{self, Guard};
+use super::or_null;
 
 thread_local! {
     static LOCALE: Cell<TrayLocale> = const { Cell::new(TrayLocale::En) };
@@ -255,10 +256,7 @@ unsafe extern "C-unwind" fn run_prompt(
     let done = done.copy();
     let answer = Box::new(move |text: Option<Retained<NSString>>| {
         // `text` は、呼び終わるまで生きている。
-        let text = text
-            .as_ref()
-            .map_or(ptr::null_mut(), |text| Retained::as_ptr(text).cast_mut());
-        done.call((text,));
+        done.call((or_null(text.as_ref()),));
     });
     let default = default.map_or_else(NSString::new, |text| NSString::from_str(&text.to_string()));
     ask(webview, message, frame, Kind::Prompt(default), answer);

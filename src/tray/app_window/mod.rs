@@ -109,17 +109,17 @@ pub fn file_name(path: &std::path::Path) -> String {
 }
 
 /// ページが続けて落ちるときに、読み直しを止める回数と、数える間。開くたびに落ちるページで、読み直し続けないため。
-#[cfg(not(windows))]
+#[cfg(unix)]
 const CRASH_RELOADS: usize = 2;
-#[cfg(not(windows))]
+#[cfg(unix)]
 const CRASH_WINDOW: Duration = Duration::from_secs(60);
 
 /// 落ちたページを自動で読み直した時刻。
-#[cfg(not(windows))]
+#[cfg(unix)]
 #[derive(Default)]
 struct CrashReloads(Vec<Instant>);
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 impl CrashReloads {
     /// `now` に落ちたページを、読み直してよいか。
     fn allow(&mut self, now: Instant) -> bool {
@@ -139,10 +139,10 @@ pub struct WindowCallbacks {
     pub(super) login_redirect: Box<dyn Fn(WindowId, String)>,
     pub(super) open_new_window: UrlCallback,
     /// ダウンロードの保存先が決まり、保存を始めた。Windows は、WebView2 が自分の一覧に出す。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub(super) download_saving: Box<dyn Fn(WindowId, String)>,
     /// ページを動かすプロセスが落ちた。Windows は、WebView2 が自分で読み直すか、エラーのページを出す。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub(super) page_crashed: Box<dyn Fn(WindowId)>,
     pub(super) download_finished: Box<dyn Fn(WindowId, DownloadOutcome)>,
     /// ページを出さないまま用の済んだ追加のウィンドウを閉じる。
@@ -233,7 +233,7 @@ struct Hooks {
 
 impl Hooks {
     /// 出ているウィンドウ。出していなければ `None`。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn shown_window(&self) -> Option<Rc<Window>> {
         self.shown.get().then(|| self.window.upgrade()).flatten()
     }
@@ -245,12 +245,12 @@ impl Hooks {
     }
 
     /// `path` への保存を始めた。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn download_saving(&self, path: &std::path::Path) {
         (self.callbacks.download_saving)(self.id, file_name(path));
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn page_crashed(&self) {
         (self.callbacks.page_crashed)(self.id);
     }
@@ -285,9 +285,9 @@ pub struct AppWindow {
     maximized: Cell<bool>,
     /// 最後に見たときにいたディスプレイの位置。
     monitor: Cell<Option<PhysicalPosition<i32>>>,
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     zoom_index: usize,
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     crash_reloads: CrashReloads,
     downloading: Rc<Cell<usize>>,
     #[cfg(windows)]
@@ -511,7 +511,7 @@ impl AppWindow {
                 }
             });
         let builder = platform::handle_downloads(builder, &hooks);
-        #[cfg(not(windows))]
+        #[cfg(unix)]
         let builder = platform::watch_crashes(builder, &hooks);
         let webview = platform::build(builder, &window)?;
         let native = platform::Native::attach(&webview, &window, context, &hooks, locale)?;
@@ -527,9 +527,9 @@ impl AppWindow {
             place: Cell::new(place),
             maximized: Cell::new(false),
             monitor: Cell::new(None),
-            #[cfg(not(windows))]
+            #[cfg(unix)]
             zoom_index: nearest_zoom_index(zoom),
-            #[cfg(not(windows))]
+            #[cfg(unix)]
             crash_reloads: CrashReloads::default(),
             downloading: hooks.downloading,
             #[cfg(windows)]
@@ -644,7 +644,7 @@ impl AppWindow {
     }
 
     /// アプリの側から読み直す。ページの `location.reload()` は、ページを動かすプロセスが落ちていると届かない。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub fn reload(&self) {
         if let Err(error) = self.webview.reload() {
             tracing::error!(%error, "failed to reload the app window");
@@ -653,7 +653,7 @@ impl AppWindow {
 
     /// ページを動かすプロセスが落ちて空になったウィンドウを読み直す。短い間に続けて落ちるなら、空のまま残す
     /// (利用者が再読み込みすれば、また読む)。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub fn reload_after_crash(&mut self) {
         let reload = self.crash_reloads.allow(Instant::now());
         tracing::warn!(window = ?self.id(), reload, "the page process of an app window ended unexpectedly");
@@ -689,12 +689,12 @@ impl AppWindow {
                 ("このウインドウを閉じますか?", "閉じる")
             }
             (LeaveAction::Close, true) => ("このウィンドウを閉じますか?", "閉じる"),
-            #[cfg(not(windows))]
+            #[cfg(unix)]
             (LeaveAction::Reload, true) => ("ページを再読み込みしますか?", "再読み込み"),
             (LeaveAction::Quit, true) => ("WebLAV を終了しますか?", "終了"),
             (LeaveAction::Restart, true) => ("WebLAV を再起動しますか?", "再起動"),
             (LeaveAction::Close, false) => ("Close this window?", "Close"),
-            #[cfg(not(windows))]
+            #[cfg(unix)]
             (LeaveAction::Reload, false) => ("Reload this page?", "Reload"),
             (LeaveAction::Quit, false) => ("Quit WebLAV?", "Quit"),
             (LeaveAction::Restart, false) => ("Restart WebLAV?", "Restart"),
@@ -717,7 +717,7 @@ impl AppWindow {
     }
 
     /// 拡大・縮小し、変えた後の拡大率を返す。`direction` が 0 なら実際のサイズに戻す。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub fn zoom(&mut self, direction: i8) -> f64 {
         self.zoom_index = zoom_index(self.zoom_index, direction);
         let zoom = ZOOM_STEPS[self.zoom_index];
@@ -727,7 +727,7 @@ impl AppWindow {
         zoom
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub fn find(&self, action: FindAction) {
         self.native.find(action);
     }
@@ -765,7 +765,7 @@ struct Confirm {
 }
 
 /// ウィンドウの操作。macOS はアプリのメニュー、Linux はキーから届く。Windows は WebView2 が自分で受ける。
-#[cfg(not(windows))]
+#[cfg(unix)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserAction {
     Back,
@@ -780,7 +780,7 @@ pub enum BrowserAction {
     Close,
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FindAction {
     Show,
@@ -791,15 +791,15 @@ pub enum FindAction {
     UseSelection,
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 const DEFAULT_ZOOM_INDEX: usize = 5;
-#[cfg(not(windows))]
+#[cfg(unix)]
 const ZOOM_STEPS: [f64; 13] = [
     0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
 ];
 
 /// 控えた拡大率に最も近い段。
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn nearest_zoom_index(zoom: f64) -> usize {
     (0..ZOOM_STEPS.len())
         .min_by(|a, b| {
@@ -809,7 +809,7 @@ fn nearest_zoom_index(zoom: f64) -> usize {
         .unwrap_or(DEFAULT_ZOOM_INDEX)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn zoom_index(current: usize, direction: i8) -> usize {
     if direction == 0 {
         DEFAULT_ZOOM_INDEX
@@ -824,7 +824,7 @@ fn zoom_index(current: usize, direction: i8) -> usize {
 pub enum LeaveAction {
     Close,
     // Windows では、WebView2 が自分で確かめてから読み込み直す。
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     Reload,
     Quit,
     Restart,
@@ -899,7 +899,7 @@ mod tests {
         assert!(!opens_in_app_window("https://example.com/", origin));
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     #[test]
     fn zoom_steps_stop_at_limits_and_reset() {
         assert_eq!(zoom_index(0, -1), 0);
@@ -909,7 +909,7 @@ mod tests {
         assert_eq!(zoom_index(12, 0), 5);
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     #[test]
     fn the_remembered_zoom_selects_its_step() {
         assert_eq!(nearest_zoom_index(1.0), DEFAULT_ZOOM_INDEX);
@@ -919,7 +919,7 @@ mod tests {
         assert_eq!(nearest_zoom_index(5.0), ZOOM_STEPS.len() - 1);
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     #[test]
     fn crashing_pages_are_reloaded_a_limited_number_of_times() {
         let start = Instant::now();

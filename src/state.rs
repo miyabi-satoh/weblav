@@ -141,27 +141,26 @@ pub struct ArchiveScans {
 /// ほかの端末が再スキャンしても残ればよい。
 const FINISHED_LIMIT: usize = 5;
 
+/// `ArchiveScans` の鍵を取る。
+fn lock_scans<T>(records: &StdMutex<T>) -> std::sync::MutexGuard<'_, T> {
+    records.lock().expect("archive_scans lock poisoned")
+}
+
 impl ArchiveScans {
     /// 走っている走査が無いか。
     pub fn is_idle(&self) -> bool {
-        self.running
-            .lock()
-            .expect("archive_scans lock poisoned")
-            .is_empty()
+        lock_scans(&self.running).is_empty()
     }
 
     /// `id` の排他を誰かが取っているか (走査・場所の変更・削除など)。
     pub fn is_running(&self, id: i64) -> bool {
-        self.running
-            .lock()
-            .expect("archive_scans lock poisoned")
-            .contains_key(&id)
+        lock_scans(&self.running).contains_key(&id)
     }
 
     /// `id` の走査を開始する。既に走査中なら `ScanRunning`。
     /// 返り値を保持している間だけ排他が有効で、drop すると解放される。
     pub fn acquire(self: &Arc<Self>, id: i64) -> Result<ArchiveScanGuard, crate::error::AppError> {
-        let mut running = self.running.lock().expect("archive_scans lock poisoned");
+        let mut running = lock_scans(&self.running);
         if running.contains_key(&id) {
             return Err(crate::error::AppError::ScanRunning);
         }
@@ -177,40 +176,26 @@ impl ArchiveScans {
     /// `id` の走査に中止を頼む。走査のスレッドが次に見たところで止まる。
     /// 進み具合を出していない排他 (場所の変更・削除など) は止めない。止めると保存が抜けるため。
     pub fn cancel(&self, id: i64) {
-        let running = self.running.lock().expect("archive_scans lock poisoned");
+        let running = lock_scans(&self.running);
         if let Some(progress) = running.get(&id)
             && progress.phase.load(Ordering::Relaxed) != PHASE_NONE
         {
             progress.cancelled.store(true, Ordering::Relaxed);
-            self.cancelled_at
-                .lock()
-                .expect("archive_scans lock poisoned")
-                .insert(id, crate::auth::unix_now());
+            lock_scans(&self.cancelled_at).insert(id, crate::auth::unix_now());
         }
     }
 
     /// 中止を頼んだ時刻・終わった再スキャンの結果・読めなかったファイルのうち、`keep` が真のアーカイブの分だけを残す。自動の再スキャンの見回りが、
     /// 消したアーカイブの分を捨てて、記録が増え続けないようにするのに使う。
     pub fn retain_records(&self, keep: impl Fn(i64) -> bool) {
-        self.cancelled_at
-            .lock()
-            .expect("archive_scans lock poisoned")
-            .retain(|id, _| keep(*id));
-        self.finished
-            .lock()
-            .expect("archive_scans lock poisoned")
-            .retain(|id, _| keep(*id));
-        self.unreadable_files
-            .lock()
-            .expect("archive_scans lock poisoned")
-            .retain(|id, _| keep(*id));
+        lock_scans(&self.cancelled_at).retain(|id, _| keep(*id));
+        lock_scans(&self.finished).retain(|id, _| keep(*id));
+        lock_scans(&self.unreadable_files).retain(|id, _| keep(*id));
     }
 
     /// 裏で読もうとして読めなかった `id` のファイルを覚える。
     pub fn add_unreadable_files(&self, id: i64, rel_paths: impl IntoIterator<Item = String>) {
-        self.unreadable_files
-            .lock()
-            .expect("archive_scans lock poisoned")
+        lock_scans(&self.unreadable_files)
             .entry(id)
             .or_default()
             .extend(rel_paths);
@@ -218,9 +203,7 @@ impl ArchiveScans {
 
     /// `id` の、裏で読もうとして読めなかったファイル。
     pub fn unreadable_files(&self, id: i64) -> HashSet<String> {
-        self.unreadable_files
-            .lock()
-            .expect("archive_scans lock poisoned")
+        lock_scans(&self.unreadable_files)
             .get(&id)
             .cloned()
             .unwrap_or_default()
@@ -229,7 +212,7 @@ impl ArchiveScans {
     /// `id` の再スキャンの結果を覚える。排他を外す前に呼ぶ。後にすると、走っていないのに結果も無い間ができ、
     /// 応答を待っていた画面が失敗と読むため。
     pub fn finish(&self, id: i64, request_id: i64, result: crate::api::FinishedRescanResponse) {
-        let mut finished = self.finished.lock().expect("archive_scans lock poisoned");
+        let mut finished = lock_scans(&self.finished);
         let results = finished.entry(id).or_default();
         results.push_back((request_id, result));
         if results.len() > FINISHED_LIMIT {
@@ -239,7 +222,7 @@ impl ArchiveScans {
 
     /// `id` の、`request_id` を付けて頼まれた再スキャンの結果。
     pub fn finished(&self, id: i64, request_id: i64) -> Option<crate::api::FinishedRescanResponse> {
-        let finished = self.finished.lock().expect("archive_scans lock poisoned");
+        let finished = lock_scans(&self.finished);
         let (_, result) = finished
             .get(&id)?
             .iter()
@@ -249,16 +232,12 @@ impl ArchiveScans {
 
     /// `id` の走査の中止を最後に頼んだ時刻 (UNIX 秒)。
     pub fn cancelled_at(&self, id: i64) -> Option<i64> {
-        self.cancelled_at
-            .lock()
-            .expect("archive_scans lock poisoned")
-            .get(&id)
-            .copied()
+        lock_scans(&self.cancelled_at).get(&id).copied()
     }
 
     /// `id` の走査の進み具合。走査していなければ `None`。
     pub fn progress(&self, id: i64) -> Option<ScanProgressSnapshot> {
-        let running = self.running.lock().expect("archive_scans lock poisoned");
+        let running = lock_scans(&self.running);
         running.get(&id)?.snapshot()
     }
 }

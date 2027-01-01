@@ -27,7 +27,7 @@ fn detach_console() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn detach_console() {}
 
 /// 二重起動したときに、動いているほうが応答できるようになるのを待つ上限。
@@ -66,9 +66,11 @@ impl TrayLocale {
     fn port_moved_label(self, configured: u16, actual: u16) -> String {
         match self {
             TrayLocale::Ja => {
-                format!("ポート {configured} を使えないため、{actual} で動いています")
+                format!("ポート {configured} を使えないため、{actual} で実行中です")
             }
-            TrayLocale::En => format!("Port {configured} was unavailable; running on {actual}"),
+            TrayLocale::En => {
+                format!("Port {configured} is unavailable, so WebLAV is running on {actual}")
+            }
         }
     }
 
@@ -252,7 +254,7 @@ const TRAY_ICON_GUID: u128 = 0xf5151fce_d3bc_457a_bb6b_3f873015be9b;
 fn build_tray(menu: Menu, tooltip: &str) -> tray_icon::Result<TrayIcon> {
     #[cfg(windows)]
     let guid = tray_guid_accepted().then_some(TRAY_ICON_GUID);
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     let guid = Some(TRAY_ICON_GUID);
     build_tray_icon(menu, tooltip, guid)
 }

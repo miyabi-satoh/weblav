@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { passwordMismatch } from '#lib/password-mismatch.ts';
 	import NewPasswordFields from '#lib/components/new-password-fields.svelte';
 	import {
 		adminPageClass,
@@ -57,10 +58,8 @@
 	let createPasswordConfirm = $state('');
 	let creating = $state(false);
 	// パスワードの不一致はまだ何も処理していないので、エラーダイアログ
-	// (「処理に失敗しました」) ではなく確認欄の下に出す。
-	const createPasswordMismatch = $derived(
-		createPasswordConfirm !== '' && createPassword !== createPasswordConfirm
-	);
+	// (「操作に失敗しました」) ではなく確認欄の下に出す。
+	const createPasswordMismatch = $derived(passwordMismatch(createPassword, createPasswordConfirm));
 	// 入力中のダイアログを外側クリックやEscで閉じてしまわないようにする
 	// (コンテンツ管理のフォームと同じ扱い)。
 	const createForm = new FormDirtyState(() => ({
@@ -119,7 +118,7 @@
 					</Table.Head>
 					<!-- 見出しは読み上げにだけ残す (コンテンツ管理と同じ。→ docs/ui.md「UI 全般」)。 -->
 					<Table.Head class={actionColumnClass}>
-						<span class="sr-only">{m.common_table_actions()}</span>
+						<span class="sr-only">{m.common_actions_label()}</span>
 					</Table.Head>
 				</Table.Row>
 			</Table.Header>

@@ -55,7 +55,7 @@
 	}
 </script>
 
-<!-- 閉じる (外を押す・Esc・×) は「やめる」と同じ。開くのは middleware だけなので、setter は閉じるときだけ。 -->
+<!-- 閉じる (外を押す・Esc・×) は「キャンセル」と同じ。開くのは middleware だけなので、setter は閉じるときだけ。 -->
 <Dialog.Root
 	bind:open={
 		() => passwordConfirmation.open,

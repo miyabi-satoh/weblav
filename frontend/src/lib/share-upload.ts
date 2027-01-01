@@ -1,5 +1,5 @@
-import { GENERIC_ERROR_MESSAGE, errorMessage, noResponseMessage } from '#lib/api/errors.ts';
-import { serverResponds } from '#lib/api/server-responds.ts';
+import { GENERIC_ERROR_MESSAGE, errorMessage } from '#lib/api/errors.ts';
+import { loadFailureMessage } from '#lib/api/server-responds.ts';
 import { withQuery } from '#lib/href.ts';
 import type { components } from '#lib/api/schema.js';
 
@@ -36,7 +36,7 @@ export function uploadShareFile(
 		xhr.onload = () => resolve(uploadOutcome(xhr.status, xhr.response));
 		xhr.onerror = async () => {
 			// 送る間にファイルが変わったときや、サーバーが途中で断って接続を切ったときも、ここに来る。
-			const message = (await serverResponds()) ? GENERIC_ERROR_MESSAGE() : noResponseMessage();
+			const message = await loadFailureMessage(GENERIC_ERROR_MESSAGE());
 			resolve({ ok: false, message, aborted: false });
 		};
 		const aborted = () => resolve({ ok: false, message: '', aborted: true });

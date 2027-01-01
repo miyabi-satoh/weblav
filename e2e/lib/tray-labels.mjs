@@ -11,8 +11,7 @@ export const TRAY_LABELS = {
 		quit: '終了',
 		language: '表示言語 (Language)',
 		systemLanguage: 'システム',
-		portMoved: (configured, actual) =>
-			`ポート ${configured} を使えないため、${actual} で動いています`
+		portMoved: (configured, actual) => `ポート ${configured} を使えないため、${actual} で実行中です`
 	},
 	en: {
 		appOpen: 'Open WebLAV',
@@ -25,7 +24,8 @@ export const TRAY_LABELS = {
 		quit: 'Quit',
 		language: 'Language',
 		systemLanguage: 'System',
-		portMoved: (configured, actual) => `Port ${configured} was unavailable; running on ${actual}`
+		portMoved: (configured, actual) =>
+			`Port ${configured} is unavailable, so WebLAV is running on ${actual}`
 	}
 };
 

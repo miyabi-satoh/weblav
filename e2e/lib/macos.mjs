@@ -136,6 +136,11 @@ const AX = `${AX_READ}
 		const menu = axKids(icon())[0];
 		return menu ? axKids(menu) : [];
 	};
+	const menuItem = (title) => {
+		const item = menuItems().find((m) => axStr(m, 'AXTitle') === title);
+		if (!item) throw new Error('メニューに項目が無い: ' + title);
+		return item;
+	};
 ${BRING_FRONT}
 	const itemState = (m) => ({ title: axStr(m, 'AXTitle') ?? '', enabled: axBool(m, 'AXEnabled'), checked: (axStr(m, 'AXMenuItemMarkChar') ?? '') !== '' });
 	const dialog = () => { const wins = axGet(app, 'AXWindows'); for (let i = 0; wins && i < wins.count; i++) { const w = wins.objectAtIndex(i); if (axStr(w, 'AXSubrole') === 'AXDialog') return w; } return null; };
@@ -215,8 +220,7 @@ export function readMenu(pid) {
 export function pressMenuItem(pid, title) {
 	return jxa(
 		`${AX}
-	const item = menuItems().find((m) => axStr(m, 'AXTitle') === args.title);
-	if (!item) throw new Error('メニューに項目が無い: ' + args.title);
+	const item = menuItem(args.title);
 	$.AXUIElementPerformAction(item, $('AXPress'));
 `,
 		{ pid, title }
@@ -227,8 +231,7 @@ export function pressMenuItem(pid, title) {
 export function readSubmenu(pid, parent) {
 	return jxa(
 		`${AX}
-	const item = menuItems().find((m) => axStr(m, 'AXTitle') === args.parent);
-	if (!item) throw new Error('メニューに項目が無い: ' + args.parent);
+	const item = menuItem(args.parent);
 	const sub = axKids(item)[0];
 	return sub ? axKids(sub).map(itemState) : [];
 `,
@@ -240,8 +243,7 @@ export function readSubmenu(pid, parent) {
 export function pressSubmenuItem(pid, parent, title) {
 	return jxa(
 		`${AX}
-	const item = menuItems().find((m) => axStr(m, 'AXTitle') === args.parent);
-	if (!item) throw new Error('メニューに項目が無い: ' + args.parent);
+	const item = menuItem(args.parent);
 	const sub = axKids(item)[0];
 	const target = sub ? axKids(sub).find((m) => axStr(m, 'AXTitle') === args.title) : null;
 	if (!target) throw new Error('下の階層に項目が無い: ' + args.title);
@@ -678,6 +680,21 @@ async function launch({
 /** VM の中の bash で、続くコマンドを管理者の権限で流す頭。パスワードは、公開の画像の既定のもの */
 export const GUEST_SUDO = "echo admin | sudo -S -p ''";
 
+/** 速さの絞り (macos-vm/limit-speed.sh) の管の幅を変える。絞りを外さずに幅だけを変えるので、入れ直しは起きない */
+const setSpeedLimit = (bandwidth) =>
+	execFileAsync('/bin/bash', ['-c', `${GUEST_SUDO} dnctl pipe 1 config bw ${bandwidth}`], {
+		timeout: 15_000
+	});
+
+/**
+ * 受けている途中の場面を見終えた後の、残りを待つ間だけ、送る速さの絞りを緩める。シナリオの終わりに元の速さに戻す。
+ * 終わりまで絞ったまま待つと、1本に1分ほどかかる。大きさが決まっているので、VM のディスクは埋まらない
+ */
+export async function loosenSpeedLimit(ctx) {
+	ctx.deferAfterStop(() => setSpeedLimit('240Mbit/s'));
+	await setSpeedLimit('1600Mbit/s');
+}
+
 /**
  * 速さの絞り (macos-vm/limit-speed.sh) と WebLAV のポートの状態。API が応えないとき、絞りで止まったのか、
  * アプリの側なのかを決めるために、失敗の記録に残す。取れなければ、その理由を返す
@@ -801,7 +818,7 @@ export async function quit(running, { request = true } = {}) {
 			// 確かめの窓が出ているなどで終わらなければ、合図で止める
 		}
 	}
-	// 待つ間に終わって番号が使い回されていれば、送らない (下の SIGKILL の前も同じ)
+	// 待つ間に終わって番号が使い回されていれば、送らない
 	if (await gone()) return;
 	await killAndWait(running.pid, gone);
 }
@@ -979,7 +996,7 @@ export const platform = {
 	stopLeftover,
 	logDirs: () => [path.join(HOME, 'logs')],
 	async captureEvidence(dir, ctx) {
-		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
+		const { attempt, json, writeWindows, copyIfExists, writeCommon, report } = evidenceWriter(dir);
 		// 画面が止まっていると、画面を読む所で確認の全体が終わるので、落ちた理由を先に残す
 		await writeCommon(ctx);
 		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));
@@ -1007,8 +1024,7 @@ export const platform = {
 		});
 		// 画面を読む所で確認の全体が終わることがあるので、その前に写す
 		await attempt('hang', () => hang.copyTo(path.join(dir, 'hang')));
-		const state = await attempt('windows', desktopState);
-		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		const state = await writeWindows(desktopState);
 		const screenErrors = [];
 		for (let i = 0; i < (state?.displays.length ?? ctx.startState?.displays.length ?? 0); i++) {
 			try {

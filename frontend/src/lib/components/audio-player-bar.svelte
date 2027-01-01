@@ -29,7 +29,7 @@
 		height?: number;
 	} = $props();
 
-	/** 「前の曲」を押したとき、これより進んでいれば曲の頭へ戻す (秒)。 */
+	/** 「前のトラック」を押したとき、これより進んでいれば曲の頭へ戻す (秒)。 */
 	const RESTART_THRESHOLD_SECONDS = 3;
 
 	let audio = $state<HTMLAudioElement>();

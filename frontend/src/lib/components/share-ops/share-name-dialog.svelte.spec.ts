@@ -1,3 +1,4 @@
+import { settle } from '#lib/spec-support.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -66,7 +67,7 @@ describe('ShareNameDialog', () => {
 		answer({ response: new Response(null, { status: 201 }) });
 		await expect.poll(() => ondone.mock.calls.length).toBe(1);
 		// `ondone` の後の処理まで進めてから見る。
-		await new Promise((resolve) => setTimeout(resolve));
+		await settle();
 		await expect.element(page.getByRole('dialog')).toHaveAttribute('data-state', 'open');
 	});
 });

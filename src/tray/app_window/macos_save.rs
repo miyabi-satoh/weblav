@@ -9,6 +9,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use objc2::rc::Retained;
 use objc2_foundation::{
     NSFileManager, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL,
 };
@@ -39,7 +40,7 @@ impl Saving {
     pub fn finish(self) -> io::Result<PathBuf> {
         let received = self.received();
         if let Err(error) = std::fs::rename(&received, &self.chosen) {
-            // 一時フォルダーを同じボリュームに作れない保存先 では、名前の変更で移せない。
+            // 一時フォルダーを同じボリュームに作れない保存先では、名前の変更で移せない。
             tracing::info!(%error, "could not move the download into place; copying it");
             std::fs::copy(&received, &self.chosen)?;
         }
@@ -55,11 +56,15 @@ impl Drop for Saving {
     }
 }
 
+/// ファイルの URL。
+pub fn file_url(path: &Path) -> Retained<NSURL> {
+    NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&path.to_string_lossy()), false)
+}
+
 /// `chosen` を置き換えるための一時フォルダーを、OS に作らせる。できるだけ `chosen` と同じボリュームに作られるので、
 /// 名前の変更だけで置き換えられる。
 fn replacement_folder(chosen: &Path) -> io::Result<PathBuf> {
-    let url =
-        NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&chosen.to_string_lossy()), false);
+    let url = file_url(chosen);
     NSFileManager::defaultManager()
         .URLForDirectory_inDomain_appropriateForURL_create_error(
             NSSearchPathDirectory::ItemReplacementDirectory,

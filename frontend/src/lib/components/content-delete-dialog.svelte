@@ -4,8 +4,8 @@
 	 * `content` に対象を入れると開き、閉じると `null` に戻す。
 	 */
 	import { client } from '#lib/api/client.ts';
-	import { thrownMessage } from '#lib/api/errors.ts';
 	import { visibilityLabel } from '#lib/content-labels.ts';
+	import { DeleteTargetState } from '#lib/delete-target.svelte.ts';
 	import { ErrorDialogState } from '#lib/error-dialog-state.svelte.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import { keepLast } from '#lib/keep-last.svelte.ts';
@@ -28,12 +28,16 @@
 
 	let { content = $bindable(), contents, contentById, ondeleted }: Props = $props();
 
-	let deleting = $state(false);
 	const errorDialog = new ErrorDialogState();
+	const deletion = new DeleteTargetState(
+		() => content,
+		() => (content = null),
+		errorDialog
+	);
 
 	// 消し終えると、閉じる前に一覧が取り直される。消す前のものを出し続ける。
 	const shown = keepLast(() =>
-		content === null || deleting
+		content === null || deletion.deleting
 			? null
 			: {
 					title: content.title,
@@ -48,47 +52,18 @@
 	let loosenedChildren = $derived(shown.value?.loosenedChildren ?? []);
 	// 子が多いと確定ボタンが画面の外へ押し出されるので、並べるのは先頭の数件にとどめる。
 	const LOOSENED_CHILDREN_SHOWN = 5;
-
-	async function handleDelete() {
-		if (deleting || content === null) return;
-		deleting = true;
-		const target = content;
-
-		try {
-			const { error, response } = await client.DELETE('/api/v1/contents/{id}', {
-				params: { path: { id: target.id } }
-			});
-			if (!response.ok) {
-				content = null;
-				errorDialog.showError(error);
-				return;
-			}
-			// 画面を更新し終えてから閉じる。先に閉じると、移り終えるまで消したものを操作できてしまうため。
-			// 更新に失敗しても閉じる。消えたものをもう一度消させないため。
-			try {
-				await ondeleted();
-			} finally {
-				content = null;
-			}
-		} catch (e) {
-			content = null;
-			errorDialog.show(thrownMessage(e));
-		} finally {
-			deleting = false;
-		}
-	}
 </script>
 
 <ConfirmDialog
-	bind:open={
-		() => content !== null,
-		(open) => {
-			if (!open) content = null;
-		}
-	}
+	bind:open={deletion.open}
 	title={m.contents_delete_confirm_title()}
-	busy={deleting}
-	onconfirm={handleDelete}
+	busy={deletion.deleting}
+	onconfirm={() =>
+		deletion.run(
+			({ id }) => client.DELETE('/api/v1/contents/{id}', { params: { path: { id } } }),
+			ondeleted
+		)
+	}
 >
 	{m.contents_delete_confirm_description({ title: shown.value?.title ?? '' })}
 	{#if shown.value?.isGroup}

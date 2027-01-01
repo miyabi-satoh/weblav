@@ -1,8 +1,8 @@
-// `just macos-check-vm <VM> [--no-build] [--profile] [テスト...]` の入口。macOS の確認 (macos-run.mjs) を VM の中で流す。
+// `just macos-check-vm <VM> [--no-build] [--profile] [--shard=<1/2|2/2>] [テスト...]` の入口。macOS の確認 (macos-run.mjs) を VM の中で流す。
 // 手元の画面・キーボード・フォーカスは使わない (→ e2e/README.md「macOS の確認」)。
 import path from 'node:path';
 import { CHECK_BUNDLE, CHECK_BUNDLE_ID } from './lib/check-apps.mjs';
-import { missingTests } from './lib/common.mjs';
+import { missingTests, testFiles } from './lib/common.mjs';
 import { guest, GUEST_HOME, runEntry, runOnHost, VMS } from './lib/macos-vm.mjs';
 import { runOutDir } from './lib/vm-runner.mjs';
 
@@ -47,21 +47,42 @@ async function inVm(archive, args) {
 	return code;
 }
 
+const TESTS = path.join(import.meta.dirname, 'macos');
+
+/**
+ * 全部を2つに分けて、別々に流すための分け方 (→ e2e/README.md「ビルドと確認を分ける」)。
+ * 増えたファイルがどちらからも漏れないよう、名前の一覧でなく、ウィンドウの中の操作 (`window-*`) かそれ以外かで分ける
+ */
+const inFirstShard = (file) => !path.basename(file).startsWith('window-');
+const SHARDS = {
+	'--shard=1/2': inFirstShard,
+	'--shard=2/2': (file) => !inFirstShard(file)
+};
+
 async function onHost(args) {
-	const usage = `使い方: just macos-check-vm <${VMS.join('|')}> [--no-build] [--profile] [テスト名...]`;
+	const usage = `使い方: just macos-check-vm <${VMS.join('|')}> [--no-build] [--profile] [${Object.keys(SHARDS).join('|')}] [テスト名...]`;
 	const [vm, ...rest] = args;
 	const flags = rest.filter((arg) => arg.startsWith('-'));
-	const tests = rest.filter((arg) => !arg.startsWith('-'));
-	const missing = missingTests(path.join(import.meta.dirname, 'macos'), tests);
+	const names = rest.filter((arg) => !arg.startsWith('-'));
+	const shards = flags.filter((flag) => Object.hasOwn(SHARDS, flag));
+	const missing = missingTests(TESTS, names);
 	if (
 		!VMS.includes(vm) ||
-		flags.some((flag) => !['--no-build', '--profile'].includes(flag)) ||
+		flags.some((flag) => !['--no-build', '--profile', ...shards].includes(flag)) ||
+		shards.length > 1 ||
+		(shards.length > 0 && names.length > 0) ||
 		missing.length
 	) {
 		for (const name of missing) console.error(`テストがありません: ${name}`);
 		console.error(usage);
 		return 2;
 	}
+	const tests =
+		shards.length > 0
+			? testFiles(TESTS, [])
+					.filter(SHARDS[shards[0]])
+					.map((file) => path.basename(file))
+			: names;
 	const out = await runOutDir(vm, 'macos-check');
 	const code = await runOnHost({
 		vm,

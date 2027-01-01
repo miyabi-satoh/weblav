@@ -546,18 +546,7 @@ async fn a_folder_never_serves_the_data_dir_or_hidden_entries(pool: SqlitePool) 
     register_content_root(&pool).await;
 
     let app = app_in(pool.clone(), &Config::default(), &data_dir).await;
-    sqlx::query(
-        "INSERT INTO contents (type, title, path, visibility) VALUES ('folder', '祖先', ?, 'public')",
-    )
-    .bind(
-        std::fs::canonicalize(&base)
-            .expect("canonicalize できなかった")
-            .display()
-            .to_string(),
-    )
-    .execute(&pool)
-    .await
-    .expect("failed to insert folder content");
+    insert_folder_by(&pool, "祖先", &base, "public", None, None).await;
 
     let (status, body) = send_anon(app.clone(), "GET", "/api/v1/contents/1/browse?path=").await;
     assert_eq!(status, StatusCode::OK, "{body}");

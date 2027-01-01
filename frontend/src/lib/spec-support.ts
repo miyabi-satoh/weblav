@@ -17,6 +17,11 @@ export function failure(status: number, code: string) {
 	return { error: { error: { code, message: '' } }, response: new Response(null, { status }) };
 }
 
+/** 解決した Promise の続きと、画面の書き換えが終わるまで待つ。 */
+export function settle(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve));
+}
+
 /** テストの間だけ画面の大きさを変える。後のテストに残さない。 */
 export async function useViewport(width: number, height: number) {
 	const original = { width: window.innerWidth, height: window.innerHeight };

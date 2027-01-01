@@ -231,9 +231,21 @@ export async function panelShown(pid) {
 	return windows.some((w) => w.sheet || w.subrole === 'AXDialog');
 }
 
+/** 保存・ファイル選択の窓が出るまで待つ */
+export const waitPanel = (pid, label = '保存・ファイル選択の窓が出る') =>
+	waitFor(() => panelShown(pid), Boolean, { label });
+
+/** 保存・ファイル選択の窓が閉じるまで待つ */
+export const waitPanelClosed = (pid, label) =>
+	waitFor(
+		() => panelShown(pid),
+		(shown) => !shown,
+		{ label }
+	);
+
 /** 保存・ファイル選択の窓が出るのを待ち、`location` を選ぶ。保存の窓では、始めの場所と名前の違うフォルダーを渡す */
 export async function choosePath(pid, location, options) {
-	await waitFor(() => panelShown(pid), Boolean, { label: '保存・ファイル選択の窓が出る' });
+	await waitPanel(pid);
 	await chooseInDialog(pid, location, options);
 }
 
@@ -281,31 +293,26 @@ export async function typeInto(pid, query, text, { replace = false } = {}) {
 	);
 }
 
-/** Return か Esc を WebLAV に送る (確認の窓の既定のボタンか、取り消し)。WebLAV が前面でなければ送らない */
-export function pressKey(pid, key) {
+/** WebLAV を前面に出し、System Events でキーを送る (`send`)。WebLAV が前面でなければ送らない */
+function sendKey(pid, send, args) {
 	return jxa(
 		`ObjC.import('AppKit');
 ${BRING_FRONT}
 	bringFront();
 	delay(0.3);
 	if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
-	Application('System Events').keyCode(args.key === 'return' ? 36 : 53);`,
-		{ pid, key }
+	Application('System Events').${send};`,
+		{ pid, ...args }
 	);
 }
 
-/** `text` のキーを ⌘ と一緒に WebLAV に送る。WebLAV が前面でなければ送らない */
-export function pressCommandKey(pid, text) {
-	return jxa(
-		`ObjC.import('AppKit');
-${BRING_FRONT}
-	bringFront();
-	delay(0.3);
-	if (!isFront()) throw new Error('WebLAV が前面でないので打たない');
-	Application('System Events').keystroke(args.text, { using: 'command down' });`,
-		{ pid, text }
-	);
-}
+/** Return か Esc を WebLAV に送る (確認の窓の既定のボタンか、取り消し) */
+export const pressKey = (pid, key) =>
+	sendKey(pid, 'keyCode(args.code)', { code: key === 'return' ? 36 : 53 });
+
+/** `text` のキーを ⌘ と一緒に WebLAV に送る */
+export const pressCommandKey = (pid, text) =>
+	sendKey(pid, "keystroke(args.text, { using: 'command down' })", { text });
 
 /** アプリが出しているメニュー (右クリックのメニューなど。メニューバーは除く) の項目を読む */
 export function describeMenus(pid) {

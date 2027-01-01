@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ComputerSection from './computer-section.svelte';
-import { ok } from '#lib/spec-support.ts';
+import { ok, settle } from '#lib/spec-support.ts';
 
 const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ client: { GET: get, PATCH: patch } }));
@@ -65,7 +65,7 @@ it('続けて取り直したとき、先に始めた取り直しの応答が後�
 
 	first.resolve(ok(settings));
 	// 応答を受け取った側の続きと、画面の書き換えが終わるまで待つ。
-	await new Promise((resolve) => setTimeout(resolve));
+	await settle();
 	await tick();
 	await expect.element(loginItem).toBeChecked();
 });

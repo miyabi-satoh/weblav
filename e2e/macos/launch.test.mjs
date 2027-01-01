@@ -19,8 +19,14 @@ import {
 import { defineScenarios } from '../lib/scenario.mjs';
 import { pressAppMenuItem, waitElement } from '../lib/macos-web.mjs';
 import { count } from '../lib/common.mjs';
-import { TRAY_LABELS } from '../lib/tray-labels.mjs';
-import { CLOSE_WINDOW, trayLabels, waitTitles, waitWindow, windowTitles } from './fixtures.mjs';
+import {
+	inLanguageOf,
+	CLOSE_WINDOW,
+	trayLabels,
+	waitTitles,
+	waitWindow,
+	windowTitles
+} from './fixtures.mjs';
 
 // 動いている間にもう一度起動したとき (src/single_instance.rs・src/main.rs)。`open -n` で別のプロセスとして起動した2つ目は、
 // 何も開かずにすぐ終わる。ブラウザーではサインインさせないため (docs/access.md「WebLAV を実行しているユーザー」)。
@@ -144,7 +150,7 @@ scenario(
 		await waitTitles(running.pid, (titles) => titles.length === 1, 'ウィンドウが出る');
 		// ウィンドウが出た直後は、アプリのメニューを読めないことがある
 		await waitElement(running.pid, { role: 'AXLink', name: 'WebLAV' });
-		const menu = labels === TRAY_LABELS.ja ? CLOSE_WINDOW.ja : CLOSE_WINDOW.en;
+		const menu = inLanguageOf(labels, CLOSE_WINDOW);
 		await pressAppMenuItem(running.pid, menu.window, menu.close);
 		await waitTitles(running.pid, (titles) => titles.length === 0, 'ウィンドウが閉じる');
 		const next = await restartWith(running, () => pressMenuItem(running.pid, labels.restart));

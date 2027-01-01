@@ -16,7 +16,7 @@
 <DropdownMenu.Root>
 	<!-- data-row-actions は、行を動かした後にこのボタンへフォーカスを戻すための目印。 -->
 	<!-- ツールチップは操作の語だけにし、どの行のものかは読み上げ名で渡す (→ docs/ui.md「ツールチップ」)。 -->
-	<WithTooltip label={m.common_actions_tooltip()}>
+	<WithTooltip label={m.common_actions_label()}>
 		{#snippet child({ props })}
 			<DropdownMenu.Trigger
 				{...props}

@@ -1,4 +1,4 @@
-// MSIX 版の確認 (`just msix-check`) の土台。確かめ用のパッケージ (amiiby.WebLAV.E2E) を入れ、トレイ・ログイン時の起動・
+// MSIX 版の確認 (`just msix-check-vm`・`just msix-check`) の土台。確かめ用のパッケージ (amiiby.WebLAV.E2E) を入れ、トレイ・ログイン時の起動・
 // ファイアウォール・フォルダー選択の窓・ごみ箱を、配る形のまま動かして OS の側で読む (→ e2e/README.md「MSIX 版の確認」)。
 //
 // 確かめ用のパッケージは、常用の版 (amiiby.WebLAV) と名前と表示名だけが違う (scripts/msix.mjs の `--e2e`)。
@@ -671,6 +671,14 @@ export async function appWindows(pid) {
 	return (await visibleWindows()).filter((w) => w.pid === pid && w.className === 'Window Class');
 }
 
+/** WebLAV のウィンドウが `count` 個になるまで待ち、その一覧を返す */
+export const waitWindows = (running, count, { label, timeout = 20_000 } = {}) =>
+	waitFor(
+		() => appWindows(running.pid),
+		(windows) => windows.length === count,
+		{ label: label ?? `ウィンドウが${count}つになる`, timeout }
+	);
+
 /** WebLAV が出した、確かめやお知らせの窓 (MessageBox)。出ていなければ null */
 export const messageBox = folderDialog;
 
@@ -1071,9 +1079,10 @@ export const platform = {
 	async captureEvidence(dir, ctx) {
 		// 材料を取る処理が止まると後片付けまで止まるので、待つ長さを区切る。PowerShell の呼び出しは1つずつ順に流すので、
 		// 止まったスクリプトが後の呼び出し (後片付けも) を塞がないよう、切れたら立ち上げたままの PowerShell を止める
-		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir, {
-			wrap: (action, name) => withTimeout(action(), 30_000, name, killPowerShell)
-		});
+		const { errors, attempt, json, writeWindows, copyIfExists, writeCommon, report } =
+			evidenceWriter(dir, {
+				wrap: (action, name) => withTimeout(action(), 30_000, name, killPowerShell)
+			});
 		// 残っていたプロセスは時間がたつと終わるので、ほかの材料より先に読む
 		const install = ctx.error?.packageInstall;
 		if (install) {
@@ -1101,8 +1110,7 @@ export const platform = {
 				copyIfExists(path.join(appDirs(pkg).data, 'logs'), 'app-logs')
 			);
 		await attempt('screen.png', () => captureDesktop(path.join(dir, 'screen.png')));
-		const state = await attempt('windows', desktopState);
-		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		await writeWindows(desktopState);
 		await attempt('processes.json', async () =>
 			json(
 				'processes.json',

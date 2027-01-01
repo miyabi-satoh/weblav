@@ -54,6 +54,17 @@ impl Drop for TempDir {
     }
 }
 
+/// `path` の更新日時を `time` にする。
+#[allow(dead_code)]
+pub(crate) fn set_modified(path: impl AsRef<Path>, time: std::time::SystemTime) {
+    // Windows では、読み取り専用で開いたハンドルの更新日時を変えられない (PermissionDenied)。
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(time))
+        .expect("更新日時を変えられなかった");
+}
+
 /// `path` を読めなくし、`Drop` で読めるように戻す。途中で `panic!` しても、一時ディレクトリを片付けられるようにするため。
 /// 権限で読めなくするので Unix だけ。
 #[cfg(unix)]

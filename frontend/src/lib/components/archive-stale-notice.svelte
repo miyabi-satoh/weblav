@@ -13,6 +13,6 @@
 >
 	<span>{m.archive_view_stale()}</span>
 	<Button type="button" variant="outline" size="sm" onclick={onreload}>
-		{m.archive_view_reload_button()}
+		{m.action_reload()}
 	</Button>
 </div>

@@ -102,7 +102,7 @@ fn fatal_startup_error(message: &str) -> ! {
     let _ = writeln!(std::io::stderr(), "{message}");
     #[cfg(windows)]
     show_message_box(message);
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     show_message_dialog(message);
     std::process::exit(1);
 }
@@ -110,7 +110,7 @@ fn fatal_startup_error(message: &str) -> ! {
 /// macOS・Linux は rfd の窓で伝える。メッセージボックスと同じく、まだトレイの
 /// イベントループを回していないメインスレッドから呼ぶ。Linux は zenity を使い、
 /// 入っていなければ何も出ない (stderr には書いてある)。
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn show_message_dialog(message: &str) {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)

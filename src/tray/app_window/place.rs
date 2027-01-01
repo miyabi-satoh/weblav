@@ -9,6 +9,7 @@ use tao::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Pos
 use tao::monitor::MonitorHandle;
 use tao::window::Window;
 
+#[cfg(windows)]
 use super::platform;
 
 /// 中身の大きさの既定と、縮められる下限。
@@ -133,7 +134,11 @@ struct Area {
 
 impl Area {
     fn of(monitor: &MonitorHandle) -> Self {
+        #[cfg(windows)]
         let (position, size) = platform::work_area(monitor);
+        // バーや Dock の分は OS が避けるので、画面の全体を使う。
+        #[cfg(unix)]
+        let (position, size) = (monitor.position(), monitor.size());
         let pixels = pixels_per_desktop(monitor.scale_factor());
         Self {
             x: f64::from(position.x) / pixels,

@@ -50,6 +50,19 @@ impl FileFilter {
         )
     }
 
+    /// `load` と同じ。コンテンツが無ければ `None`。検索が、探す間に消されたフォルダーを飛ばすのに使う。
+    /// 断ると検索ごと 404 になる。
+    pub(super) async fn load_if_exists(
+        pool: &SqlitePool,
+        content_id: i64,
+    ) -> Result<Option<Self>, AppError> {
+        match Self::load(pool, content_id).await {
+            Ok(filter) => Ok(Some(filter)),
+            Err(AppError::NotFound) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
     /// 対象と除外の文字列 (1行に1パターン) から作る。正しくないパターンは 422 で、どの行かを返す。
     pub(super) fn parse(include: Option<&str>, exclude: Option<&str>) -> Result<Self, AppError> {
         let mut include_set = PatternSetBuilder::new();
@@ -359,12 +372,7 @@ async fn preview_visibility(
     // ライブラリは、スキャンを終えていれば索引から数える。全ファイルが入っているのでディスクを読まず、打ち切らない。
     // 終えていない (中止した・場所を変えた) 索引は欠けているので、ディスクを読む。
     if row.list_view && row.last_scanned_at.is_some() {
-        let rel_paths = sqlx::query_scalar!(
-            "SELECT rel_path FROM archive_items WHERE archive_id = ?",
-            id
-        )
-        .fetch_all(&state.pool)
-        .await?;
+        let rel_paths = super::archive::indexed_rel_paths(&state.pool, id).await?;
         let preview = run_blocking(move || {
             let files = rel_paths.iter().map(String::as_str);
             let (gained, lost) = count_visibility_changes(files, &before, &after);

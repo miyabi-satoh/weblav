@@ -68,7 +68,7 @@
 	let createStep = $state<'type' | 'form'>('type');
 	// 種別を「追加」のメニューで選んで開いたか。そのときは種別を選ぶ段へ戻さない。
 	let typeChosenBeforeOpen = $state(false);
-	// 「この中に追加...」・グループの画面の「追加」で開いたときの親グループ。
+	// 「中に追加...」・グループの画面の「追加」で開いたときの親グループ。
 	let createParent = $state<Content | null>(null);
 	const form = new ContentFormState();
 	let saving = $state(false);

@@ -621,11 +621,7 @@ impl Step {
             TransferOp::Copy => {
                 outcome.placed =
                     fsops::copy_tree(&self.src, &self.dest_dir, &self.name, taken, &job.progress)?;
-                Ok(if outcome.placed.is_some() {
-                    Completion::Done
-                } else {
-                    Completion::Stopped
-                })
+                Ok(Completion::from_finished(outcome.placed.is_some()))
             }
             TransferOp::Move => {
                 let Some(moved) =
@@ -682,13 +678,7 @@ impl Step {
                 to: target,
             });
         }
-        result.map(|placed| {
-            if placed {
-                Completion::Done
-            } else {
-                Completion::Stopped
-            }
-        })
+        result.map(Completion::from_finished)
     }
 }
 

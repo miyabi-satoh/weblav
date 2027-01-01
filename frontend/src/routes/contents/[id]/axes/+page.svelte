@@ -514,7 +514,7 @@
 	// 空の表を保存すると辞書が消えるため。
 	let axisValuesLoaded = $state(false);
 	// 取得に失敗したときの文言。表の場所に出す (ほかの画面の読み込み失敗と同じく、ダイアログにしない)。
-	// 語の候補を「読み込んでいます...」のまま止めないためにも使う。
+	// 語の候補を「読み込み中」のまま止めないためにも使う。
 	let axisValuesLoadError = $state('');
 	const axisValuesRequests = new LatestRequest();
 
@@ -1102,7 +1102,7 @@
 	<!-- 区画の間は 48px 空け、その中ほどに罫線を引く (→ docs/ui.md「UI 全般」の「余白と区切り」)。 -->
 	<div class="flex flex-col lg:flex-row">
 		<!-- 左カラムの幅は、つまみと⋮を並べても抽出元
-				     (「ファイル名に含まれる語」) が1行に収まるように取る。 -->
+				     (「ファイル名の単語」) が1行に収まるように取る。 -->
 		<div
 			class="flex flex-col gap-2 border-b pb-6 lg:w-108 lg:shrink-0 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0"
 		>

@@ -696,13 +696,10 @@ export const platform = {
 	stopLeftover,
 	logDirs: () => [path.join(HOME, 'logs')],
 	async captureEvidence(dir, ctx) {
-		const { errors, attempt, json, copyIfExists, writeCommon, report } = evidenceWriter(dir);
+		const { attempt, json, writeWindows, copyIfExists, writeCommon, report } = evidenceWriter(dir);
 		await attempt('app-logs', () => copyIfExists(path.join(HOME, 'logs'), 'app-logs'));
 		// 材料を取る間に止まると、後片付けまで止まるので、待つ長さを区切る (AT-SPI は応えないアプリがあると返らない)
-		const state = await attempt('windows', () =>
-			withTimeout(desktopState(), 30_000, 'デスクトップの状態')
-		);
-		await attempt('windows.json', () => json('windows.json', state ?? { error: errors.at(-1) }));
+		await writeWindows(() => withTimeout(desktopState(), 30_000, 'デスクトップの状態'));
 		await writeCommon(ctx);
 		await attempt('tray-menus.json', async () => {
 			const pids = await weblavPids();

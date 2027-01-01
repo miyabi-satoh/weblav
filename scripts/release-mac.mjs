@@ -342,22 +342,18 @@ async function buildDeveloperId() {
 		dmg
 	]);
 	run('codesign', ['--force', '--timestamp', '--sign', signing, dmg]);
-	run(
-		'xcrun',
-		[
-			'notarytool',
-			'submit',
-			dmg,
-			'--apple-id',
-			appleId,
-			'--team-id',
-			TEAM_ID,
-			'--password',
-			password,
-			'--wait'
-		],
-		{ stdio: 'inherit' }
-	);
+	run('xcrun', [
+		'notarytool',
+		'submit',
+		dmg,
+		'--apple-id',
+		appleId,
+		'--team-id',
+		TEAM_ID,
+		'--password',
+		password,
+		'--wait'
+	]);
 	run('xcrun', ['stapler', 'staple', dmg]);
 	// 公証の結果が綴じてあり、Gatekeeper が通すことを確かめる
 	run('xcrun', ['stapler', 'validate', dmg]);

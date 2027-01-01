@@ -19,6 +19,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import RadioOption from '#lib/components/radio-option.svelte';
 	import ErrorDialog from '#lib/components/error-dialog.svelte';
 	import LoadingButton from '#lib/components/loading-button.svelte';
 
@@ -168,14 +169,15 @@
 						<p id="pattern-add-target" class="font-medium">{m.pattern_add_target_label()}</p>
 						<RadioGroup.Root bind:value={target} aria-labelledby="pattern-add-target">
 							{#each ['exclude', 'include'] as const as option (option)}
-								<Field.Field orientation="horizontal" class="min-h-9">
-									<RadioGroup.Item value={option} id="pattern-add-{option}" />
-									<Field.FieldLabel for="pattern-add-{option}" class="font-normal">
-										{option === 'exclude'
+								<RadioOption
+									value={option}
+									id="pattern-add-{option}"
+									label={
+										option === 'exclude'
 											? m.pattern_add_target_exclude()
-											: m.pattern_add_target_include()}
-									</Field.FieldLabel>
-								</Field.Field>
+											: m.pattern_add_target_include()
+									}
+								/>
 							{/each}
 						</RadioGroup.Root>
 						{#if note}

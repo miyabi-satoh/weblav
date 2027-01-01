@@ -275,13 +275,7 @@ async fn server_settings_reject_a_port_browsers_refuse(pool: SqlitePool) {
 async fn server_settings_reject_a_port_in_use(pool: SqlitePool) {
     let dir = next_app_dir();
     std::fs::create_dir_all(&dir).expect("置き場を作れるはず");
-    let (listen, _added) = ListenPort::new(([127, 0, 0, 1], 8370).into(), None);
-    let app = AppParts {
-        listen: listen.clone(),
-        ..AppParts::in_dir(&dir)
-    }
-    .build(pool.clone())
-    .await;
+    let (app, listen, _added) = listening_app(&dir, pool.clone()).await;
     let cookie = admin_cookie(app.clone(), &pool).await;
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("ふさぐポートを取れるはず");
     let port = taken.local_addr().expect("アドレスを読めるはず").port();

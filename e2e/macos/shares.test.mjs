@@ -19,7 +19,7 @@ import {
 	waitDialog,
 	waitFor
 } from '../lib/macos.mjs';
-import { deleteInShare, overwriteInShare } from '../lib/common.mjs';
+import { deleteInShare, overwriteInShare, restoreBackup, takeBackup } from '../lib/common.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { closeDialogOnCleanup, withAdminWindow } from './fixtures.mjs';
 
@@ -87,10 +87,7 @@ scenario(
 
 		const share = await pickAndAddRoot(running, folder);
 		const { api } = running;
-		const { ticket } = await api.json('POST', '/admin/backup/ticket');
-		const response = await api.request('GET', `/admin/backup?ticket=${encodeURIComponent(ticket)}`);
-		assert.equal(response.status, 200);
-		const zip = new Blob([await response.arrayBuffer()], { type: 'application/zip' });
+		const backup = await takeBackup(api);
 		// 戻したことが分かるよう、バックアップを取った後に共有を外しておく
 		assert.equal(await api.status('DELETE', `/admin/roots/${share.id}`), 204);
 		assert.equal(
@@ -98,13 +95,7 @@ scenario(
 			404,
 			'外した共有は見えない'
 		);
-		const form = new FormData();
-		form.append('file', zip, 'backup.zip');
-		const staged = await api.json('POST', '/admin/backup/restore/stage', { form });
-		assert.equal(
-			await api.status('POST', '/admin/backup/restore', { json: { id: staged.id } }),
-			200
-		);
+		await restoreBackup(api, backup);
 		// 戻すと全員のセッションが消える。動いている間は選んだときの読む許しがプロセスに残っているので、
 		// 戻したブックマークから読めるかは、起動し直して見る
 		await quit(running);
