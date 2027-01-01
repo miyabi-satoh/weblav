@@ -8,23 +8,31 @@ use std::rc::Rc;
 
 use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::monitor::MonitorHandle;
-use tao::platform::windows::MonitorHandleExtWindows;
+use tao::platform::windows::{MonitorHandleExtWindows, WindowExtWindows};
 use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED, COREWEBVIEW2_DOWNLOAD_STATE,
-    COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2,
-    ICoreWebView2_4, ICoreWebView2_9, ICoreWebView2DownloadOperation,
+    COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+    COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, ICoreWebView2,
+    ICoreWebView2_4, ICoreWebView2_9, ICoreWebView2Controller, ICoreWebView2DownloadOperation,
 };
 use webview2_com::{
-    ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
-    StateChangedEventHandler, take_pwstr,
+    AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler,
+    DownloadStartingEventHandler, StateChangedEventHandler, ZoomFactorChangedEventHandler,
+    take_pwstr,
 };
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VIRTUAL_KEY, VK_0, VK_CONTROL, VK_MENU, VK_NUMPAD0, VK_SHIFT,
+};
+use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsZoomed};
 use windows::core::{BOOL, Interface, PWSTR};
 use wry::{WebView, WebViewBuilder, WebViewExtWindows};
 
 use super::super::TrayLocale;
+use super::place::{self, Shown};
 use super::{AppWindow, Confirm, DownloadOutcome, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
@@ -55,6 +63,21 @@ pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSiz
             (area.bottom - area.top).max(0) as u32,
         ),
     )
+}
+
+/// 今の状態。
+/// FIX: tao (0.38.0) の最大化の印は、最大化した位置を知らせた後に付き、しまうと外れるので、Windows に直に聞く。
+pub fn shown(window: &Window) -> Shown {
+    let hwnd = HWND(window.hwnd() as _);
+    // SAFETY: 開いているウィンドウのハンドルを渡す。
+    let (minimized, maximized) = unsafe { (IsIconic(hwnd).as_bool(), IsZoomed(hwnd).as_bool()) };
+    if minimized || window.fullscreen().is_some() {
+        Shown::Away
+    } else if maximized {
+        Shown::Maximized
+    } else {
+        place::read(window).map_or(Shown::Away, Shown::Normal)
+    }
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {
@@ -88,6 +111,9 @@ impl Native {
         }
         if let Err(error) = follow_fullscreen(&view, window) {
             tracing::error!(%error, "failed to watch full screen changes");
+        }
+        if let Err(error) = follow_zoom(&webview.controller(), hooks) {
+            tracing::error!(%error, "failed to watch zoom changes");
         }
         Ok(Self)
     }
@@ -230,6 +256,59 @@ fn follow_fullscreen(view: &ICoreWebView2, window: &Rc<Window>) -> windows::core
     let mut token = 0;
     // SAFETY: メインスレッドで、作ったばかりの WebView にハンドラを付ける。
     unsafe { view.add_ContainsFullScreenElementChanged(&handler, &mut token) }
+}
+
+/// 利用者が変えた拡大率を控える。
+/// FIX: WebView2 は、アプリが決めた拡大率を「実際のサイズ」とみなす。戻した拡大率のまま Ctrl+0 を押しても 100% にならないので、
+/// 自分で受けて 100% にする。利用者が変えた拡大率は、ページを読み直すとアプリが決めたものに戻るので、変えるたびに決め直す。
+fn follow_zoom(controller: &ICoreWebView2Controller, hooks: &Hooks) -> windows::core::Result<()> {
+    let callbacks = Rc::clone(&hooks.callbacks);
+    let changed = ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
+        if let Some(controller) = controller {
+            let mut zoom = 0.0;
+            // SAFETY: WebView2 がハンドラを呼んでいる間の、有効な引数を使う。
+            unsafe {
+                controller.ZoomFactor(&mut zoom)?;
+                controller.SetZoomFactor(zoom)?;
+            }
+            (callbacks.zoomed)(zoom);
+        }
+        Ok(())
+    }));
+    let callbacks = Rc::clone(&hooks.callbacks);
+    let pressed = AcceleratorKeyPressedEventHandler::create(Box::new(move |controller, args| {
+        let (Some(controller), Some(args)) = (controller, args) else {
+            return Ok(());
+        };
+        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+        let mut key = 0;
+        // SAFETY: WebView2 がハンドラを呼んでいる間の、有効な引数を使う。
+        unsafe {
+            args.KeyEventKind(&mut kind)?;
+            args.VirtualKey(&mut key)?;
+            let held = |key: VIRTUAL_KEY| GetKeyState(key.0.into()) < 0;
+            let zero = [VK_0, VK_NUMPAD0]
+                .iter()
+                .any(|zero| u32::from(zero.0) == key);
+            if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                && zero
+                && held(VK_CONTROL)
+                && !held(VK_SHIFT)
+                && !held(VK_MENU)
+            {
+                args.SetHandled(true)?;
+                controller.SetZoomFactor(1.0)?;
+                (callbacks.zoomed)(1.0);
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: メインスレッドで、作ったばかりの WebView にハンドラを付ける。
+    unsafe {
+        controller.add_ZoomFactorChanged(&changed, &mut token)?;
+        controller.add_AcceleratorKeyPressed(&pressed, &mut token)
+    }
 }
 
 /// FIX: Windows の窓 (MessageBox) はボタンの文言を変えられないので、何をするかは本文に書く。文言を変えられる TaskDialog は、

@@ -79,6 +79,15 @@ export async function waitSwitch(name) {
 	);
 }
 
+/** 要素の大きさ (`{ width, height }`)。無ければ null */
+export async function elementSize({ role, name }) {
+	holdConnection();
+	return JSON.parse(await atspi(['size', APP_NAME, role, name]));
+}
+
+/** ウィンドウの大きさ */
+export const windowSize = () => elementSize({ role: 'frame', name: '' });
+
 export async function focus(query) {
 	await waitElement(query);
 	await atspi(['focus', APP_NAME, query.role, query.name]);

@@ -3,6 +3,7 @@
 
 #[cfg(any(target_os = "macos", test))]
 mod page_dialog;
+mod place;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
@@ -18,13 +19,14 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use tao::dpi::PhysicalPosition;
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::{Window, WindowBuilder, WindowId};
 use url::Url;
 use wry::{NewWindowResponse, PageLoadEvent, WebView};
 
 use super::TrayLocale;
+use place::{Place, Remembered, Shown, Wanted};
 
 pub use platform::show_error;
 #[cfg(target_os = "macos")]
@@ -69,46 +71,6 @@ const INITIALIZATION_SCRIPT: &str = r#"
                     };
                 }
             "#;
-
-/// 画面のうち、ウィンドウを置ける範囲 (左上の位置と大きさ)。
-type WorkArea = (PhysicalPosition<i32>, PhysicalSize<u32>);
-
-/// `area` に収まるウィンドウの位置と、中身の大きさ。`wanted` が無ければ中央に置く。
-///
-/// 既定の大きさは、ノートパソコンの画面 (1920×1080 の 150%・1366×768 など) を越える。越えたまま中央に置くと、
-/// タイトルバーが画面の上に出て、動かすことも閉じることもできなくなる。
-fn fit_in(
-    (origin, area): WorkArea,
-    inner: PhysicalSize<u32>,
-    outer: PhysicalSize<u32>,
-    wanted: Option<PhysicalPosition<i32>>,
-) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    let fit = |origin: i32, area: u32, inner: u32, outer: u32, wanted: Option<i32>| {
-        let frame = outer.saturating_sub(inner);
-        let size = inner.min(area.saturating_sub(frame)).max(1);
-        let room = area as i32 - (size + frame) as i32;
-        let at = wanted.map_or(room / 2, |wanted| wanted - origin);
-        (origin + at.clamp(0, room.max(0)), size)
-    };
-    let (x, width) = fit(
-        origin.x,
-        area.width,
-        inner.width,
-        outer.width,
-        wanted.map(|wanted| wanted.x),
-    );
-    let (y, height) = fit(
-        origin.y,
-        area.height,
-        inner.height,
-        outer.height,
-        wanted.map(|wanted| wanted.y),
-    );
-    (
-        PhysicalPosition::new(x, y),
-        PhysicalSize::new(width, height),
-    )
-}
 
 /// 閉じたウィンドウの再生を止める。ダウンロードが終わるまで隠して残す間、音が鳴り続けないようにするため。
 /// キーボードの再生キーなどで、隠れたまま鳴り直すこともないようにする。受け口は外さずに、何もしないものに替える。
@@ -185,6 +147,9 @@ pub struct WindowCallbacks {
     pub(super) download_finished: Box<dyn Fn(WindowId, DownloadOutcome)>,
     /// ページを出さないまま用の済んだ追加のウィンドウを閉じる。
     pub(super) close_unshown: Box<dyn Fn(WindowId)>,
+    /// 利用者がページの拡大率を変えた。ほかの OS では、メニューかキーの操作をアプリが受けて変える。
+    #[cfg(windows)]
+    pub(super) zoomed: Box<dyn Fn(f64)>,
     /// 出していないウィンドウで始まったダウンロードを、出ているウィンドウでやり直す。
     #[cfg(windows)]
     pub(super) download_elsewhere: UrlCallback,
@@ -196,8 +161,12 @@ pub struct WindowCallbacks {
     pub(super) action: Box<dyn Fn(WindowId, BrowserAction)>,
 }
 
-/// すべてのウィンドウで使い回す、WebView のデータの置き場 (Cookie・画面の設定・キャッシュ)。
+/// すべてのウィンドウで使い回すもの。WebView のデータの置き場 (Cookie・画面の設定・キャッシュ) と、次に開くときに戻すもの。
 pub struct WindowContext {
+    remembered: Remembered,
+    /// 最後に書いたもの。書けなかった後は、ファイルの中身が分からないので無し。
+    saved: Option<Remembered>,
+    place_path: PathBuf,
     // macOS の WebView は、アプリの既定のデータストアを使う。
     #[cfg(not(target_os = "macos"))]
     web: wry::WebContext,
@@ -207,12 +176,38 @@ pub struct WindowContext {
 
 impl WindowContext {
     #[cfg_attr(target_os = "macos", allow(unused_variables))]
-    pub fn new(data_dir: PathBuf) -> Self {
+    pub fn new(data_dir: PathBuf, place_path: PathBuf) -> Self {
+        let remembered = Remembered::load(&place_path);
         Self {
+            remembered,
+            saved: Some(remembered),
+            place_path,
             #[cfg(not(target_os = "macos"))]
             web: wry::WebContext::new(Some(data_dir)),
             #[cfg(target_os = "linux")]
             downloads: Default::default(),
+        }
+    }
+
+    /// 拡大率を控える。どのウィンドウで変えたものも、次に開くウィンドウに使う (ブラウザーがサイトごとに覚えるのと同じ)。
+    pub fn remember_zoom(&mut self, zoom: f64) {
+        self.remembered.zoom = zoom;
+    }
+
+    /// ウィンドウを閉じる前に、次に開くときに戻すものを書く。
+    /// ADR: 大きさと位置は、最初のウィンドウのものだけを控える。追加のウィンドウはずらして開くので、それを控えると、
+    /// 開き直すたびに位置がずれていく。
+    pub fn remember(&mut self, main: Option<&AppWindow>) {
+        if let Some(main) = main {
+            // X11 では、大きさの知らせが、最大化したという印より先に届くことがある。落ち着いた後の状態を読み直す。
+            #[cfg(target_os = "linux")]
+            main.moved_or_resized();
+            self.remembered.place = Some(main.place.get());
+            self.remembered.maximized = main.maximized.get();
+        }
+        if self.saved != Some(self.remembered) {
+            let written = self.remembered.save(&self.place_path);
+            self.saved = written.then_some(self.remembered);
         }
     }
 }
@@ -284,6 +279,12 @@ pub struct AppWindow {
     native: platform::Native,
     webview: WebView,
     window: Rc<Window>,
+    /// 最大化・全画面・しまう前の、大きさと位置。
+    place: Cell<Place>,
+    /// 最大化しているか。全画面・しまっている間は、その前の状態。
+    maximized: Cell<bool>,
+    /// 最後に見たときにいたディスプレイの位置。
+    monitor: Cell<Option<PhysicalPosition<i32>>>,
     #[cfg(not(windows))]
     zoom_index: usize,
     #[cfg(not(windows))]
@@ -324,18 +325,23 @@ impl AppWindow {
             origin,
             url.unwrap_or(origin),
             callbacks,
-            Placement::Centered,
+            Placement::Main,
             locale,
         )?;
         tracing::info!(window = ?window.id(), "app window opened");
         platform::activate();
+        if context.remembered.maximized {
+            // 出す前に頼むと、初めから最大化して出る (出してからだと、ふつうの大きさが一瞬見える)。
+            window.window.set_maximized(true);
+            window.maximized.set(true);
+        }
         window.window.set_visible(true);
         window.window.set_focus();
         *slot = Some(window);
         Ok(())
     }
 
-    /// 追加のウィンドウを作る。直前のウィンドウがあれば少しずらす。
+    /// 追加のウィンドウを作る。直前のウィンドウがあれば、同じ大きさで少しずらす。
     /// 出すのはページを読み始めてから (→ `create` の `shown`)。
     pub fn open_extra<T>(
         target: &EventLoopWindowTarget<T>,
@@ -370,45 +376,25 @@ impl AppWindow {
         placement: Placement<'_>,
         locale: TrayLocale,
     ) -> Result<Self, OpenError> {
+        let Remembered { place, zoom, .. } = context.remembered;
         let (previous, extra) = match placement {
-            Placement::Centered => (None, false),
+            Placement::Main => (None, false),
             Placement::Extra(previous) => (previous, true),
+        };
+        let wanted = match (previous, place) {
+            (Some(previous), _) => Wanted::Beside(previous.place.get()),
+            (None, Some(place)) => Wanted::Reopened(place),
+            (None, None) => Wanted::Centered,
         };
         let window = platform::window_builder(
             WindowBuilder::new()
                 .with_title("WebLAV")
-                .with_inner_size(LogicalSize::new(1200.0, 800.0))
-                .with_min_inner_size(LogicalSize::new(400.0, 500.0))
+                .with_inner_size(wanted.size())
+                .with_min_inner_size(place::MIN_SIZE)
                 .with_visible(false),
         )
         .build(target)?;
-        let cascaded = previous.and_then(|previous| {
-            let position = previous.window.outer_position().ok()?;
-            let offset = (30.0 * previous.window.scale_factor()).round() as i32;
-            Some(PhysicalPosition::new(
-                position.x + offset,
-                position.y + offset,
-            ))
-        });
-        if let Some(position) = cascaded {
-            window.set_outer_position(position);
-        }
-        if let Some(monitor) = window
-            .current_monitor()
-            .or_else(|| window.primary_monitor())
-        {
-            let inner = window.inner_size();
-            let (position, size) = fit_in(
-                platform::work_area(&monitor),
-                inner,
-                window.outer_size(),
-                cascaded,
-            );
-            if size != inner {
-                window.set_inner_size(size);
-            }
-            window.set_outer_position(position);
-        }
+        let place = place::put(&window, wanted);
         let monitor = window.current_monitor();
         tracing::info!(
             window = ?window.id(),
@@ -419,6 +405,8 @@ impl AppWindow {
             monitor_position = ?monitor.as_ref().map(|m| m.position()),
             monitor_scale = ?monitor.as_ref().map(|m| m.scale_factor()),
             previous = ?previous.map(|p| (p.id(), p.window.outer_position().ok(), p.window.scale_factor())),
+            ?wanted,
+            zoom,
             "app window placed"
         );
         let window = Rc::new(window);
@@ -527,12 +515,20 @@ impl AppWindow {
         let builder = platform::watch_crashes(builder, &hooks);
         let webview = platform::build(builder, &window)?;
         let native = platform::Native::attach(&webview, &window, context, &hooks, locale)?;
+        if zoom != 1.0
+            && let Err(error) = webview.zoom(zoom)
+        {
+            tracing::warn!(%error, "failed to restore the zoom");
+        }
         Ok(Self {
             native,
             webview,
             window,
+            place: Cell::new(place),
+            maximized: Cell::new(false),
+            monitor: Cell::new(None),
             #[cfg(not(windows))]
-            zoom_index: DEFAULT_ZOOM_INDEX,
+            zoom_index: nearest_zoom_index(zoom),
             #[cfg(not(windows))]
             crash_reloads: CrashReloads::default(),
             downloading: hooks.downloading,
@@ -544,6 +540,28 @@ impl AppWindow {
 
     pub fn downloading(&self) -> bool {
         self.downloading.get() > 0
+    }
+
+    /// 動かした・大きさを変えた知らせを受けて、今の所を控える。最大化・全画面・しまっている間は、その前の所を残す。
+    pub fn moved_or_resized(&self) {
+        let monitor = self.window.current_monitor().map(|m| m.position());
+        match platform::shown(&self.window) {
+            Shown::Normal(place) => {
+                self.place.set(place);
+                self.maximized.set(false);
+                self.monitor.set(monitor.or(self.monitor.get()));
+            }
+            Shown::Maximized => {
+                let before = self.monitor.get();
+                self.monitor.set(monitor.or(before));
+                if before.is_some() && monitor.is_some() && before != monitor {
+                    self.place
+                        .set(place::center_on_monitor(&self.window, self.place.get()));
+                }
+                self.maximized.set(true);
+            }
+            Shown::Away => {}
+        }
     }
 
     /// ウィンドウを出したか。
@@ -698,12 +716,15 @@ impl AppWindow {
         )
     }
 
+    /// 拡大・縮小し、変えた後の拡大率を返す。`direction` が 0 なら実際のサイズに戻す。
     #[cfg(not(windows))]
-    pub fn zoom(&mut self, direction: i8) {
+    pub fn zoom(&mut self, direction: i8) -> f64 {
         self.zoom_index = zoom_index(self.zoom_index, direction);
-        if let Err(error) = self.webview.zoom(ZOOM_STEPS[self.zoom_index]) {
+        let zoom = ZOOM_STEPS[self.zoom_index];
+        if let Err(error) = self.webview.zoom(zoom) {
             tracing::warn!(%error, "failed to zoom webview");
         }
+        zoom
     }
 
     #[cfg(not(windows))]
@@ -727,8 +748,8 @@ pub fn explain_open_failure(error: &dyn std::error::Error, locale: TrayLocale) {
 
 /// 新しいウィンドウの置き場所と、出し方。
 enum Placement<'a> {
-    /// 画面の中央に置き、作ったらすぐに出す。
-    Centered,
+    /// 前に閉じた所に置き (初めてなら画面の中央)、作ったらすぐに出す。
+    Main,
     /// 直前のウィンドウから少しずらし、ページを読み始めてから出す。
     Extra(Option<&'a AppWindow>),
 }
@@ -776,6 +797,17 @@ const DEFAULT_ZOOM_INDEX: usize = 5;
 const ZOOM_STEPS: [f64; 13] = [
     0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
 ];
+
+/// 控えた拡大率に最も近い段。
+#[cfg(not(windows))]
+fn nearest_zoom_index(zoom: f64) -> usize {
+    (0..ZOOM_STEPS.len())
+        .min_by(|a, b| {
+            let distance = |index: usize| (ZOOM_STEPS[index] - zoom).abs();
+            distance(*a).total_cmp(&distance(*b))
+        })
+        .unwrap_or(DEFAULT_ZOOM_INDEX)
+}
 
 #[cfg(not(windows))]
 fn zoom_index(current: usize, direction: i8) -> usize {
@@ -857,32 +889,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_fit_in_the_work_area() {
-        let area = (PhysicalPosition::new(0, 0), PhysicalSize::new(1920, 1032));
-        let size = PhysicalSize::new;
-        let at = PhysicalPosition::new;
-        // 1920×1080 の 100%。中央に置く。
-        assert_eq!(
-            fit_in(area, size(1200, 800), size(1216, 839), None),
-            (at(352, 96), size(1200, 800))
-        );
-        // 1920×1080 の 150%。高さだけを縮め、上の端から置く。
-        assert_eq!(
-            fit_in(area, size(1800, 1200), size(1822, 1256), None),
-            (at(49, 0), size(1800, 976))
-        );
-        // 左の画面で、ずらして開く2つめが下と右へはみ出さない。
-        let left = (
-            PhysicalPosition::new(-1920, 0),
-            PhysicalSize::new(1920, 1032),
-        );
-        assert_eq!(
-            fit_in(left, size(1200, 800), size(1216, 839), Some(at(-500, 300))),
-            (at(-1216, 193), size(1200, 800))
-        );
-    }
-
-    #[test]
     fn embedded_players_opened_as_new_windows_go_to_the_browser() {
         let origin = "http://localhost:8370";
         assert!(opens_in_app_window("http://localhost:8370/s/1", origin));
@@ -901,6 +907,16 @@ mod tests {
         assert_eq!(zoom_index(5, 1), 6);
         assert_eq!(zoom_index(6, -1), 5);
         assert_eq!(zoom_index(12, 0), 5);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_remembered_zoom_selects_its_step() {
+        assert_eq!(nearest_zoom_index(1.0), DEFAULT_ZOOM_INDEX);
+        for (index, zoom) in ZOOM_STEPS.iter().enumerate() {
+            assert_eq!(nearest_zoom_index(*zoom), index);
+        }
+        assert_eq!(nearest_zoom_index(5.0), ZOOM_STEPS.len() - 1);
     }
 
     #[cfg(not(windows))]

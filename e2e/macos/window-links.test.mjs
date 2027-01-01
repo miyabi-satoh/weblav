@@ -174,7 +174,7 @@ scenario(
 		await waitElement(running.pid, { role: 'AXHeading', name: 'e2e スクリプトが動いた' });
 		await press(running.pid, { role: 'AXLink', name: 'e2e 次へ' });
 		await waitElement(running.pid, { role: 'AXHeading', name: 'e2e 次のページ' });
-		assert.equal(await windowCount(), 2, '同じウィンドウの中で移る');
+		await waitFor(windowCount, (n) => n === 2, { label: '同じウィンドウの中で移る' });
 		await closeFront();
 		await waitFor(windowCount, (n) => n === 1, { label: '2つ目のウィンドウが閉じる' });
 		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });

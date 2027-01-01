@@ -1,9 +1,18 @@
 // macOS のアプリのウィンドウ (WKWebView) の中のページを、アクセシビリティから読んで押す。
 // WKWebView はページの中身を、アプリに AXEnhancedUserInterface を立てるまでアクセシビリティに出さない
 // (VoiceOver が立てるのと同じ)。読む前に毎回立てる。
+import { untilReadable } from './common.mjs';
 import { chooseInDialog, jxa, waitFor } from './macos.mjs';
 import { callWithLimit } from './macos-call.mjs';
-import { AX_IMPORTS, axChildren, axGet, BRING_FRONT, MAIN_MENU_PROCESS } from './macos-jxa.mjs';
+import {
+	APP_MENU,
+	AX_IMPORTS,
+	AX_STRICT,
+	AX_UNREADABLE,
+	axChildren,
+	axGet,
+	BRING_FRONT
+} from './macos-jxa.mjs';
 
 // ページの要素の読み書き。`find(q)` は前面のウィンドウ (無ければ最初のウィンドウ) の中から、
 // 役割 (`q.role`・`q.subrole`) と名前 (`q.name`: 題・説明・値のどれかと一致、`q.contains` なら含む。`q.pattern` は正規表現) で探す
@@ -53,7 +62,9 @@ ${axChildren('kids', 'get')}
 	};
 	// FIX: JXA から AXValueGetValue を呼ぶと osascript が落ちる。AXValue の説明の文字列 ({value = x:10 y:20 ...}) から読む
 	const pair = (el, name, a, b) => {
-		const text = get(el, name).description.js;
+		const value = get(el, name);
+		if (!value) throw new Error('${AX_UNREADABLE}: ' + name);
+		const text = value.description.js;
 		const match = text.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
 		if (!match) throw new Error(name + ' を読めない: ' + text);
 		return [Number(match[1]), Number(match[2])];
@@ -70,12 +81,15 @@ ${axChildren('kids', 'get')}
 	};
 `;
 
-/** ウィンドウの題と種類 (`AXStandardWindow`・`AXDialog` など) と、シートが出ているか */
+/** ウィンドウの題と種類 (`AXStandardWindow`・`AXDialog` など) と、シートが出ているか。読めなければ、空の一覧を返さずに投げる */
 export function appWindows(pid) {
-	return jxa(
-		`${WEB}
-	return windows().map((w) => ({ title: str(w, 'AXTitle') ?? '', subrole: str(w, 'AXSubrole') ?? '', sheet: kids(w).some((k) => str(k, 'AXRole') === 'AXSheet') }));`,
-		{ pid }
+	return untilReadable(() =>
+		jxa(
+			`${AX_IMPORTS}
+${AX_STRICT}
+	return readList($.AXUIElementCreateApplication(args.pid), 'AXWindows').map((w) => ({ title: readText(w, 'AXTitle') ?? '', subrole: readText(w, 'AXSubrole') ?? '', sheet: readKids(w).some((k) => readText(k, 'AXRole') === 'AXSheet') }));`,
+			{ pid }
+		)
 	);
 }
 
@@ -174,12 +188,29 @@ export async function click(pid, query, { command = false, button = 'left', ...o
 	);
 }
 
-/** アプリのメニュー (メニューバー) の `menu` の `title` の項目を押す */
+/** アプリのメニュー (メニューバー) の題と、項目の題 (区切りは空)。先頭はシステムの Apple のメニュー */
+export function readAppMenu(pid) {
+	return untilReadable(() =>
+		jxa(
+			`${APP_MENU}
+	return appMenus().map(({ title, items }) => ({ title, items: items.map((el) => readText(el, 'AXTitle') ?? '') }));`,
+			{ pid }
+		)
+	);
+}
+
+/** アプリのメニュー (メニューバー) の `menu` の `title` の項目を押す。読み直すのは押す前だけで、押した後に失敗したら投げる */
 export function pressAppMenuItem(pid, menu, title) {
-	return jxa(
-		`${MAIN_MENU_PROCESS}
-	process.menuBars[0].menuBarItems.byName(args.menu).menus[0].menuItems.byName(args.title).click();`,
-		{ pid, menu, title }
+	return untilReadable(() =>
+		jxa(
+			`${APP_MENU}
+	const item = appMenus().find((m) => m.title === args.menu)?.items.find((el) => readText(el, 'AXTitle') === args.title);
+	if (!item) throw new Error('アプリのメニューに項目が無い: ' + args.menu + ' > ' + args.title);
+	const code = $.AXUIElementPerformAction(item, $('AXPress'));
+	// 押したことで確かめの窓が出るかアプリが終わると、返事が届かないことがある (kAXErrorCannotComplete)。効いたかはテストが見る
+	if (code !== 0 && code !== -25204) throw new Error('アプリのメニューを押せない: ' + args.title + ' (' + code + ')');`,
+			{ pid, menu, title }
+		)
 	);
 }
 
@@ -374,23 +405,51 @@ export function closeFinderWindow(name) {
 	);
 }
 
-/** WebLAV の前面のウィンドウを、画面の `x`・`y` に動かす (System Events) */
+/** 前面のウィンドウの属性に、`set(属性, 値)` で書く。`point`・`size` は、位置と大きさの値を作る */
+const SET_FRONT = `${WEB}
+	const target = front();
+	if (!target) throw new Error('ウィンドウが無い');
+	const set = (name, value) => { const code = $.AXUIElementSetAttributeValue(target, $(name), value); if (code !== 0) throw new Error(name + ' を変えられない (' + code + ')'); };
+	// JXA の Ref に構造体を入れても値が渡らないので、NSValue からバイト列に写す
+	// FIX: AXValueCreate の返り値をそのまま書くと、値は正しいのに kAXErrorIllegalArgument (-25201) などで断られる。オブジェクトにして渡す
+	const axValue = (type, value) => { const bytes = $.NSMutableData.dataWithLength(16); value.getValue(bytes.mutableBytes); return ObjC.castRefToObject($.AXValueCreate(type, bytes.mutableBytes)); };
+	const pointValue = (x, y) => axValue($.kAXValueCGPointType, $.NSValue.valueWithPoint($.NSMakePoint(x, y)));
+	const sizeValue = (w, h) => axValue($.kAXValueCGSizeType, $.NSValue.valueWithSize($.NSMakeSize(w, h)));
+`;
+
+/** WebLAV の前面のウィンドウを、画面の `x`・`y` に動かす */
 export function moveFrontWindow(pid, x, y) {
-	return jxa(
-		`${MAIN_MENU_PROCESS}
-	process.windows[0].position = [args.x, args.y];`,
-		{ pid, x, y }
-	);
+	return jxa(`${SET_FRONT} set('AXPosition', pointValue(args.x, args.y));`, { pid, x, y });
 }
 
 /** 前面のウィンドウを、画面の上のその場所と大きさにする */
 export function placeFrontWindow(pid, { x, y, width, height }) {
 	return jxa(
-		`${MAIN_MENU_PROCESS}
-	process.windows[0].size = [args.width, args.height];
-	process.windows[0].position = [args.x, args.y];`,
+		`${SET_FRONT}
+	set('AXSize', sizeValue(args.width, args.height));
+	set('AXPosition', pointValue(args.x, args.y));`,
 		{ pid, x, y, width, height }
 	);
+}
+
+/** 前面のウィンドウの、画面の上の場所と大きさ */
+export function frontWindowFrame(pid) {
+	return untilReadable(() =>
+		jxa(
+			`${WEB}
+	const target = front();
+	if (!target) return null;
+	const [x, y] = position(target);
+	const [width, height] = size(target);
+	return { x, y, width, height };`,
+			{ pid }
+		)
+	);
+}
+
+/** しまったウィンドウを戻す */
+export function unminimizeWindow(pid) {
+	return jxa(`${SET_FRONT} set('AXMinimized', $.kCFBooleanFalse);`, { pid });
 }
 
 /** `query` に合う要素の、画面の上での真ん中 */

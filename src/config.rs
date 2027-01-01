@@ -30,6 +30,7 @@ const WEBVIEW_DIR_NAME: &str = "webview";
 const LOCK_FILE_NAME: &str = "weblav.lock";
 const ADDR_FILE_NAME: &str = "weblav.addr";
 const RESTART_FILE_NAME: &str = "weblav.restart";
+const WINDOW_PLACE_FILE_NAME: &str = "weblav.window";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -149,6 +150,11 @@ impl AppDirs {
     /// 再起動するとき、次の WebLAV にウィンドウを開くかを渡すファイル (→ docs/distribution.md「システムトレイ (`weblav`)」)。
     pub fn restart_path(&self) -> PathBuf {
         self.data_dir.join(RESTART_FILE_NAME)
+    }
+
+    /// 閉じたアプリのウィンドウの大きさ・位置・拡大率を、次に開くときのために控えるファイル。消してもよい。
+    pub fn window_place_path(&self) -> PathBuf {
+        self.data_dir.join(WINDOW_PLACE_FILE_NAME)
     }
 
     /// weblav 自身の保存先 (設定とデータ) として、共有から外すパス (→ docs/folders.md「WebLAV 自身の保存先」)。

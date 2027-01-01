@@ -125,6 +125,12 @@ export async function fill(label, text) {
 	);
 }
 
+/** 名前が `name` の要素のあるページの、CSS の1ピクセル当たりの画素の数 (拡大すると増える)。ページが移る途中で読めなければ null */
+export async function pixelRatio(selector, name) {
+	const page = await waitElement(selector, name);
+	return evaluate(page, 'devicePixelRatio').catch(() => null);
+}
+
 export async function reload() {
 	for (const page of await pages()) await evaluate(page, 'location.reload()');
 }

@@ -2,10 +2,41 @@
 export const AX_IMPORTS = `	ObjC.import('AppKit');
 	ObjC.import('ApplicationServices');`;
 
-/** `args.pid` のプロセスを System Events で `process` に取る */
-export const MAIN_MENU_PROCESS = `	const process = Application('System Events').processes.whose({ unixId: args.pid })[0];`;
+/** 読めなかったことを伝えるエラーの文の頭。`jxa` が見て、待ち続けてよいエラーにする */
+export const AX_UNREADABLE = 'AX を読めない';
 
-/** アクセシビリティの属性を読む関数 `name(el, attribute)` を定める行 */
+/**
+ * アクセシビリティの属性を読む関数 `read(el, attribute)` と、子の要素を配列で返す `readKids(el)`・文字列を読む `readText(el, attribute)` を
+ * 定める。値が無ければ null (配列なら空) を返し、読めなければエラーのコードを付けて投げる。数を数えるときや、無いことを確かめるときに、
+ * 読めなかったのを「無い」と取り違えないため
+ */
+export const AX_STRICT = `	const read = (el, attribute) => {
+		const ref = Ref();
+		const code = $.AXUIElementCopyAttributeValue(el, $(attribute), ref);
+		if (code === 0) return ObjC.castRefToObject(ref[0]);
+		// 値が無い (kAXErrorNoValue) か、その要素には無い属性 (kAXErrorAttributeUnsupported)
+		if (code === -25212 || code === -25205) return null;
+		throw new Error('${AX_UNREADABLE}: ' + attribute + ' (' + code + ')');
+	};
+	const readText = (el, attribute) => { const v = read(el, attribute); return v && v.isKindOfClass($.NSString) ? v.js : null; };
+	const readList = (el, attribute) => { const v = read(el, attribute); const out = []; for (let i = 0; v && i < v.count; i++) out.push(v.objectAtIndex(i)); return out; };
+	const readKids = (el) => readList(el, 'AXChildren');`;
+
+/**
+ * `args.pid` のアプリのメニュー (メニューバー) を、アクセシビリティから直に読む `appMenus()` を定める。`{ title, items }` の配列で、
+ * 先頭はシステムの Apple のメニュー。
+ * ADR: System Events を通さない。macOS 27 は、読まれる側のアプリが相手のプロセスごとに可否を決め、一度断ると続けて断ることがある。
+ * System Events は動き続けるので失敗が重なるが、`osascript` は毎回新しいプロセスなので、断られても次は読める
+ */
+export const APP_MENU = `${AX_IMPORTS}
+${AX_STRICT}
+	const appMenus = () => {
+		const bar = read($.AXUIElementCreateApplication(args.pid), 'AXMenuBar');
+		if (!bar) throw new Error('${AX_UNREADABLE}: アプリのメニューが無い');
+		return readKids(bar).map((el) => ({ title: readText(el, 'AXTitle') ?? '', items: readKids(el).flatMap(readKids) }));
+	};`;
+
+/** アクセシビリティの属性を読む関数 `name(el, attribute)` を定める行。読めなければ null を返す */
 export function axGet(name) {
 	return `	const ${name} = (el, attribute) => { const ref = Ref(); return el && $.AXUIElementCopyAttributeValue(el, $(attribute), ref) === 0 ? ObjC.castRefToObject(ref[0]) : null; };`;
 }

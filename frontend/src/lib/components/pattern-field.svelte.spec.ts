@@ -42,7 +42,7 @@ it('保存できなければ、理由をダイアログの中に出し、書い�
 	await expect
 		.element(dialog.getByRole('alert'))
 		.toHaveTextContent(
-			'「docs/private」は使えません。名前のパターンには、フォルダーの区切り (/ など) を末尾にだけ書けます。'
+			'「docs/private」は使えません。名前のパターンでは、フォルダーの区切り (/ など) は末尾にしか使えません。'
 		);
 	await expect.element(textarea).toHaveValue('docs/private');
 	await expect.element(textarea).toHaveFocus();

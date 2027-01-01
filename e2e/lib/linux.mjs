@@ -59,6 +59,7 @@ const YDOTOOL_SOCKET =
 /** Linux の入力のキーコード (linux/input-event-codes.h) */
 export const KEY = {
 	esc: 1,
+	zero: 11,
 	w: 17,
 	r: 19,
 	enter: 28,
@@ -67,6 +68,7 @@ export const KEY = {
 	f: 33,
 	l: 38,
 	alt: 56,
+	keypadPlus: 78,
 	home: 102,
 	delete: 111
 };
@@ -121,7 +123,7 @@ async function ensureSessionEnv() {
 }
 
 /** 回しているデスクトップの名前 (`hyprland`・`gnome`) */
-function desktopName() {
+export function desktopName() {
 	return desktop?.name;
 }
 
@@ -464,6 +466,7 @@ export async function startSecond(ctx, options) {
 /**
  * 確かめ用の WebLAV をデータを消してから起動し、応答できるまで待つ。
  * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
+ * `windowPlace` は、前に閉じたウィンドウの大きさと位置 (`{ x, y, width, height }`) として、起動の前に置く。
  * `tray` を偽にすると、トレイのアイコンを待たない (トレイを出さないデスクトップ)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
@@ -474,6 +477,7 @@ async function launch({
 	openWindowOnLaunch = false,
 	firstRun = false,
 	background = false,
+	windowPlace,
 	tray = true
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
@@ -481,6 +485,8 @@ async function launch({
 	await fs.rm(HOME, { recursive: true, force: true });
 	await fs.mkdir(HOME, { recursive: true });
 	if (!firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
+	if (windowPlace)
+		await fs.writeFile(path.join(HOME, 'weblav.window'), JSON.stringify({ place: windowPlace }));
 	const pid = startApp({ locale, background });
 	try {
 		return await waitReady(pid, tray);

@@ -36,6 +36,7 @@ use tray_icon::menu::{AboutMetadata, Menu, MenuId, MenuItem, PredefinedMenuItem,
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
 use super::super::TrayLocale;
+use super::place::{self, Place, Shown};
 use super::{AppWindow, BrowserAction, Confirm, FindAction, Hooks, WindowContext};
 
 /// リンクを新しいウィンドウで開くときに押すキー (ページの `MouseEvent` の名前)。
@@ -49,6 +50,25 @@ pub fn webview_builder(_context: &mut WindowContext) -> WebViewBuilder<'_> {
 /// ウィンドウを置ける範囲。バーや Dock の分は OS が避けるので、画面の全体を返す。
 pub fn work_area(monitor: &MonitorHandle) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     (monitor.position(), monitor.size())
+}
+
+/// 今の状態。
+pub fn shown(window: &Window) -> Shown {
+    if window.fullscreen().is_some() {
+        return Shown::Away;
+    }
+    // FIX: tao (0.38.0) の `inner_size` は、自分の作ったビューの大きさを返す。wry が中身のビューを差し替えた後は、
+    // ウィンドウの大きさを変えても作ったときのままなので、今の中身のビューから読む。
+    let (Some(place), Some(content)) = (place::read(window), ns_window(window).contentView())
+    else {
+        return Shown::Away;
+    };
+    let size = content.frame().size;
+    Shown::Normal(Place {
+        width: size.width,
+        height: size.height,
+        ..place
+    })
 }
 
 pub fn window_builder(builder: WindowBuilder) -> WindowBuilder {

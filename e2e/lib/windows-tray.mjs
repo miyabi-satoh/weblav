@@ -229,6 +229,14 @@ ${DPI_AWARE_MEMBERS}
         Send(new INPUT[] { down, up });
     }
 
+    // Ctrl を押しながら、仮想キーコードのキーを押す
+    public static void Control(ushort key) {
+        INPUT[] inputs = new INPUT[4];
+        ushort[] keys = { 0x11, key, key, 0x11 };
+        for (int i = 0; i < 4; i++) { inputs[i].type = 1; inputs[i].u.ki.wVk = keys[i]; inputs[i].u.ki.dwFlags = i < 2 ? 0u : 0x0002u; }
+        Send(inputs);
+    }
+
     public static void Escape() {
         INPUT down = new INPUT(); down.type = 1; down.u.ki.wVk = 0x1B;
         INPUT up = new INPUT(); up.type = 1; up.u.ki.wVk = 0x1B; up.u.ki.dwFlags = 0x0002;
@@ -856,4 +864,9 @@ export async function closeTrayMenu(pid) {
 		(closed) => closed,
 		{ label: 'トレイのメニューが閉じる', interval: 500 }
 	);
+}
+
+/** 前面のウィンドウに、Ctrl と `virtualKey` (仮想キーコード) を送る */
+export async function pressControlKey(virtualKey) {
+	await runPowerShell(`${INPUT_TYPE}\n[E2EInput]::Control([uint16]$args[0])`, [String(virtualKey)]);
 }

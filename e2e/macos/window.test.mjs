@@ -4,18 +4,20 @@ import { spawnSync } from 'node:child_process';
 import {
 	countElements,
 	elementFrame,
+	frontWindowFrame,
 	hasElement,
+	placeFrontWindow,
 	press,
 	pressAppMenuItem,
 	pressCommandKey,
 	pressKey,
+	readAppMenu,
 	typeInto,
 	waitElement
 } from '../lib/macos-web.mjs';
 import {
 	platform,
 	APP_NAME,
-	jxa,
 	onScreenWindowCount,
 	pressMenuItem,
 	readMenu,
@@ -28,7 +30,6 @@ import {
 	waitFor,
 	restartWith
 } from '../lib/macos.mjs';
-import { MAIN_MENU_PROCESS } from '../lib/macos-jxa.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 import {
@@ -102,29 +103,6 @@ const LABELS = {
 	}
 };
 
-const MAIN_MENU = `
-${MAIN_MENU_PROCESS}
-	const bar = process.menuBars[0];
-`;
-
-function readAppMenu(pid) {
-	return jxa(
-		`${MAIN_MENU}
-		// 名前は一度にまとめて読む (項目ごとに name() を呼ぶと、名前の無い項目で落ちる)
-		const titles = bar.menuBarItems.name();
-		return titles.map((title, i) => {
-			let items;
-			try {
-				items = bar.menuBarItems[i].menus[0].menuItems.name().map((name) => name || '');
-			} catch (error) {
-				items = ['<読めない: ' + error.message + '>'];
-			}
-			return { title, items };
-		});`,
-		{ pid }
-	);
-}
-
 function assertInOrder(actual, expected) {
 	let next = 0;
 	for (const title of actual) if (title === expected[next]) next++;
@@ -146,11 +124,8 @@ scenario('初回のウィンドウ、アプリのメニュー、閉じて開き�
 	// ウィンドウが出た直後は、メニューを読めないことがある
 	const menus = (
 		await waitFor(
-			() =>
-				readAppMenu(pid).catch((error) => ({
-					error: String(error.stderr || error.message).slice(-300)
-				})),
-			(read) => Array.isArray(read),
+			() => readAppMenu(pid),
+			(read) => read.length > 1,
 			{ label: 'アプリのメニューを読める' }
 		)
 	).slice(1);
@@ -213,6 +188,61 @@ scenario(
 		await waitElement(next.pid, USER_MENU);
 	}
 );
+
+scenario('閉じて開き直しても再起動しても、ウィンドウの大きさ・位置・拡大率が戻る', async (ctx) => {
+	const tray = await trayLabels();
+	const running = await ctx.launch({ openWindowOnLaunch: true });
+	await waitElement(running.pid, USER_MENU);
+	// VM の画面 (1024×768) で、30 ずらして開く2つ目も Dock に掛からない高さ。掛かると、macOS が出すときに上へずらす
+	const place = { x: 120, y: 90, width: 820, height: 560 };
+	await placeFrontWindow(running.pid, place);
+	// 拡大率は、いつも見えているボタンの高さで見る
+	const original = await elementFrame(running.pid, USER_MENU);
+	await pressAppMenuItem(running.pid, '表示', '拡大');
+	const zoomed = await waitFor(
+		() => elementFrame(running.pid, USER_MENU),
+		(size) => size.height > original.height,
+		{ label: 'ボタンが大きくなる' }
+	);
+	assert.deepEqual(await frontWindowFrame(running.pid), place);
+
+	const assertRestored = async (pid, when) => {
+		await waitElement(pid, USER_MENU);
+		assert.deepEqual(await frontWindowFrame(pid), place, `${when}、大きさと位置が戻る`);
+		await waitFor(
+			() => elementFrame(pid, USER_MENU),
+			(size) => size.height === zoomed.height,
+			{ label: `${when}、拡大率が戻る` }
+		);
+	};
+	await pressAppMenuItem(running.pid, CLOSE_WINDOW.ja.window, CLOSE_WINDOW.ja.close);
+	await waitTitles(running.pid, (titles) => titles.length === 0, 'ウィンドウが閉じる');
+	await pressMenuItem(running.pid, tray.appOpen);
+	await assertRestored(running.pid, '閉じて開き直すと');
+
+	// 2つ目は、同じ大きさで少しずらして開く。それを控えて、次に開く位置がずれないことも見る
+	await pressAppMenuItem(running.pid, 'ヘルプ', 'WebLAV マニュアル');
+	await waitFor(
+		() => frontWindowFrame(running.pid),
+		(frame) => JSON.stringify(frame) === JSON.stringify({ ...place, x: 150, y: 120 }),
+		{ label: '2つ目が、同じ大きさで少しずれて出る' }
+	);
+	await pressAppMenuItem(running.pid, CLOSE_WINDOW.ja.window, CLOSE_WINDOW.ja.close);
+	await waitTitles(running.pid, (titles) => titles.length === 1, 'マニュアルが閉じる');
+
+	const next = await restartWith(running, async () => {
+		await press(running.pid, USER_MENU);
+		await press(running.pid, { role: 'AXMenuItem', name: 'WebLAV を再起動' });
+	});
+	ctx.defer(() => quit(next));
+	await assertRestored(next.pid, '再起動すると');
+	await pressAppMenuItem(next.pid, '表示', '実際のサイズ');
+	await waitFor(
+		() => elementFrame(next.pid, USER_MENU),
+		(size) => size.height === original.height,
+		{ label: '実際のサイズは、戻した拡大率でなく 100% になる' }
+	);
+});
 
 scenario('2つのウィンドウを開いたままアプリのメニューから終了できる', async (ctx) => {
 	const tray = await trayLabels();
