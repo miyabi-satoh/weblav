@@ -164,8 +164,8 @@ pub struct WindowCallbacks {
 /// すべてのウィンドウで使い回すもの。WebView のデータの置き場 (Cookie・画面の設定・キャッシュ) と、次に開くときに戻すもの。
 pub struct WindowContext {
     remembered: Remembered,
-    /// 最後に書いたもの。
-    saved: Remembered,
+    /// 最後に書いたもの。書けなかった後は、ファイルの中身が分からないので無し。
+    saved: Option<Remembered>,
     place_path: PathBuf,
     // macOS の WebView は、アプリの既定のデータストアを使う。
     #[cfg(not(target_os = "macos"))]
@@ -180,7 +180,7 @@ impl WindowContext {
         let remembered = Remembered::load(&place_path);
         Self {
             remembered,
-            saved: remembered,
+            saved: Some(remembered),
             place_path,
             #[cfg(not(target_os = "macos"))]
             web: wry::WebContext::new(Some(data_dir)),
@@ -205,8 +205,9 @@ impl WindowContext {
             self.remembered.place = Some(main.place.get());
             self.remembered.maximized = main.maximized.get();
         }
-        if self.remembered != self.saved && self.remembered.save(&self.place_path) {
-            self.saved = self.remembered;
+        if self.saved != Some(self.remembered) {
+            let written = self.remembered.save(&self.place_path);
+            self.saved = written.then_some(self.remembered);
         }
     }
 }
