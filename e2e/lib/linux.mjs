@@ -417,8 +417,8 @@ export async function pressSubmenuItem(pid, parent, title) {
  * `locale` はトレイの表示言語を決める `LANG` (src/tray/mod.rs の tray_locale)。`background` はログイン時の自動の起動と
  * 同じ引数を付ける
  */
-function startApp({ locale = 'ja_JP.UTF-8', background = false } = {}) {
-	const env = { ...process.env, WEBLAV_HOME: HOME, LANG: locale };
+function startApp({ locale = 'ja_JP.UTF-8', background = false, env: extra } = {}) {
+	const env = { ...process.env, ...extra, WEBLAV_HOME: HOME, LANG: locale };
 	delete env.LC_ALL;
 	delete env.LC_MESSAGES;
 	const child = spawn(APP, background ? ['--background'] : [], {
@@ -467,6 +467,7 @@ export async function startSecond(ctx, options) {
  * 確かめ用の WebLAV をデータを消してから起動し、応答できるまで待つ。
  * `firstRun` なら、利用者が初めて開くときと同じく、設定ファイルを書かずに起動する (ポートも既定のまま)。
  * `windowPlace` は、前に閉じたウィンドウの大きさと位置 (`{ x, y, width, height }`) として、起動の前に置く。
+ * `env` は、起動するときに足す環境変数。
  * `tray` を偽にすると、トレイのアイコンを待たない (トレイを出さないデスクトップ)。
  * 返すのは、動いているもの (プロセス番号・実際のポート・API)
  */
@@ -478,7 +479,8 @@ async function launch({
 	firstRun = false,
 	background = false,
 	windowPlace,
-	tray = true
+	tray = true,
+	env
 } = {}) {
 	// 前に落ちた回のものが残っていれば、同じデータの置き場を使うので先に止める
 	await stopLeftover();
@@ -487,7 +489,7 @@ async function launch({
 	if (!firstRun) await writeTestConfig(HOME, port, openWindowOnLaunch, trayLanguage);
 	if (windowPlace)
 		await fs.writeFile(path.join(HOME, 'weblav.window'), JSON.stringify({ place: windowPlace }));
-	const pid = startApp({ locale, background });
+	const pid = startApp({ locale, background, env });
 	try {
 		return await waitReady(pid, tray);
 	} catch (error) {

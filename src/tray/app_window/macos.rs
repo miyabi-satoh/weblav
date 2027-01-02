@@ -95,6 +95,15 @@ pub fn build(builder: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebVie
     builder.build(window)
 }
 
+/// 履歴の今のページの URL。ページを動かすプロセスが落ちた後も残る。
+pub fn current_history_url(webview: &WebView) -> Option<String> {
+    // SAFETY: メインスレッドで、動いている WebView の履歴を読む。
+    unsafe {
+        let item = webview.webview().backForwardList().currentItem()?;
+        Some(item.URL().absoluteString()?.to_string())
+    }
+}
+
 /// ページを読み込み始めた。
 pub fn page_started(window: &Window) {
     dialogs::page_started(ns_window(window));

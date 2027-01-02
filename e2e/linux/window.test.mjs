@@ -25,6 +25,7 @@ import {
 import {
 	USER_MENU,
 	elementSize,
+	elementValue,
 	elements,
 	focus,
 	hasElement,
@@ -37,6 +38,7 @@ import {
 	windowSize
 } from '../lib/linux-web.mjs';
 import { addHtmlPages } from '../lib/common.mjs';
+import { mediaFile } from '../lib/media.mjs';
 import { defineScenarios } from '../lib/scenario.mjs';
 import { TRAY_LABELS } from '../lib/tray-labels.mjs';
 
@@ -240,32 +242,120 @@ scenario(
 	}
 );
 
+// ページが落ちたときの案内は、ページでなくアプリが作るので、窓とメニューと同じく日本語で出る
+const CRASH_PAGE = { role: 'heading', name: 'このページを表示できません' };
+const CRASH_LINKS = {
+	reload: { role: 'link', name: '再読み込み' },
+	home: { role: 'link', name: 'ホームに戻る' }
+};
+const PLAYER_POSITION = { role: 'slider', name: 'Playback position' };
+
+/** ページを動かすプロセス。VM の中なので、WebKit を使うほかのアプリのものと分けずに扱ってよい */
+const pagePids = () =>
+	spawnSync('pgrep', ['-f', 'WebKitWebProcess'], { encoding: 'utf8' })
+		.stdout.split('\n')
+		.filter(Boolean);
+
+/** ページを動かすプロセスを落とす。返すのは、代わりのプロセスが動き始めたかを見る関数 */
+function crashPage() {
+	const before = pagePids();
+	assert.ok(before.length > 0, 'ページを動かすプロセスがある');
+	spawnSync('kill', ['-9', ...before]);
+	return () => pagePids().some((pid) => !before.includes(pid));
+}
+
+/** 読み直しの回数の上限を超えて案内が出るまで落とす。前に落ちてから間があくと、また自動で読み直すので、1回とは限らない */
+async function crashUntilNotice(content) {
+	for (let count = 0; count < 3; count++) {
+		const restarted = crashPage();
+		await waitFor(
+			async () => (await hasElement(CRASH_PAGE)) || (restarted() && (await hasElement(content))),
+			Boolean,
+			{ label: '案内か、読み直したページが出る', timeout: 20_000 }
+		);
+		if (await hasElement(CRASH_PAGE)) return;
+	}
+	assert.fail('続けて落ちても案内が出ない');
+}
+
 scenario(
-	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちた後も Ctrl+R で戻る',
+	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちると案内を出して、ホームにも元のページにも戻れる',
 	async (ctx) => {
-		await launchWindow(ctx);
-		// VM の中なので、WebKit を使うほかのアプリのものまで止めてよい
-		const pids = () =>
-			spawnSync('pgrep', ['-f', 'WebKitWebProcess'], { encoding: 'utf8' })
-				.stdout.split('\n')
-				.filter(Boolean);
-		const crash = () => {
-			const before = pids();
-			assert.ok(before.length > 0, 'ページを動かすプロセスがある');
-			spawnSync('kill', ['-9', ...before]);
-			return () => pids().some((pid) => !before.includes(pid));
-		};
+		const running = await launchWindow(ctx);
+		const folder = await openShare(ctx, running, {});
+		const share = { role: 'heading', name: path.basename(folder) };
 		for (const count of [1, 2]) {
-			const restarted = crash();
+			const restarted = crashPage();
 			await waitFor(restarted, Boolean, { label: `${count} 回目は自動で読み直す` });
-			await waitWindowReady();
+			await waitElement(share);
 		}
-		const restarted = crash();
+		await crashUntilNotice(share);
 		// 遅れて読み直さないことを一定時間見る
 		await sleep(3000);
-		assert.ok(!restarted(), '続けて落ちるときは、読み直し続けない');
-		await pressKeys(KEY.ctrl, KEY.r);
-		await waitFor(restarted, Boolean, { label: '再読み込みで動き出す' });
+		assert.ok(await hasElement(CRASH_PAGE), '続けて落ちるときは、読み直し続けない');
+		await press(CRASH_LINKS.home);
 		await waitWindowReady();
+		assert.ok(!(await hasElement(share)), 'ホームに戻る');
+
+		await press({ role: 'link', name: path.basename(folder) });
+		await waitElement(share);
+		await crashUntilNotice(share);
+		await press(CRASH_LINKS.reload);
+		await waitElement(share);
+
+		await crashUntilNotice(share);
+		await pressKeys(KEY.ctrl, KEY.r);
+		await waitElement(share);
+	}
+);
+
+/** 動画を入れた共有をウィンドウで開き、動画のビューアーを開く */
+async function openClip(ctx, running) {
+	const folder = await openShare(ctx, running, {});
+	await fs.copyFile(mediaFile('clip.mp4'), path.join(folder, 'clip.mp4'));
+	await pressKeys(KEY.ctrl, KEY.r);
+	await press({ role: 'link', name: 'clip.mp4' });
+}
+
+scenario('動画は再生でき、再生位置が進む', async (ctx) => {
+	const running = await launchWindow(ctx);
+	await openClip(ctx, running);
+	await press({ role: 'button', name: 'Play' });
+	await waitFor(
+		() => elementValue(PLAYER_POSITION),
+		(seconds) => seconds >= 1,
+		{ label: '再生が進む' }
+	);
+});
+
+/** `missing` だけが入っていない GStreamer で動かすための環境変数 */
+async function gstreamerWithout(ctx, missing) {
+	const { stdout } = spawnSync('find', ['/usr/lib', '-path', '*/gstreamer-1.0/*.so'], {
+		encoding: 'utf8'
+	});
+	const plugins = stdout.split('\n').filter(Boolean);
+	assert.ok(
+		plugins.some((file) => path.basename(file) === missing),
+		`${missing} が入っている`
+	);
+	const folder = await ctx.work('gstreamer');
+	for (const file of plugins)
+		if (path.basename(file) !== missing)
+			await fs.symlink(file, path.join(folder, path.basename(file)));
+	return {
+		GST_PLUGIN_SYSTEM_PATH_1_0: folder,
+		GST_REGISTRY_1_0: path.join(folder, 'registry.bin')
+	};
+}
+
+scenario(
+	'音を出す部品がないコンピューターでは、動画を開いてもページが落ちず、入れ方の案内を出す',
+	async (ctx) => {
+		const env = await gstreamerWithout(ctx, 'libgstautodetect.so');
+		const running = await launchWindow(ctx, { env });
+		const before = pagePids();
+		await openClip(ctx, running);
+		await waitElement({ role: 'link', name: 'See how to install it' });
+		assert.deepEqual(pagePids(), before, 'ページを動かすプロセスが落ちない');
 	}
 );

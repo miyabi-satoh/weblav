@@ -85,6 +85,12 @@ export async function elementSize({ role, name }) {
 	return JSON.parse(await atspi(['size', APP_NAME, role, name]));
 }
 
+/** スライダーなどの値。無ければ null */
+export async function elementValue({ role, name }) {
+	holdConnection();
+	return JSON.parse(await atspi(['value', APP_NAME, role, name]));
+}
+
 /** ウィンドウの大きさ */
 export const windowSize = () => elementSize({ role: 'frame', name: '' });
 

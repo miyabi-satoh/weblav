@@ -8,9 +8,10 @@ arch=('x86_64')
 url='https://amiiby.com/apps/weblav/'
 # 配るアプリは、ソースの LICENSE (PolyForm Strict) でなく利用規約で扱う (README.md「ライセンス」)
 license=('LicenseRef-WebLAV-Terms')
-depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'zenity')
-optdepends=('gst-plugins-good: play video and audio in the WebLAV window'
-            'gst-libav: play H.264 video and AAC audio in the WebLAV window')
+# gst-* は、ウィンドウで動画と音声を再生するのに要る。Arch の webkit2gtk-4.1 は任意の依存にしていて、gst-plugins-good がないと
+# 再生がすべてできず、gst-libav がないと H.264 の動画と AAC の音声、gst-plugins-base がないと Ogg と Opus の音声を再生できない
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'zenity'
+         'gst-plugins-base' 'gst-plugins-good' 'gst-libav')
 provides=('weblav')
 conflicts=('weblav')
 # 中身は作り済みの .deb で、デバッグ情報を持たない。makepkg の既定 (debug) のままだと、中身の無い weblav-bin-debug ができる

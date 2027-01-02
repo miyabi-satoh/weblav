@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { CLOSE_WINDOW, MEDIA, openShare, withAdminWindow } from '../macos/fixtures.mjs';
+import { mediaFile } from '../lib/media.mjs';
+import { CLOSE_WINDOW, openShare, withAdminWindow } from '../macos/fixtures.mjs';
 import { callWithLimit } from '../lib/macos-call.mjs';
 import { axGet, WINDOW_LIST } from '../lib/macos-jxa.mjs';
 import {
@@ -139,8 +140,8 @@ async function capture(lang, scenes) {
 	const base = path.join(os.homedir(), 'Documents');
 	for (const name of [data.photos, data.recipes])
 		await fs.mkdir(path.join(base, name), { recursive: true });
-	await fs.copyFile(path.join(MEDIA, 'photo.png'), path.join(base, data.photos, data.photo));
-	await fs.copyFile(path.join(MEDIA, 'clip.mp4'), path.join(base, data.photos, data.clip));
+	await fs.copyFile(mediaFile('photo.png'), path.join(base, data.photos, data.photo));
+	await fs.copyFile(mediaFile('clip.mp4'), path.join(base, data.photos, data.clip));
 	for (const [name, text] of Object.entries(data.files))
 		await fs.writeFile(path.join(base, data.recipes, name), text);
 

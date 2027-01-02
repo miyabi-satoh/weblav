@@ -11,10 +11,13 @@ vi.mock('$app/navigation', () => ({
 	replaceState: vi.fn(),
 	goto: vi.fn()
 }));
-vi.mock('$app/state', () => ({
-	page: { data: { user: null }, state: {}, url: new URL('http://localhost/') }
+const { serverUp, data } = vi.hoisted(() => ({
+	serverUp: vi.fn(),
+	data: { user: null as { windowSession: boolean } | null }
 }));
-const { serverUp } = vi.hoisted(() => ({ serverUp: vi.fn() }));
+vi.mock('$app/state', () => ({
+	page: { data, state: {}, url: new URL('http://localhost/') }
+}));
 beforeEach(() => {
 	serverUp.mockReturnValue(true);
 	const realFetch = window.fetch;
@@ -28,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.restoreAllMocks();
 	fileViewer.open = false;
+	data.user = null;
 });
 
 it('読めない PDF は新しいタブで開くリンクを表示する', async () => {
@@ -59,4 +63,26 @@ it('サーバーの応答がなくて読めなかったときは、接続を確�
 		async () => {}
 	);
 	await expect.element(page.getByText(noResponseMessage())).toBeVisible();
+});
+
+it('アプリのウィンドウで、再生に要るソフトウェアが無くて動画を再生できないときは、入れ方を案内する', async () => {
+	data.user = { windowSession: true };
+	vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('');
+	await render(FileViewer);
+	fileViewer.show(
+		[
+			{
+				type: 'file',
+				file: { src: 'data:video/mp4,broken', title: '動画', fileName: 'a.mp4', kind: 'video' }
+			}
+		],
+		0,
+		async () => {}
+	);
+	await expect
+		.element(page.getByText('再生に必要なソフトウェアが、このコンピューターにありません。'))
+		.toBeVisible();
+	await expect
+		.element(page.getByRole('link', { name: 'インストール方法を見る' }))
+		.toHaveAttribute('href', '/help/troubleshooting');
 });

@@ -1,12 +1,16 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import { videoSession } from '#lib/media-session.svelte.ts';
 	import { nowPlaying, REPEAT_MODES, type RepeatMode } from '#lib/now-playing.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import MediaSeekBar from '#lib/components/media-seek-bar.svelte';
 	import { clampTime, SKIP_SECONDS } from '#lib/media.ts';
+	import { playbackSoftwareMissing } from '#lib/media-support.ts';
+	import { isWindowSession } from '#lib/window-session.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AudioSpectrum from '#lib/components/audio-spectrum.svelte';
+	import PlaybackSoftwareLink from '#lib/components/playback-software-link.svelte';
 	import ArrowRightToLineIcon from '@lucide/svelte/icons/arrow-right-to-line';
 	import ListEndIcon from '@lucide/svelte/icons/list-end';
 	import PauseIcon from '@lucide/svelte/icons/pause';
@@ -43,6 +47,10 @@
 	$effect(() => {
 		if (audio) return nowPlaying.attach(audio);
 	});
+
+	let softwareMissing = $derived(
+		nowPlaying.failed && playbackSoftwareMissing(isWindowSession(page.data.user))
+	);
 
 	// 曲名がはみ出した分だけ左右に流す (→ docs/ui.md「音声のページ内プレイヤー」)。はみ出していない
 	// 距離は0のまま (audio-title-marquee ユーティリティ側で動かない)。
@@ -257,16 +265,21 @@
 				class="order-4 flex min-h-11 w-full flex-wrap items-center gap-x-3 text-sm md:order-none md:col-span-3 md:row-start-2"
 				role="alert"
 			>
-				{m.audio_player_error()}
-				<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
-				<a
-					href={track.originalUrl ?? track.src}
-					class="underline underline-offset-4"
-					target="_blank"
-					rel="external noopener noreferrer"
-				>
-					{m.action_open_in_new_tab()}
-				</a>
+				{#if softwareMissing}
+					{m.media_software_missing()}
+					<PlaybackSoftwareLink />
+				{:else}
+					{m.audio_player_error()}
+					<!-- API への直リンクか、URL のファイルの元の URL (→ #lib/api/urls.ts)。 -->
+					<a
+						href={track.originalUrl ?? track.src}
+						class="underline underline-offset-4"
+						target="_blank"
+						rel="external noopener noreferrer"
+					>
+						{m.action_open_in_new_tab()}
+					</a>
+				{/if}
 			</p>
 		{:else}
 			<div

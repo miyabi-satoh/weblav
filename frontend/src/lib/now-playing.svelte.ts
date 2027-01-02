@@ -1,3 +1,4 @@
+import { mediaElementWorks } from '#lib/media-support.ts';
 import { readStored, writeStored } from '#lib/stored.ts';
 
 /**
@@ -90,6 +91,8 @@ let failedWhilePlaying = false;
 // Safari は、操作の後に作り直した要素や、非同期に呼んだ play() を利用者の操作と見なさず再生を拒むため。
 // 同じ要素なら、iOS でも曲の終わりから次の曲を鳴らせる。
 let element: HTMLAudioElement | null = null;
+/** `<audio>` が働かない (→ #lib/media-support.ts)。`element` は無いままにし、どの曲も読み込めなかったことにする。 */
+let unsupported = false;
 /** 最後に呼んだ play() の番号。同じ要素を使い回すので、前の曲の play() の失敗が後から届くことがある。 */
 let playRequest = 0;
 let muted = $state(false);
@@ -242,6 +245,11 @@ function prefetch() {
 /** 今の曲を要素に読み込ませる。止めていなければ鳴らす。 */
 function load() {
 	prefetch();
+	if (unsupported) {
+		failed = index >= 0;
+		paused = true;
+		return;
+	}
 	if (!element) return;
 	failed = false;
 	failedWhilePlaying = false;
@@ -307,6 +315,8 @@ export const nowPlaying = {
 	},
 	/** プレイヤーの `<audio>` を登録する。戻り値で登録を外す。 */
 	attach(audio: HTMLAudioElement) {
+		unsupported = !mediaElementWorks(audio);
+		if (unsupported) return () => (unsupported = false);
 		element = audio;
 		applyLoop();
 		return () => {

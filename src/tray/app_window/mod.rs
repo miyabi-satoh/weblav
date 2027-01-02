@@ -1,6 +1,8 @@
 //! WebLAV の画面 (ログイン・管理・閲覧) を、アプリのウィンドウの WebView で開く
 //! (→ docs/architecture.md「アプリのウィンドウ」)。OS で違う部分は `platform` に分ける。
 
+#[cfg(unix)]
+mod crash_page;
 #[cfg(any(target_os = "macos", test))]
 mod page_dialog;
 mod place;
@@ -82,6 +84,8 @@ const STOP_PLAYBACK_SCRIPT: &str = r#"
                     navigator.mediaSession?.setActionHandler(action, () => {});
                 }
             "#;
+
+const BLANK_PAGE: &str = "about:blank";
 
 /// ダウンロードの終わり方。
 pub enum DownloadOutcome {
@@ -228,6 +232,9 @@ struct Hooks {
     /// ページを動かすプロセスが落ちて、まだ読み直していないか。
     #[cfg(target_os = "macos")]
     page_gone: Rc<Cell<bool>>,
+    /// 続けて落ちたページの代わりに、案内 (`crash_page`) を出しているか。
+    #[cfg(unix)]
+    shows_crash_page: Rc<Cell<bool>>,
     callbacks: Rc<WindowCallbacks>,
 }
 
@@ -289,6 +296,8 @@ pub struct AppWindow {
     zoom_index: usize,
     #[cfg(unix)]
     crash_reloads: CrashReloads,
+    #[cfg(unix)]
+    shows_crash_page: Rc<Cell<bool>>,
     downloading: Rc<Cell<usize>>,
     #[cfg(windows)]
     download_change: Rc<Cell<u64>>,
@@ -424,6 +433,8 @@ impl AppWindow {
             download_change: Rc::default(),
             #[cfg(target_os = "macos")]
             page_gone: Rc::default(),
+            #[cfg(unix)]
+            shows_crash_page: Rc::default(),
             callbacks: Rc::new(callbacks),
         };
         let window_id = window.id();
@@ -432,6 +443,8 @@ impl AppWindow {
         let shown = Rc::clone(&hooks.shown);
         #[cfg(target_os = "macos")]
         let page_gone = Rc::clone(&hooks.page_gone);
+        #[cfg(unix)]
+        let shows_crash_page = Rc::clone(&hooks.shows_crash_page);
         let own_origin = origin.to_owned();
         let new_window_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
@@ -484,6 +497,11 @@ impl AppWindow {
                 NewWindowResponse::Deny
             })
             .with_on_page_load_handler(move |event, _url| {
+                // 案内は HTML を直に渡して出すので、URL は about:blank になる。
+                #[cfg(unix)]
+                if matches!(event, PageLoadEvent::Started) && _url != BLANK_PAGE {
+                    shows_crash_page.set(false);
+                }
                 #[cfg(target_os = "macos")]
                 if matches!(event, PageLoadEvent::Started) {
                     page_gone.set(false);
@@ -531,6 +549,8 @@ impl AppWindow {
             zoom_index: nearest_zoom_index(zoom),
             #[cfg(unix)]
             crash_reloads: CrashReloads::default(),
+            #[cfg(unix)]
+            shows_crash_page: hooks.shows_crash_page,
             downloading: hooks.downloading,
             #[cfg(windows)]
             download_change: hooks.download_change,
@@ -646,19 +666,37 @@ impl AppWindow {
     /// アプリの側から読み直す。ページの `location.reload()` は、ページを動かすプロセスが落ちていると届かない。
     #[cfg(unix)]
     pub fn reload(&self) {
+        // 案内は履歴に入らないので、履歴の今のページが、落ちたページになる。
+        if self.shows_crash_page.get()
+            && let Some(page) = platform::current_history_url(&self.webview)
+        {
+            self.load_url(&page);
+            return;
+        }
         if let Err(error) = self.webview.reload() {
             tracing::error!(%error, "failed to reload the app window");
         }
     }
 
-    /// ページを動かすプロセスが落ちて空になったウィンドウを読み直す。短い間に続けて落ちるなら、空のまま残す
-    /// (利用者が再読み込みすれば、また読む)。
+    /// ページを動かすプロセスが落ちて空になったウィンドウを読み直す。短い間に続けて落ちるなら、読み直さずに案内を出す。
+    /// `home` は、案内から戻るホームの URL。
     #[cfg(unix)]
-    pub fn reload_after_crash(&mut self) {
+    pub fn reload_after_crash(&mut self, home: &str, locale: TrayLocale) {
         let reload = self.crash_reloads.allow(Instant::now());
         tracing::warn!(window = ?self.id(), reload, "the page process of an app window ended unexpectedly");
         if reload {
             self.reload();
+            return;
+        }
+        // 案内まで落ちるなら、どのページも出せない。出し直しを繰り返さない。
+        if self.shows_crash_page.replace(true) {
+            return;
+        }
+        // 落ちた後の WebView の URL は空になるので、履歴から読む。
+        let page = platform::current_history_url(&self.webview);
+        let html = crash_page::html(locale, page.as_deref(), home);
+        if let Err(error) = self.webview.load_html(&html) {
+            tracing::error!(%error, "failed to show the crash page");
         }
     }
 
@@ -870,7 +908,7 @@ fn opens_in_app_window(url: &str, origin: &str) -> bool {
 /// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
 /// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
 fn is_own_page(url: &str, origin: &str) -> bool {
-    if url == "about:blank" || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
+    if url == BLANK_PAGE || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
         return true;
     }
     if let Some(inner) = url.strip_prefix("blob:") {

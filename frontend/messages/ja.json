@@ -634,6 +634,8 @@
 	"audio_player_repeat_one_button": "1 曲リピート",
 	"media_mute_button": "ミュート",
 	"audio_player_error": "この音声は、ここでは再生できませんでした。",
+	"media_software_missing": "再生に必要なソフトウェアが、このコンピューターにありません。",
+	"media_software_install_link": "インストール方法を見る",
 	"image_viewer_fit_button": "画面に合わせる",
 	"image_viewer_rotate_button": "回転",
 	"image_viewer_previous_button": "前の画像",

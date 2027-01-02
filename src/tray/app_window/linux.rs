@@ -2,8 +2,10 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use gtk::gdk;
 use gtk::glib;
@@ -12,8 +14,9 @@ use gtk::prelude::*;
 use tao::platform::unix::WindowExtUnix;
 use tao::window::{Window, WindowBuilder, WindowId};
 use webkit2gtk::{
-    DownloadError, DownloadExt, FindController, FindControllerExt, FindOptions, LoadEvent,
-    ScriptDialogType, WebContextExt, WebProcessTerminationReason, WebViewExt,
+    BackForwardListExt, BackForwardListItemExt, DownloadError, DownloadExt, FindController,
+    FindControllerExt, FindOptions, LoadEvent, ScriptDialogType, SettingsExt, WebContextExt,
+    WebProcessTerminationReason, WebViewExt,
 };
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
@@ -94,6 +97,66 @@ pub fn watch_crashes<'a>(builder: WebViewBuilder<'a>, _hooks: &Hooks) -> WebView
 /// `build_gtk` は X11 と Wayland の両方で動く (`build` は X11 だけ)。
 pub fn build(builder: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
     builder.build_gtk(content_box(window))
+}
+
+/// 履歴の今のページの URL。ページを動かすプロセスが落ちた後も残る。
+pub fn current_history_url(webview: &WebView) -> Option<String> {
+    let item = webview.webview().back_forward_list()?.current_item()?;
+    Some(item.uri()?.to_string())
+}
+
+/// 音を出す GStreamer の部品 (`gst-plugins-good` の `autoaudiosink`) があるか。起動している間は変わらないとみなす
+/// (GStreamer も、後から入れた部品を読み直さない)。
+static HAS_AUDIO_SINK: LazyLock<bool> = LazyLock::new(|| {
+    let found = has_gstreamer_element(c"autoaudiosink").unwrap_or(true);
+    if !found {
+        tracing::warn!(
+            "GStreamer element autoaudiosink (gst-plugins-good) not found; video and audio are disabled in app windows"
+        );
+    }
+    found
+});
+
+/// GStreamer に `name` の部品があるか。GStreamer を呼べなければ `None`。
+/// ADR: 呼ぶ関数は、読み込み済みのライブラリから名前で引く。GStreamer は WebKitGTK が必ず引き込むが、
+/// WebKitGTK の開発用のパッケージには GStreamer のものが付かず、リンクするとビルドに要るパッケージが増えるため。
+fn has_gstreamer_element(name: &CStr) -> Option<bool> {
+    type InitCheck = unsafe extern "C" fn(
+        *mut c_int,
+        *mut *mut *mut c_char,
+        *mut *mut glib::ffi::GError,
+    ) -> glib::ffi::gboolean;
+    type FactoryFind = unsafe extern "C" fn(*const c_char) -> *mut c_void;
+    type ObjectUnref = unsafe extern "C" fn(*mut c_void);
+
+    let symbol = |name: &CStr| {
+        // SAFETY: NUL で終わる名前を渡す。
+        let address = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
+        (!address.is_null()).then_some(address)
+    };
+    let init = symbol(c"gst_init_check")?;
+    let find = symbol(c"gst_element_factory_find")?;
+    let unref = symbol(c"gst_object_unref")?;
+    // SAFETY: GStreamer 1.x の公開の関数で、型は上のとおり。引数は省けるものを省いている。見つけたものは1回だけ手放す。
+    unsafe {
+        let init: InitCheck = std::mem::transmute(init);
+        let find: FactoryFind = std::mem::transmute(find);
+        let unref: ObjectUnref = std::mem::transmute(unref);
+        if init(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        ) == glib::ffi::GFALSE
+        {
+            return None;
+        }
+        let factory = find(name.as_ptr());
+        if factory.is_null() {
+            return Some(false);
+        }
+        unref(factory);
+        Some(true)
+    }
 }
 
 fn content_box(window: &Window) -> &gtk::Box {
@@ -257,6 +320,12 @@ impl Native {
     ) -> wry::Result<Self> {
         let view = webview.webview();
         context.downloads.register(&view, hooks);
+        // FIX: WebKitGTK (2.54.3) は、音を出す部品がないと、動画か音声を読み込んだ所でページのプロセスごと落ちる。
+        // 読み直しても同じページでまた落ちるので、動画と音声の要素だけを働かなくする (画面は再生できない理由を出す
+        // → frontend の `media-support.ts`)。
+        if !*HAS_AUDIO_SINK && let Some(settings) = WebViewExt::settings(&view) {
+            settings.set_enable_media(false);
+        }
         // 離れてよいかは自分で確認してから読み込み直すので、ページの側の確認はそのまま通す (macOS の WebView と同じ)。
         view.connect_script_dialog(|_, dialog| {
             if dialog.dialog_type() != ScriptDialogType::BeforeUnloadConfirm {
@@ -546,6 +615,26 @@ mod tests {
         ] {
             assert_eq!(shortcut(key, held), Some(expected), "{key:?} {held:?}");
         }
+    }
+
+    #[test]
+    fn gstreamer_elements_are_found_by_name() {
+        // アプリと同じく、WebKitGTK が引き込む GStreamer を読み込んでおく。テストの実行ファイルは WebKitGTK の関数を
+        // 呼ばないので、リンカーが WebKitGTK を外すため。
+        // SAFETY: NUL で終わる名前を渡す。読み込んだものは閉じない。
+        let webkit = unsafe {
+            libc::dlopen(
+                c"libwebkit2gtk-4.1.so.0".as_ptr(),
+                libc::RTLD_LAZY | libc::RTLD_GLOBAL,
+            )
+        };
+        assert!(!webkit.is_null(), "WebKitGTK を読み込める");
+        // `fakesink` は GStreamer の本体に入っている。
+        assert_eq!(has_gstreamer_element(c"fakesink"), Some(true));
+        assert_eq!(
+            has_gstreamer_element(c"weblav-no-such-element"),
+            Some(false)
+        );
     }
 
     #[test]

@@ -12,11 +12,10 @@ import {
 	waitFor,
 	weblavPids
 } from '../lib/macos.mjs';
+import { mediaFile } from '../lib/media.mjs';
 import { TRAY_LABELS, labelsFor } from '../lib/tray-labels.mjs';
 
 const execFileAsync = promisify(execFile);
-/** 確かめ用の写真と動画の置き場。ホストで作って VM に送ったもの (../lib/macos-vm.mjs) */
-export const MEDIA = path.resolve(import.meta.dirname, '..', '..', 'target', 'e2e-media');
 
 /** ユーザーメニューのボタン */
 export const USER_MENU = { role: 'AXPopUpButton', name: os.userInfo().username };
@@ -112,8 +111,8 @@ async function withShare(ctx, files = {}) {
 }
 
 async function mediaFixtures(folder, { photo = false, video = false, zip = false } = {}) {
-	if (photo) await fs.copyFile(path.join(MEDIA, 'photo.png'), path.join(folder, 'photo.png'));
-	if (video) await fs.copyFile(path.join(MEDIA, 'clip.mp4'), path.join(folder, 'clip.mp4'));
+	if (photo) await fs.copyFile(mediaFile('photo.png'), path.join(folder, 'photo.png'));
+	if (video) await fs.copyFile(mediaFile('clip.mp4'), path.join(folder, 'clip.mp4'));
 	if (zip)
 		await execFileAsync('zip', [
 			'-q',

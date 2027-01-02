@@ -796,6 +796,8 @@
 	"audio_player_repeat_one_button": "Repeat one",
 	"media_mute_button": "Mute",
 	"audio_player_error": "This audio could not be played here.",
+	"media_software_missing": "The software needed for playback is not installed on this computer.",
+	"media_software_install_link": "See how to install it",
 	"image_viewer_fit_button": "Fit to screen",
 	"image_viewer_rotate_button": "Rotate",
 	"image_viewer_previous_button": "Previous image",

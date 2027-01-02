@@ -1,20 +1,17 @@
 // macOS の VM の中で流す入口 (macos-vm-run.mjs・macos-capture-run.mjs) の土台。VM の起動・鍵・複製・片付けは、
 // vm-checks の流し手 (vm.sh run) がする。流し手は、起こした VM の名前を環境変数で渡して、入口と同じスクリプトを --in-vm で呼ぶ。
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { assertBuildIsCurrent } from './build-freshness.mjs';
+import { MEDIA, makeMedia } from './media.mjs';
 import { LOCAL_ONLY_DIRS, vmChecksRunner } from './vm-runner.mjs';
 
-const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 export const VMS = ['macos-27', 'macos-26'];
 /** VM の中のホーム。公開の画像の既定のユーザー */
 export const GUEST_HOME = '/Users/admin';
-/** 確かめ用の写真と動画。VM には ffmpeg が無いので、ホストで作って送る */
-const MEDIA = 'target/e2e-media';
 
 /** ホストのコマンドを流し、落ちたら投げる */
 function hostRun(command, args, env = {}) {
@@ -25,36 +22,6 @@ function hostRun(command, args, env = {}) {
 	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) throw new Error(`${command} ${args[0]} が落ちました (${result.status})`);
-}
-
-async function makeMedia() {
-	const dir = path.join(repoRoot, MEDIA);
-	await fs.mkdir(dir, { recursive: true });
-	const picture = ['-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10'];
-	for (const [name, args] of [
-		['photo.png', [...picture, '-frames:v', '1']],
-		[
-			'clip.mp4',
-			[
-				...picture,
-				...['-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '30'],
-				...['-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac']
-			]
-		]
-	]) {
-		const file = path.join(dir, name);
-		if (await fs.stat(file).catch(() => null)) continue;
-		// 途中で止めたときに、書きかけを次の回が使わないよう、別の名前で作ってから置く
-		const partial = path.join(dir, `partial-${name}`);
-		try {
-			await execFileAsync('ffmpeg', ['-v', 'error', '-y', ...args, partial]);
-		} catch (error) {
-			if (error.code === 'ENOENT')
-				throw new Error('ffmpeg がありません。brew install ffmpeg で入れてください');
-			throw error;
-		}
-		await fs.rename(partial, file);
-	}
 }
 
 /**

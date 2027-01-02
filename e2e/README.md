@@ -128,6 +128,7 @@ just linux-check-vm ubuntu-2404 --deb <ファイル>   # 指した .deb (リポ�
 - **配る .deb を入れて回す**。`release-linux` の workflow が作った .deb のうち、.deb に入るファイル (`lib/build-freshness.mjs` の `needsRebuild`) が今のコミットと同じ回のものを `gh` で落として (`target/linux-vm/<コミット>/`)、Ubuntu は apt で、Arch は AUR と同じ PKGBUILD (`packaging/aur/PKGBUILD.in`) で作ったパッケージを pacman で入れる。どちらも依存を引いて入れ、実行ファイルが読む共有ライブラリが揃っているかも見る。
   - 当たる回が無ければ、push してから `gh workflow run release-linux.yml --ref <ブランチ>` で作る (PR で workflow や `packaging/` を変えたときは、PR の回が作る)。
   - .deb に入る変更をコミットしていなければ、.deb と食い違うので止まる。
+- **確かめ用の動画は、ホストで `ffmpeg` で作って送る** (`lib/media.mjs`)。
 - **テストごとの作りは macOS と同じ** (docs/testing.md「OS ごとの確認の作り」)。各テストの前に、残った確かめ用の WebLAV と、前のテストが開いたほかのアプリを止め、フォルダー選択の窓が前面に残っていれば Esc で閉じる。ごみ箱を確かめるフォルダーは `~/weblav-e2e-tmp` に作る。WebLAV は、ホームと別のファイルシステムにあるフォルダーではごみ箱を使わないため。
 - **落ちたテストの材料は手元に写す**。回すたびに手元の `e2e/failures/linux/` を空にし、回し終えたら VM の中の同じ場所のものを写す (別の VM を続けて回すと、前の VM の材料は消える)。docs/testing.md「OS ごとの確認の作り」の材料に加えて、トレイのメニュー・ブラウザーの代わりが受けた URL・ジャーナルを残す。落ちたファイルの出力は `<ファイル>/test-output.log` に残る。テストが落ちた回は、起動からのジャーナルと GNOME の拡張の状態を、流し手の記録の `session.txt` にも残す (次の回で消えない)。画面の撮り方は下の「画面を撮る」。
 - **止める**: Ctrl+C で、VM の中のテストが後片付けを済ませてから終わる。2度目で VM の中のテストを強制的に止め、VM が応えないときは3度目で手元の接続を切る。テストを回す前 (VM の鍵の待ち・起動・.deb を入れる間) は、1度で VM を止めて終わる。回し終えて材料を写している間は、写し終えるのを待つ (3度目で写すのをやめて終わる)。

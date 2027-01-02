@@ -323,29 +323,59 @@ scenario('表示メニューと ⌘+・⌘= でページを拡大し、実際の
 });
 
 scenario(
-	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちた後も ⌘R で戻る',
+	'ページを動かすプロセスが落ちると自動で読み直し、続けて落ちると案内を出して、ホームにも元のページにも戻れる',
 	async (ctx) => {
 		const running = await ctx.launch({ openWindowOnLaunch: true });
 		const { shareName } = await withShareWindow(ctx);
 		const heading = { role: 'AXHeading', name: shareName };
-		const crash = async (count) => {
+		const notice = { role: 'AXHeading', name: 'このページを表示できません' };
+		let crashes = 0;
+		let notices = 0;
+		const crash = async () => {
+			crashes += 1;
 			// VM の中なので、WebKit を使うほかのアプリのものまで止めてよい
 			spawnSync('pkill', ['-9', '-f', 'com.apple.WebKit.WebContent']);
 			await waitFor(
 				() => logCount('the page process of an app window ended unexpectedly'),
-				(n) => n === count,
-				{ label: `${count} 回目に落ちた知らせが届く` }
+				(n) => n === crashes,
+				{ label: `${crashes} 回目に落ちた知らせが届く` }
 			);
 		};
+		// 前に落ちてから間があくと、また自動で読み直すので、1回とは限らない
+		const crashUntilNotice = async () => {
+			for (let count = 0; count < 3; count++) {
+				await crash();
+				const stopped = await logCount(
+					'the page process of an app window ended unexpectedly',
+					'reload=false'
+				);
+				if (stopped > notices) {
+					notices = stopped;
+					await waitElement(running.pid, notice);
+					return;
+				}
+				await waitElement(running.pid, heading, { label: '自動で読み直す' });
+			}
+			assert.fail('続けて落ちても案内が出ない');
+		};
 		for (const count of [1, 2]) {
-			await crash(count);
+			await crash();
 			await waitElement(running.pid, heading, { label: `${count} 回目は自動で読み直す` });
 		}
-		await crash(3);
+		await crashUntilNotice();
 		// 遅れて読み直さないことを一定時間見る
 		await sleep(3000);
-		assert.ok(!(await hasElement(running.pid, heading)), '続けて落ちるときは、読み直し続けない');
-		// メニューの項目でなくキーで読み直す。WKWebView は、落ちたページのままだと ⌘ のキーをメニューに渡さない
+		assert.ok(await hasElement(running.pid, notice), '続けて落ちるときは、読み直し続けない');
+		await press(running.pid, { role: 'AXLink', name: 'ホームに戻る' });
+		await waitElement(running.pid, { role: 'AXHeading', name: 'ホーム' });
+		await pressAppMenuItem(running.pid, '表示', '戻る');
+		await waitElement(running.pid, heading, { label: 'ホームから元のページに戻る' });
+
+		await crashUntilNotice();
+		await press(running.pid, { role: 'AXLink', name: '再読み込み' });
+		await waitElement(running.pid, heading, { label: '「再読み込み」で戻る' });
+
+		await crashUntilNotice();
 		await pressCommandKey(running.pid, 'r');
 		await waitElement(running.pid, heading, { label: '⌘R で戻る' });
 	}

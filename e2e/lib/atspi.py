@@ -7,6 +7,7 @@
 #   atspi.py elements <アプリ>        そのアプリの窓の中の、名前のある見えている要素 (役割・名前) を JSON で出す
 #   atspi.py hold                    止められるまで、開いているアプリにつないだままにする (理由は linux-web.mjs)
 #   atspi.py focus <アプリ> <役割> <名前の初め>   要素の1つにフォーカスを移す。できたら 0、無ければ 1 で終わる
+#   atspi.py value <アプリ> <役割> <名前の初め>   要素の1つ (スライダーなど) の値を JSON で出す。無ければ null
 #   atspi.py size <アプリ> <役割> <名前の初め>    要素の1つ (ウィンドウなら役割は frame) の大きさを JSON で出す。無ければ null
 import json
 import sys
@@ -133,6 +134,18 @@ elif sys.argv[1] == "hold":
         except Exception:
             pass
         time.sleep(0.2)
+elif sys.argv[1] == "value":
+    _, _, app_name, role, name = sys.argv
+    found = None
+    for node in showing_elements(app_name):
+        try:
+            if role_name(node) != role or not (node.get_name() or "").startswith(name):
+                continue
+            found = node.get_value_iface().get_current_value()
+        except Exception:
+            continue
+        break
+    print(json.dumps(found))
 elif sys.argv[1] == "size":
     _, _, app_name, role, name = sys.argv
     found = None

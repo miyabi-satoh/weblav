@@ -142,8 +142,9 @@ impl WindowSet {
             }
             #[cfg(unix)]
             WindowMessage::PageCrashed(id) => {
+                let home = format!("{}/", browser_origin(self.addr));
                 if let Some(window) = self.find_mut(id) {
-                    window.reload_after_crash();
+                    window.reload_after_crash(&home, locale);
                 }
             }
             WindowMessage::DownloadFinished(id, outcome) => {
