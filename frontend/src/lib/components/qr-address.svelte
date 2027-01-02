@@ -43,13 +43,13 @@
 			<img src={qrDataUrl} alt={qrAlt} class={qrImageClass} />
 		</div>
 	{/if}
-	<div class="flex w-full items-start gap-2">
+	<div class="flex w-full items-center gap-2">
 		<!-- font-sans: プロジェクトの方針 (→ docs/ui.md「UI 全般」) で等幅書体は
 		     マニュアルのコード表示専用。URLは「控えるアドレス」であり code片ではない
 		     ため本文と同じ書体にする。break-all: 省略せず全文を折り返して見せる
 		     (手入力したい人が全文を確認できるように)。 -->
 		{#if choices.length > 1}
-			<!-- 1行に切り詰めず、選んだアドレスも全文を折り返して見せる (上の code と同じ理由)。
+			<!-- 1行に切り詰めず、選んだアドレスも全文を折り返して見せる (上の break-all と同じ理由)。
 			     shadcn の既定の高さ (h-11) を最小の高さにし、折り返した分だけ伸ばす。 -->
 			<Select.Root type="single" bind:value={url}>
 				<Select.Trigger
@@ -69,19 +69,23 @@
 				</Select.Content>
 			</Select.Root>
 		{:else}
-			<code class="min-w-0 flex-1 rounded border bg-muted px-2 py-1.5 font-sans text-sm break-all">
-				{url}
+			<code
+				class="flex min-h-11 min-w-0 flex-1 items-center rounded-lg border bg-muted px-2.5 py-2 font-sans text-sm"
+			>
+				<span class="min-w-0 break-all">{url}</span>
 			</code>
 		{/if}
 		<!-- アイコンのみ (→ GitHub等の「表示中テキストをコピー」ボタンの作法に合わせる)。
 		     成功のフィードバックはアイコンを一時的にチェックマークへ切り替えるだけにし
-		     (トーストはこの軽い操作には大げさ)、失敗時だけトーストで知らせる。 -->
+		     (トーストはこの軽い操作には大げさ)、失敗時だけトーストで知らせる。
+		     ADR: アイコンだけのボタンの大きさ (icon-sm) にせず、隣の欄の1行の高さ (44px) の四角にし、
+		     欄の中央に揃える (→ docs/architecture.md「「このページを共有」のダイアログの見た目」)。 -->
 		<WithTooltip label={m.action_copy()}>
 			{#snippet child({ props })}
 				<Button
 					{...props}
 					variant="outline"
-					size="icon-sm"
+					class="w-11 px-0"
 					onclick={copyUrl}
 					aria-label={m.action_copy()}
 				>
