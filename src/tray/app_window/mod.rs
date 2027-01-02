@@ -340,6 +340,8 @@ pub struct AppWindow {
     crash_reloads: CrashReloads,
     #[cfg(unix)]
     crash_notice: Rc<Cell<CrashNotice>>,
+    #[cfg(unix)]
+    home: String,
     downloading: Rc<Cell<usize>>,
     #[cfg(windows)]
     download_change: Rc<Cell<u64>>,
@@ -534,6 +536,12 @@ impl AppWindow {
                 }
             })
             .with_new_window_req_handler(move |url, _| {
+                // 案内のリンクを新しいウィンドウで開こうとしても (中ボタンなど)、このウィンドウで開く。
+                #[cfg(unix)]
+                if let Some(link) = new_window.crash_notice.get().link(&url) {
+                    (new_window.callbacks.crash_page_link)(window_id, link);
+                    return NewWindowResponse::Deny;
+                }
                 let in_app = opens_in_app_window(&url, &new_window_origin);
                 tracing::info!(%url, in_app, "new window requested");
                 if in_app {
@@ -595,6 +603,8 @@ impl AppWindow {
             crash_reloads: CrashReloads::default(),
             #[cfg(unix)]
             crash_notice: hooks.crash_notice,
+            #[cfg(unix)]
+            home: format!("{origin}/"),
             downloading: hooks.downloading,
             #[cfg(windows)]
             download_change: hooks.download_change,
@@ -707,14 +717,21 @@ impl AppWindow {
         }
     }
 
+    #[cfg(unix)]
+    pub fn open_home(&self) {
+        self.load_url(&self.home);
+    }
+
     /// アプリの側から読み直す。ページの `location.reload()` は、ページを動かすプロセスが落ちていると届かない。
     #[cfg(unix)]
     pub fn reload(&self) {
-        // 案内は履歴に入らないので、履歴の今のページが、落ちたページになる。
-        if self.crash_notice.get() != CrashNotice::Hidden
-            && let Some(page) = platform::current_history_url(&self.webview)
-        {
-            self.load_url(&page);
+        // 案内は履歴に入らないので、履歴の今のページが、落ちたページになる。最初のページを出しきる前に落ちていれば、
+        // 履歴はまだ空。
+        if self.crash_notice.get() != CrashNotice::Hidden {
+            match platform::current_history_url(&self.webview) {
+                Some(page) => self.load_url(&page),
+                None => self.open_home(),
+            }
             return;
         }
         if let Err(error) = self.webview.reload() {

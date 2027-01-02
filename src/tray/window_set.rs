@@ -154,9 +154,7 @@ impl WindowSet {
                 if let Some(window) = self.find(id) {
                     match link {
                         CrashPageLink::Reload => window.reload(),
-                        CrashPageLink::Home => {
-                            window.load_url(&format!("{}/", browser_origin(self.addr)));
-                        }
+                        CrashPageLink::Home => window.open_home(),
                     }
                 }
             }

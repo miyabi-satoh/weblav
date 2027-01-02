@@ -48,14 +48,14 @@
 		if (audio) return nowPlaying.attach(audio);
 	});
 
+	let failedSrc = $derived(nowPlaying.failed ? nowPlaying.current?.src : undefined);
 	/** 再生できなかったのは、再生に要るソフトウェアが無いため。 */
 	let softwareMissing = $state(false);
 	$effect(() => {
 		softwareMissing = false;
-		const src = nowPlaying.failed && nowPlaying.current?.src;
-		if (!src) return;
+		if (!failedSrc) return;
 		let current = true;
-		void playbackSoftwareMissing(isWindowSession(page.data.user), src).then((missing) => {
+		void playbackSoftwareMissing(isWindowSession(page.data.user), failedSrc).then((missing) => {
 			if (current) softwareMissing = missing;
 		});
 		return () => {

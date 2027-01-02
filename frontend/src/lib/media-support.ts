@@ -12,6 +12,9 @@ const USUAL_CODECS: Record<string, string> = {
 	'audio/ogg': 'audio/ogg; codecs="opus"'
 };
 
+/** 型の問い合わせを待つ上限。外れたディスクや NAS のファイルは、応答がないまま待たされることがあるため。 */
+const TIMEOUT_MS = 5000;
+
 /** どのコンピューターでも WebKit が再生できない型 (→ src/api/contents.rs `mime_for`)。ソフトウェアを入れても変わらない。 */
 const NEVER_PLAYS = ['audio/x-ms-wma'];
 
@@ -36,7 +39,10 @@ export async function playbackSoftwareMissing(
 	const video = document.createElement('video');
 	if (!mediaElementWorks(video)) return true;
 	try {
-		const response = await fetch(src, { method: 'HEAD' });
+		const response = await fetch(src, {
+			method: 'HEAD',
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
 		const type = response.headers.get('content-type')?.split(';')[0].trim() ?? '';
 		if (!response.ok || !/^(audio|video)\//.test(type) || NEVER_PLAYS.includes(type)) return false;
 		return video.canPlayType(USUAL_CODECS[type] ?? type) === '';
