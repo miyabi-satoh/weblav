@@ -725,13 +725,14 @@ impl AppWindow {
     /// アプリの側から読み直す。ページの `location.reload()` は、ページを動かすプロセスが落ちていると届かない。
     #[cfg(unix)]
     pub fn reload(&self) {
-        // 案内は履歴に入らないので、履歴の今のページが、落ちたページになる。最初のページを出しきる前に落ちていれば、
-        // 履歴はまだ空。
+        let Some(page) = platform::current_history_url(&self.webview) else {
+            // 最初のページを出しきる前に落ちた。WebKit は、履歴が空だと読み直さない。
+            self.open_home();
+            return;
+        };
+        // 案内は履歴に入らないので、履歴の今のページが、落ちたページになる。
         if self.crash_notice.get() != CrashNotice::Hidden {
-            match platform::current_history_url(&self.webview) {
-                Some(page) => self.load_url(&page),
-                None => self.open_home(),
-            }
+            self.load_url(&page);
             return;
         }
         if let Err(error) = self.webview.reload() {
