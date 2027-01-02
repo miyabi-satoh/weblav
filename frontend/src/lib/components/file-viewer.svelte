@@ -118,12 +118,15 @@
 	/** 読めなかった。サーバーの応答がないためと分かったら、文言を替える (→ docs/architecture.md「応答がないとき」)。 */
 	async function fail() {
 		const src = current?.src;
-		softwareMissing = current?.kind === 'video' && playbackSoftwareMissing(windowSession);
-		failure = softwareMissing ? m.media_software_missing() : m.file_viewer_error();
-		const message = await loadFailureMessage(failure);
-		if (!failed || current?.src !== src || message === failure) return;
-		failure = message;
-		softwareMissing = false;
+		const video = current?.kind === 'video';
+		failure = m.file_viewer_error();
+		const [message, missing] = await Promise.all([
+			loadFailureMessage(failure),
+			video && src ? playbackSoftwareMissing(windowSession, src) : false
+		]);
+		if (!failed || current?.src !== src) return;
+		softwareMissing = missing;
+		failure = missing ? m.media_software_missing() : message;
 	}
 
 	function handleKeydown(event: KeyboardEvent) {

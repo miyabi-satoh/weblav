@@ -48,9 +48,20 @@
 		if (audio) return nowPlaying.attach(audio);
 	});
 
-	let softwareMissing = $derived(
-		nowPlaying.failed && playbackSoftwareMissing(isWindowSession(page.data.user))
-	);
+	/** 再生できなかったのは、再生に要るソフトウェアが無いため。 */
+	let softwareMissing = $state(false);
+	$effect(() => {
+		softwareMissing = false;
+		const src = nowPlaying.failed && nowPlaying.current?.src;
+		if (!src) return;
+		let current = true;
+		void playbackSoftwareMissing(isWindowSession(page.data.user), src).then((missing) => {
+			if (current) softwareMissing = missing;
+		});
+		return () => {
+			current = false;
+		};
+	});
 
 	// 曲名がはみ出した分だけ左右に流す (→ docs/ui.md「音声のページ内プレイヤー」)。はみ出していない
 	// 距離は0のまま (audio-title-marquee ユーティリティ側で動かない)。

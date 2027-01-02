@@ -9,11 +9,11 @@ use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::WindowId;
 use weblav::owner::WindowKeys;
 
-#[cfg(unix)]
-use super::app_window::BrowserAction;
 use super::app_window::{
     self, AppWindow, DownloadOutcome, LeaveAction, WindowCallbacks, WindowContext,
 };
+#[cfg(unix)]
+use super::app_window::{BrowserAction, CrashPageLink};
 use super::embedded::{UserEvent, send_window as send};
 use super::{TrayLocale, browser_origin};
 
@@ -39,6 +39,9 @@ pub enum WindowMessage {
     /// ページを動かすプロセスが落ちた。
     #[cfg(unix)]
     PageCrashed(WindowId),
+    /// 続けて落ちたページの案内のリンクを押した。
+    #[cfg(unix)]
+    CrashPageLink(WindowId, CrashPageLink),
     OpenExtra(String),
     /// ページを出さないまま (ダウンロードだけで) 用の済んだ追加のウィンドウを閉じる。
     CloseUnshown(WindowId),
@@ -142,9 +145,19 @@ impl WindowSet {
             }
             #[cfg(unix)]
             WindowMessage::PageCrashed(id) => {
-                let home = format!("{}/", browser_origin(self.addr));
                 if let Some(window) = self.find_mut(id) {
-                    window.reload_after_crash(&home, locale);
+                    window.reload_after_crash(locale);
+                }
+            }
+            #[cfg(unix)]
+            WindowMessage::CrashPageLink(id, link) => {
+                if let Some(window) = self.find(id) {
+                    match link {
+                        CrashPageLink::Reload => window.reload(),
+                        CrashPageLink::Home => {
+                            window.load_url(&format!("{}/", browser_origin(self.addr)));
+                        }
+                    }
                 }
             }
             WindowMessage::DownloadFinished(id, outcome) => {
@@ -293,6 +306,8 @@ impl WindowSet {
         let saving = self.proxy.clone();
         #[cfg(unix)]
         let crashed = self.proxy.clone();
+        #[cfg(unix)]
+        let crash_link = self.proxy.clone();
         let close = self.proxy.clone();
         #[cfg(windows)]
         let zoomed = self.proxy.clone();
@@ -314,6 +329,10 @@ impl WindowSet {
             }),
             #[cfg(unix)]
             page_crashed: Box::new(move |id| send(&crashed, WindowMessage::PageCrashed(id))),
+            #[cfg(unix)]
+            crash_page_link: Box::new(move |id, link| {
+                send(&crash_link, WindowMessage::CrashPageLink(id, link));
+            }),
             close_unshown: Box::new(move |id| send(&close, WindowMessage::CloseUnshown(id))),
             #[cfg(windows)]
             zoomed: Box::new(move |zoom| send(&zoomed, WindowMessage::Zoomed(zoom))),

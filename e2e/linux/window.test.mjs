@@ -293,6 +293,9 @@ scenario(
 		// 遅れて読み直さないことを一定時間見る
 		await sleep(3000);
 		assert.ok(await hasElement(CRASH_PAGE), '続けて落ちるときは、読み直し続けない');
+		const restarted = crashPage();
+		await waitFor(restarted, Boolean, { label: '案内のページが落ちても、空のまま残さない' });
+		await waitElement(CRASH_PAGE);
 		await press(CRASH_LINKS.home);
 		await waitWindowReady();
 		assert.ok(!(await hasElement(share)), 'ホームに戻る');

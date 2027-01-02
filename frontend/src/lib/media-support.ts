@@ -1,5 +1,19 @@
-/** H.264 の動画と AAC の音声。スマートフォンやカメラの動画の、ほとんどの形式。 */
-const COMMON_VIDEO = 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"';
+/**
+ * 型ごとの、WebLAV で扱うふつうの中身。コーデックまで渡さないと、再生できるかが分からない型だけを持つ。
+ * ここに無い型は、型の名前だけで聞く。
+ */
+const USUAL_CODECS: Record<string, string> = {
+	'video/mp4': 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+	'video/x-m4v': 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+	'video/quicktime': 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+	'video/webm': 'video/webm; codecs="vp9, opus"',
+	'audio/mp4': 'audio/mp4; codecs="mp4a.40.2"',
+	'audio/aac': 'audio/mp4; codecs="mp4a.40.2"',
+	'audio/ogg': 'audio/ogg; codecs="opus"'
+};
+
+/** どのコンピューターでも WebKit が再生できない型 (→ src/api/contents.rs `mime_for`)。ソフトウェアを入れても変わらない。 */
+const NEVER_PLAYS = ['audio/x-ms-wma'];
 
 /**
  * `<video>`・`<audio>` の要素が働くか。Linux のアプリのウィンドウは、音を出す部品がコンピューターに無いと、
@@ -10,11 +24,23 @@ export function mediaElementWorks(element: HTMLElement): boolean {
 }
 
 /**
- * 再生に要るソフトウェアが、このコンピューターに無いか。再生できなかったときに、入れ方を案内するかを決めるのに使う。
+ * `src` を再生できなかったのは、再生に要るソフトウェアがこのコンピューターに無いためか。入れ方を案内するかを決めるのに使う。
  * 調べるのはアプリのウィンドウだけ。Linux では、コンピューターに入っているものを使って再生するため。
+ * ファイルが無い・サーバーが応答しないなど、ほかの理由のときは false。
  */
-export function playbackSoftwareMissing(windowSession: boolean): boolean {
+export async function playbackSoftwareMissing(
+	windowSession: boolean,
+	src: string
+): Promise<boolean> {
 	if (!windowSession) return false;
 	const video = document.createElement('video');
-	return !mediaElementWorks(video) || video.canPlayType(COMMON_VIDEO) === '';
+	if (!mediaElementWorks(video)) return true;
+	try {
+		const response = await fetch(src, { method: 'HEAD' });
+		const type = response.headers.get('content-type')?.split(';')[0].trim() ?? '';
+		if (!response.ok || !/^(audio|video)\//.test(type) || NEVER_PLAYS.includes(type)) return false;
+		return video.canPlayType(USUAL_CODECS[type] ?? type) === '';
+	} catch {
+		return false;
+	}
 }
