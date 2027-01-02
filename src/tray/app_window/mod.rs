@@ -1,6 +1,8 @@
 //! WebLAV の画面 (ログイン・管理・閲覧) を、アプリのウィンドウの WebView で開く
 //! (→ docs/architecture.md「アプリのウィンドウ」)。OS で違う部分は `platform` に分ける。
 
+#[cfg(unix)]
+mod crash_page;
 #[cfg(any(target_os = "macos", test))]
 mod page_dialog;
 mod place;
@@ -83,6 +85,8 @@ const STOP_PLAYBACK_SCRIPT: &str = r#"
                 }
             "#;
 
+const BLANK_PAGE: &str = "about:blank";
+
 /// ダウンロードの終わり方。
 pub enum DownloadOutcome {
     Saved(PathBuf),
@@ -134,6 +138,46 @@ impl CrashReloads {
 
 type UrlCallback = Box<dyn Fn(String)>;
 
+/// 続けて落ちたページの案内のリンク。
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrashPageLink {
+    Reload,
+    Home,
+}
+
+/// 続けて落ちたページの代わりに出す案内 (`crash_page`) の状態。
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum CrashNotice {
+    #[default]
+    Hidden,
+    Loading,
+    Shown,
+}
+
+#[cfg(unix)]
+impl CrashNotice {
+    /// ページの読み込みが進んだ後の状態。案内は HTML を直に渡して出すので、URL は about:blank になる。
+    fn after(self, event: &PageLoadEvent, url: &str) -> Self {
+        match event {
+            PageLoadEvent::Started if url != BLANK_PAGE => Self::Hidden,
+            PageLoadEvent::Finished if url == BLANK_PAGE && self == Self::Loading => Self::Shown,
+            _ => self,
+        }
+    }
+
+    /// 案内の中で、`url` へ移ろうとしたときに押したリンク。案内を出していなければ無し。
+    fn link(self, url: &str) -> Option<CrashPageLink> {
+        match url {
+            _ if self == Self::Hidden => None,
+            crash_page::RELOAD_LINK => Some(CrashPageLink::Reload),
+            crash_page::HOME_LINK => Some(CrashPageLink::Home),
+            _ => None,
+        }
+    }
+}
+
 /// ウィンドウから、トレイのイベントループへ知らせること。
 pub struct WindowCallbacks {
     pub(super) login_redirect: Box<dyn Fn(WindowId, String)>,
@@ -144,6 +188,9 @@ pub struct WindowCallbacks {
     /// ページを動かすプロセスが落ちた。Windows は、WebView2 が自分で読み直すか、エラーのページを出す。
     #[cfg(unix)]
     pub(super) page_crashed: Box<dyn Fn(WindowId)>,
+    /// 続けて落ちたページの案内 (`crash_page`) のリンクを押した。
+    #[cfg(unix)]
+    pub(super) crash_page_link: Box<dyn Fn(WindowId, CrashPageLink)>,
     pub(super) download_finished: Box<dyn Fn(WindowId, DownloadOutcome)>,
     /// ページを出さないまま用の済んだ追加のウィンドウを閉じる。
     pub(super) close_unshown: Box<dyn Fn(WindowId)>,
@@ -228,6 +275,8 @@ struct Hooks {
     /// ページを動かすプロセスが落ちて、まだ読み直していないか。
     #[cfg(target_os = "macos")]
     page_gone: Rc<Cell<bool>>,
+    #[cfg(unix)]
+    crash_notice: Rc<Cell<CrashNotice>>,
     callbacks: Rc<WindowCallbacks>,
 }
 
@@ -289,6 +338,10 @@ pub struct AppWindow {
     zoom_index: usize,
     #[cfg(unix)]
     crash_reloads: CrashReloads,
+    #[cfg(unix)]
+    crash_notice: Rc<Cell<CrashNotice>>,
+    #[cfg(unix)]
+    home: String,
     downloading: Rc<Cell<usize>>,
     #[cfg(windows)]
     download_change: Rc<Cell<u64>>,
@@ -424,6 +477,8 @@ impl AppWindow {
             download_change: Rc::default(),
             #[cfg(target_os = "macos")]
             page_gone: Rc::default(),
+            #[cfg(unix)]
+            crash_notice: Rc::default(),
             callbacks: Rc::new(callbacks),
         };
         let window_id = window.id();
@@ -432,6 +487,8 @@ impl AppWindow {
         let shown = Rc::clone(&hooks.shown);
         #[cfg(target_os = "macos")]
         let page_gone = Rc::clone(&hooks.page_gone);
+        #[cfg(unix)]
+        let crash_notice = Rc::clone(&hooks.crash_notice);
         let own_origin = origin.to_owned();
         let new_window_origin = origin.to_owned();
         // ADR: App Review Guideline 4 は、サインインで既定のブラウザーへ移すことを断る。WebLAV 自身の画面はこのウィンドウに留め、
@@ -443,6 +500,11 @@ impl AppWindow {
                 INITIALIZATION_SCRIPT.replace("NEW_WINDOW_MODIFIER", platform::NEW_WINDOW_MODIFIER),
             )
             .with_navigation_handler(move |url| {
+                #[cfg(unix)]
+                if let Some(link) = navigation.crash_notice.get().link(&url) {
+                    (navigation.callbacks.crash_page_link)(window_id, link);
+                    return false;
+                }
                 if is_own_page(&url, &own_origin) {
                     if let Ok(parsed) = Url::parse(&url)
                         && is_login_path(parsed.path())
@@ -474,6 +536,12 @@ impl AppWindow {
                 }
             })
             .with_new_window_req_handler(move |url, _| {
+                // 案内のリンクを新しいウィンドウで開こうとしても (中ボタンなど)、このウィンドウで開く。
+                #[cfg(unix)]
+                if let Some(link) = new_window.crash_notice.get().link(&url) {
+                    (new_window.callbacks.crash_page_link)(window_id, link);
+                    return NewWindowResponse::Deny;
+                }
                 let in_app = opens_in_app_window(&url, &new_window_origin);
                 tracing::info!(%url, in_app, "new window requested");
                 if in_app {
@@ -484,6 +552,8 @@ impl AppWindow {
                 NewWindowResponse::Deny
             })
             .with_on_page_load_handler(move |event, _url| {
+                #[cfg(unix)]
+                crash_notice.set(crash_notice.get().after(&event, &_url));
                 #[cfg(target_os = "macos")]
                 if matches!(event, PageLoadEvent::Started) {
                     page_gone.set(false);
@@ -531,6 +601,10 @@ impl AppWindow {
             zoom_index: nearest_zoom_index(zoom),
             #[cfg(unix)]
             crash_reloads: CrashReloads::default(),
+            #[cfg(unix)]
+            crash_notice: hooks.crash_notice,
+            #[cfg(unix)]
+            home: format!("{origin}/"),
             downloading: hooks.downloading,
             #[cfg(windows)]
             download_change: hooks.download_change,
@@ -643,22 +717,47 @@ impl AppWindow {
         }
     }
 
+    #[cfg(unix)]
+    pub fn open_home(&self) {
+        self.load_url(&self.home);
+    }
+
     /// アプリの側から読み直す。ページの `location.reload()` は、ページを動かすプロセスが落ちていると届かない。
     #[cfg(unix)]
     pub fn reload(&self) {
+        if self.crash_notice.get() != CrashNotice::Hidden {
+            // 案内は履歴に入らないので、履歴の今のページが、落ちたページになる。
+            match platform::current_history_url(&self.webview) {
+                Some(page) => self.load_url(&page),
+                None => self.open_home(),
+            }
+            return;
+        }
         if let Err(error) = self.webview.reload() {
             tracing::error!(%error, "failed to reload the app window");
         }
     }
 
-    /// ページを動かすプロセスが落ちて空になったウィンドウを読み直す。短い間に続けて落ちるなら、空のまま残す
-    /// (利用者が再読み込みすれば、また読む)。
+    /// ページを動かすプロセスが落ちて空になったウィンドウを読み直す。短い間に続けて落ちるなら、読み直さずに案内を出す。
     #[cfg(unix)]
-    pub fn reload_after_crash(&mut self) {
+    pub fn reload_after_crash(&mut self, locale: TrayLocale) {
         let reload = self.crash_reloads.allow(Instant::now());
         tracing::warn!(window = ?self.id(), reload, "the page process of an app window ended unexpectedly");
         if reload {
-            self.reload();
+            // 最初のページを出しきる前に落ちると、履歴が空のままで、WebKit は読み直さない。
+            if platform::current_history_url(&self.webview).is_some() {
+                self.reload();
+            } else {
+                self.open_home();
+            }
+            return;
+        }
+        // 案内を出しきる前に落ちるなら、どのページも出せない。出し直しを繰り返さない。
+        if self.crash_notice.replace(CrashNotice::Loading) == CrashNotice::Loading {
+            return;
+        }
+        if let Err(error) = self.webview.load_html(&crash_page::html(locale)) {
+            tracing::error!(%error, "failed to show the crash page");
         }
     }
 
@@ -870,7 +969,7 @@ fn opens_in_app_window(url: &str, origin: &str) -> bool {
 /// ウィンドウの中で開いてよいか。WebLAV 自身のオリジン (scheme・host・port が同じ) と、そこから作る `blob:`、
 /// 空のページ、動画サイトの埋め込みのプレイヤーだけ。
 fn is_own_page(url: &str, origin: &str) -> bool {
-    if url == "about:blank" || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
+    if url == BLANK_PAGE || EMBED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
         return true;
     }
     if let Some(inner) = url.strip_prefix("blob:") {
@@ -917,6 +1016,35 @@ mod tests {
             assert_eq!(nearest_zoom_index(*zoom), index);
         }
         assert_eq!(nearest_zoom_index(5.0), ZOOM_STEPS.len() - 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_crash_notice_answers_its_links_until_another_page_starts() {
+        let started = |notice: CrashNotice, url| notice.after(&PageLoadEvent::Started, url);
+        let finished = |notice: CrashNotice, url| notice.after(&PageLoadEvent::Finished, url);
+        let page = "http://localhost:8370/";
+
+        let notice = started(CrashNotice::Loading, BLANK_PAGE);
+        assert_eq!(notice, CrashNotice::Loading);
+        // 落ちたページの知らせが後から届いても、案内が出たことにしない
+        assert_eq!(finished(notice, page), CrashNotice::Loading);
+        let notice = finished(notice, BLANK_PAGE);
+        assert_eq!(notice, CrashNotice::Shown);
+        assert_eq!(
+            notice.link(crash_page::RELOAD_LINK),
+            Some(CrashPageLink::Reload)
+        );
+        assert_eq!(
+            notice.link(crash_page::HOME_LINK),
+            Some(CrashPageLink::Home)
+        );
+        assert_eq!(notice.link(page), None);
+
+        let notice = started(notice, page);
+        assert_eq!(notice, CrashNotice::Hidden);
+        assert_eq!(notice.link(crash_page::HOME_LINK), None);
+        assert_eq!(finished(notice, BLANK_PAGE), CrashNotice::Hidden);
     }
 
     #[cfg(unix)]

@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
 import { gitFilesNeedingRebuild } from './lib/build-freshness.mjs';
 import { missingTests } from './lib/common.mjs';
+import { MEDIA, makeMedia } from './lib/media.mjs';
 import { LOCAL_ONLY_DIRS, runOutDir, vmChecksRunner } from './lib/vm-runner.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -74,6 +75,7 @@ async function onHost(args) {
 	if (!/^weblav_.+_amd64\.deb$/.test(debName))
 		fail(`.deb の名前が weblav_<版>_amd64.deb ではありません: ${debName}`);
 	log(`配る .deb: ${deb}`);
+	await makeMedia().catch((error) => fail(error.message));
 
 	// 前の回の材料を残さない。VM が起きずに終わったときも、前の回のものと取り違えないため
 	await fs.rm(failureDir, { recursive: true, force: true });
@@ -499,7 +501,7 @@ async function inVm(deb, tests) {
 		if ((await ssh(installCommand())) !== 0) throw new Error('.deb を VM に入れられませんでした');
 		// 確かめの仕組みを写す
 		await sendTar(
-			['-c', ...LOCAL_ONLY_DIRS.map((dir) => `--exclude=e2e/${dir}`), 'e2e'],
+			['-c', ...LOCAL_ONLY_DIRS.map((dir) => `--exclude=e2e/${dir}`), 'e2e', MEDIA],
 			'rm -rf ~/weblav && mkdir -p ~/weblav && tar -x -C ~/weblav',
 			'確かめの仕組みを VM に写せませんでした'
 		);

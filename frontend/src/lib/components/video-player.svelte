@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import WithTooltip from '#lib/components/with-tooltip.svelte';
 	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import Minimize2Icon from '@lucide/svelte/icons/minimize-2';
@@ -17,6 +18,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import MediaSeekBar from '#lib/components/media-seek-bar.svelte';
 	import { clampTime, SKIP_SECONDS } from '#lib/media.ts';
+	import { mediaElementWorks } from '#lib/media-support.ts';
 	import { videoKeyAction, videoShortcut } from '#lib/video-keys.ts';
 
 	// ファイルのビューアーの動画 (→ docs/ui.md「PDF・動画・テキストのビューアー」)。
@@ -56,6 +58,10 @@
 			doc.webkitFullscreenEnabled === true ||
 			typeof video?.webkitEnterFullscreen === 'function'
 	);
+
+	onMount(() => {
+		if (video && !mediaElementWorks(video)) onerror();
+	});
 
 	// 開いている間は、ロック画面・イヤホンのボタンを動画に向ける (→ #lib/media-session.svelte.ts)。
 	$effect(() => {

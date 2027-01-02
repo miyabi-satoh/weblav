@@ -15,9 +15,11 @@
 	import { loadFailureMessage } from '#lib/api/server-responds.ts';
 	import { fileViewer } from '#lib/file-viewer.svelte.ts';
 	import { isMarkdownFileName } from '#lib/markdown-preview.ts';
+	import { playbackSoftwareMissing } from '#lib/media-support.ts';
 	import { nowPlaying } from '#lib/now-playing.svelte.ts';
 	import OfficeView from '#lib/components/office-view.svelte';
 	import PdfView from '#lib/components/pdf-view.svelte';
+	import PlaybackSoftwareLink from '#lib/components/playback-software-link.svelte';
 	import TextView from '#lib/components/text-view.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import VideoPlayer from '#lib/components/video-player.svelte';
@@ -66,6 +68,8 @@
 	/** 読めなかったときの文言。 */
 	let failure = $state<string | null>(null);
 	let failed = $derived(failure !== null);
+	/** 再生に要るソフトウェアが無くて、読めなかった。 */
+	let softwareMissing = $state(false);
 	/** Markdown をソースのまま見せる。開いたときはプレビュー (GitHub のファイルの表示と同じ)。 */
 	let markdownSource = $state(false);
 	/** 大きすぎるなどで組めず、ソースで見せている (→ docs/ui.md「PDF・動画・テキストのビューアー」)。 */
@@ -103,6 +107,7 @@
 		scale = 1;
 		fitScale = 1;
 		failure = null;
+		softwareMissing = false;
 		markdownSource = false;
 		previewUnavailable = false;
 		// バーをタップで隠せるのは PDF だけ。ほかの種類ではバーを出し、その後の PDF・画像でも隠したままにしない。
@@ -113,9 +118,15 @@
 	/** 読めなかった。サーバーの応答がないためと分かったら、文言を替える (→ docs/architecture.md「応答がないとき」)。 */
 	async function fail() {
 		const src = current?.src;
+		const video = current?.kind === 'video';
 		failure = m.file_viewer_error();
-		const message = await loadFailureMessage(failure);
-		if (failed && current?.src === src) failure = message;
+		const [message, missing] = await Promise.all([
+			loadFailureMessage(failure),
+			video && src ? playbackSoftwareMissing(windowSession, src) : false
+		]);
+		if (!failed || current?.src !== src) return;
+		softwareMissing = missing;
+		failure = missing ? m.media_software_missing() : message;
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -352,14 +363,19 @@
 									class="flex size-full flex-col items-center justify-center gap-4 p-4 text-center"
 								>
 									<p>{failure}</p>
-									<a
-										href={openHref}
-										class="text-white underline underline-offset-4"
-										target="_blank"
-										rel="external noopener noreferrer"
-									>
-										{m.action_open_in_new_tab()}
-									</a>
+									{#if softwareMissing}
+										<!-- 「新しいタブで開く」は出さない。アプリのもう1つのウィンドウで開き、そこでも再生できないため。 -->
+										<PlaybackSoftwareLink class="text-white" />
+									{:else}
+										<a
+											href={openHref}
+											class="text-white underline underline-offset-4"
+											target="_blank"
+											rel="external noopener noreferrer"
+										>
+											{m.action_open_in_new_tab()}
+										</a>
+									{/if}
 								</div>
 							{:else if current.kind === 'pdf'}
 								<PdfView

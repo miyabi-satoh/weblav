@@ -5,6 +5,9 @@ import AudioPlayerBar from './audio-player-bar.svelte';
 import { videoSession } from '#lib/media-session.svelte.ts';
 import { nowPlaying } from '#lib/now-playing.svelte.ts';
 
+const { data } = vi.hoisted(() => ({ data: { user: null as { windowSession: boolean } | null } }));
+vi.mock('$app/state', () => ({ page: { data } }));
+
 /** 無音の WAV (8kHz・8bit・モノラル) を、指定の秒数で作る。 */
 function silentWavUrl(seconds: number): string {
 	const samples = 8000 * seconds;
@@ -46,6 +49,8 @@ async function pauseAt(seconds: number) {
 
 describe('AudioPlayerBar', () => {
 	afterEach(() => {
+		vi.restoreAllMocks();
+		data.user = null;
 		nowPlaying.stop();
 		nowPlaying.repeat = 'off';
 		nowPlaying.shuffle = false;
@@ -205,6 +210,18 @@ describe('AudioPlayerBar', () => {
 
 		await expect.poll(() => nowPlaying.paused).toBe(true);
 		await expect.element(page.getByRole('button', { name: /^(再生|Play)$/ })).toBeVisible();
+	});
+
+	it('explains how to install the playback software when the app window cannot play audio', async () => {
+		data.user = { windowSession: true };
+		vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('');
+		await render(AudioPlayerBar);
+		await userEvent.click(document.body);
+		nowPlaying.play({ src: 'data:audio/wav;base64,AAAA', title: 'broken' });
+
+		await expect
+			.element(page.getByRole('link', { name: /^(インストール方法を見る|See how to install it)$/ }))
+			.toHaveAttribute('href', '/help/troubleshooting');
 	});
 
 	it('ignores a late failure from the previous track once another track is playing', async () => {

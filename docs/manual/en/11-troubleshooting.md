@@ -99,7 +99,7 @@ If a message says that WebLAV needs the Microsoft Edge WebView2 Runtime, select 
 Run this command in a terminal, then restart WebLAV.
 
 - Ubuntu and Debian: `sudo apt install gstreamer1.0-libav`
-- Arch Linux: `sudo pacman -S gst-plugins-good gst-libav`
+- Arch Linux: `sudo pacman -S gst-plugins-base gst-plugins-good gst-libav`
 <!-- /os -->
 
 ## WebLAV does not start

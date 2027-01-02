@@ -130,6 +130,21 @@ describe('nowPlaying', () => {
 		}
 	});
 
+	it('marks every track as failed when the audio element does nothing', () => {
+		const detach = nowPlaying.attach(document.createElement('div') as unknown as HTMLAudioElement);
+		const list = tracks(2);
+		nowPlaying.play(list[0], list);
+		expect(nowPlaying.failed).toBe(true);
+		expect(nowPlaying.paused).toBe(true);
+		nowPlaying.next();
+		expect(nowPlaying.failed).toBe(true);
+		nowPlaying.togglePlay();
+		nowPlaying.pause();
+		nowPlaying.stop();
+		expect(nowPlaying.failed).toBe(false);
+		detach();
+	});
+
 	it('keeps tracks fetched in order while shuffle was turned on', async () => {
 		const list = tracks(6);
 		let resolve: (tracks: Track[]) => void = () => {};
